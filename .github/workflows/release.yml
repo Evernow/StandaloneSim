@@ -1,0 +1,70 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, like 1.2.0. Leave empty to add one to the last release's patch number.
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-2022
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+
+    - name: Install .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Pick the version
+      id: version
+      env:
+        REQUESTED: ${{ inputs.version }}
+      run: |
+        $tags = @(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+        if ($LASTEXITCODE -ne 0) { throw 'The releases could not be listed.' }
+        $released = @($tags | ForEach-Object { $_.TrimStart('v') } | Where-Object { $_ -match '^\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_ })
+        $newest = $released | Sort-Object -Descending | Select-Object -First 1
+        $version = "$env:REQUESTED".Trim().TrimStart('v')
+        if (-not $version) { $version = if ($newest) { "$($newest.Major).$($newest.Minor).$($newest.Build + 1)" } else { '0.1.0' } }
+        if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$version' isn't like 1.2.3." }
+        # The launcher treats 0.0.0 as a build that never updates itself.
+        if ([version]$version -eq [version]'0.0.0') { throw 'A release needs a version above 0.0.0.' }
+        # Launchers only offer a release newer than their own.
+        if ($newest -and [version]$version -le $newest) { throw "v$version isn't above the newest release, v$newest." }
+        "version=$version" >> $env:GITHUB_OUTPUT
+
+    - name: Download Dalamud
+      run: |
+        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+    - name: Build the plugin
+      run: dotnet build AnoMech/AnoMech.csproj -c Release -p:Platform=x64
+
+    - name: Build the startup plugin
+      run: dotnet build AnoMech.OfflineBoot/AnoMech.OfflineBoot.csproj -c Release -p:Platform=x64
+
+    # One self-contained exe with the plugins inside, so players need no .NET and nothing beside it.
+    - name: Build BakaStandaloneSim.exe
+      run: dotnet publish AnoMech.OfflineApp/AnoMech.OfflineApp.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.version.outputs.version }} -o out
+
+    # The exe's update downloads this asset by name.
+    - name: Publish the release
+      run: |
+        if (-not (Test-Path out/BakaStandaloneSim.exe)) { throw 'The build has no BakaStandaloneSim.exe.' }
+        gh release create "v${{ steps.version.outputs.version }}" out/BakaStandaloneSim.exe --target $env:GITHUB_SHA --title "BakaStandaloneSim ${{ steps.version.outputs.version }}" --generate-notes

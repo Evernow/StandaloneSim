@@ -1,0 +1,32 @@
+using System;
+using System.IO;
+
+namespace AnoMech.Offline;
+
+internal static class OfflineApp
+{
+    // Set by AnoMech.OfflineApp on the game it starts without a login, to the settings folder it gave
+    // that game. Such a game goes straight to the inn, and has no normal game to restart into.
+    private static readonly string? ownUserFolder = Environment.GetEnvironmentVariable("ANOMECH_OFFLINE_APP");
+
+    public static bool Active => !string.IsNullOrEmpty(ownUserFolder);
+
+    private static LoadingProgress? loading = Active ? LoadingProgress.Open() : null;
+
+    // The launcher's loading screen stands over the game until this reaches Done.
+    public static LoadingStep? Loading => loading?.Step;
+
+    public static void ReachLoading(LoadingStep step) => loading?.Reach(step);
+
+    public static void CloseLoading()
+    {
+        loading?.Dispose();
+        loading = null;
+    }
+
+    // A game that ignored the folder it was given is using the real one.
+    public static bool UsesOwnFolder(string gameUserFolder) => Normalized(gameUserFolder) == Normalized(ownUserFolder!);
+
+    private static string Normalized(string folder)
+        => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)).ToUpperInvariant();
+}

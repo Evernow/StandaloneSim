@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.UserActions;
+using FFXIVClientStructs.FFXIV.Client.Game;
+
+namespace AnoMech.Tests;
+
+// Nobody at the keyboard, unless a test holds a movement key or presses an action. A press goes as
+// the client and UserActions take it: refused while the player is casting, and a limit break
+// unless the gauge holds its bars; then the player's own cast bar, which its client shows without
+// a packet, and what UserActions does with the action as it starts and as it ends, which needs the
+// module on for anything but a limit break. The job gauge cost (JobActions.ApplyCost) writes the
+// game's own memory and isn't taken.
+internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions userActions) : ILocalPlayerInput
+{
+    public event Action<ActionType, uint, ulong, Vector3?>? ActionExecuted { add { } remove { } }
+
+    public bool MovementInputActive { get; set; }
+    public bool IsJumping { get; set; }
+    public bool IsAutoAttacking => false;
+    // A test's press: the player's next frame sees it once.
+    private bool pressed;
+    public void PressAction() => pressed = true;
+
+    public bool PollActionUsed()
+    {
+        var used = pressed;
+        pressed = false;
+        return used;
+    }
+    public bool PollCancelCast() => false;
+    public IReadOnlyCollection<(uint ActionId, ActionType Type)> RecentActions => [];
+
+    public Vector2? SteerDirection { get; private set; }
+    public float SteerSpeed { get; private set; }
+
+    public void Steer(Vector2? direction, float speed)
+    {
+        SteerDirection = direction is { } d && d.LengthSquared() > 0f ? Vector2.Normalize(d) : null;
+        SteerSpeed = speed;
+    }
+
+    // A jump as the client flies one, after retail's: JumpHeight up at its top, JumpSeconds in the
+    // air. The client's own update takes the press, so the plugin first sees a jump already under
+    // way, and its landing already on the ground.
+    public const float JumpSeconds = 0.8f;
+    public const float JumpHeight = 1.8f;
+    private bool jumpPressed;
+    private float? takeOff;
+    private float airborne;
+
+    public void Jump() => jumpPressed = !IsJumping;
+
+    // FakeGame's part of the frame, after the plugin's update.
+    public void Fly(float deltaSeconds)
+    {
+        if (jumpPressed)
+        {
+            jumpPressed = false;
+            IsJumping = true;
+            takeOff = player.Position.Y;
+            airborne = 0f;
+        }
+        if (takeOff is not { } ground) return;
+        airborne = MathF.Min(airborne + deltaSeconds, JumpSeconds);
+        var s = airborne / JumpSeconds;
+        player.Position = player.Position with { Y = ground + JumpHeight * 4f * s * (1f - s) };
+        if (airborne < JumpSeconds) return;
+        IsJumping = false;
+        takeOff = null;
+    }
+
+    // What the client's UseActionLocation names as the target of an area-targeted press.
+    private const ulong NoTarget = 0xE0000000;
+
+    private readonly LimitBreakHandler limitBreak = new();
+    private readonly EnemyHitHandler enemyHits = new();
+    private readonly Random rng = new(0);
+    private PlayerAction? pending;
+    private float pendingMax;
+
+    public bool PressLimitBreakThree(ulong targetId, Vector3? worldLocation)
+        => Press(LimitBreakHandler.ActionId(player.ClassJob, 3), worldLocation is null ? targetId : NoTarget, worldLocation);
+
+    public bool Press(uint actionId, ulong targetId, Vector3? location = null)
+    {
+        var gauge = player.LimitBreak;
+        var bars = LimitBreakBarsFor(actionId);
+        if (bars < 0 || actionId == 0 || player.IsCasting || gauge.BarCount < bars || gauge.CurrentUnits < bars * gauge.BarUnits) return false;
+        var castSeconds = Natives.Data.Action(actionId)?.CastSeconds ?? 0f;
+        if (castSeconds <= 0f)
+        {
+            Resolve(actionId, targetId, location);
+            return true;
+        }
+        player.IsCasting = true;
+        player.CastActionId = actionId;
+        player.CurrentCastTime = 0f;
+        player.TotalCastTime = castSeconds;
+        pending = new PlayerAction(PlayerActionStep.CastStarted, ActionType.Action, actionId, targetId, castSeconds, location);
+        pendingMax = 0f;
+        userActions.Act(pending);
+        limitBreak.OnCastStart(ActionType.Action, actionId);
+        return true;
+    }
+
+    // A limit break's level, 0 for any other action, -1 for another job's limit break, which the
+    // client won't take.
+    private int LimitBreakBarsFor(uint actionId)
+    {
+        if (!LimitBreakHandler.IsLimitBreak(actionId)) return 0;
+        var level = LimitBreakHandler.LevelOf(player.ClassJob, actionId);
+        return level == 0 ? -1 : level;
+    }
+
+    // UserActions' per-frame check: the cast resolves once its bar ended in the slidecast window.
+    public void Tick()
+    {
+        if (pending is not { } cast) return;
+        if (player.IsCasting && player.CastActionId == cast.ActionId)
+        {
+            pendingMax = MathF.Max(pendingMax, player.CurrentCastTime);
+            return;
+        }
+        pending = null;
+        if (pendingMax >= cast.CastSeconds - Plugin.Config.CastInterruptThreshold) Resolve(cast.ActionId, cast.TargetId, cast.Location);
+        else userActions.Act(new PlayerAction(PlayerActionStep.Interrupted, ActionType.Action, cast.ActionId, cast.TargetId, Location: cast.Location));
+    }
+
+    private void Resolve(uint actionId, ulong targetId, Vector3? location)
+    {
+        userActions.Act(new PlayerAction(PlayerActionStep.Resolved, ActionType.Action, actionId, targetId, Location: location));
+        if ((userActions.Enabled || LimitBreakHandler.IsLimitBreak(actionId)) && Plugin.Game?.World.Party.Player is { } self)
+        {
+            JobActions.ClearStatuses(self, actionId);
+            JobActions.ApplyEffects(self, actionId, targetId, rng);
+        }
+        if (userActions.Enabled) enemyHits.OnAction(ActionType.Action, actionId, targetId);
+        limitBreak.OnAction(ActionType.Action, actionId, targetId, location);
+    }
+
+    public Func<uint, uint?>? AdjustActionId { get; set; }
+    public Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
+    public Func<ActionType, uint, bool, uint?>? AdjustActionStatus { get; set; }
+
+    public void Dispose() { }
+}

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>BakaStandaloneSim</AssemblyName>
+    <RootNamespace>AnoMech.OfflineApp</RootNamespace>
+    <!-- The release workflow sets the real version; 0.0.0 marks a build that never updates itself. -->
+    <Version>0.0.0</Version>
+    <PluginOutput>$(MSBuildThisFileDirectory)..\AnoMech\bin\x64\$(Configuration)\</PluginOutput>
+    <BootOutput>$(MSBuildThisFileDirectory)..\AnoMech.OfflineBoot\bin\x64\$(Configuration)\</BootOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\AnoMech\Offline\LoadingProgress.cs" Link="LoadingProgress.cs" />
+  </ItemGroup>
+
+  <!-- The built plugins travel inside the exe, which writes them out for the game (AppFolder.Plugins).
+       Build them first. -->
+  <Target Name="EmbedPlugins" BeforeTargets="BeforeBuild">
+    <Warning Condition="!Exists('$(PluginOutput)AnoMech.dll')" Text="No plugin at $(PluginOutput); build AnoMech\AnoMech.csproj first." />
+    <Warning Condition="!Exists('$(BootOutput)AnoMechOfflineBoot.dll')" Text="No startup plugin at $(BootOutput); build AnoMech.OfflineBoot first." />
+    <ItemGroup>
+      <PluginFiles Include="$(PluginOutput)*.dll;$(PluginOutput)*.json;$(PluginOutput)*.pdb" />
+      <BootFiles Include="$(BootOutput)*.dll;$(BootOutput)*.json;$(BootOutput)*.pdb" />
+      <EmbeddedResource Include="@(PluginFiles)" LogicalName="plugin/%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
+      <EmbeddedResource Include="@(BootFiles)" LogicalName="boot/%(Filename)%(Extension)" WithCulture="false" Type="Non-Resx" />
+    </ItemGroup>
+  </Target>
+</Project>

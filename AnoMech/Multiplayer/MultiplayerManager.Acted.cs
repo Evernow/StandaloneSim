@@ -1,0 +1,120 @@
+using System;
+using System.Linq;
+using System.Numerics;
+using AnoMech.Core;
+using AnoMech.Core.Game;
+using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
+using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
+
+namespace AnoMech.Multiplayer;
+
+public sealed partial class MultiplayerManager
+{
+    // ---- A player's own actions ---------------------------------------------
+
+    // Retail's lock for most actions. The seat's character moves by its player's poses, which
+    // that player's own lock already holds back.
+    private const float ActionAnimationLock = 0.6f;
+    private const uint NoTargetId = 0xE0000000;
+
+    // Every client's player shows its own actions itself (UserActions); the rest of the party sees
+    // them on that player's seat, as the host shows them there.
+    private void OnActed(PlayerAction action)
+    {
+        if (!running || action.ActionType != ActionType.Action || MyClaimedRole is not { } seat) return;
+        if (IsHost)
+        {
+            if (hostScenarioStarted) ShowAction(seat, action.Step, action.ActionId, ObjectIdOf(action.TargetId), action.CastSeconds, action.Location);
+        }
+        else if (peerRunStarted && replay is { } r)
+            _ = Send(new ActedMessage(MyPeerId, action.Step, action.ActionType, action.ActionId, r.HostActorOfObject(action.TargetId), action.CastSeconds,
+                action.Location?.X, action.Location?.Y, action.Location?.Z));
+    }
+
+    // Its own seat only, a player's action only, on a ground point only if it is area-targeted, as
+    // the client reports one (LocalPlayerInputHooks).
+    private void OnPeerActed(ActedMessage acted)
+    {
+        if (Session.RoleOf(acted.PeerId) is not { } seat || !running || !hostScenarioStarted) return;
+        if (!Enum.IsDefined(acted.Step) || acted.ActionType != ActionType.Action || !SimAssets.AllowAction(acted.ActionId, "a player's action")) return;
+        var location = Natives.Data.Action(acted.ActionId)?.TargetArea == true
+            ? NetGuard.TryPosition(acted.LocationX, acted.LocationY, acted.LocationZ)
+            : null;
+        ShowAction(seat, acted.Step, acted.ActionId, HostObjectOf(acted.Target), NetGuard.Clamp(acted.CastSeconds, 0f, NetGuard.MaxPlayerCastSeconds), location);
+        if (acted.Step != PlayerActionStep.Interrupted && LimitBreakHandler.IsLimitBreak(acted.ActionId))
+            OnPeerLimitBreak(seat, acted.Step, acted.ActionId, acted.Target, location);
+    }
+
+    // As the server shows a seat's own action to the party: its cast bar, the cast's cancel, the
+    // action, an area-targeted one on its ground point. The seat's own client has shown it already
+    // (PacketRecorder.ShownBy).
+    private void ShowAction(PartyRole seat, PlayerActionStep step, uint actionId, GameObjectId? target, float castSeconds, Vector3? location)
+    {
+        if (recorder is not { } r || Plugin.Game.World.Party.Get(seat) is not { } member) return;
+        Vector3? ground = location.HasValue ? Plugin.Game.World.Coordinates.ToLocal(location.Value) : null;
+        r.ShownBy(seat, () =>
+        {
+            switch (step)
+            {
+                case PlayerActionStep.CastStarted:
+                    member.Casting.NativeCast(actionId, ActionType.Action, 0f, castSeconds, interruptible: true, position: ground, targetId: target);
+                    break;
+                case PlayerActionStep.Resolved when ground is { } point:
+                    member.Casting.NativeActionEffect(actionId, ActionAnimationLock, (ushort)actionId, 0, ActionType.Action, 0, position: point);
+                    break;
+                case PlayerActionStep.Resolved:
+                    var at = target ?? member.GameObjectId;
+                    var animationLock = AutoAttackHandler.IsAutoAttack(actionId) ? AutoAttackHandler.SwingLock : ActionAnimationLock;
+                    member.Casting.NativeActionEffect(actionId, animationLock, (ushort)actionId, 0, ActionType.Action, 0,
+                        animationTargetId: at, targets: [new ActionEffectTarget(at)]);
+                    break;
+                case PlayerActionStep.Interrupted:
+                    member.Casting.Cancel(CastCancelReason.Silent);
+                    break;
+            }
+        });
+    }
+
+    // A peer's limit break is the party's, resolved here as the host's own is: its ActorControls,
+    // which the presser's client showed on its own player already, then the host's gauge spent and
+    // the run told where it landed. Only the seat's own job's, at a level the host's gauge holds.
+    private void OnPeerLimitBreak(PartyRole seat, PlayerActionStep step, uint actionId, uint target, Vector3? location)
+    {
+        var world = Plugin.Game.World;
+        if (recorder is not { } r || world.Party.Get(seat) is not SimNetworkPuppet member || !member.IsAlive()) return;
+        var level = LimitBreakHandler.LevelOf(member.ClassJob, actionId);
+        if (level == 0 || level > world.Party.LimitBreak.FilledBars)
+        {
+            DiagnosticLog.Warn($"[Multiplayer] Host: {seat}'s limit break {actionId} is not its job's at a level the gauge holds -- dropping.");
+            return;
+        }
+        switch (step)
+        {
+            case PlayerActionStep.CastStarted:
+                r.ShownBy(seat, () => LimitBreakHandler.StartCast(world.Party, member, actionId));
+                break;
+            case PlayerActionStep.Resolved:
+                r.ShownBy(seat, () => LimitBreakHandler.ResolveCast(world.Party, member, actionId, level));
+                var ground = location is { } at ? world.Coordinates.ToLocal(at) : (Vector3?)null;
+                LimitBreakHandler.Land(world, member, actionId, level, LimitBreakHandler.Aim(member, HostCharacterOf(target), ground));
+                break;
+        }
+    }
+
+    // A peer's target, as the host's packets name actors.
+    private static SimCharacter? HostCharacterOf(uint actor)
+    {
+        if (PacketActor.IsSeat(actor, out var role)) return Plugin.Game.World.Party.Get(role);
+        if (!PacketActor.IsSpawned(actor)) return null;
+        return Plugin.Game.World.Children.OfType<SimEnemy>().FirstOrDefault(e => e.EntityId == actor);
+    }
+
+    private static GameObjectId? HostObjectOf(uint actor) => HostCharacterOf(actor)?.GameObjectId;
+
+    private static GameObjectId? ObjectIdOf(ulong id)
+        => (uint)id is 0 or NoTargetId ? null : new GameObjectId { ObjectId = (uint)id, Type = (byte)(id >> 32) };
+}

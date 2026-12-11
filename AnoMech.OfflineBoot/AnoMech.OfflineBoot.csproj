@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+
+  <PropertyGroup>
+    <Version>1.0.0.0</Version>
+    <AssemblyName>AnoMechOfflineBoot</AssemblyName>
+    <RootNamespace>AnoMech.OfflineBoot</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\AnoMech\Offline\LoadingProgress.cs" Link="LoadingProgress.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,8 @@
+{
+    "Author": "Anomek",
+    "Name": "AnoMech offline startup",
+    "Punchline": "Keeps a silent input device from freezing the game as it starts.",
+    "Description": "Part of the AnoMech offline app. Loaded before the game runs.",
+    "LoadSync": true,
+    "LoadRequiredState": 2
+}
