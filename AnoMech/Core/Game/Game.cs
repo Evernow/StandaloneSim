@@ -34,6 +34,8 @@ public sealed class Game : IDisposable
     public event Action<PartyRole, string, uint?, ushort?>? PartyMemberKilled;
     // Back in the inn: a Leave, or the native zone going away under the stay.
     public event Action? InstanceExited;
+    // Just before a stay's zone loads, while the player still stands in the inn.
+    public event Action? InstanceEntering;
 
     private InstanceSession? instance;
     private ScenarioSession? run;
@@ -128,6 +130,7 @@ public sealed class Game : IDisposable
             Plugin.Log.Warning($"Game: refusing to enter {zone.Name} -- already in {instance.Zone.Name}.");
             return $"already in {instance.Zone.Name}";
         }
+        InstanceEntering?.Invoke();
         instance = InstanceSession.Enter(World, zone, mode, out var refusal);
         if (refusal is not null) Plugin.Log.Warning($"InstanceSession: not entering {zone.Name} -- {refusal}.");
         return refusal;

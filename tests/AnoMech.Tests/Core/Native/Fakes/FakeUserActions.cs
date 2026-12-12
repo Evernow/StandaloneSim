@@ -16,6 +16,7 @@ internal sealed class FakeUserActions : IUserActions
     public void OnScenarioStart() { }
     public void OnSessionEnd() { }
     public void Tick(float deltaSeconds) { }
+    public bool OutsideSim { get; set; }
 
     public void Dispose() { }
 }

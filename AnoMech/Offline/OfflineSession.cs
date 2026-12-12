@@ -75,6 +75,7 @@ internal sealed unsafe class OfflineSession : IDisposable
     private (OfflineLoadout? Loadout, string Error)? selection;
     private OfflineBootstrap? bootstrap;
     private readonly OfflineServerBar serverBar = new();
+    private readonly OfflineInnActions innActions = new();
     private bool returnRequested;
     private bool exitAfterReturn;
     private string? lastRefusal;
@@ -142,6 +143,7 @@ internal sealed unsafe class OfflineSession : IDisposable
     {
         Plugin.ClientState.Logout -= OnLogout;
         Plugin.PluginInterface.ActivePluginsChanged -= OnPluginsChanged;
+        innActions.Dispose();
         serverBar.Dispose();
         bootstrap?.Dispose();
         OfflineFrameCap.Restore();
@@ -350,6 +352,7 @@ internal sealed unsafe class OfflineSession : IDisposable
         // From the zone-in until the logout, as a zone connection would.
         if (Phase == OfflinePhase.InWorld || Phase == OfflinePhase.Starting && bootstrap is { ZoneEntered: true }) bootstrap?.TickWeather();
         if (Phase != OfflinePhase.Idle) OfflinePlugins.HoldAutoUpdate();
+        innActions.Tick(Phase == OfflinePhase.InWorld);
 
         if (Phase == OfflinePhase.Leaving)
         {

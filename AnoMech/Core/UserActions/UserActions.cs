@@ -73,7 +73,9 @@ public sealed unsafe class UserActions : IUserActions
     // The module only acts while the sim zone is loaded — never in a real duty / open
     // world, where the client is server-connected and our synthetic packets/writes
     // would be harmful.
-    private static bool SimActive => Plugin.Game?.World.Map.IsInInstance ?? false;
+    private bool SimActive => OutsideSim || (Plugin.Game?.World.Map.IsInInstance ?? false);
+
+    public bool OutsideSim { get; set; }
 
     public UserActions(ILocalPlayerInput hooks)
     {

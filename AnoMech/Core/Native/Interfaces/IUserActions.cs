@@ -16,6 +16,9 @@ public interface IUserActions : IDisposable
 
     void Tick(float deltaSeconds);
 
+    // With no server at all, as in offline mode's inn, the module also answers outside the sim.
+    bool OutsideSim { get; set; }
+
     // Each step the server would show the rest of the party, whether the module is on or not:
     // the player's own client has already played it for them.
     event Action<PlayerAction>? Acted;
