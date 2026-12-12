@@ -424,7 +424,20 @@ internal sealed unsafe class OfflineBootstrap : IDisposable
         ui->UnlockLinks.Fill(0xFF);
         ui->UnlockedHowTos.Fill(0xFF);
         quests->CompletedQuests.Fill(0xFF);
+        SeeJobNotices();
         OfflineTrace.Write("[Offline] Unlocked every action, quest and help tip.");
+    }
+
+    // A login loads which job gauge features the character was already shown ("Oath Gauge
+    // unlocked!") with its saved interface state, which offline mode doesn't read; every one counts
+    // as shown. Each feature is a bit: ids 0-31 in flag 2, 32-63 in flag 3, 64-95 in flag 20.
+    internal static readonly int[] JobNoticeFlags = [2, 3, 20];
+
+    private static void SeeJobNotices()
+    {
+        var flags = FlagStatusModule.Instance();
+        if (flags == null) return;
+        foreach (var index in JobNoticeFlags) flags->UIFlags[index] = uint.MaxValue;
     }
 
     private Result ZoneIn(out string status)

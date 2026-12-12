@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
@@ -30,6 +31,7 @@ internal sealed unsafe class OfflineSnapshot
     private readonly ushort levelFlags;
     private readonly byte[] unlockLinks;
     private readonly byte[] howTos;
+    private readonly uint[]? jobNotices;
     private readonly byte[] completedQuests;
     private readonly byte[] conditions;
     private readonly byte[] equipped;
@@ -46,6 +48,8 @@ internal sealed unsafe class OfflineSnapshot
         levelFlags = *(ushort*)((byte*)state + LevelFlagsOffset);
         unlockLinks = ui->UnlockLinks.ToArray();
         howTos = ui->UnlockedHowTos.ToArray();
+        var flagStatus = FlagStatusModule.Instance();
+        if (flagStatus != null) jobNotices = [.. OfflineBootstrap.JobNoticeFlags.Select(i => flagStatus->UIFlags[i])];
         completedQuests = quests->CompletedQuests.ToArray();
         conditions = new ReadOnlySpan<byte>(flags, sizeof(Conditions)).ToArray();
         equipped = container->Items == null ? [] : new ReadOnlySpan<byte>(container->Items, container->Size * sizeof(InventoryItem)).ToArray();
@@ -145,6 +149,8 @@ internal sealed unsafe class OfflineSnapshot
         *(ushort*)((byte*)state + LevelFlagsOffset) = levelFlags;
         unlockLinks.CopyTo(ui->UnlockLinks);
         howTos.CopyTo(ui->UnlockedHowTos);
+        if (jobNotices != null && FlagStatusModule.Instance() is var flagStatus && flagStatus != null)
+            for (var i = 0; i < jobNotices.Length; i++) flagStatus->UIFlags[OfflineBootstrap.JobNoticeFlags[i]] = jobNotices[i];
         completedQuests.CopyTo(quests->CompletedQuests);
         conditions.CopyTo(new Span<byte>(flags, conditions.Length));
         if (equipped.Length > 0) equipped.CopyTo(new Span<byte>(container->Items, equipped.Length));
