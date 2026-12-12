@@ -21,7 +21,9 @@ internal sealed record XivLauncherInstall(
         if (!File.Exists(gameExe)) throw new LaunchException($"The game isn't at {game}.");
         var gameVersion = File.ReadAllText(Path.Combine(game, "ffxivgame.ver")).Trim();
 
-        var (dalamud, dalamudVersion) = DalamudFor(Path.Combine(root, "addon", "Hooks"), gameVersion);
+        var betaKind = Setting(config, "DalamudBetaKind");
+        var track = betaKind != null && Setting(config, "DalamudBetaKey") != null ? betaKind : "release";
+        var (dalamud, dalamudVersion) = DalamudFor(Path.Combine(root, "addon", "Hooks"), gameVersion, track);
 
         var assetsRoot = Path.Combine(root, "dalamudAssets");
         var versionFile = Path.Combine(assetsRoot, "asset.ver");
@@ -35,24 +37,34 @@ internal sealed record XivLauncherInstall(
                                       UserFolderOf(Setting(config, "AdditionalLaunchArgs")));
     }
 
-    // XIVLauncher keeps each release Dalamud beside a note of the game version it was built for.
-    private static (string Folder, string Version) DalamudFor(string hooks, string gameVersion)
+    // XIVLauncher keeps each Dalamud it downloads beside a note of its track and the game version it
+    // was built for, and only loads one whose game version matches. A beta tester's is on their beta
+    // track, so the player's own track is preferred but any track will do.
+    private static (string Folder, string Version) DalamudFor(string hooks, string gameVersion, string track)
     {
-        var matches = new List<(string Folder, Version Version)>();
+        var matches = new List<(string Folder, Version Version, bool OwnTrack)>();
+        var otherGames = new SortedSet<string>();
         foreach (var folder in Directory.Exists(hooks) ? Directory.GetDirectories(hooks) : [])
         {
             var note = Path.Combine(folder, "version.json");
             if (!File.Exists(note) || !File.Exists(Path.Combine(folder, "Dalamud.Injector.exe"))) continue;
             using var json = Read(note);
-            if (Setting(json, "SupportedGameVer") == gameVersion
-                && Setting(json, "Track") == "release"
-                && Version.TryParse(Setting(json, "AssemblyVersion"), out var version))
-                matches.Add((folder, version));
+            // Beta builds carry a git suffix: "15.0.4.2-6-g2f9bd3396".
+            var assembly = Setting(json, "AssemblyVersion")?.Split('-', '+')[0];
+            if (!Version.TryParse(assembly, out var version)) continue;
+            var supported = Setting(json, "SupportedGameVer");
+            if (supported == gameVersion)
+                matches.Add((folder, version, string.Equals(Setting(json, "Track"), track, StringComparison.OrdinalIgnoreCase)));
+            else if (supported != null)
+                otherGames.Add(supported);
         }
         if (matches.Count == 0)
-            throw new LaunchException($"Dalamud isn't ready for game version {gameVersion}. Start the game once through XIVLauncher.");
-        var newest = matches.MaxBy(m => m.Version);
-        return (newest.Folder, newest.Version.ToString());
+            throw new LaunchException(otherGames.Count == 0
+                ? "XIVLauncher hasn't downloaded Dalamud yet. Start the game once through XIVLauncher with Dalamud turned on."
+                : $"XIVLauncher's Dalamud is for game version {string.Join(", ", otherGames)}, but the game is {gameVersion}. " +
+                  "Start the game once through XIVLauncher so it updates Dalamud; right after a game patch that can take a few hours.");
+        var chosen = matches.OrderByDescending(m => m.OwnTrack).ThenByDescending(m => m.Version).First();
+        return (chosen.Folder, chosen.Version.ToString());
     }
 
     private static JsonDocument Read(string path) => JsonDocument.Parse(File.ReadAllText(path));
