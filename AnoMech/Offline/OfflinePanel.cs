@@ -18,9 +18,9 @@ internal sealed class OfflinePanel(OfflineSession session)
     private const float FieldWidth = 260f;
     private const int JobsInLabel = 5;
     private const string BuiltInLook = "Default Midlander";
-    private const string LeaveMenu = "offline-leave-menu";
+    private const string LeaveMenu = "offline-leave-menu", ExitMenu = "offline-exit-menu";
     private const string RestartLabel = "Restart game", ReturnLabel = "Return to title";
-    private const string CloseLabel = "Close game", ChangeLabel = "Change character";
+    private const string ExitLabel = "Exit game", ChangeLabel = "Change character";
     private const string CoverText = "Loading...";
     private const float CoverMenuWidth = 480f;
     private const string LoadingHeading = "Loading AnoMech";
@@ -123,7 +123,7 @@ internal sealed class OfflinePanel(OfflineSession session)
         {
             DrawSetup();
             ImGui.Spacing();
-            if (ImGui.Button($"{CloseLabel}###offline-cover-close")) EndGame();
+            DrawExit("offline-cover-close", null);
         }
         ImGui.EndChild();
     }
@@ -148,8 +148,13 @@ internal sealed class OfflinePanel(OfflineSession session)
                 break;
             case OfflinePhase.Failed:
                 Wrapped(MultiplayerUi.BadColor, session.Status);
+                if (OfflineApp.Active)
+                {
+                    DrawExit("offline-restart", MainWindow.StartColor);
+                    break;
+                }
                 MainWindow.PushSemanticColors(MainWindow.StartColor);
-                if (ImGui.Button($"{(OfflineApp.Active ? CloseLabel : RestartLabel)}###offline-restart")) EndGame();
+                if (ImGui.Button($"{RestartLabel}###offline-restart")) EndGame();
                 MainWindow.PopSemanticColors();
                 break;
             default:
@@ -267,10 +272,26 @@ internal sealed class OfflinePanel(OfflineSession session)
     {
         if (ImGui.Button($"{ChangeLabel}###offline-change")) session.ChoosingCharacter = true;
         ImGui.SameLine();
+        DrawExit("offline-close", MainWindow.StopColor);
+    }
+
+    private static void DrawExit(string id, Vector4? color)
+    {
+        if (color is { } button) MainWindow.PushSemanticColors(button);
+        var open = ImGui.Button($"{ExitLabel}###{id}");
+        if (color != null) MainWindow.PopSemanticColors();
+        if (open) ImGui.OpenPopup(ExitMenu);
+        if (!ImGui.BeginPopup(ExitMenu)) return;
+
+        ImGui.TextUnformatted("Exit the game?");
         MainWindow.PushSemanticColors(MainWindow.StopColor);
-        var close = ImGui.Button($"{CloseLabel}###offline-close");
+        var exit = ImGui.Button($"{ExitLabel}###{id}-confirm");
         MainWindow.PopSemanticColors();
-        if (close) EndGame();
+        ImGui.SameLine();
+        if (ImGui.Button($"Cancel###{id}-cancel")) ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
+
+        if (exit) EndGame();
     }
 
     // The menu opened over the inn: switching walks out and back in.
