@@ -41,7 +41,7 @@ public unsafe class MainWindow : Window, IDisposable
     private static readonly Vector4 HoverColor = new(0.24f, 0.39f, 0.60f, 0.88f);
 
     private readonly Plugin plugin;
-    private readonly TitleBarButton autoCollapseButton;
+    private readonly TitleBarButton compactButton;
     private IZone? _openZone;
     internal ScenarioPanelWindow ScenarioPanel { get; }
     internal PartyPanelWindow PartyPanel { get; }
@@ -127,20 +127,21 @@ public unsafe class MainWindow : Window, IDisposable
         IsOpen = false;
         RestoreSelectedScenario();
 
-        autoCollapseButton = new TitleBarButton
+        compactButton = new TitleBarButton
         {
             Icon = FontAwesomeIcon.CompressAlt,
             IconOffset = new Vector2(1f, 1f),
             Priority = 2,
             Click = _ =>
             {
-                Plugin.Config.AutoCollapseWhileRunning = !Plugin.Config.AutoCollapseWhileRunning;
+                Plugin.Config.CompactWhileRunning = !Plugin.Config.CompactWhileRunning;
                 Plugin.Config.Save();
+                _expandedThisRun = false;
             },
             ShowTooltip = () => ImGui.SetTooltip(
-                $"Auto-collapse while running: {(Plugin.Config.AutoCollapseWhileRunning ? "On" : "Off")}"),
+                $"Small window during a run: {(Plugin.Config.CompactWhileRunning ? "On" : "Off")}"),
         };
-        TitleBarButtons.Add(autoCollapseButton);
+        TitleBarButtons.Add(compactButton);
 
         // Small gear opens the settings window (same toggle as /anomech config).
         TitleBarButtons.Add(new TitleBarButton
@@ -167,6 +168,15 @@ public unsafe class MainWindow : Window, IDisposable
     private bool _wasScenarioActive;
     private SessionStatus _lastStatus;
     private bool _clearCollapsedRequest;
+    private bool _wasLive;
+    private bool _expandedThisRun;
+
+    // A run playing in its zone shrinks the window to the run controls, until the user expands it.
+    private bool RunPlayingInZone => Plugin.Game.World.Map.IsInInstance
+        && (Plugin.Multiplayer.SessionCode != null ? Plugin.Multiplayer.IsRunning : RunLive(Plugin.Game));
+
+    internal bool Compact => Plugin.Config.CompactWhileRunning && !_expandedThisRun && RunPlayingInZone
+        && !ShowingMultiplayerSetup && !ShowingOfflineSetup;
 
     // In a session the run counts from the start handshake, before Game has one.
     private bool RunActive => Plugin.Multiplayer.SessionCode != null ? Plugin.Multiplayer.IsRunning : Plugin.Game.Status >= SessionStatus.Running;
@@ -185,6 +195,14 @@ public unsafe class MainWindow : Window, IDisposable
 
     public override bool DrawConditions() => !HiddenByOfflineCover;
     private bool _wasInSession;
+
+    // Arriving in the inn always shows the whole menu, whatever was collapsed or hidden before.
+    internal void OpenForInn()
+    {
+        IsOpen = true;
+        RequestCollapsed(false);
+        ScenarioPanel.Open();
+    }
 
     internal void OpenMultiplayer()
     {
@@ -225,11 +243,9 @@ public unsafe class MainWindow : Window, IDisposable
         var scenarioActive = RunActive;
         var status = Plugin.Game.Status;
         WindowName = Title(Plugin.Game.LastRun is { } lastRun && IsFailed(lastRun.Status));
-        if (scenarioActive && !_wasScenarioActive)
-        {
-            if (Plugin.Config.AutoCollapseWhileRunning)
-                RequestCollapsed(true);
-        }
+        var live = RunPlayingInZone;
+        if (live && !_wasLive) _expandedThisRun = false;
+        _wasLive = live;
         // Not on a failure the run plays on from: expanding mid-fight gets in the way.
         if (status >= SessionStatus.Frozen && status != _lastStatus)
         {
@@ -263,7 +279,7 @@ public unsafe class MainWindow : Window, IDisposable
             RespectCloseHotkey = true;
             Flags &= ~ImGuiWindowFlags.NoCollapse;
             if (_wasInInstance)
-                CollapsedCondition = ImGuiCond.FirstUseEver;
+                OpenForInn();
         }
 
         _wasScenarioActive = scenarioActive;
@@ -280,13 +296,13 @@ public unsafe class MainWindow : Window, IDisposable
 
     public override void PreDraw()
     {
-        autoCollapseButton.IconColor = Plugin.Config.AutoCollapseWhileRunning
+        compactButton.IconColor = Plugin.Config.CompactWhileRunning
             ? StyleColor(ImGuiCol.Text)
             : StyleColor(ImGuiCol.TextDisabled);
 
         var uiScale = ImGuiHelpers.GlobalScale;
         var minimumHeight = 80f;
-        if (ScenarioPanel.RequestedOpen && ScenarioPanel.NaturalHeight > 0f && !ShowingOfflineSetup)
+        if (ScenarioPanel.RequestedOpen && ScenarioPanel.NaturalHeight > 0f && !ShowingOfflineSetup && !Compact)
             minimumHeight = Math.Max(minimumHeight, (_windowChromeHeight + ScenarioPanel.NaturalHeight) / uiScale);
         SizeConstraints = new WindowSizeConstraints
         {
@@ -321,6 +337,11 @@ public unsafe class MainWindow : Window, IDisposable
             offline.Panel.DrawSetup();
             return;
         }
+        if (Compact)
+        {
+            DrawCompactRun();
+            return;
+        }
         plugin.Offline?.Panel.DrawStrip();
         if (ShowingMultiplayerSetup)
             multiplayerUi.DrawSetupScreen(() => _showMultiplayerSetup = false);
@@ -351,9 +372,8 @@ public unsafe class MainWindow : Window, IDisposable
 
     internal void DrawScenariosPanel()
     {
-        // Switching scenarios inside a loaded zone skips the zone reload, so another zone's
-        // scenario would run on the wrong territory.
-        var lockedZone = Plugin.Game.World.Map.IsInInstance ? _selectedScenario?.Phase.Zone : null;
+        // A session's peers zone in with the host, so it switches zones only from the inn.
+        var lockedZone = InSession && Plugin.Game.World.Map.IsInInstance ? _selectedScenario?.Phase.Zone : null;
         ImGui.TextUnformatted(lockedZone?.Name ?? "Scenarios");
         ImGui.Separator();
 
@@ -388,10 +408,25 @@ public unsafe class MainWindow : Window, IDisposable
         }
     }
 
+    private static readonly Dictionary<string, string> ShortNames = new()
+    {
+        ["The Unending Coil of Bahamut"] = "UCoB",
+        ["The Weapon's Refrain"] = "UWU",
+        ["The Epic of Alexander"] = "TEA",
+        ["Dragonsong's Reprise"] = "DSR",
+        ["The Omega Protocol"] = "TOP",
+        ["Futures Rewritten"] = "FRU",
+        ["Dancing Mad"] = "UMAD",
+    };
+
+    private static string ShortName(IZone zone) => ShortNames.GetValueOrDefault(zone.Name, zone.Name);
+
     private void DrawZoneScenarios(IZone zone, float sectionRight)
     {
         var inSession = InSession;
         var guest = IsGuest;
+        var loaded = Plugin.Game.Zone;
+        var otherZone = loaded != null && loaded != zone;
         var buttonPadding = ImGui.GetStyle().FramePadding;
         buttonPadding.X += ScenarioButtonExtraPadding * ImGuiHelpers.GlobalScale;
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, buttonPadding);
@@ -413,6 +448,8 @@ public unsafe class MainWindow : Window, IDisposable
                 ImGui.EndDisabled();
                 if ((mpUnsupported || guest) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                     ImGui.SetTooltip(guest ? "The host picks the scenario." : "This scenario doesn't support multiplayer.");
+                else if (otherZone && ImGui.IsItemHovered())
+                    ImGui.SetTooltip($"Starting it leaves {loaded!.Name} first.");
                 if (selected)
                 {
                     DrawSelectionAccent();
@@ -668,6 +705,12 @@ public unsafe class MainWindow : Window, IDisposable
 
         DrawScenarioPanelToggle();
         ImGui.SameLine();
+        if (Plugin.Config.CompactWhileRunning && RunPlayingInZone)
+        {
+            if (DrawQuietIconButton("compact-window", FontAwesomeIcon.CompressAlt)) _expandedThisRun = false;
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip("Shrink to the run controls");
+            ImGui.SameLine();
+        }
         ImGui.TextDisabled($"{scenario.Phase.Zone.Name} —");
         ImGui.SameLine(0f, 4f * uiScale);
         ImGui.TextUnformatted(scenario.DisplayName());
@@ -731,6 +774,36 @@ public unsafe class MainWindow : Window, IDisposable
                 FontAwesomeIcon.Columns,
                 active: ScenarioPanel.RequestedOpen))
             ScenarioPanel.ToggleRequested();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(ScenarioPanel.RequestedOpen ? "Hide the ultimates and phases" : "Pick another ultimate or phase");
+    }
+
+    private void DrawCompactRun()
+    {
+        var game = Plugin.Game;
+        var inSession = InSession;
+        var uiScale = ImGuiHelpers.GlobalScale;
+        if (DrawQuietIconButton("expand-window", FontAwesomeIcon.ExpandAlt)) _expandedThisRun = true;
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("Show the full window");
+        if ((game.ActiveScenario ?? _selectedScenario) is { } scenario)
+        {
+            ImGui.SameLine();
+            ImGui.TextDisabled($"{ShortName(scenario.Phase.Zone)} —");
+            ImGui.SameLine(0f, 4f * uiScale);
+            ImGui.TextUnformatted(scenario.DisplayName());
+            DrawRunStatus(game);
+        }
+
+        var actionSize = new Vector2(96f * uiScale, 26f * uiScale);
+        DrawPrimaryActions(game, inSession, actionSize);
+        if (!inSession)
+        {
+            ImGui.SameLine();
+            if (DrawSemanticButton("Leave###leave-instance", actionSize, StopColor))
+                plugin.Runs.Leave();
+        }
+        if (inSession) multiplayerUi.DrawSessionMessages(Selection);
+        DrawRunOptions(game, Plugin.Practice, inSession);
     }
 
     private static bool DrawQuietIconButton(string id, FontAwesomeIcon icon, bool active = false)
@@ -769,10 +842,9 @@ public unsafe class MainWindow : Window, IDisposable
         return clicked;
     }
 
-    private void DrawPrimaryActions(AnoMech.Core.Game.Game game, bool inSession)
+    private void DrawPrimaryActions(AnoMech.Core.Game.Game game, bool inSession, Vector2 actionSize = default)
     {
-        var uiScale = ImGuiHelpers.GlobalScale;
-        var actionSize = new Vector2(140f * uiScale, 32f * uiScale);
+        if (actionSize == default) actionSize = new Vector2(140f, 32f) * ImGuiHelpers.GlobalScale;
         if (!inSession)
             DrawStartButton(game, actionSize);
         else if (RunActive)
@@ -826,13 +898,20 @@ public unsafe class MainWindow : Window, IDisposable
         var selection = Selection;
         var refusal = plugin.Runs.StartRefusal(selection, solo);
         var restart = game.ActiveScenario is { } active && active == _selectedScenario;
-        var label = plugin.Runs.StartWaitingOn != null ? "Waiting to start..." : restart ? "Restart" : "Start";
+        var switchZone = game.Zone is { } loaded && _selectedScenario is { } picked && picked.Phase.Zone != loaded
+            ? picked.Phase.Zone
+            : null;
+        var label = plugin.Runs.StartWaitingOn != null ? "Waiting to start..."
+            : switchZone != null ? $"Switch to {ShortName(switchZone)}"
+            : restart ? "Restart" : "Start";
         ImGui.BeginDisabled(refusal != null);
         if (DrawSemanticButton($"{label}###start", size, StartColor))
             plugin.Runs.Start(selection, solo);
         ImGui.EndDisabled();
         if (refusal != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(refusal);
+        else if (switchZone != null && ImGui.IsItemHovered())
+            ImGui.SetTooltip($"Leaves {game.Zone!.Name} and starts {_selectedScenario!.DisplayName()} in {switchZone.Name}.");
     }
 
     private static bool DrawSemanticButton(string label, Vector2 size, Vector4 color)
@@ -948,7 +1027,7 @@ public unsafe class MainWindow : Window, IDisposable
         if (ImGui.Combo("##waymarks", ref _selectedWaymark, labels, labels.Length))
         {
             _waymarkMemory[_selectedScenario.Phase.Zone] = _selectedWaymark;
-            if (Plugin.Game.World.Map.IsInInstance)
+            if (Plugin.Game.World.Map.IsInInstance && Plugin.Game.Zone == _selectedScenario.Phase.Zone)
                 Plugin.Game.World.PlaceWaymarks(presets[_selectedWaymark].Markers);
         }
     }

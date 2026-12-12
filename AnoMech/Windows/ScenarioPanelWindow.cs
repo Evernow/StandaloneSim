@@ -37,10 +37,13 @@ internal sealed unsafe class ScenarioPanelWindow : Window
 
     internal void Close() => RequestedOpen = false;
 
+    internal void Open() => RequestedOpen = true;
+
     public override void PreOpenCheck()
     {
         IsOpen = RequestedOpen && mainWindow.IsOpen && !mainWindow.IsActuallyCollapsed
-                 && !mainWindow.ShowingMultiplayerSetup && !mainWindow.ShowingOfflineSetup;
+                 && !mainWindow.ShowingMultiplayerSetup && !mainWindow.ShowingOfflineSetup
+                 && !mainWindow.Compact;
     }
 
     public override void PreDraw()
