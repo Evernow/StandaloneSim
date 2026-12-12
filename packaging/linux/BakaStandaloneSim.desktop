@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BakaStandaloneSim
+Comment=Practice FFXIV ultimate mechanics offline
+Exec=BakaStandaloneSim
+Icon=bakastandalonesim
+Categories=Game;
+Terminal=false

@@ -12,8 +12,8 @@ namespace AnoMech.OfflineApp;
 // The app's only loading screen: once the game's window is up it covers the game's picture until
 // the character stands in the inn, so the game's logos and title are never seen. A click closes it
 // early. Over exclusive fullscreen it's never shown: a window over the game knocks it out of
-// fullscreen, so the game draws the loading screen itself once AnoMech is in. Off Windows the game's
-// window isn't one this app can sit on, so the game draws it there too.
+// fullscreen, so the game draws the loading screen itself once AnoMech is in. On Linux the game's
+// window opens late, so a small window shows from the start and moves over the game's once it opens.
 internal sealed class LoadingWindow : Window, IDisposable
 {
     // FFXIV.cfg ScreenMode: 0 windowed, 1 fullscreen, 2 borderless windowed.
@@ -38,6 +38,7 @@ internal sealed class LoadingWindow : Window, IDisposable
     private Task<int?> launch = Task.FromResult<int?>(null);
     private Process? game;
     private nint gameWindow;
+    private X11Game? x11;
     private PixelRect placed;
     private double placedScaling;
 
@@ -55,6 +56,12 @@ internal sealed class LoadingWindow : Window, IDisposable
         ShowInTaskbar = false;
         ShowActivated = false;
         Background = Back;
+        if (!OperatingSystem.IsWindows())
+        {
+            Width = 480;
+            Height = 160;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        }
         screen = new Screen(display);
         Content = screen;
         PointerReleased += (_, _) => Hide();
@@ -63,11 +70,12 @@ internal sealed class LoadingWindow : Window, IDisposable
         timer.Tick += (_, _) => Check();
     }
 
-    // Nothing shows until the game's window is up.
+    // On Windows nothing shows until the game's window is up.
     public void Run()
     {
         launch = Task.Run(start);
         timer.Start();
+        if (!OperatingSystem.IsWindows()) Show();
         Dispatcher.UIThread.MainLoop(finished.Token);
         timer.Stop();
     }
@@ -98,13 +106,21 @@ internal sealed class LoadingWindow : Window, IDisposable
                 return;
             }
         }
-        if (OperatingSystem.IsWindows() && game != null && gameWindow == 0) PlaceOnGame();
+        if (game != null && gameWindow == 0)
+        {
+            if (OperatingSystem.IsWindows()) PlaceOnGame();
+            else PlaceOnLinuxGame();
+        }
         if (gameWindow != 0) FollowGame();
         var step = progress.Step;
         if (step >= LoadingStep.Done || game is { HasExited: true } || elapsed.Elapsed > GiveUp)
         {
             // A click on this screen made it the active window; the game takes its keyboard and mouse back.
-            if (game is { HasExited: false } && game.MainWindowHandle != 0) SetForegroundWindow(game.MainWindowHandle);
+            if (game is { HasExited: false })
+            {
+                if (OperatingSystem.IsWindows() && game.MainWindowHandle != 0) SetForegroundWindow(game.MainWindowHandle);
+                else if (gameWindow != 0) x11?.Activate();
+            }
             Finish();
             return;
         }
@@ -132,13 +148,39 @@ internal sealed class LoadingWindow : Window, IDisposable
         SetWindowPos(handle, above == handle ? 0 : above, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
     }
 
+    // Without an X11 window to find, under a Wayland-only Wine, the small window stays where it is.
+    private void PlaceOnLinuxGame()
+    {
+        x11 ??= X11Game.For(game!.Id);
+        if (x11 == null || !x11.Find()) return;
+        gameWindow = (nint)x11.Window;
+        progress.Reach(LoadingStep.LoadingGraphics);
+        x11.Activate();
+        if (overExclusive)
+        {
+            Hide();
+            return;
+        }
+        FollowGame();
+        if (TryGetPlatformHandle()?.Handle is { } handle) x11.Cover(handle);
+    }
+
     // Over the game's picture, wherever its window is moved or sized while it loads.
     private void FollowGame()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            if (!overExclusive && !x11!.Minimized && x11.Area() is { Width: > 0, Height: > 0 } area) Place(area);
+            return;
+        }
         if (IsIconic(gameWindow) || !GetClientRect(gameWindow, out var client) || client.Right <= 0 || client.Bottom <= 0) return;
         var corner = new NativePoint();
         if (!ClientToScreen(gameWindow, ref corner)) return;
-        var area = new PixelRect(corner.X, corner.Y, client.Right, client.Bottom);
+        Place(new PixelRect(corner.X, corner.Y, client.Right, client.Bottom));
+    }
+
+    private void Place(PixelRect area)
+    {
         // Sized in the units of the monitor this window is on, which change as it moves onto the game's.
         if (area == placed && DesktopScaling == placedScaling) return;
         placed = area;
@@ -169,6 +211,7 @@ internal sealed class LoadingWindow : Window, IDisposable
         timer.Stop();
         finished.Dispose();
         game?.Dispose();
+        x11?.Dispose();
     }
 
     private sealed class Screen(LoadingDisplay display) : Control

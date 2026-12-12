@@ -11,11 +11,11 @@ internal static class AppFolder
 
     // The plugins travel inside the exe; the game loads them from disk, so each launch writes out
     // whatever differs from the copies already here. Returns the folder holding them.
-    public static string Plugins(string name)
+    public static string Plugins(string root, string name)
     {
         var prefix = name + "/";
         var assembly = typeof(AppFolder).Assembly;
-        var folder = Directory.CreateDirectory(Path.Combine(Root, name)).FullName;
+        var folder = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
         var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var resource in assembly.GetManifestResourceNames())
         {

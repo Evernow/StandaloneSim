@@ -66,6 +66,7 @@ internal sealed class OfflinePanel(OfflineSession session)
     // Stands in for the title screen. A window rather than a draw list, so clicks stop here.
     public void DrawCover()
     {
+        session.GameDraws = true;
         if (!session.CoversTitle) return;
         var viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport.Pos);

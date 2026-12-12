@@ -16,10 +16,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: windows-2022
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      version: ${{ steps.version.outputs.version }}
 
     steps:
     - name: Checkout
@@ -61,10 +63,69 @@ jobs:
 
     # One self-contained exe with the plugins inside, so players need no .NET and nothing beside it.
     - name: Build BakaStandaloneSim.exe
-      run: dotnet publish AnoMech.OfflineApp/AnoMech.OfflineApp.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.version.outputs.version }} -o out
+      run: dotnet publish AnoMech.OfflineApp/AnoMech.OfflineApp.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.version.outputs.version }} -o out/windows
 
-    # The exe's update downloads this asset by name.
+    # The same app for Linux, with the same plugins inside: the game runs them under Wine.
+    - name: Build the Linux app
+      run: dotnet publish AnoMech.OfflineApp/AnoMech.OfflineApp.csproj -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:Version=${{ steps.version.outputs.version }} -o out/linux
+
+    - name: Keep the builds
+      uses: actions/upload-artifact@v4
+      with:
+        name: builds
+        path: |
+          out/windows/BakaStandaloneSim.exe
+          out/linux/BakaStandaloneSim
+        if-no-files-found: error
+
+  appimage:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+
+    - name: Get the builds
+      uses: actions/download-artifact@v4
+      with:
+        name: builds
+        path: out
+
+    # The AppImage runtime appimagetool adds needs no FUSE 2 library, which newer distributions drop.
+    - name: Build the AppImage
+      run: |
+        mkdir -p AppDir/usr/bin
+        install -m 755 out/linux/BakaStandaloneSim AppDir/usr/bin/BakaStandaloneSim
+        ln -s usr/bin/BakaStandaloneSim AppDir/AppRun
+        cp packaging/linux/BakaStandaloneSim.desktop AppDir/
+        cp images/icon.png AppDir/bakastandalonesim.png
+        curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+        chmod +x appimagetool
+        ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool AppDir BakaStandaloneSim-x86_64.AppImage
+
+    - name: Keep the AppImage
+      uses: actions/upload-artifact@v4
+      with:
+        name: appimage
+        path: BakaStandaloneSim-x86_64.AppImage
+        if-no-files-found: error
+
+  # Each app's update downloads its asset by name.
+  release:
+    needs: [build, appimage]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+    - name: Get the builds
+      uses: actions/download-artifact@v4
+      with:
+        path: out
+        merge-multiple: true
+
     - name: Publish the release
       run: |
-        if (-not (Test-Path out/BakaStandaloneSim.exe)) { throw 'The build has no BakaStandaloneSim.exe.' }
-        gh release create "v${{ steps.version.outputs.version }}" out/BakaStandaloneSim.exe --target $env:GITHUB_SHA --title "BakaStandaloneSim ${{ steps.version.outputs.version }}" --generate-notes
+        test -f out/windows/BakaStandaloneSim.exe || { echo 'The build has no BakaStandaloneSim.exe.'; exit 1; }
+        test -f out/BakaStandaloneSim-x86_64.AppImage || { echo 'The build has no AppImage.'; exit 1; }
+        gh release create "v${{ needs.build.outputs.version }}" out/windows/BakaStandaloneSim.exe out/BakaStandaloneSim-x86_64.AppImage \
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "BakaStandaloneSim ${{ needs.build.outputs.version }}" --generate-notes

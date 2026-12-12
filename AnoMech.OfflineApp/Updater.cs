@@ -11,7 +11,7 @@ namespace AnoMech.OfflineApp;
 internal static class Updater
 {
     private const string Repository = "Evernow/StandaloneSim";
-    public const string AssetName = AppFolder.Name + ".exe";
+    public static readonly string AssetName = OperatingSystem.IsWindows() ? AppFolder.Name + ".exe" : AppFolder.Name + "-x86_64.AppImage";
     // Another release feed, for trying an update without publishing one.
     private const string FeedVariable = "BAKASTANDALONESIM_UPDATE_FEED";
     public const string UpdatedArgument = "--updated";
@@ -23,14 +23,17 @@ internal static class Updater
 
     public static Version Current { get; } = Normalized(typeof(Updater).Assembly.GetName().Version ?? Unreleased);
 
-    // Whatever the player named it.
-    private static string Exe => Environment.ProcessPath!;
+    // Whatever the player named it. On Linux, the AppImage the app runs from, which its runtime names;
+    // the app itself runs from a read-only copy mounted out of it.
+    private static string Exe => OperatingSystem.IsWindows() ? Environment.ProcessPath! : Environment.GetEnvironmentVariable("APPIMAGE")!;
 
     private static string Replaced => Exe + ReplacedSuffix;
 
     // True when a newer launcher was installed and started; this one should exit.
     public static bool Offer(string title, bool justUpdated)
     {
+        // Off Windows only an AppImage can be replaced.
+        if (string.IsNullOrEmpty(Exe)) return false;
         RemoveReplaced(justUpdated);
         if (Current == Unreleased) return false;
 
@@ -136,6 +139,7 @@ internal static class Updater
     {
         var incoming = Exe + ".new";
         File.Copy(download, incoming, overwrite: true);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(incoming, File.GetUnixFileMode(Exe));
         try
         {
             File.Move(Exe, Replaced, overwrite: true);

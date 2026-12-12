@@ -54,6 +54,9 @@ internal static class OfflineLoadouts
     public static List<OfflineGearset> CombatGearsets(OfflineLocalCharacter character)
         => character.Gearsets.Where(g => JobRow(g.ClassJobId) is { Role: > 0 }).ToList();
 
+    public static byte HighestCombatLevel(OfflineLocalCharacter character)
+        => CombatGearsets(character).Select(g => GearLevel(Sanitize(g))).DefaultIfEmpty((byte)0).Max();
+
     // The gearset picked for this character, else the one it last wore, else its first.
     public static OfflineGearset? ChosenGearset(OfflineLocalCharacter character, OfflineChoice choice)
     {
@@ -91,13 +94,14 @@ internal static class OfflineLoadouts
         }
 
         var appearance = ChosenAppearance(choice, appearances);
+        var customize = appearance?.Customize ?? DefaultCustomize;
         var equipment = Sanitize(set);
         var level = GearLevel(equipment);
         var maxHp = EstimatedMaxHp(level, JobRow(set.ClassJobId) is { Role: 1 });
         var inn = inns[0];
         var summary = $"{JobName(set.ClassJobId)} level {level}, i{set.ItemLevel}, about {maxHp:N0} HP";
-        return new OfflineLoadout(character, ChosenName(choice), set.ClassJobId, level, maxHp, DefaultMaxMp, Attributes(equipment, level), LookFromGearset(set),
-                                  equipment, appearance?.Customize ?? DefaultCustomize, appearance?.Voice ?? DefaultVoice, inn, summary);
+        return new OfflineLoadout(character, ChosenName(choice), set.ClassJobId, level, maxHp, DefaultMaxMp, Attributes(equipment, level), LookFromGearset(set, customize),
+                                  equipment, customize, appearance?.Voice ?? DefaultVoice, inn, summary);
     }
 
     public static ClassJob? JobRow(byte classJobId)
@@ -217,7 +221,7 @@ internal static class OfflineLoadouts
 
     private const byte HeadgearVisible = 0x08, WeaponsVisible = 0x10, VisorEnabled = 0x20;
 
-    private static OfflineLook LookFromGearset(OfflineGearset set)
+    private static OfflineLook LookFromGearset(OfflineGearset set, byte[] customize)
     {
         var look = new OfflineLook
         {
@@ -236,8 +240,23 @@ internal static class OfflineLoadouts
             : main is { ModelSub: not 0 } dual ? Weapon(dual.ModelSub, Dye(set.Stain0[0]), Dye(set.Stain1[0])) : 0;
 
         foreach (var (item, slot) in ArmorSlots)
-            look.Equipment[slot] = Shown(set, item) is { } row ? Armor(row.ModelMain, Dye(set.Stain0[item]), Dye(set.Stain1[item])) : 0;
+            look.Equipment[slot] = Shown(set, item) is { } row && Fits(row, customize)
+                ? Armor(row.ModelMain, Dye(set.Stain0[item]), Dye(set.Stain1[item]))
+                : 0;
         return look;
+    }
+
+    // Gear made for one race or sex has no model for any other body, and the game won't put it on one.
+    private static bool Fits(Item item, byte[] customize)
+    {
+        if (item.EquipRestriction.ValueNullable is not { RowId: > 0 } fit) return true;
+        var race = customize[0] switch
+        {
+            1 => fit.Hyur, 2 => fit.Elezen, 3 => fit.Lalafell, 4 => fit.Miqote,
+            5 => fit.Roegadyn, 6 => fit.AuRa, 7 => fit.Hrothgar, 8 => fit.Viera,
+            _ => true,
+        };
+        return race && (customize[1] == 0 ? fit.Male : fit.Female);
     }
 
     private static Item? Shown(OfflineGearset set, int index)

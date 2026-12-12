@@ -18,6 +18,20 @@ internal sealed unsafe class OpcodeUpdater : IDisposable
 
     internal OpcodeUpdater()
     {
+        // Loaded with the game's first frames, as the offline app does, the version isn't read in yet.
+        if (string.IsNullOrEmpty(Framework.Instance()->GameVersionString)) Plugin.Framework.Update += CheckOnceKnown;
+        else Check();
+    }
+
+    private void CheckOnceKnown(Dalamud.Plugin.Services.IFramework framework)
+    {
+        if (disposed || string.IsNullOrEmpty(Framework.Instance()->GameVersionString)) return;
+        framework.Update -= CheckOnceKnown;
+        Check();
+    }
+
+    private void Check()
+    {
         if (CurrentVersion == Plugin.Config.ZoneFirewallGameVersion)
         {
             Plugin.Log.Information("[OpcodeUpdater] Opcodes are current.");
@@ -63,5 +77,9 @@ internal sealed unsafe class OpcodeUpdater : IDisposable
         }
     }
 
-    public void Dispose() => disposed = true;
+    public void Dispose()
+    {
+        disposed = true;
+        Plugin.Framework.Update -= CheckOnceKnown;
+    }
 }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.ExceptionServices;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using AnoMech.Offline;
 
 namespace AnoMech.OfflineApp;
@@ -10,6 +11,10 @@ internal static class Program
 {
     private const string Title = AppFolder.Name;
     private const string AppModeVariable = "ANOMECH_OFFLINE_APP";
+    private const string OfflineChoicesFile = "offline.json";
+    private const string LoadStateKey = "LoadRequiredState";
+    // Dalamud's PluginLoadState: 0 once drawing is up, 1 from the first framework tick, 2 any time.
+    private const int FrameworkTick = 1;
     private static readonly TimeSpan InjectorTimeout = TimeSpan.FromMinutes(3);
 
     [STAThread]
@@ -38,84 +43,150 @@ internal static class Program
         if (StillRunning(pidFile)) throw new LaunchException($"{Title} is already running.");
         if (!check && Updater.Offer(Title, justUpdated)) return;
 
-        var plugin = Path.Combine(AppFolder.Plugins("plugin"), "AnoMech.dll");
-        if (!File.Exists(plugin)) throw new LaunchException("This build has no AnoMech plugin inside it.");
+        var install = XivLauncherInstall.Find();
+        var gameData = Directory.CreateDirectory(install.GameData).FullName;
 
-        var bootPlugin = Path.Combine(AppFolder.Plugins("boot"), "AnoMechOfflineBoot.dll");
+        var plugin = Path.Combine(AppFolder.Plugins(gameData, "plugin"), "AnoMech.dll");
+        if (!File.Exists(plugin)) throw new LaunchException("This build has no AnoMech plugin inside it.");
+        LoadOnFirstTick(Path.ChangeExtension(plugin, ".json"));
+
+        var bootPlugin = Path.Combine(AppFolder.Plugins(gameData, "boot"), "AnoMechOfflineBoot.dll");
         if (!File.Exists(bootPlugin)) throw new LaunchException("This build has no startup plugin inside it.");
 
-        var install = XivLauncherInstall.Find();
-
-        var progressName = $"AnoMechOffline.Progress.{Environment.ProcessId}";
+        var progressFile = Path.Combine(gameData, $"progress-{Environment.ProcessId}");
         if (check)
         {
-            var planned = Prepare(install, data, plugin, bootPlugin, progressName, out _);
+            var planned = Prepare(install, gameData, plugin, bootPlugin, progressFile, out _);
             File.WriteAllLines(Path.Combine(data, "launch-check.txt"), planned.ArgumentList.Prepend(planned.FileName));
             return;
         }
 
-        using var progress = LoadingProgress.Create(progressName);
+        using var progress = LoadingProgress.Create(progressFile);
         Gui.Start();
         using var window = new LoadingWindow(progress, install.UserFolder, () =>
         {
-            var start = Prepare(install, data, plugin, bootPlugin, progressName, out var logs);
+            var start = Prepare(install, gameData, plugin, bootPlugin, progressFile, out var logs);
             progress.Reach(LoadingStep.StartingDalamud);
-            return Start(start, pidFile, logs);
+            return Start(start, install, progressFile, pidFile, logs);
         });
         window.Run();
         if (window.Failure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
-    private static ProcessStartInfo Prepare(XivLauncherInstall install, string data, string plugin, string bootPlugin, string progressName, out string logs)
+    private static ProcessStartInfo Prepare(XivLauncherInstall install, string data, string plugin, string bootPlugin, string progressFile, out string logs)
     {
         var userFolder = Path.Combine(data, "game-user");
         GameUserData.Copy(install.UserFolder, userFolder);
-        var profile = DalamudProfile.Write(Path.Combine(data, "dalamud"), plugin, bootPlugin, install.DalamudVersion);
+        var profile = DalamudProfile.Write(Path.Combine(data, "dalamud"), install.ForGame(plugin), install.ForGame(bootPlugin), install.DalamudVersion);
+        SeedOfflineChoices(install.PluginConfigs, Path.Combine(data, "dalamud", "pluginConfigs"));
         logs = Directory.CreateDirectory(Path.Combine(data, "logs")).FullName;
 
-        var start = new ProcessStartInfo(Path.Combine(install.Dalamud, "Dalamud.Injector.exe"))
+        string[] arguments =
+        [
+            "launch",
+            "--mode=entrypoint",
+            $"--game={install.ForGame(install.GameExe)}",
+            $"--dalamud-working-directory={install.ForGame(install.Dalamud)}",
+            $"--dalamud-configuration-path={install.ForGame(profile.ConfigurationPath)}",
+            $"--dalamud-plugin-directory={install.ForGame(profile.PluginDirectory)}",
+            $"--dalamud-asset-directory={install.ForGame(install.Assets)}",
+            $"--dalamud-client-language={install.Language}",
+            $"--logpath={install.ForGame(logs)}",
+            // No login, and every lobby address on this PC.
+            "--fake-arguments",
+            "--",
+            $"UserPath={install.ForGame(userFolder)}",
+        ];
+        var environment = new Dictionary<string, string>
+        {
+            ["DALAMUD_RUNTIME"] = install.ForGame(install.Runtime),
+            ["DOTNET_ROOT"] = install.ForGame(install.Runtime),
+            [AppModeVariable] = install.ForGame(userFolder),
+            [LoadingProgress.Variable] = install.ForGame(progressFile),
+        };
+        var injector = Path.Combine(install.Dalamud, "Dalamud.Injector.exe");
+        if (install.Wine != null)
+            return OwnWinePrefix.For(install.Wine, Path.Combine(data, "wineprefix"))
+                .Start(injector, arguments, environment, install.Dalamud, Path.Combine(logs, "injector-output.log"));
+
+        var start = new ProcessStartInfo(injector)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             WorkingDirectory = install.Dalamud,
         };
-        foreach (var argument in new[]
-                 {
-                     "launch",
-                     "--mode=entrypoint",
-                     $"--game={install.GameExe}",
-                     $"--dalamud-working-directory={install.Dalamud}",
-                     $"--dalamud-configuration-path={profile.ConfigurationPath}",
-                     $"--dalamud-plugin-directory={profile.PluginDirectory}",
-                     $"--dalamud-asset-directory={install.Assets}",
-                     $"--dalamud-client-language={install.Language}",
-                     $"--logpath={logs}",
-                     // No login, and every lobby address on this PC.
-                     "--fake-arguments",
-                     "--",
-                     $"UserPath={userFolder}",
-                 })
-            start.ArgumentList.Add(argument);
-        start.Environment["DALAMUD_RUNTIME"] = install.Runtime;
-        start.Environment["DOTNET_ROOT"] = install.Runtime;
-        start.Environment[AppModeVariable] = userFolder;
-        start.Environment[LoadingProgress.Variable] = progressName;
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        foreach (var (key, value) in environment) start.Environment[key] = value;
         return start;
     }
 
-    // The game's process id, once Dalamud's injector has opened it.
-    private static int? Start(ProcessStartInfo start, string pidFile, string logs)
+    // Dalamud loads AnoMech once the game first draws, which the game takes its time to do; from the
+    // game's first tick AnoMech loads while that goes on, and waits for the title screen itself.
+    private static void LoadOnFirstTick(string manifest)
     {
-        using var injector = Process.Start(start) ?? throw new LaunchException("Dalamud's injector didn't start.");
-        var output = injector.StandardOutput.ReadToEndAsync();
-        if (!injector.WaitForExit(InjectorTimeout))
-            throw new LaunchException($"The game didn't open in time. Details are in {logs}.");
-        if (injector.ExitCode != 0)
-            throw new LaunchException($"The game couldn't be started (Dalamud injector exit code {injector.ExitCode}). Details are in {logs}.");
-        var pid = GamePid(output.Result);
+        if (JsonNode.Parse(File.ReadAllText(manifest)) is not JsonObject json) return;
+        if (json[LoadStateKey]?.GetValue<int>() == FrameworkTick) return;
+        json[LoadStateKey] = FrameworkTick;
+        File.WriteAllText(manifest, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // The first time, offline mode starts from the choices made in the game's own AnoMech, so it
+    // picks the character the player already chose there.
+    private static void SeedOfflineChoices(string from, string to)
+    {
+        var source = Path.Combine(from, "AnoMech", OfflineChoicesFile);
+        var target = Path.Combine(to, "AnoMech", OfflineChoicesFile);
+        if (File.Exists(target) || !File.Exists(source)) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    // The game's process id, once Dalamud's injector has opened it.
+    private static int? Start(ProcessStartInfo start, XivLauncherInstall install, string progressFile, string pidFile, string logs)
+    {
+        var gamesBefore = install.Wine != null ? LinuxGame.Running() : new HashSet<int>();
+        var injector = Process.Start(start) ?? throw new LaunchException("Dalamud's injector didn't start.");
+        int? pid;
+        if (install.Wine == null)
+        {
+            using (injector)
+            {
+                var output = injector.StandardOutput.ReadToEndAsync();
+                if (!injector.WaitForExit(InjectorTimeout))
+                    throw new LaunchException($"The game didn't open in time. Details are in {logs}.");
+                if (injector.ExitCode != 0)
+                    throw new LaunchException($"The game couldn't be started (Dalamud injector exit code {injector.ExitCode}). Details are in {logs}.");
+                pid = GamePid(output.Result);
+            }
+        }
+        else
+        {
+            // Inside a container the process stays until the game closes; only the injector's end is waited for.
+            var exit = Task.Run(() => InjectorExit(injector));
+            if (!exit.Wait(InjectorTimeout))
+                throw new LaunchException($"The game didn't open in time. Details are in {logs}.");
+            if (exit.Result != 0)
+                throw new LaunchException($"The game couldn't be started (Dalamud injector exit code {exit.Result}). Details are in {logs}.");
+            // The injector reports Wine's own id for the game, not Linux's.
+            pid = LinuxGame.Find(LoadingProgress.Variable, install.ForGame(progressFile), gamesBefore);
+        }
         if (pid is { } id) File.WriteAllText(pidFile, id.ToString(CultureInfo.InvariantCulture));
         return pid;
+    }
+
+    private static int InjectorExit(Process wrapper)
+    {
+        while (wrapper.StandardOutput.ReadLine() is { } line)
+            if (line.StartsWith(Wine.InjectorExitMarker, StringComparison.Ordinal)
+                && int.TryParse(line.AsSpan(Wine.InjectorExitMarker.Length), out var code))
+                return code;
+        wrapper.WaitForExit();
+        return wrapper.ExitCode;
     }
 
     private static int? GamePid(string injectorOutput)
@@ -136,7 +207,8 @@ internal static class Program
         try
         {
             using var process = Process.GetProcessById(pid);
-            return process.ProcessName.Equals("ffxiv_dx11", StringComparison.OrdinalIgnoreCase);
+            // Under Wine the name keeps its ".exe".
+            return process.ProcessName.StartsWith("ffxiv_dx11", StringComparison.OrdinalIgnoreCase);
         }
         catch (ArgumentException)
         {

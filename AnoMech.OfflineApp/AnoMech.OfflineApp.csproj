@@ -13,6 +13,11 @@
     <BootOutput>$(MSBuildThisFileDirectory)..\AnoMech.OfflineBoot\bin\x64\$(Configuration)\</BootOutput>
   </PropertyGroup>
 
+  <!-- Linux's ICU library isn't on every system, and the app's text is English only. -->
+  <PropertyGroup Condition="$(RuntimeIdentifier.StartsWith('linux'))">
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
   <ItemGroup>
     <Compile Include="..\AnoMech\Offline\LoadingProgress.cs" Link="LoadingProgress.cs" />
   </ItemGroup>

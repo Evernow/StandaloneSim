@@ -69,6 +69,7 @@ internal sealed unsafe class OfflineSession : IDisposable
 
     private readonly Action openMainWindow;
     private List<OfflineLocalCharacter>? characters;
+    private OfflineLocalCharacter? defaultCharacter;
     private List<OfflineAppearance>? appearances;
     private int unusable;
     private (OfflineLoadout? Loadout, string Error)? selection;
@@ -108,8 +109,11 @@ internal sealed unsafe class OfflineSession : IDisposable
         OfflinePhase.Failed => LoadingStep.Done,
         OfflinePhase.Starting => LoadingStep.EnteringInn,
         OfflinePhase.InWorld => CoversTitle ? LoadingStep.Arriving : LoadingStep.Done,
-        _ => OffersMenu ? LoadingStep.Done : LoadingStep.LoadingAnoMech,
+        // Loaded with the game's first frames, AnoMech is ready long before the game first draws.
+        _ => OffersMenu ? LoadingStep.Done : GameDraws ? LoadingStep.LoadingAnoMech : LoadingStep.LoadingGraphics,
     };
+
+    public bool GameDraws { get; set; }
 
     // Over the cover: only when the app isn't on its way into the inn.
     public bool OffersMenu => Phase == OfflinePhase.Idle && !exitAfterReturn
@@ -132,7 +136,6 @@ internal sealed unsafe class OfflineSession : IDisposable
         Plugin.PluginInterface.ActivePluginsChanged += OnPluginsChanged;
 
         if (OfflineProcessState.Tainted) Resume();
-        OfflineApp.ReachLoading(LoadingStep.LoadingAnoMech);
     }
 
     public void Dispose()
@@ -198,6 +201,13 @@ internal sealed unsafe class OfflineSession : IDisposable
         var all = OfflineGameFiles.ScanCharacters();
         characters = all.Where(c => OfflineLoadouts.CombatGearsets(c).Count > 0).ToList();
         unusable = all.Count - characters.Count;
+        // Retainer and crafting alts are often the last ones logged in, so the strongest character comes
+        // first, and among equals the one played last.
+        defaultCharacter = characters.OrderByDescending(OfflineLoadouts.HighestCombatLevel).FirstOrDefault();
+        var skipped = all.Except(characters).Select(c => $"{c.Key} ({c.GearsetProblem ?? "no combat gearset"})");
+        DiagnosticLog.Info($"[Offline] {characters.Count} of {all.Count} characters can go offline; default "
+                           + (defaultCharacter is { } pick ? $"{pick.Key}, level {OfflineLoadouts.HighestCombatLevel(pick)}, played {pick.LastPlayed:u}" : "none")
+                           + $". Skipped: {string.Join(", ", skipped)}.");
         appearances = OfflineGameFiles.ScanAppearances();
         SelectionChanged();
     }
@@ -230,7 +240,7 @@ internal sealed unsafe class OfflineSession : IDisposable
     }
 
     public OfflineLocalCharacter? SelectedCharacter
-        => Characters.FirstOrDefault(c => c.Key == Store.SelectedKey) ?? Characters.FirstOrDefault();
+        => Characters.FirstOrDefault(c => c.Key == Store.SelectedKey) ?? defaultCharacter;
 
     public OfflineLoadout? SelectedLoadout(out string error)
     {
