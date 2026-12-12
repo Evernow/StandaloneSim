@@ -2,8 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>BakaStandaloneSim</AssemblyName>
@@ -16,6 +15,12 @@
 
   <ItemGroup>
     <Compile Include="..\AnoMech\Offline\LoadingProgress.cs" Link="LoadingProgress.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
   </ItemGroup>
 
   <!-- The built plugins travel inside the exe, which writes them out for the game (AppFolder.Plugins).

@@ -17,8 +17,6 @@ internal static class Program
     {
         // --check does everything but start the game, and records what it would have run.
         var check = args.Contains("--check");
-        Application.EnableVisualStyles();
-        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         try
         {
             Run(check, args.Contains(Updater.UpdatedArgument));
@@ -28,7 +26,7 @@ internal static class Program
         {
             var message = e is LaunchException ? e.Message : $"{e.GetType().Name}: {e.Message}";
             if (check) File.WriteAllText(Path.Combine(AppFolder.Root, "launch-check.txt"), message);
-            else MessageBox.Show(message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            else Dialogs.Error(Title, message);
             return 1;
         }
     }
@@ -57,13 +55,14 @@ internal static class Program
         }
 
         using var progress = LoadingProgress.Create(progressName);
+        Gui.Start();
         using var window = new LoadingWindow(progress, install.UserFolder, () =>
         {
             var start = Prepare(install, data, plugin, bootPlugin, progressName, out var logs);
             progress.Reach(LoadingStep.StartingDalamud);
             return Start(start, pidFile, logs);
         });
-        Application.Run(window);
+        window.Run();
         if (window.Failure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
     }
 

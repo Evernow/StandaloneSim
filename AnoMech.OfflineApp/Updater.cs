@@ -37,10 +37,8 @@ internal static class Updater
         var release = Latest();
         if (release == null || release.Version <= Current) return false;
 
-        var answer = MessageBox.Show(
-            $"{AppFolder.Name} {Show(release.Version)} is available. You have {Show(Current)}.\n\nUpdate now?",
-            title, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-        if (answer != DialogResult.Yes) return false;
+        if (!Dialogs.Ask(title, $"{AppFolder.Name} {Show(release.Version)} is available. You have {Show(Current)}.\n\nUpdate now?"))
+            return false;
 
         var staging = Path.Combine(AppFolder.Root, "update");
         try
@@ -55,8 +53,7 @@ internal static class Updater
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException
                                       or OperationCanceledException or UpdateException)
         {
-            MessageBox.Show($"The update couldn't be installed: {e.Message}\n\n{AppFolder.Name} {Show(Current)} will start instead.",
-                title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Dialogs.Warning(title, $"The update couldn't be installed: {e.Message}\n\n{AppFolder.Name} {Show(Current)} will start instead.");
             return false;
         }
         finally

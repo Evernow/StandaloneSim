@@ -1,39 +1,45 @@
 using System.Diagnostics;
-using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using AnoMech.Offline;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace AnoMech.OfflineApp;
 
 // The app's only loading screen: once the game's window is up it covers the game's picture until
 // the character stands in the inn, so the game's logos and title are never seen. A click closes it
 // early. Over exclusive fullscreen it's never shown: a window over the game knocks it out of
-// fullscreen, so the game draws the loading screen itself once AnoMech is in.
-internal sealed class LoadingWindow : Form
+// fullscreen, so the game draws the loading screen itself once AnoMech is in. Off Windows the game's
+// window isn't one this app can sit on, so the game draws it there too.
+internal sealed class LoadingWindow : Window, IDisposable
 {
     // FFXIV.cfg ScreenMode: 0 windowed, 1 fullscreen, 2 borderless windowed.
     private const string ExclusiveFullscreen = "1";
     private const int OwnerIndex = -8;
-    private static readonly Color Background = Color.FromArgb(14, 14, 16);
-    private static readonly Color Track = Color.FromArgb(48, 48, 54);
-    private static readonly Color Fill = Color.FromArgb(214, 178, 94);
-    private static readonly Color Dim = Color.FromArgb(150, 150, 158);
+    private const double PixelsPerPoint = 96.0 / 72;
+    private static readonly IBrush Back = new SolidColorBrush(Color.FromRgb(14, 14, 16));
+    private static readonly IBrush Track = new SolidColorBrush(Color.FromRgb(48, 48, 54));
+    private static readonly IBrush Fill = new SolidColorBrush(Color.FromRgb(214, 178, 94));
+    private static readonly IBrush Dim = new SolidColorBrush(Color.FromRgb(150, 150, 158));
     private static readonly TimeSpan GiveUp = TimeSpan.FromMinutes(3);
 
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 33 };
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    private readonly CancellationTokenSource finished = new();
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
     private readonly LoadingProgress progress;
     private readonly LoadingDisplay display = new();
+    private readonly Screen screen;
     private readonly string gameConfig;
     private readonly Func<int?> start;
     private readonly bool overExclusive;
-    private readonly Font title = new("Segoe UI Semibold", 20);
-    private readonly Font detail = new("Segoe UI", 11);
     private Task<int?> launch = Task.FromResult<int?>(null);
     private Process? game;
     private nint gameWindow;
-    private bool overGame;
-    private float fraction;
+    private PixelRect placed;
+    private double placedScaling;
 
     public Exception? Failure { get; private set; }
 
@@ -43,30 +49,33 @@ internal sealed class LoadingWindow : Form
         this.start = start;
         gameConfig = Path.Combine(gameUserFolder, "FFXIV.cfg");
         overExclusive = Setting("ScreenMode") == ExclusiveFullscreen;
-        Text = AppFolder.Name;
-        FormBorderStyle = FormBorderStyle.None;
-        StartPosition = FormStartPosition.Manual;
+        Title = AppFolder.Name;
+        WindowDecorations = WindowDecorations.None;
+        CanResize = false;
         ShowInTaskbar = false;
-        BackColor = Background;
-        DoubleBuffered = true;
-        Click += (_, _) => Hide();
-
+        ShowActivated = false;
+        Background = Back;
+        screen = new Screen(display);
+        Content = screen;
+        PointerReleased += (_, _) => Hide();
+        Closed += (_, _) => finished.Cancel();
         // Hidden or not, this keeps running until the launch has finished, so a failure is reported.
         timer.Tick += (_, _) => Check();
     }
 
-    protected override bool ShowWithoutActivation => true;
-
     // Nothing shows until the game's window is up.
-    protected override void SetVisibleCore(bool value)
+    public void Run()
     {
-        if (value && !IsHandleCreated)
-        {
-            CreateHandle();
-            launch = Task.Run(start);
-            timer.Start();
-        }
-        base.SetVisibleCore(value && overGame);
+        launch = Task.Run(start);
+        timer.Start();
+        Dispatcher.UIThread.MainLoop(finished.Token);
+        timer.Stop();
+    }
+
+    private void Finish()
+    {
+        finished.Cancel();
+        if (IsVisible) Close();
     }
 
     private void Check()
@@ -74,7 +83,7 @@ internal sealed class LoadingWindow : Form
         if (launch.IsFaulted)
         {
             Failure = launch.Exception!.InnerException;
-            Close();
+            Finish();
             return;
         }
         if (launch.IsCompleted && game == null && launch.Result is { } pid)
@@ -85,22 +94,22 @@ internal sealed class LoadingWindow : Form
             }
             catch (ArgumentException)
             {
-                Close();
+                Finish();
                 return;
             }
         }
-        if (game != null && gameWindow == 0) PlaceOnGame();
+        if (OperatingSystem.IsWindows() && game != null && gameWindow == 0) PlaceOnGame();
         if (gameWindow != 0) FollowGame();
         var step = progress.Step;
         if (step >= LoadingStep.Done || game is { HasExited: true } || elapsed.Elapsed > GiveUp)
         {
             // A click on this screen made it the active window; the game takes its keyboard and mouse back.
             if (game is { HasExited: false } && game.MainWindowHandle != 0) SetForegroundWindow(game.MainWindowHandle);
-            Close();
+            Finish();
             return;
         }
-        fraction = display.Update(step);
-        Invalidate();
+        screen.Fraction = display.Update(step);
+        screen.InvalidateVisual();
     }
 
     private void PlaceOnGame()
@@ -112,23 +121,32 @@ internal sealed class LoadingWindow : Form
         // A game that isn't the active window loads its title screen a step at a time, minutes long.
         SetForegroundWindow(gameWindow);
         if (overExclusive) return;
-        // Owned by the game: just above it, under every other window, and minimized with it.
-        SetWindowLongPtr(Handle, OwnerIndex, gameWindow);
         FollowGame();
-        overGame = true;
         Show();
+        // Owned by the game: just above it, under every other window, and minimized with it. Avalonia
+        // sets its own owner when showing, so this comes after, and an owner set on a window already
+        // showing doesn't move it above the game by itself.
+        if (TryGetPlatformHandle()?.Handle is not { } handle) return;
+        SetWindowLongPtr(handle, OwnerIndex, gameWindow);
+        var above = GetWindow(gameWindow, PreviousWindow);
+        SetWindowPos(handle, above == handle ? 0 : above, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
     }
 
     // Over the game's picture, wherever its window is moved or sized while it loads.
     private void FollowGame()
     {
         if (IsIconic(gameWindow) || !GetClientRect(gameWindow, out var client) || client.Right <= 0 || client.Bottom <= 0) return;
-        var corner = new Point();
+        var corner = new NativePoint();
         if (!ClientToScreen(gameWindow, ref corner)) return;
-        var area = new Rectangle(corner.X, corner.Y, client.Right, client.Bottom);
-        if (Bounds != area) Bounds = area;
+        var area = new PixelRect(corner.X, corner.Y, client.Right, client.Bottom);
+        // Sized in the units of the monitor this window is on, which change as it moves onto the game's.
+        if (area == placed && DesktopScaling == placedScaling) return;
+        placed = area;
+        placedScaling = DesktopScaling;
+        Position = area.Position;
+        Width = area.Width / DesktopScaling;
+        Height = area.Height / DesktopScaling;
     }
-
 
     private string? Setting(string name)
     {
@@ -146,52 +164,40 @@ internal sealed class LoadingWindow : Form
         return null;
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    public void Dispose()
     {
-        var g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-        var scale = DeviceDpi / 96f;
-        var barWidth = Math.Min(ClientSize.Width * 0.6f, 460 * scale);
-        var barHeight = 6 * scale;
-        var centre = new PointF(ClientSize.Width / 2f, ClientSize.Height / 2f);
-
-        var heading = "Loading AnoMech";
-        var size = g.MeasureString(heading, title);
-        using (var white = new SolidBrush(Color.White))
-            g.DrawString(heading, title, white, centre.X - size.Width / 2, centre.Y - size.Height - 14 * scale);
-
-        var bar = new RectangleF(centre.X - barWidth / 2, centre.Y, barWidth, barHeight);
-        using (var track = new SolidBrush(Track)) FillRounded(g, track, bar);
-        using (var fill = new SolidBrush(Fill)) FillRounded(g, fill, bar with { Width = Math.Max(barHeight, barWidth * fraction) });
-
-        var step = display.Step;
-        var line = $"{LoadingProgress.Label(step)}…  {LoadingProgress.Number(step)} of {LoadingProgress.Steps}";
-        var lineSize = g.MeasureString(line, detail);
-        using var dim = new SolidBrush(Dim);
-        g.DrawString(line, detail, dim, centre.X - lineSize.Width / 2, bar.Bottom + 12 * scale);
+        timer.Stop();
+        finished.Dispose();
+        game?.Dispose();
     }
 
-    private static void FillRounded(Graphics g, Brush brush, RectangleF r)
+    private sealed class Screen(LoadingDisplay display) : Control
     {
-        var d = r.Height;
-        using var path = new GraphicsPath();
-        path.AddArc(r.Left, r.Top, d, d, 90, 180);
-        path.AddArc(r.Right - d, r.Top, d, d, 270, 180);
-        path.CloseFigure();
-        g.FillPath(brush, path);
-    }
+        public float Fraction { get; set; }
 
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
+        public override void Render(DrawingContext context)
         {
-            timer.Dispose();
-            title.Dispose();
-            detail.Dispose();
-            game?.Dispose();
+            var size = Bounds.Size;
+            context.FillRectangle(Back, new Rect(size));
+            var barWidth = Math.Min(size.Width * 0.6, 460);
+            const double barHeight = 6;
+            var centre = new Point(size.Width / 2, size.Height / 2);
+
+            var heading = Text("Loading AnoMech", 20, FontWeight.SemiBold, Brushes.White);
+            context.DrawText(heading, new Point(centre.X - heading.Width / 2, centre.Y - heading.Height - 14));
+
+            var bar = new Rect(centre.X - barWidth / 2, centre.Y, barWidth, barHeight);
+            context.DrawRectangle(Track, null, new RoundedRect(bar, barHeight / 2));
+            context.DrawRectangle(Fill, null, new RoundedRect(bar.WithWidth(Math.Max(barHeight, barWidth * Fraction)), barHeight / 2));
+
+            var step = display.Step;
+            var line = Text($"{LoadingProgress.Label(step)}…  {LoadingProgress.Number(step)} of {LoadingProgress.Steps}", 11, FontWeight.Normal, Dim);
+            context.DrawText(line, new Point(centre.X - line.Width / 2, bar.Bottom + 12));
         }
-        base.Dispose(disposing);
+
+        private static FormattedText Text(string text, double points, FontWeight weight, IBrush brush)
+            => new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+                   new Typeface(FontFamily.Default, FontStyle.Normal, weight), points * PixelsPerPoint, brush);
     }
 
     [DllImport("user32.dll")]
@@ -200,18 +206,35 @@ internal sealed class LoadingWindow : Form
     [DllImport("user32.dll")]
     private static extern bool IsIconic(nint window);
 
+    private const uint PreviousWindow = 3;
+    private const uint NoSize = 0x0001;
+    private const uint NoMove = 0x0002;
+    private const uint NoActivate = 0x0010;
+
+    [DllImport("user32.dll")]
+    private static extern nint GetWindow(nint window, uint relation);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
     private static extern nint SetWindowLongPtr(nint window, int index, nint value);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Rect
+    private struct NativeRect
     {
         public int Left, Top, Right, Bottom;
     }
 
-    [DllImport("user32.dll")]
-    private static extern bool GetClientRect(nint window, out Rect rect);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X, Y;
+    }
 
     [DllImport("user32.dll")]
-    private static extern bool ClientToScreen(nint window, ref Point point);
+    private static extern bool GetClientRect(nint window, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool ClientToScreen(nint window, ref NativePoint point);
 }
