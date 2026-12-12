@@ -25,12 +25,17 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private readonly HashSet<(ushort Vendor, ushort Product)> silent = [];
 
     private readonly DlssSkip? dlss;
+    private readonly TitleMusicMute? titleMusic;
 
     public Plugin(IGameInteropProvider interop, IPluginLog log)
     {
         this.log = log;
         var userFolder = Environment.GetEnvironmentVariable("ANOMECH_OFFLINE_APP");
-        if (!string.IsNullOrEmpty(userFolder)) dlss = new DlssSkip(interop, log, userFolder);
+        if (!string.IsNullOrEmpty(userFolder))
+        {
+            dlss = new DlssSkip(interop, log, userFolder);
+            titleMusic = new TitleMusicMute(interop);
+        }
         using (var progress = AnoMech.Offline.LoadingProgress.Open()) progress?.Reach(AnoMech.Offline.LoadingStep.StartingGame);
         NativeLibrary.Load("hid.dll");
         hook = interop.HookFromSymbol<GetProductStringDelegate>("hid.dll", "HidD_GetProductString", Detour);
@@ -40,6 +45,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     public void Dispose()
     {
         dlss?.Dispose();
+        titleMusic?.Dispose();
         hook.Dispose();
     }
 
