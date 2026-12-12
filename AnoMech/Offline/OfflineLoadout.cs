@@ -45,7 +45,9 @@ internal static class OfflineLoadouts
     private const byte DefaultVoice = 1;
     private const uint DefaultMaxMp = 10000;
     private const int AttributeCount = 74;
-    private const int SkillSpeed = 45, SpellSpeed = 46;
+    private const int SkillSpeed = 45, SpellSpeed = 46, Haste = 47;
+    // The server's haste with no haste buff; the game scales every recast and cast time by it.
+    private const int NoHaste = 100;
 
     // RaptureGearsetModule.GearsetItemIndex -> DrawDataContainer.EquipmentSlot.
     private static readonly (int Item, int Slot)[] ArmorSlots =
@@ -149,8 +151,8 @@ internal static class OfflineLoadouts
         return IsKnownLevel(level) ? level : (byte)1;
     }
 
-    // Only skill and spell speed change what the game does offline (the GCD), so only those carry
-    // the level's base value; the rest is what the gear and materia give.
+    // Only skill and spell speed and haste change what the game does offline (recasts and cast
+    // times), so only those carry their base values; the rest is what the gear and materia give.
     private static int[] Attributes(OfflineGearset set, byte level)
     {
         var attributes = new int[AttributeCount];
@@ -178,6 +180,7 @@ internal static class OfflineLoadouts
         var baseSpeed = Plugin.DataManager.GetExcelSheet<ParamGrow>().GetRowOrDefault(level)?.BaseSpeed ?? 0;
         attributes[SkillSpeed] += baseSpeed;
         attributes[SpellSpeed] += baseSpeed;
+        attributes[Haste] = NoHaste;
         return attributes;
     }
 
