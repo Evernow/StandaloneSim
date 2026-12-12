@@ -4,12 +4,17 @@ Basically lets you practice AnoMech without logging in. You can do it even witho
 
 ## What you need
 
-- Windows
-- XIVLauncher, and you've launched the game with it at least once since the last patch
+- Windows or Linux
+- XIVLauncher (XIVLauncher.Core on Linux), and you've launched the game with it at least once since the last patch
 
 ## How to use it
 
-Download `BakaStandaloneSim.exe` from Releases on the right and run it. Shouldn't matter where you put it.
+Download the latest one for your system and run it:
+
+- **Windows:** [BakaStandaloneSim.exe](https://github.com/Evernow/StandaloneSim/releases/latest/download/BakaStandaloneSim.exe)
+- **Linux:** [BakaStandaloneSim-x86_64.AppImage](https://github.com/Evernow/StandaloneSim/releases/latest/download/BakaStandaloneSim-x86_64.AppImage), make it executable (`chmod +x`) first
+
+Shouldn't matter where you put it.
 
 Every time it launches it checks for a newer version and asks if you want to update.
 
@@ -17,4 +22,4 @@ Your normal game can stay open while you use it.
 
 ## Your stuff
 
-It only reads your game settings and characters, it never changes them. It makes its own copy and keeps everything in `%LOCALAPPDATA%\BakaStandaloneSim`.
+It only reads your game settings and characters, it never changes them. It makes its own copy and keeps everything in `%LOCALAPPDATA%\BakaStandaloneSim` on Windows, or `~/.local/share/BakaStandaloneSim` on Linux.
