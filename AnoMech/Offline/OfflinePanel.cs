@@ -20,7 +20,7 @@ internal sealed class OfflinePanel(OfflineSession session)
     private const string BuiltInLook = "Default Midlander";
     private const string LeaveMenu = "offline-leave-menu", ExitMenu = "offline-exit-menu";
     private const string RestartLabel = "Restart game", ReturnLabel = "Return to title";
-    private const string ExitLabel = "Exit game", ChangeLabel = "Change character";
+    private const string ExitLabel = "Exit game", ChangeLabel = "Switch job / character";
     private const string CoverText = "Loading...";
     private const float CoverMenuWidth = 480f;
     private const string LoadingHeading = "Loading AnoMech";
