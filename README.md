@@ -1,6 +1,6 @@
 # BakaStandaloneSim
 
-Basically lets you practice AnoMech without logging in. You can do it even without a subscription since it launches an offline disconnected game client that has nothing to do with Square Enix. You run the exe, the game opens straight into an inn with your character, and you can practice whatever you want.
+Basically lets you practice AnoMech without logging in. It launches an offline disconnected game client that has nothing to do with Square Enix, although you must have purchased the game and have the client updated to work with Dalamud. You never connect to any Square Enix server, you are basically running a local server emulator. You run the exe, the game opens straight into an inn with your character, and you can practice whatever you want.
 
 ## What you need
 
