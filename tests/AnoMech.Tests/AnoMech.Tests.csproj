@@ -12,6 +12,11 @@
     <ProjectReference Include="../../AnoMech/AnoMech.csproj" />
   </ItemGroup>
 
+  <!-- The launcher's release-feed reading has no GUI or game in it, so it's tested from here. -->
+  <ItemGroup>
+    <Compile Include="../../AnoMech.OfflineApp/ReleaseFeed.cs" Link="OfflineApp/ReleaseFeed.cs" />
+  </ItemGroup>
+
   <!-- The plugin references these with Private=false because Dalamud supplies them in game; the
        test host has no Dalamud, so they're copied next to the tests instead. -->
   <ItemGroup>

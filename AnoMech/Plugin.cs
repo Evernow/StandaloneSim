@@ -103,7 +103,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 #endif
 
             if (Config.OpenSimMenuOnInn && ZoneControl.IsInInn())
-                MainWindow.IsOpen = true;
+                MainWindow.OpenForInn();
 
             StartOffline();
 
@@ -331,7 +331,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             return;
         }
         if (Config.OpenSimMenuOnInn)
-            MainWindow.IsOpen = true;
+            MainWindow.OpenForInn();
     }
 
     private void OnLogout(int type, int code) => ZoneControl.NoteLogout(type, code);

@@ -23,9 +23,33 @@ internal sealed class RunController
         this.multiplayer = multiplayer;
     }
 
-    public string? StartWaitingOn => startWait.WaitingOn;
+    // Another zone's scenario: started once the leave is back in the inn.
+    private (ScenarioSelection Selection, bool Solo, long GiveUpAt)? pendingSwitch;
+    private const long SwitchTimeoutMs = 30_000;
 
-    public void Tick() => startWait.Tick();
+    public string? StartWaitingOn => pendingSwitch != null ? "the inn" : startWait.WaitingOn;
+
+    public void Tick()
+    {
+        TickSwitch();
+        startWait.Tick();
+    }
+
+    private void TickSwitch()
+    {
+        if (pendingSwitch is not { } pending) return;
+        if (!game.World.Map.IsInInstance
+            && (ZoneControl.StartBlockedReason(out var settling) == null || settling != null))
+        {
+            pendingSwitch = null;
+            Start(pending.Selection, pending.Solo);
+        }
+        else if (System.Environment.TickCount64 > pending.GiveUpAt)
+        {
+            pendingSwitch = null;
+            Plugin.Log.Warning($"Switch to {pending.Selection.Scenario.Name} dropped: {ZoneControl.StartBlockedReason() ?? "still in the instance"}.");
+        }
+    }
 
     public string? StartRefusal(ScenarioSelection? selection, bool solo)
     {
@@ -50,6 +74,12 @@ internal sealed class RunController
             Plugin.Log.Warning(refusal);
             return;
         }
+        // A start can't enter another zone from inside one.
+        if (game.Zone is { } loaded && loaded != selection!.Scenario.Phase.Zone)
+        {
+            Switch(selection, solo);
+            return;
+        }
         var party = new LocalPartyProvider { RoleOverride = selection!.RoleOverride, Solo = solo };
         var p = new RunScenarioParams(selection.Scenario, party, solo ? null : selection.Strat, selection.Waymark, selection.Seed);
         ZoneControl.EndSpeedBuffs();
@@ -62,8 +92,15 @@ internal sealed class RunController
         game.EnterAndStart(p, SessionMode.Local);
     }
 
+    private void Switch(ScenarioSelection selection, bool solo)
+    {
+        Leave();
+        pendingSwitch = (selection, solo, System.Environment.TickCount64 + SwitchTimeoutMs);
+    }
+
     public void Reset()
     {
+        pendingSwitch = null;
         startWait.Cancel();
         if (!multiplayer.RequestReset())
             game.Reset();
@@ -71,6 +108,7 @@ internal sealed class RunController
 
     public void Leave()
     {
+        pendingSwitch = null;
         startWait.Cancel();
         if (!game.World.Map.IsInInstance) return;
         if (!multiplayer.RequestLeaveInstance())

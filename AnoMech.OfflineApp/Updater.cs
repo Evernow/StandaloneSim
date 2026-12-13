@@ -37,10 +37,12 @@ internal static class Updater
         RemoveReplaced(justUpdated);
         if (Current == Unreleased) return false;
 
-        var release = Latest();
-        if (release == null || release.Version <= Current) return false;
+        var offer = Lookup();
+        if (offer == null) return false;
+        var release = offer.Newest;
+        var asset = release.Asset!;
 
-        if (!Dialogs.Ask(title, $"{AppFolder.Name} {Show(release.Version)} is available. You have {Show(Current)}.\n\nUpdate now?"))
+        if (!Dialogs.AskUpdate(title, $"{AppFolder.Name} {Show(release.Version)} is available. You have {Show(Current)}.\n\nUpdate now?", offer, Current))
             return false;
 
         var staging = Path.Combine(AppFolder.Root, "update");
@@ -49,7 +51,7 @@ internal static class Updater
             if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
             Directory.CreateDirectory(staging);
             var download = Path.Combine(staging, AssetName);
-            if (!UpdateWindow.Run(title, $"Downloading {AppFolder.Name} {Show(release.Version)}…", (progress, cancel) => Download(release, download, progress, cancel)))
+            if (!UpdateWindow.Run(title, $"Downloading {AppFolder.Name} {Show(release.Version)}…", (progress, cancel) => Download(asset, download, progress, cancel)))
                 return false;
             Install(download);
         }
@@ -74,40 +76,32 @@ internal static class Updater
         return true;
     }
 
-    private static Release? Latest()
+    private static UpdateOffer? Lookup()
     {
         try
         {
             using var client = Client(LookupTimeout);
-            var feed = Environment.GetEnvironmentVariable(FeedVariable) ?? $"https://api.github.com/repos/{Repository}/releases/latest";
+            // The whole list, for the changes of any release the player skipped.
+            var feed = Environment.GetEnvironmentVariable(FeedVariable) ?? $"https://api.github.com/repos/{Repository}/releases?per_page=30";
             using var response = client.GetAsync(feed).GetAwaiter().GetResult();
             // No release published yet.
             if (response.StatusCode == HttpStatusCode.NotFound) return null;
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(response.Content.ReadAsStream());
-            var root = json.RootElement;
-            if (!Version.TryParse(root.GetProperty("tag_name").GetString()?.TrimStart('v'), out var version)) return null;
-            foreach (var asset in root.GetProperty("assets").EnumerateArray())
-            {
-                if (asset.GetProperty("name").GetString() != AssetName) continue;
-                var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
-                return new Release(Normalized(version), new Uri(asset.GetProperty("browser_download_url").GetString()!),
-                    asset.GetProperty("size").GetInt64(), digest);
-            }
-            return null;
+            return ReleaseFeed.Offer(ReleaseFeed.Read(json.RootElement, AssetName), Current);
         }
         // Offline, rate-limited or an unexpected answer: this launch goes on without updating.
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException
-                                      or InvalidOperationException or UriFormatException)
+                                      or InvalidOperationException or UriFormatException or FormatException)
         {
             return null;
         }
     }
 
-    private static async Task Download(Release release, string path, IProgress<double> progress, CancellationToken cancel)
+    private static async Task Download(ReleaseAsset asset, string path, IProgress<double> progress, CancellationToken cancel)
     {
         using var client = Client(DownloadTimeout);
-        using var response = await client.GetAsync(release.Download, HttpCompletionOption.ResponseHeadersRead, cancel);
+        using var response = await client.GetAsync(asset.Download, HttpCompletionOption.ResponseHeadersRead, cancel);
         response.EnsureSuccessStatusCode();
         await using (var input = await response.Content.ReadAsStreamAsync(cancel))
         await using (var output = File.Create(path))
@@ -119,12 +113,12 @@ internal static class Updater
             {
                 await output.WriteAsync(buffer.AsMemory(0, read), cancel);
                 done += read;
-                progress.Report((double)done / release.Size);
+                progress.Report((double)done / asset.Size);
             }
         }
 
-        if (new FileInfo(path).Length != release.Size) throw new UpdateException("the download was incomplete.");
-        if (release.Digest is { } digest && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+        if (new FileInfo(path).Length != asset.Size) throw new UpdateException("the download was incomplete.");
+        if (asset.Digest is { } digest && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
         {
             await using var file = File.OpenRead(path);
             var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, cancel));
@@ -185,11 +179,9 @@ internal static class Updater
         return client;
     }
 
-    private static Version Normalized(Version v) => new(v.Major, v.Minor, Math.Max(v.Build, 0), Math.Max(v.Revision, 0));
+    private static Version Normalized(Version v) => ReleaseFeed.Normalized(v);
 
-    private static string Show(Version v) => v.Revision > 0 ? v.ToString(4) : v.ToString(3);
-
-    private sealed record Release(Version Version, Uri Download, long Size, string? Digest);
+    private static string Show(Version v) => ReleaseFeed.Show(v);
 }
 
 internal sealed class UpdateException(string message) : Exception(message);

@@ -7,6 +7,10 @@ on:
         description: Version to release, like 1.2.0. Leave empty to add one to the last release's patch number.
         required: false
         type: string
+      notes:
+        description: Optional line shown first in the release's notes, above the commit titles since the last release.
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -22,6 +26,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     outputs:
       version: ${{ steps.version.outputs.version }}
+      previous: ${{ steps.version.outputs.previous }}
 
     steps:
     - name: Checkout
@@ -49,6 +54,8 @@ jobs:
         # Launchers only offer a release newer than their own.
         if ($newest -and [version]$version -le $newest) { throw "v$version isn't above the newest release, v$newest." }
         "version=$version" >> $env:GITHUB_OUTPUT
+        $previous = $tags | Where-Object { $_.TrimStart('v') -match '^\d+\.\d+\.\d+$' -and [version]$_.TrimStart('v') -eq $newest } | Select-Object -First 1
+        "previous=$previous" >> $env:GITHUB_OUTPUT
 
     - name: Download Dalamud
       run: |
@@ -117,15 +124,33 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+
     - name: Get the builds
       uses: actions/download-artifact@v4
       with:
         path: out
         merge-multiple: true
 
+    # The update prompt shows these: the optional line, then each commit title since the last release.
+    - name: Write the notes
+      env:
+        NOTES: ${{ inputs.notes }}
+        PREVIOUS: ${{ needs.build.outputs.previous }}
+      run: |
+        {
+          if [ -n "$NOTES" ]; then printf -- '- %s\n' "$NOTES"; fi
+          # "Backend:" commits change nothing a player sees.
+          if [ -n "$PREVIOUS" ]; then git log --no-merges --format='- %s' "$PREVIOUS..$GITHUB_SHA" | awk 'tolower($0) !~ /^- backend:/'; fi
+        } > notes.md
+        cat notes.md
+
     - name: Publish the release
       run: |
         test -f out/windows/BakaStandaloneSim.exe || { echo 'The build has no BakaStandaloneSim.exe.'; exit 1; }
         test -f out/BakaStandaloneSim-x86_64.AppImage || { echo 'The build has no AppImage.'; exit 1; }
         gh release create "v${{ needs.build.outputs.version }}" out/windows/BakaStandaloneSim.exe out/BakaStandaloneSim-x86_64.AppImage \
-          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "BakaStandaloneSim ${{ needs.build.outputs.version }}" --generate-notes
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "BakaStandaloneSim ${{ needs.build.outputs.version }}" --notes-file notes.md
