@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using static AnoMech.Core.Game.Party.PartyRole;

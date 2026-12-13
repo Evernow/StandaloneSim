@@ -1,6 +1,7 @@
 using System;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 using Dalamud.Game.Text;
@@ -29,6 +30,7 @@ public sealed class Game : IDisposable
     // bool: a local run, not a multiplayer one.
     public event Action<RunScenarioParams, bool>? RunStarted;
     public event Action<bool>? RunFinished;
+    public event Action? RunFailed;
     public event Action<string>? MechanicFailed;
     // statusId names the status that killed, for a death no action dealt (DieOfStatus).
     public event Action<PartyRole, string, uint?, ushort?>? PartyMemberKilled;
@@ -47,17 +49,26 @@ public sealed class Game : IDisposable
     }
 
 
+    // Resolves once the zone has finished loading, so everything after it can talk to the zone
+    // directly; a zone still loading after ZoneLoadTimeoutSeconds is left again.
     public void ZoneIn(IZone zone, SessionMode mode, Action<string?>? resolved = null)
-        => Deferred(() => ZoneInNow(zone, mode), resolved);
+        => Deferred(() => ZoneInNow(zone, mode), refusal =>
+        {
+            if (refusal != null || instance!.IsReady) resolved?.Invoke(refusal);
+            else zoneLoad = (resolved, 0f);
+        });
 
     public void StartScenario(RunScenarioParams p, Action<string?>? resolved = null)
         => Deferred(() => StartScenarioNow(p), resolved);
 
+    private const float ZoneLoadTimeoutSeconds = 15f;
+    private (Action<string?>? Resolved, float Waited)? zoneLoad;
+
     private static readonly TimeSpan ZoneInStartDelay = TimeSpan.FromSeconds(2);
 
     // Zones in first unless already staying in the run's zone in `mode`; a stay entered in another
-    // mode refuses the run rather than playing it there. A fresh zone-in prepares the run at once
-    // and waits ZoneInStartDelay before it starts.
+    // mode refuses the run rather than playing it there. A fresh zone-in prepares the run once the
+    // zone has loaded and waits ZoneInStartDelay before it starts.
     public void EnterAndStart(RunScenarioParams p, SessionMode mode, Action<string?>? resolved = null)
     {
         var zone = p.Scenario.Phase.Zone;
@@ -66,7 +77,6 @@ public sealed class Game : IDisposable
             StartScenario(p, resolved);
             return;
         }
-        p = p with { Seed = p.Seed ?? Random.Shared.Next() };
         ZoneIn(zone, mode, refusal =>
         {
             if (refusal != null)
@@ -80,13 +90,12 @@ public sealed class Game : IDisposable
     }
 
     // The stage a run starts on, set before it: the phase applied and the party seated, so the
-    // doppels are standing by the time the run talks to them. p.Seed must be set, and passed to
-    // the StartScenario that follows: the run reseeds to the stream the party was seated from, and
-    // its bots keep their ring spots.
+    // doppels are standing by the time the run talks to them.
     public void PrepareRun(RunScenarioParams p, Action<string?>? resolved = null)
         => Deferred(() =>
         {
             if (instance is null || instance.Zone != p.Scenario.Phase.Zone) return $"not in {p.Scenario.Phase.Zone.Name}";
+            if (zoneLoad is not null) return $"{p.Scenario.Phase.Zone.Name} is still loading";
             PrepareRunNow(p);
             return null;
         }, resolved);
@@ -96,7 +105,6 @@ public sealed class Game : IDisposable
         instance?.ApplyPhase(p.Scenario.Phase);
         var player = Natives.BattleCharas.LocalPlayer;
         if (!player.Exists) return;
-        World.Reseed(p.Seed!.Value);
         World.SeatParty(p.Party.Roster(player.ClassJob));
     }
 
@@ -144,11 +152,13 @@ public sealed class Game : IDisposable
             Plugin.Log.Warning($"Game: refusing to start {p.Scenario.Name} -- not in a zone.");
             return "not in a zone";
         }
+        if (zoneLoad is not null) return $"{instance.Zone.Name} is still loading";
         if (ScenarioSession.Create(World, instance, p, out var refusal) is not { } next) return refusal;
 
         EndRun();
         run = next;
         run.Finished += OnRunFinished;
+        run.FailureSettled += OnRunFailed;
         run.MechanicFailed += OnMechanicFailed;
         run.Start();
         RunStarted?.Invoke(p, instance.Mode == SessionMode.Local);
@@ -162,6 +172,7 @@ public sealed class Game : IDisposable
             run = null;
             endedRun = ending;
             ending.Finished -= OnRunFinished;
+            ending.FailureSettled -= OnRunFailed;
             ending.MechanicFailed -= OnMechanicFailed;
             ending.End();
         }
@@ -173,6 +184,32 @@ public sealed class Game : IDisposable
         instance.Exit();
         instance = null;
         InstanceExited?.Invoke();
+        if (zoneLoad is { } load)
+        {
+            zoneLoad = null;
+            load.Resolved?.Invoke("left the zone before it finished loading");
+        }
+    }
+
+    private void TickZoneLoad(float deltaSeconds)
+    {
+        if (zoneLoad is not { } load || instance is null) return;
+        if (instance.IsReady)
+        {
+            zoneLoad = null;
+            Plugin.Log.Information($"Game: {instance.Zone.Name} finished loading after {load.Waited:F1}s.");
+            load.Resolved?.Invoke(null);
+            return;
+        }
+        if (load.Waited + deltaSeconds < ZoneLoadTimeoutSeconds)
+        {
+            zoneLoad = (load.Resolved, load.Waited + deltaSeconds);
+            return;
+        }
+        zoneLoad = null;
+        Plugin.Log.Warning($"Game: {instance.Zone.Name} didn't finish loading within {ZoneLoadTimeoutSeconds:F0}s; leaving.");
+        LeaveNow();
+        load.Resolved?.Invoke("the zone didn't finish loading");
     }
     
     public void Tick(float deltaSeconds)
@@ -185,6 +222,7 @@ public sealed class Game : IDisposable
             ExitInstance();
         }
         instance?.Tick(deltaSeconds);
+        TickZoneLoad(deltaSeconds);
         if (instance?.CatchFall() == true && run is not null)
             World.Party.Player?.Die(SimCharacterDeathExtensions.Environment, "Fell off the arena");
         if (Paused) return;
@@ -230,6 +268,7 @@ public sealed class Game : IDisposable
     }
     
     private void OnRunFinished(bool clean) => RunFinished?.Invoke(clean);
+    private void OnRunFailed() => RunFailed?.Invoke();
     private void OnMechanicFailed(string reason) => MechanicFailed?.Invoke(reason);
     
 

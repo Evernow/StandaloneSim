@@ -26,7 +26,7 @@ internal static class PressPlan
     private const float GaugeLag = 0.25f;
     private const int SearchBudget = 200_000;
 
-    internal sealed record Hit(uint ActionId, DamageKind Kind, float Required);
+    internal sealed record Hit(uint ActionId, DamageType Kind, float Required);
 
     // Every hit one seat takes in one frame, in the order the host judges them.
     internal sealed record Buster(PartyRole Seat, float Time, IReadOnlyList<Hit> Hits)

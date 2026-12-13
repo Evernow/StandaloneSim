@@ -17,6 +17,7 @@ public class Configuration : IPluginConfiguration
     public bool SuppressBgm { get; set; } = false;
     public bool EnableMechanicResultMarks { get; set; } = false;
     public bool AutoCollapseWhileRunning { get; set; } = false;
+    public bool AutoDisableAutoRestart { get; set; } = true;
     public string LastSelectedScenario { get; set; } = "";
 
     // The player's own multiplayer server (see AnoMech.Relay.Host/README.md), used instead of
@@ -72,8 +73,8 @@ public class Configuration : IPluginConfiguration
         return PeerSecret;
     }
     // Resolve the player's own actions client-side, since the sim firewall blocks
-    // the server responses that normally grant them. Sprint and limit breaks are always
-    // resolved; this gates everything else (shared actions + per-job kits).
+    // the server responses that normally grant them. JobActions.AlwaysResolved (Sprint,
+    // knockback immunity) are always resolved; this gates everything else.
     public bool EnableUserActions { get; set; } = true;
 
     // Seconds before a player cast finishes during which it can no longer be

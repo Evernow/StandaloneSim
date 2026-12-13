@@ -39,7 +39,7 @@ public class EnemyActionEffectTests
         var effect = party.Fake.Timeline.Given.Select(g => g.Data).OfType<ActionEffectData>().Single(e => e.ActionId == StorageViolation);
         var missed = effect.Targets!.Single(t => t.Id == party[Other].GameObjectId);
         Assert.That(missed.Effects!.Select(e => e.Type), Does.Contain(ActionEffectEntry.Dodge().Type));
-        Assert.That(missed.Effects!.Select(e => e.Type), Does.Not.Contain(ActionEffectEntry.Damage(0, 0).Type));
+        Assert.That(missed.Effects!.Select(e => e.Type), Does.Not.Contain(ActionEffectEntry.Damage(0, 0, 0).Type));
         Assert.That(party.Deaths, Is.Empty);
     }
 
@@ -59,7 +59,7 @@ public class EnemyActionEffectTests
 
     private static EnemyAction Hit(params IEnemyActionEffect[] effects) => new(StorageViolation)
     {
-        Timing = new() { DamageDelay = 0.5f },
+        Timing = new() { ImpactDelay = 0.5f },
         Effects = effects,
     };
 }

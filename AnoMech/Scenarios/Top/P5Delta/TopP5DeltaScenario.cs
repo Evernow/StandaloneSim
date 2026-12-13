@@ -9,6 +9,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -30,7 +31,7 @@ public sealed class TopP5DeltaScenario : IMultiplayerReplayable
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
     private readonly TopP5DeltaSettingsWindow settingsWindow = new();
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP5DeltaAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP5DeltaAi(), new TopP5DeltaTuuflessAi()];
 
 
     private TopP5DeltaState state = null!;
@@ -56,16 +57,6 @@ public sealed class TopP5DeltaScenario : IMultiplayerReplayable
     private HelloWorld? nearSolver;
     private HelloWorld? farSolver;
     private HelloWorldFailures helloWorldFailures = null!;
-
-    // The helpers' hits: Patch, the monitors' circles, and Hello World's hits, jumps and wipe.
-    private static readonly (ushort Id, string Key)[] GimmickTimelines =
-    [
-        (6755, "mon_sp/gimmick/z3of_boss_gimmick15"),
-        (6738, "mon_sp/gimmick/z3of_boss_gimmick06"),
-        (10726, "mon_sp/gimmick/z3oz_boss_gimmick14"),
-        (10727, "mon_sp/gimmick/z3oz_boss_gimmick15"),
-        (10728, "mon_sp/gimmick/z3oz_boss_gimmick16"),
-    ];
 
     public void Run(SimWorld worldParam, int? selectedAi)
     {
@@ -151,8 +142,6 @@ public sealed class TopP5DeltaScenario : IMultiplayerReplayable
     public void OnActionResolved(ActionResolved resolved) => helloWorldFailures.OnActionResolved(resolved);
     public void OnStatusLost(StatusLost lost) => helloWorldFailures.OnStatusLost(lost);
     public void OnStatusAdded(StatusAdded added) => helloWorldFailures.OnStatusAdded(added);
-
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(GimmickTimelines, "TopP5Delta");
 
     public void Tick(float delta, float elapsed)
     {

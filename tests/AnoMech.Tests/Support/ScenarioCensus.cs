@@ -1,3 +1,4 @@
+using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 
 namespace AnoMech.Tests;

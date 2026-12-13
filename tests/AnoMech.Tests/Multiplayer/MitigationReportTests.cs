@@ -25,7 +25,7 @@ public class MitigationReportTests
             if (client.IsHost)
             {
                 var copy = client.Game.World.Party.Get(PartyRole.MainTank)!;
-                seen.Add($"{when}: host's copy {(copy.HasStatus(ThrillOfBattle) ? "has" : "lacks")} Thrill, {(copy.HasStatus(SprintHandler.SprintStatusId) ? "has" : "lacks")} Sprint");
+                seen.Add($"{when}: host's copy {(copy.HasStatus(ThrillOfBattle) ? "has" : "lacks")} Thrill, {(copy.HasStatus(JobActions.SprintStatus) ? "has" : "lacks")} Sprint");
             }
             else seen.Add($"{when}: tank's screen {(client.Fake.BattleCharas.Player.Statuses.Keys.Any(k => k.StatusId == ThrillOfBattle) ? "shows" : "lacks")} Thrill");
         }
@@ -41,9 +41,10 @@ public class MitigationReportTests
             (6, Tank, tank =>
             {
                 Press(tank, ThrillOfBattleAction);
-                SprintHandler.Apply(tank.Game.Player!, 10f);
+                tank.Game.Player!.AddStatus(JobActions.SprintStatus, 10f, JobActions.SprintSpeed);
+                HostReport.RoleStatus([tank.Game.Player!.Role], JobActions.SprintStatus, 10f, JobActions.SprintSpeed);
             }),
-            (7, Tank, tank => tank.Multiplayer.ReportClearedOwnStatuses([SprintHandler.SprintStatusId])),
+            (7, Tank, tank => tank.Multiplayer.ReportClearedOwnStatuses([JobActions.SprintStatus])),
             (7, Caster, caster => caster.Multiplayer.ReportClearedOwnStatuses([ThrillOfBattle])),
             (8, 0, host => Look(host, "misreported")),
         ]);

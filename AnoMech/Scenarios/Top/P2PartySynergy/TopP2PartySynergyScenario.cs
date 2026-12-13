@@ -7,6 +7,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -110,16 +111,6 @@ public sealed class TopP2PartySynergyScenario : IMultiplayerReplayable
 
     public void Tick(float delta, float elapsed) { }
 
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(HelperActionTimelines, "TopP2PartySynergy");
-
-    private static readonly (ushort Id, string Key)[] HelperActionTimelines =
-    [
-        (6757, "mon_sp/gimmick/z3of_boss_gimmick16"),
-        (6758, "mon_sp/gimmick/z3of_boss_gimmick17"),
-        (6730, "mon_sp/gimmick/z3of_boss_gimmick02"),
-        (10767, "mon_sp/gimmick/z3oz_boss_gimmick24"),
-    ];
-
     private void TargetClone(SimEnemy? clone)
     {
         if (clone is not { IsActive: true }) return;
@@ -130,50 +121,34 @@ public sealed class TopP2PartySynergyScenario : IMultiplayerReplayable
     private void Run_Omega_4000A4E9()
     {
         world.Events.Add(0f, () => omegaM = world.SpawnEnemy(new EnemySpawnConfig(InitialModeAttributeFlags: 0x10, BNpcBaseId: BNpcBaseId.OmegaM, NameId: BNpcNameId.OmegaM_1DD3, Level: 90, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.OmegaM, Placement: new Placement(new Vector3(-3.03f, 0f, -0.01f), 2.57f))));
-        world.Events.Add(1f, () => omegaM?.AddStatus(StatusId.OmegaM_D7E, stacks: (ushort)490, overrideStacks: true));
+        world.Events.Add(1f, () => omegaM?.AddStatus(StatusId.OmegaM_D7E, statusParam: 490));
         world.Events.Add(1.88f, () => omegaM?.Cast(ActionId.PartySynergyM, animationLock: 3.1f));
         world.Events.Add(7.93f, () => omegaM?.SetTargetable(false));
         world.Events.Add(8.02f, () => omegaM?.PlayActionTimeline(ActionTimelineId.WarpStart));
         world.Events.Add(10.07f, () => omegaM?.SetPosition(new Placement(new Vector3(0.000f, 0.000f, 0.000f), -0.000f)));
         world.Events.Add(10.16f, () => omegaM?.PlayActionTimeline(ActionTimelineId.WarpEnd));
-        world.Events.Add(14.48f, () => omegaM?.Cast(ActionId.SubjectSimulationF, animationLock: 2.1f));
-        world.Events.Add(15.54f, () => omegaM?.SetModelState((byte)0x06));
-        world.Events.Add(15.54f, () => omegaM?.RemoveStatus(StatusId.OmegaM_D7E));
-        world.Events.Add(15.54f, () => omegaM?.AddStatus(StatusId.Superfluid, stacks: (ushort)493, overrideStacks: true));
-        world.Events.Add(16.61f, () => omegaM?.Cast(ActionId.SubjectSimulationFWarpDown, animationLock: 4.1f));
-        world.Events.Add(17.15f, () => omegaM?.SetModelState((byte)0x0B));
-        world.Events.Add(20.72f, () => omegaM?.Cast(ActionId.SubjectSimulationFWarpUp, animationLock: 4.1f));
-        world.Events.Add(24.41f, () => omegaM?.SetModelState((byte)0x05));
-        world.Events.Add(24.41f, () => omegaM?.RemoveStatus(StatusId.Superfluid));
-        world.Events.Add(24.41f, () => omegaM?.AddStatus(StatusId.OmegaF, stacks: (ushort)491, overrideStacks: true));
-        world.Events.Add(24.82f, () => omegaM?.Cast(ActionId.Unknown7b20, animationLock: 2.1f));
-        world.Events.Add(25.44f, () => omegaM?.SetModelState((byte)0x0B));
+        world.Events.Add(14.48f, () => omegaM?.Cast(Actions.SubjectSimulationF));
+        world.Events.Add(16.61f, () => omegaM?.Cast(Actions.SubjectSimulationFWarpDown));
+        world.Events.Add(20.72f, () => omegaM?.Cast(Actions.SubjectSimulationFWarpUp));
+        world.Events.Add(24.82f, () => omegaM?.Cast(Actions.Unknown7b20));
         world.Events.Add(28.93f, () => omegaM?.Cast(Actions.Discharger));
         world.Events.Add(36.50f, () => omegaM?.SetTargetable(true));
     }
 
     private void Run_Omega_4000A4E8()
     {
-        world.Events.Add(0f, () => omegaF = world.SpawnEnemy(new EnemySpawnConfig(InitialModeAttributeFlags: 0x10, BNpcBaseId: BNpcBaseId.OmegaF, NameId: BNpcNameId.OmegaM_1DD3, Level: 90, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.OmegaF, Placement: new Placement(new Vector3(2.98f, 0f, -0.01f), -2.39f))));
-        world.Events.Add(1f, () => omegaF?.AddStatus(StatusId.OmegaF, stacks: (ushort)491, overrideStacks: true));
-        world.Events.Add(1.79f, () => world.Map.BattleTalk(BNpcNameId.OmegaF, BattleTalkId.PartyMemberGeneration, 6000));
-        world.Events.Add(1.88f, () => omegaF?.Cast(ActionId.PartySynergyF, animationLock: 3.1f));
+        world.Events.Add(0f, () => omegaF = world.SpawnEnemy(new EnemySpawnConfig(InitialModeAttributeFlags: 0x10, BNpcBaseId: BNpcBaseId.OmegaF, NameId: BNpcNameId.OmegaM_1DD3, Level: 90, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.OmegaF, Placement: new Placement(new Vector3(3f, 0f, 0f), MathF.PI))));
+        world.Events.Add(1f, () => omegaF?.AddStatus(StatusId.OmegaF, statusParam: 491));
+        world.Events.Add(1.88f, () => omegaF?.BattleTalk(BattleTalkId.PartyMemberGeneration, 6000));
+        world.Events.Add(1.92f, () => omegaF?.Cast(ActionId.PartySynergyF, animationLock: 3.1f));
         world.Events.Add(7.98f, () => omegaF?.SetTargetable(false));
         world.Events.Add(8.02f, () => omegaF?.PlayActionTimeline(ActionTimelineId.WarpStart));
         world.Events.Add(10.07f, () => omegaF?.SetPosition(state.NewNorthB.Apply(new Placement(new Vector3(0f, -0.000f, -13.000f), 0f))));
         world.Events.Add(10.16f, () => omegaF?.PlayActionTimeline(ActionTimelineId.WarpEnd));
-        world.Events.Add(14.48f, () => omegaF?.Cast(ActionId.SubjectSimulationM, animationLock: 2.1f));
-        world.Events.Add(16.12f, () => omegaF?.SetModelState((byte)0x05));
-        world.Events.Add(16.12f, () => omegaF?.RemoveStatus(StatusId.OmegaF));
-        world.Events.Add(16.12f, () => omegaF?.AddStatus(StatusId.Superfluid, stacks: (ushort)493, overrideStacks: true));
-        world.Events.Add(16.61f, () => omegaF?.Cast(ActionId.Unknown7b17, animationLock: 4.1f));
-        world.Events.Add(17.24f, () => omegaF?.SetModelState((byte)0x0B));
-        world.Events.Add(20.72f, () => omegaF?.Cast(ActionId.Unknown7b1d, animationLock: 4.1f));
-        world.Events.Add(24.01f, () => omegaF?.SetModelState((byte)0x06));
-        world.Events.Add(24.01f, () => omegaF?.RemoveStatus(StatusId.Superfluid));
-        world.Events.Add(24.01f, () => omegaF?.AddStatus(StatusId.OmegaM_D7E, stacks: (ushort)490, overrideStacks: true));
-        world.Events.Add(24.82f, () => omegaF?.Cast(ActionId.Unknown7b1f, animationLock: 2.1f));
-        world.Events.Add(25.62f, () => omegaF?.SetModelState((byte)0x0B));
+        world.Events.Add(14.48f, () => omegaF?.Cast(Actions.SubjectSimulationM));
+        world.Events.Add(16.61f, () => omegaF?.Cast(Actions.Unknown7b17));
+        world.Events.Add(20.72f, () => omegaF?.Cast(Actions.Unknown7b1d));
+        world.Events.Add(24.82f, () => omegaF?.Cast(Actions.Unknown7b1f));
         world.Events.Add(31.82f, () => omegaF?.Cast(Actions.EfficientBladework));
         world.Events.Add(36.50f, () => omegaF?.SetTargetable(true));
     }
@@ -248,7 +223,7 @@ public sealed class TopP2PartySynergyScenario : IMultiplayerReplayable
         if (state.Stacks.Get(0) is { } first)
             world.Events.Add(33.25f, () => omegaF?.CastFromHelper(spotlight, first));
         if (state.Stacks.Get(1) is { } second)
-            world.Events.Add(33.25f, () => omegaM?.CastFromHelper(spotlight, second));
+            world.Events.Add(33.25f, () => omegaF?.CastFromHelper(spotlight, second));
     }
 
     private void Run_OptimizedFire()

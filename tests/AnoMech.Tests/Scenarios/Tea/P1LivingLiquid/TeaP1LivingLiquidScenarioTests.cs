@@ -787,27 +787,25 @@ public class TeaP1LivingLiquidScenarioTests
     {
         SimEnemy? doll = null;
         var dollId = "";
-        float? fedAt = null, defeatedAt = null, goneAt = null;
+        float? fedAt = null, goneAt = null;
         var run = Run(RegenHealer, 57f, p =>
         {
             if (p.Crossed(32.9f)) dollId = Id(doll = DollAt(p, 247.5f));
             if (p.Crossed(42.7f)) doll!.SetPosition(new Placement(Enemy(p, BNpcBaseId.LivingLiquid).Position + new Vector3(2f, 0f, 0f), 0f));
             if (doll is null || p.Time < 42.7f) return;
             if (fedAt is null && !doll.Targetable) fedAt = p.Time;
-            if (defeatedAt is null && doll.Dead) defeatedAt = p.Time;
             if (goneAt is null && !doll.IsActive) goneAt = p.Time;
         });
         Assert.That(run.Passed, run.ToString);
-        var dead = $"0x{(uint)CharacterModes.Dead:X}";
-        var modes = Sent(dollId, "ac", "0x2").Where(m => m["p"] == dead || m["p"].StartsWith($"{dead},", StringComparison.Ordinal)).ToList();
+        var modes = DeadModes(dollId);
+        var blastAt = At(modes[0]);
         var deathAnimation = Sent(dollId, "ac", "0xE").Select(At).ToList();
         var corpseFade = Sent(dollId, "ac", "0x27").Select(At).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(defeatedAt - fedAt, Is.EqualTo(1.1f).Within(0.05f), "feed to blast");
-            Assert.That(modes.Select(m => m["p"]), Is.EqualTo(new[] { $"{dead},0x2", dead }), "Dead with param 2 at the blast, then plain Dead");
-            Assert.That(At(modes[0]), Is.EqualTo(defeatedAt!.Value).Within(0.05f), "Dead (2) at the blast");
-            Assert.That(deathAnimation.Single() - defeatedAt, Is.EqualTo(2.1f).Within(0.05f), "blast to death animation");
+            Assert.That(blastAt - fedAt, Is.EqualTo(1.1f).Within(0.05f), "feed to blast");
+            Assert.That(modes.Select(m => m["p"]), Is.EqualTo(new[] { $"{DeadMode},0x2", DeadMode }), "Dead with param 2 at the blast, then plain Dead");
+            Assert.That(deathAnimation.Single() - blastAt, Is.EqualTo(2.1f).Within(0.05f), "blast to death animation");
             Assert.That(At(modes[1]), Is.EqualTo(deathAnimation.Single()).Within(0.001f), "plain Dead with the animation");
             Assert.That(corpseFade.Single() - deathAnimation.Single(), Is.EqualTo(8f).Within(0.05f), "death animation to corpse fade");
             Assert.That(goneAt - corpseFade.Single(), Is.EqualTo(1.7f).Within(0.05f), "corpse fade to despawn");
@@ -818,15 +816,20 @@ public class TeaP1LivingLiquidScenarioTests
     public void DollFedJustOverAQuarterGoesDownWithItsBlast()
     {
         SimEnemy? doll = null;
-        var defeated = false;
+        var dollId = "";
         RunToDeath(RegenHealer, 45f, p =>
         {
-            if (p.Crossed(32.9f)) doll = DollAt(p, 247.5f);
+            if (p.Crossed(32.9f)) dollId = Id(doll = DollAt(p, 247.5f));
             if (p.Crossed(42.2f)) doll!.SetPosition(new Placement(Enemy(p, BNpcBaseId.LivingLiquid).Position + new Vector3(2f, 0f, 0f), 0f));
-            if (doll is { Dead: true }) defeated = true;
         });
-        Assert.That(defeated, "the doll outlived its Reducible Complexity");
+        Assert.That(DeadModes(dollId), Is.Not.Empty, "the doll outlived its Reducible Complexity");
     }
+
+    private static readonly string DeadMode = $"0x{(uint)CharacterModes.Dead:X}";
+
+    // The Dead modes sent for the actor, as the client is shown it going down.
+    private static List<Dictionary<string, string>> DeadModes(string actor) =>
+        Sent(actor, "ac", "0x2").Where(m => m["p"] == DeadMode || m["p"].StartsWith($"{DeadMode},", StringComparison.Ordinal)).ToList();
 
     // A tank who never provokes leaves the Hand on the OT, far from Living Liquid, for Parting.
     [Test]

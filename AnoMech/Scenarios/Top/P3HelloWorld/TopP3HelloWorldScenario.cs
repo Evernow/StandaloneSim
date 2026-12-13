@@ -8,6 +8,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -30,20 +31,6 @@ public sealed class TopP3HelloWorldScenario : IMultiplayerReplayable
     private readonly TopP3HelloWorldSettingsWindow settingsWindow = new();
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new TopP3HelloWorldAi()];
-
-    private static readonly (ushort Id, string Key)[] GimmickTimelines =
-    [
-        (10720, "mon_sp/gimmick/z3oz_boss_gimmick08"),
-        (6751, "mon_sp/gimmick/z3of_boss_gimmick13"),
-        (10721, "mon_sp/gimmick/z3oz_boss_gimmick09"),
-        (6753, "mon_sp/gimmick/z3of_boss_gimmick14"),
-        (6744, "mon_sp/gimmick/z3of_boss_gimmick09"),
-        (6746, "mon_sp/gimmick/z3of_boss_gimmick10"),
-        (6750, "mon_sp/gimmick/z3of_boss_gimmick12"),
-        (10719, "mon_sp/gimmick/z3oz_boss_gimmick07"),
-        (6748, "mon_sp/gimmick/z3of_boss_gimmick11"),
-        (6755, "mon_sp/gimmick/z3of_boss_gimmick15"),
-    ];
 
     private static readonly float[] AutoAttackAt =
     [
@@ -160,8 +147,6 @@ public sealed class TopP3HelloWorldScenario : IMultiplayerReplayable
         TickTethers(localTethers, tether => tether.StretchLt(Geometry.HwTetherBreakDistance));
         SpreadRots();
     }
-
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(GimmickTimelines, "TopP3HelloWorld");
 
     private void SpawnOmega()
     {

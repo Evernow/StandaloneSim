@@ -109,7 +109,7 @@ public class PacketFieldsTests
         }
         if (type == typeof(IReadOnlyList<SpawnStatus>))
             return (value as IReadOnlyList<SpawnStatus> ?? [new SpawnStatus(UmadConstants.StatusId.FirstInLine)])
-                .Select(s => s with { Param = (ushort)(s.Param + 1) }).ToList();
+                .Select(s => s with { StatusParam = (ushort)(s.StatusParam + 1) }).ToList();
         return value switch
         {
             bool b => !b,

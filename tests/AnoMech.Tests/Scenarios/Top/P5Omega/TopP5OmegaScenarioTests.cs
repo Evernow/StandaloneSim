@@ -1,6 +1,7 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Top;
 using AnoMech.Scenarios.Top.P5Omega;
@@ -349,7 +350,7 @@ public class TopP5OmegaScenarioTests
                 if (!p.Crossed(97f)) return;
                 foreach (var role in PerRole.All)
                     if (p.Member(role) is { } member)
-                        landed[role] = (member.Position, member.FindStatus(StatusId.DownForTheCount)?.Stacks);
+                        landed[role] = (member.Position, member.FindStatus(StatusId.DownForTheCount)?.StatusParam);
             },
         });
 

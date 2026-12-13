@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Multiplayer;
 using AnoMech.Scenarios;
 

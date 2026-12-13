@@ -5,6 +5,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using System;
@@ -31,6 +32,7 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
     private HelloWorldFailures helloWorldFailures = null!;
     private SimEnemy? omegaM, finalOmega;
     private SimCharacter? bossTarget;
+    private readonly SimEnemy?[] omegaClones = new SimEnemy?[4];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();
@@ -71,20 +73,8 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
 
     public void RunInstanceEvents(SimWorld instanceWorld)
     {
-        Natives.TimelinePreload.Preload(HelperHitTimelines, "TopP5Omega");
         instanceWorld.Events.Add(97.04f, instanceWorld.SilenceBgm);
     }
-
-    // The gimmick rows the helpers' Hello World, monitor and Blaster hits play.
-    private static readonly (ushort Id, string Key)[] HelperHitTimelines =
-    [
-        (10726, "mon_sp/gimmick/z3oz_boss_gimmick14"),
-        (10727, "mon_sp/gimmick/z3oz_boss_gimmick15"),
-        (10728, "mon_sp/gimmick/z3oz_boss_gimmick16"),
-        (6738, "mon_sp/gimmick/z3of_boss_gimmick06"),
-        (10713, "mon_sp/gimmick/z3oz_boss_gimmick01"),
-        (1378, "mon_sp/gimmick/monster_hanyou_hitclip_nomi_saisoku"),
-    ];
 
     private void Run_InstanceEvents()
     {
@@ -95,8 +85,8 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
     {
         world.Events.Add(0.5f, () =>
         {
-            party.ForEachActive(member => member.AddStatus(StatusId.QuickeningDynamis, stacks: 1));
-            state.DoubleDynamicTargets.ForEach(member => member.AddStatus(StatusId.QuickeningDynamis, stacks: 1));
+            party.ForEachActive(member => member.AddStatus(StatusId.QuickeningDynamis));
+            state.DoubleDynamicTargets.ForEach(member => member.AddStatus(StatusId.QuickeningDynamis));
         });
         world.Events.Add(9.21f, () =>
         {
@@ -131,14 +121,8 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
 
     private void Run_Omega_M_4000A63C(bool solo)
     {
-        world.Events.Add(0, () => omegaM = world.SpawnEnemy(new EnemySpawnConfig(InitialModeAttributeFlags: 0x32, BNpcBaseId: BNpcBaseId.OmegaMDynamis, NameId: BNpcNameId.OmegaMDynamis, Level: 90, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.OmegaMDynamis, Placement: new Placement(new Vector3(-000f, -0.000f, 0.000f), MathF.PI))));
-        world.Events.Add(0.5f, () =>
-        {
-            omegaM?.AddStatusParam(StatusId.OmegaF, 492);
-            if (omegaM is not null) omegaM.HelperName = BNpcNameId.OmegaFDynamis;
-            omegaM?.SetModelState(0xB);
-        });
-        world.Events.Add(1.06f, () => world.Map.BattleTalk(BNpcNameId.OmegaFDynamis, BattleTalkId.BeginHypothesis, 6000));
+        world.Events.Add(0, () => omegaM = world.SpawnEnemy(new EnemySpawnConfig(InitialModeAttributeFlags: 0x32, BNpcBaseId: BNpcBaseId.OmegaMDynamis, NameId: BNpcNameId.OmegaMDynamis, Level: 90, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.OmegaMDynamis, Placement: new Placement(new Vector3(-000f, -0.000f, 0.000f), MathF.PI), Statuses: [new SpawnStatus(StatusId.OmegaF, 492)], ModelState: 0xB)));
+        world.Events.Add(1.05f, () => omegaM?.BattleTalk(BattleTalkId.BeginHypothesis, 6000));
         world.Events.Add(1.15f, () => omegaM?.Cast(Actions.RunMiOmegaVersion));
         var target = party.Get(PartyRole.MainTank) ?? party.Get(party.PlayerRole);
         bossTarget = target;
@@ -226,18 +210,18 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
             var attack = state.OmegaAttacks[i];
             var direction = state.AttackDirections[i];
             var offset = timeOffset[i];
-            SimEnemy? omega_F_4000A72A = null;
-            world.Events.Add(1.39f, () => omega_F_4000A72A = world.SpawnEnemy(new EnemySpawnConfig(InitialModeAttributeFlags: 0x10, BNpcBaseId: baseId, NameId: nameId, Level: 90, Targetable: false, EnemyList: EnemyListMode.OnlyWhenVisible, Visibility: SpawnVisibility.HiddenUntilShown, LayoutId: layoutId, Placement: direction.Apply(new Placement(new Vector3(0,  0, -10f), 0)))));
+            var clone = i;
+            world.Events.Add(1.39f, () => omegaClones[clone] = world.SpawnEnemy(new EnemySpawnConfig(InitialModeAttributeFlags: 0x10, BNpcBaseId: baseId, NameId: nameId, Level: 90, Targetable: false, EnemyList: EnemyListMode.OnlyWhenVisible, Visibility: SpawnVisibility.HiddenUntilShown, LayoutId: layoutId, Placement: direction.Apply(new Placement(new Vector3(0,  0, -10f), 0)))));
             if (attack.AttributeFlags != 0x10)
                 world.Events.Add(9.21f, () =>
                 {
-                    omega_F_4000A72A?.SetModeAttributeFlags(attack.AttributeFlags);
-                    omega_F_4000A72A?.SetModelState(0x4);
+                    omegaClones[clone]?.SetModeAttributeFlags(attack.AttributeFlags);
+                    omegaClones[clone]?.SetModelState(0x4);
                 });
-            world.Events.Add(15.30f + offset, () => omega_F_4000A72A?.PlayActionTimeline(ActionTimelineId.WarpEnd));
-            world.Events.Add(26.96f + offset, () => omega_F_4000A72A?.Cast(attack.Action));
-            world.Events.Add(31.63f, () => omega_F_4000A72A?.PlayActionTimeline(ActionTimelineId.WarpStart));
-            world.Events.Add(33.83f, () => omega_F_4000A72A?.Despawn());
+            world.Events.Add(15.30f + offset, () => omegaClones[clone]?.PlayActionTimeline(ActionTimelineId.WarpEnd));
+            world.Events.Add(26.96f + offset, () => omegaClones[clone]?.Cast(attack.Action));
+            world.Events.Add(31.63f, () => omegaClones[clone]?.PlayActionTimeline(ActionTimelineId.WarpStart));
+            world.Events.Add(33.83f, () => omegaClones[clone]?.Despawn());
         }
     }
 

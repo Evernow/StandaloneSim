@@ -17,7 +17,7 @@ public class RuinSpecTests
     private const uint PilePitch = 31529;
     private const uint OtherHit = 32373;
     private const uint OmegaHelper = 9020;
-    private const float DamageDelay = 0.5f;
+    private const float ImpactDelay = 0.5f;
     private const PartyRole Target = PartyRole.OffTank;
 
     private static readonly RuinSpec ComeRuin = new((2, TwiceComeRuin), (3, TriceComeRuin));
@@ -36,7 +36,7 @@ public class RuinSpecTests
         var hitAt = party.Time;
         party.RunFor(1f);
         Assert.That(party.Deaths.Select(d => (d.Role, d.ActionId)), Is.EqualTo(new[] { (Target, (uint?)PilePitch) }));
-        Assert.That(party.Deaths[0].Time, Is.EqualTo(hitAt + DamageDelay).Within(2 * ScenarioRun.FrameSeconds));
+        Assert.That(party.Deaths[0].Time, Is.EqualTo(hitAt + ImpactDelay).Within(2 * ScenarioRun.FrameSeconds));
     }
 
     [Test]
@@ -99,6 +99,6 @@ public class RuinSpecTests
     {
         Area = new() { CastTypeOverride = CastType.SingleTarget },
         Effects = [ApplyRuin(ruin, 2, 10.96f)],
-        Timing = new() { DamageDelay = DamageDelay },
+        Timing = new() { ImpactDelay = ImpactDelay },
     };
 }

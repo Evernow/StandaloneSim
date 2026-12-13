@@ -103,7 +103,7 @@ public sealed class SimPartyNpc : SimNpc, ISimPartyMember
 
     public void UseSprint(float duration)
     {
-        if (!ActionsLocked) SprintHandler.Apply(this, duration);
+        if (!ActionsLocked) { AddStatus(JobActions.SprintStatus, duration, JobActions.SprintSpeed); HostReport.RoleStatus([Role], JobActions.SprintStatus, duration, JobActions.SprintSpeed); }
     }
 
     public override void Tick(float deltaSeconds)

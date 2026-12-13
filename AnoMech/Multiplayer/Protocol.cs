@@ -8,6 +8,7 @@ using AnoMech.Scenarios.Tea.P3AlexanderPrime;
 using AnoMech.Scenarios.Tea.P4PerfectAlexander;
 using AnoMech.Scenarios.Fru.P3UltimateRelativity;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
+using AnoMech.Scenarios.Dsr.P3Nidhogg;
 using AnoMech.Scenarios.Top;
 using AnoMech.Scenarios.Top.P4BlueScreen;
 using AnoMech.Scenarios.Top.P6AlphaOmega;
@@ -89,6 +90,8 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(TopP5DeltaBeyondDefenseUpdateMessage), "topP5DeltaBeyondDefenseUpdate")]
 [JsonDerivedType(typeof(FruP4CrystallizeTimeDragonPuddlesUpdateMessage), "fruP4CrystallizeTimeDragonPuddlesUpdate")]
 [JsonDerivedType(typeof(TopP4BlueScreenStackTargetsUpdateMessage), "topP4BlueScreenStackTargetsUpdate")]
+[JsonDerivedType(typeof(DsrP3NidhoggAiReplayStateMessage), "dsrP3NidhoggAiReplayState")]
+[JsonDerivedType(typeof(DsrP3NidhoggDiveTowersUpdateMessage), "dsrP3NidhoggDiveTowersUpdate")]
 [JsonDerivedType(typeof(PeerAppliedEnemyStatusMessage), "peerAppliedEnemyStatus")]
 [JsonDerivedType(typeof(PeerAppliedRoleStatusMessage), "peerAppliedRoleStatus")]
 [JsonDerivedType(typeof(PeerDispelledMessage), "peerDispelled")]
@@ -460,7 +463,7 @@ public sealed record FruP3ApocalypseAiReplayStateMessage(int[] WaterDurations, i
 
 // The subset FruP3UltimateRelativityAi reads; Debuffs is indexed by PartyRole.
 public sealed record FruP3UltimateRelativityAiReplayStateMessage(
-    RelativityDebuff[] Debuffs, bool DpsIce, int North, int ClockwiseMask) : MpMessage, IScenarioReplayStateMessage;
+    RelativityDebuff[] Debuffs, bool DpsIce, int North, int ClockwiseMask, PartyRole[]? PressOrder = null) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP4CrystallizeTimeAi reads; Debuffs is indexed by PartyRole. The heads' puddles
 // follow as they drop (FruP4CrystallizeTimeDragonPuddlesUpdateMessage).
@@ -474,7 +477,7 @@ public sealed record FruP4CrystallizeTimeDragonPuddlesUpdateMessage(List<DragonP
 
 // The subset FruP4DarklitDragonsongAi reads, with the Somber Dance bait the host's strat picked.
 public sealed record FruP4DarklitDragonsongAiReplayStateMessage(
-    PartyRole[] LineupOrder, int TetherWaterIndex, int FreeWaterIndex, bool EastWing, PartyRole SomberTank) : MpMessage, IScenarioReplayStateMessage;
+    PartyRole[] LineupOrder, int TetherWaterIndex, int FreeWaterIndex, bool EastWing, PartyRole? SomberTank) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP5FulgentBladeAi reads: where the pocket is.
 public sealed record FruP5FulgentBladeAiReplayStateMessage(int PositionIndex, int RotationIndex, bool Mirrored) : MpMessage, IScenarioReplayStateMessage;
@@ -508,3 +511,11 @@ public sealed record PeerClearedRoleStatusMessage(Guid PeerId, List<ushort> Stat
 // is an area-targeted action's world-space ground point.
 public sealed record ActedMessage(Guid PeerId, PlayerActionStep Step, ActionType ActionType, uint ActionId, uint Target, float CastSeconds,
     float? LocationX = null, float? LocationY = null, float? LocationZ = null) : MpMessage, IPeerMessage;
+
+public sealed record DsrP3NidhoggAiReplayStateMessage(
+    Dictionary<PartyRole, int> Order, Dictionary<PartyRole, JumpKind> Jump, int[] OrdersWithArrows,
+    bool[] OutFirst, int[] CounterTowerSoakers, int TetherTower) : MpMessage, IScenarioReplayStateMessage;
+
+// Dive from Grace towers by order, as x,y,z triples, once each round's jumps land: they go where the
+// jumpers stood, which only the host knows.
+public sealed record DsrP3NidhoggDiveTowersUpdateMessage(Dictionary<int, float[]> Towers) : MpMessage, IScenarioMidRunUpdateMessage;

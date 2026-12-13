@@ -474,6 +474,15 @@ public static class TopConstants
         public const ushort HWImmuneBlueRot = 3433;                 // 'performance debugger'
     }
 
+    // Transformation rows Omega's form statuses carry as their param.
+    public static class Transformation
+    {
+        public const ushort OmegaM = 490;
+        public const ushort OmegaF = 491;
+        public const ushort OmegaFDynamis = 492;
+        public const ushort Superfluid = 493;
+    }
+
     public static class TetherId
     {
         public const ushort HWPrepLocal = 200;
@@ -568,6 +577,11 @@ public static class TopConstants
         public const ushort TopP3 = 950;
         public const ushort TopP5 = 964; 
         public const ushort TopP6 = 951;
+    }
+
+    public static class Designations
+    {
+        public static readonly Designation BeyondDefense = new(nameof(BeyondDefense));
     }
 
     public static class Duration

@@ -8,6 +8,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Multiplayer;
@@ -733,7 +734,7 @@ public sealed class TeaP1LivingLiquidScenario : IMultiplayerReplayable
     }
 
     private static bool Invulnerable(SimCharacter member)
-        => Mitigation.Effective(member.ActiveStatusSnapshot.Select(s => s.StatusId), DamageKind.Unique) >= 1f;
+        => Mitigation.Effective(member.ActiveStatusSnapshot.Select(s => s.StatusId), DamageType.Typeless) >= 1f;
 
     private static float Heading(Vector3 from, Vector3 to) => MathF.Atan2(to.X - from.X, to.Z - from.Z);
 

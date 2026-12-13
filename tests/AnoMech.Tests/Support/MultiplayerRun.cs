@@ -1,7 +1,6 @@
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Multiplayer;
-using AnoMech.Scenarios;
 
 namespace AnoMech.Tests;
 
@@ -229,6 +228,9 @@ internal sealed class MultiplayerRun
     public long Baseline(TestClient peer)
         => peer.StreamTaken.FirstOrDefault(t => t.From == Host.PeerId).Message is { } first ? first.Seq - 1 : Host.StreamSent.Count;
 
+    // In real time, the furthest any client's frame ran behind its turn: a hitch of the machine's.
+    public double MaxFrameLate { get; private set; }
+
     // The longest any numbered message took from its first send to being taken.
     public double MaxStreamDelay()
     {
@@ -257,6 +259,7 @@ internal sealed class MultiplayerRun
             var (client, frame, last, next, hitches, nextHitch, link) = clients[index];
             Network.AdvanceTo(next);
             var at = live ? Network.Now : next;
+            MaxFrameLate = Math.Max(MaxFrameLate, at - next);
             if (beforeFrame is { } drive) client.Do(() => drive(client));
             RunInputs(index, client);
             client.Frame((float)(at - last));

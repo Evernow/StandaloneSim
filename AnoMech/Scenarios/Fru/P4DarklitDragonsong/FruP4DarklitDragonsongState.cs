@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 
 namespace AnoMech.Scenarios.Fru.P4DarklitDragonsong;
 
@@ -111,11 +112,11 @@ public sealed class FruP4DarklitDragonsongState
     }
 
     // Who baits Somber Dance, as the strat picked it on the host: it reads who plays which seat
-    // there, so a replay takes the host's pick.
+    // there, so a replay takes the host's pick. None for a strat that picks no one.
     public PartyRole? SomberTank { get; set; }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
-    private FruP4DarklitDragonsongState(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex, bool eastWing, PartyRole somberTank)
+    private FruP4DarklitDragonsongState(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex, bool eastWing, PartyRole? somberTank)
     {
         links = [];
         LineupOrder = lineupOrder;
@@ -126,9 +127,9 @@ public sealed class FruP4DarklitDragonsongState
     }
 
     public static FruP4DarklitDragonsongState? FromNetworkReplay(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex,
-        bool eastWing, PartyRole somberTank)
+        bool eastWing, PartyRole? somberTank)
         => lineupOrder.Count == 8 && lineupOrder.All(Enum.IsDefined) && lineupOrder.Distinct().Count() == 8
-           && tetherWaterIndex is >= 0 and < 4 && freeWaterIndex is >= 0 and < 4 && somberTank.IsTank()
+           && tetherWaterIndex is >= 0 and < 4 && freeWaterIndex is >= 0 and < 4 && somberTank?.IsTank() != false
             ? new(lineupOrder.ToList(), tetherWaterIndex, freeWaterIndex, eastWing, somberTank)
             : null;
 

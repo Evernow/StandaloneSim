@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 
 namespace AnoMech.Scenarios.Fru.P3UltimateRelativity;
 
@@ -38,6 +39,9 @@ public sealed class FruP3UltimateRelativityState
     public int North { get; }
     public int ClockwiseMask { get; }
     public PartyRole ShellCrusherTarget { get; }
+    // The order everyone presses their self-mark macro in, as the JP strat rolled it on the host:
+    // the first of a pair takes the lower number, so a replay takes the host's order.
+    public IReadOnlyList<PartyRole>? PressOrder { get; set; }
 
     public FruP3UltimateRelativityState(Rng rng, PartyRole playerRole, FruP3UltimateRelativityStateOverrides overrides)
     {
@@ -85,10 +89,12 @@ public sealed class FruP3UltimateRelativityState
     private static readonly RelativityDebuff[] DpsDeal =
         [RelativityDebuff.ShortDps, RelativityDebuff.ShortDps, RelativityDebuff.MediumDps, RelativityDebuff.LongDps];
 
-    public static FruP3UltimateRelativityState? FromNetworkReplay(IReadOnlyList<RelativityDebuff> debuffs, bool dpsIce, int north, int clockwiseMask)
+    public static FruP3UltimateRelativityState? FromNetworkReplay(IReadOnlyList<RelativityDebuff> debuffs, bool dpsIce, int north, int clockwiseMask,
+        IReadOnlyList<PartyRole>? pressOrder = null)
         => debuffs.Count == 8 && debuffs.Take(4).Order().SequenceEqual(SupportDeal) && debuffs.Skip(4).Order().SequenceEqual(DpsDeal)
            && north is >= 0 and < 8 && clockwiseMask is >= 0 and < 256
-            ? new(debuffs, dpsIce, north, clockwiseMask)
+           && (pressOrder is null || pressOrder.Count == 8 && pressOrder.All(Enum.IsDefined) && pressOrder.Distinct().Count() == 8)
+            ? new(debuffs, dpsIce, north, clockwiseMask) { PressOrder = pressOrder }
             : null;
 
     public RelativityDebuff Debuff(PartyRole role) => debuffs[role];

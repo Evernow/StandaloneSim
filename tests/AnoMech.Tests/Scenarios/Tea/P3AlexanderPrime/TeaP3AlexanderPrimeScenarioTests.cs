@@ -160,7 +160,7 @@ public class TeaP3AlexanderPrimeScenarioTests
             {
                 var member = p.Member(role)!;
                 var status = member.FindStatus(StatusId.Heavy);
-                if (status is not null) heavy[role] = status.Stacks;
+                if (status is not null) heavy[role] = status.StatusParam;
                 if (last.TryGetValue(role, out var before) && before.Heavy && status is not null && p.Time > before.Time)
                     fastest = MathF.Max(fastest, Vector2.Distance(Flat(member.Position), before.At) / (p.Time - before.Time));
                 last[role] = (p.Time, Flat(member.Position), status is not null);

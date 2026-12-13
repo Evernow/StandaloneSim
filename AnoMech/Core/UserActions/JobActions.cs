@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Linq;
 using AnoMech.Core.Native.Implementations;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
@@ -222,6 +224,10 @@ internal static unsafe class JobActions
 
     // Extra scalar gauges: some are spender-only (ApplyCost targets, no in-sim generation yet, so
     // cost no-ops at 0); DncEsprit / PctPalette / PctPaint / BlmPolyglot below now also generate.
+    // Standard / Technical Finish → dmg + Last Dance Ready; dmg + Flourishing Finish + Dance of Dawn Ready.
+    private static readonly IActionEffect[] StandardFinish = [Status(1821, 60f), Status(3867, 30f)];
+    private static readonly IActionEffect[] TechnicalFinish = [Status(1822, 20f), Status(2698, 30f), Status(3869, 30f)];
+
     private static readonly ResourceGauge MnkChakra = new() { Read = jgm => jgm->Monk.Chakra, Write = (jgm, v) => jgm->Monk.Chakra = (byte)v, Max = 5 };
     private static readonly ResourceGauge DncEsprit = new() { Read = jgm => jgm->Dancer.Esprit, Write = (jgm, v) => jgm->Dancer.Esprit = (byte)v, Max = 100 };
     private static readonly ResourceGauge BrdSoulVoice = new() { Read = jgm => jgm->Bard.SoulVoice, Write = (jgm, v) => jgm->Bard.SoulVoice = (byte)v, Max = 100 };
@@ -229,6 +235,8 @@ internal static unsafe class JobActions
     private static readonly ResourceGauge RprLemureShroud = new() { Read = jgm => jgm->Reaper.LemureShroud, Write = (jgm, v) => jgm->Reaper.LemureShroud = (byte)v, Max = 5 };
     private static readonly ResourceGauge RprVoidShroud = new() { Read = jgm => jgm->Reaper.VoidShroud, Write = (jgm, v) => jgm->Reaper.VoidShroud = (byte)v, Max = 8 };
     private static readonly ResourceGauge SgeAddersting = new() { Read = jgm => jgm->Sage.Addersting, Write = (jgm, v) => jgm->Sage.Addersting = (byte)v, Max = 3 };
+    // The client swaps in the Eukrasian spells off this gauge byte, not off the Eukrasia status.
+    private static readonly ResourceGauge SgeEukrasia = new() { Read = jgm => jgm->Sage.Eukrasia, Write = (jgm, v) => jgm->Sage.Eukrasia = (byte)v, Max = 1 };
     private static readonly ResourceGauge PctPalette = new() { Read = jgm => jgm->Pictomancer.PalleteGauge, Write = (jgm, v) => jgm->Pictomancer.PalleteGauge = (byte)v, Max = 100 };
     private static readonly ResourceGauge PctPaint = new() { Read = jgm => jgm->Pictomancer.Paint, Write = (jgm, v) => jgm->Pictomancer.Paint = (byte)v, Max = 5 };
     private static readonly ResourceGauge BlmPolyglot = new() { Read = jgm => jgm->BlackMage.PolyglotStacks, Write = (jgm, v) => jgm->BlackMage.PolyglotStacks = (byte)v, Max = 3 };
@@ -245,8 +253,19 @@ internal static unsafe class JobActions
         new(JobId.BlackMage, BlmPolyglot, 30f, decay: false),     // Polyglot: +1/30s (real gen needs active Enochian; approximated as always-on in-sim)
     ];
 
+    public const uint Sprint = 3, ArmsLength = 7548, Surecast = 7559, Provoke = 7533;
+    public const ushort SprintStatus = 50, SprintSpeed = 30;
+
+    // Resolved even with the module off: they change how a mechanic plays out, not just a rotation.
+    private static readonly HashSet<uint> AlwaysResolved = [Sprint, ArmsLength, Surecast, Provoke];
+
     private static readonly Dictionary<uint, IActionEffect[]> Actions = new()
     {
+        // All jobs
+        [Sprint]     = [Status(SprintStatus, 10f, SprintSpeed)],
+        [ArmsLength] = [Status(1209, 6f)],
+        [Surecast]   = [Status(160, 6f)],
+
         // GNB
         [16145] = [Combo(Gauge(GnbCartridge, 1)), Gauge(GnbComboStep, -2)],   // Solid Barrel (+ breaks Gnashing Fang)
         [16149] = [Combo(Gauge(GnbCartridge, 1)), Gauge(GnbComboStep, -2)],   // Demon Slaughter (+ breaks)
@@ -277,11 +296,7 @@ internal static unsafe class JobActions
         // Tank role
         [7531] = [Status(1191, 20f)],   // Rampart
         [7535] = [EnemyStatus(1193, 15f)],   // Reprisal
-        [7533] = [Provoke()],   // Provoke
-
-        // Role knockback immunity
-        [7548] = [Status(1209, 6f)],   // Arm's Length
-        [7559] = [Status(160, 6f)],    // Surecast
+        [Provoke] = [new ProvokeEffect()],
 
         // Cleanses
         [7568] = [Dispel()],   // Esuna
@@ -354,10 +369,10 @@ internal static unsafe class JobActions
         [25774] = [Gauge(NinNinki, 10)],         // Phantom Kamaitachi
         [25777] = [Gauge(NinNinki, 5)],          // Forked Raiju
         [25778] = [Gauge(NinNinki, 5)],          // Fleeting Raiju
-        [36957] = [Gauge(NinNinki, 40), Status(3850, 30f)], // Dokumori (+ Higi)
+        [36957] = [Gauge(NinNinki, 40), Unlocks(36960, Status(3850, 30f))], // Dokumori (+ Higi)
         [2264]  = [Status(497, 15f)],                     // Kassatsu
-        [7403]  = [Status(1186, 6f), Status(3851, 30f)],  // Ten Chi Jin + Tenri Jindo Ready
-        [16493] = [Status(1954, 30f, 5), Status(2723, 45f)], // Bunshin (5 stk) + Phantom Kamaitachi Ready
+        [7403]  = [Status(1186, 6f), Unlocks(36961, Status(3851, 30f))],  // Ten Chi Jin + Tenri Jindo Ready
+        [16493] = [Status(1954, 30f, 5), Unlocks(25774, Status(2723, 45f))], // Bunshin (5 stk) + Phantom Kamaitachi Ready
         [2269]  = [Status(3848, 20f)],                    // Huton → Shadow Walker
         [2271]  = [Status(3848, 20f)],                    // Suiton → Shadow Walker
         [18879] = [Status(3848, 20f)],                    // Huton (Ten Chi Jin) → Shadow Walker
@@ -426,6 +441,9 @@ internal static unsafe class JobActions
 
         // RDM — all flat: mana is "Additional Effect", never combo-gated
         [37004] = [Gauge(RdmWhite, 2), Gauge(RdmBlack, 2)],   // Jolt III
+        [7524]  = [Gauge(RdmWhite, 2), Gauge(RdmBlack, 2)],   // Jolt II (below level 84)
+        [7503]  = [Gauge(RdmWhite, 2), Gauge(RdmBlack, 2)],   // Jolt (below level 62)
+        [7509]  = [Gauge(RdmWhite, 3), Gauge(RdmBlack, 3)],   // Scatter (below level 66)
         [37006] = [Gauge(RdmWhite, 3), Gauge(RdmBlack, 3)],   // Grand Impact
         [16526] = [Gauge(RdmWhite, 3), Gauge(RdmBlack, 3)],   // Impact
         [7511]  = [Gauge(RdmWhite, 5)],                       // Verstone
@@ -438,11 +456,11 @@ internal static unsafe class JobActions
         [7525]  = [Gauge(RdmBlack, 11), Gauge(RdmManaStacks, -3), Random(0.2f, Status(1234, 30f))],   // Verflare (+11 B, -3 stacks, 20% Verfire Ready)
         [16530] = [Gauge(RdmWhite, 4), Gauge(RdmBlack, 4)],   // Scorch
         [25858] = [Gauge(RdmWhite, 4), Gauge(RdmBlack, 4)],   // Resolution
-        [7505]  = [Random(0.5f, Status(1234, 30f))],   // Verthunder → Verfire Ready (50%)
-        [7507]  = [Random(0.5f, Status(1235, 30f))],   // Veraero → Verstone Ready (50%)
-        [7518]  = [Status(1238, 20f), Status(3877, 30f)],  // Acceleration + Grand Impact Ready
-        [7520]  = [Status(1239, 20f), Status(3876, 30f)],  // Embolden + Thorned Flourish
-        [7521]  = [Status(1971, 30f), Status(3875, 30f, 3), Status(3878, 30f)], // Manafication → range + Magicked Swordplay (3 stk) + Prefulgence Ready
+        [7505]  = [Gauge(RdmBlack, 6), Random(0.5f, Status(1234, 30f))],   // Verthunder, below level 62 (+ Verfire Ready, 50%)
+        [7507]  = [Gauge(RdmWhite, 6), Random(0.5f, Status(1235, 30f))],   // Veraero, below level 62 (+ Verstone Ready, 50%)
+        [7518]  = [Status(1238, 20f), Unlocks(37006, Status(3877, 30f))],  // Acceleration + Grand Impact Ready
+        [7520]  = [Status(1239, 20f), Unlocks(37005, Status(3876, 30f))],  // Embolden + Thorned Flourish
+        [7521]  = [Status(1971, 30f), Status(3875, 30f, 3), Unlocks(37007, Status(3878, 30f))], // Manafication → range + Magicked Swordplay (3 stk) + Prefulgence Ready
         // Enchanted melee each grant 1 Mana Stack (at 3, Verthunder/Veraero → Verflare/Verholy):
         [7527] = [Gauge(RdmManaStacks, 1)], [7528] = [Gauge(RdmManaStacks, 1)], [7529] = [Gauge(RdmManaStacks, 1)], // Enchanted Riposte/Zwerchhau/Redoublement
         [45960] = [Gauge(RdmManaStacks, 1)], [45961] = [Gauge(RdmManaStacks, 1)], [45962] = [Gauge(RdmManaStacks, 1)], // the same under Manafication
@@ -475,7 +493,7 @@ internal static unsafe class JobActions
         [34607] = [Status(3672, 60f)], [34615] = [Status(3672, 60f)],  // Reaving Fangs/Maw → Honed Steel
         [34608] = [Status(3668, 40f)], [34616] = [Status(3668, 40f)],  // Hunter's Sting/Bite → Hunter's Instinct
         [34609] = [Status(3669, 40f)], [34617] = [Status(3669, 40f)],  // Swiftskin's Sting/Bite → Swiftscaled
-        [34633] = [Status(3665, 60f)], [34644] = [Status(3666, 60f)],  // Uncoiled Fury/Twinfang → Poised
+        [34633] = [Status(3665, 60f)],                               // Uncoiled Fury → Poised for Twinfang
 
         // WHM — Blood Lily only; casting these needs a Lily (passive gauge, not fed here)
         [16531] = [Gauge(WhmBloodLily, 1)],   // Afflatus Solace
@@ -497,8 +515,8 @@ internal static unsafe class JobActions
         [16011] = [Status(1825, 20f), Status(2700, 20f)],               // Devilment + Flourishing Starfall
         [16013] = [Status(3017, 30f), Status(3018, 30f), Status(1820, 30f), Status(2699, 30f), Status(3868, 30f)], // Flourish (5 procs)
         [15997] = [Status(1818, 15f)], [15998] = [Status(1819, 15f)],   // Standard/Technical Step
-        [16003] = [Status(1821, 60f), Status(3867, 30f)],               // Standard Finish → dmg + Last Dance Ready
-        [16004] = [Status(1822, 20f), Status(2698, 30f), Status(3869, 30f)], // Technical Finish → dmg + Flourishing Finish + Dance of Dawn Ready
+        [16003] = StandardFinish, [16191] = StandardFinish, [16192] = StandardFinish,   // Standard Finish (and by steps danced)
+        [16004] = TechnicalFinish, [16193] = TechnicalFinish, [16194] = TechnicalFinish, [16195] = TechnicalFinish, [16196] = TechnicalFinish,
         [36984] = [Status(1821, 60f), Status(3867, 30f)],               // Finishing Move → Standard Finish + Last Dance Ready
 
         // PLD
@@ -525,14 +543,15 @@ internal static unsafe class JobActions
         [25746] = [Status(2674, 8f), Status(2675, 4f), Status(2676, 12f)],   // Holy Sheltron
 
         // MNK
-        [7395]  = [Status(1181, 20f), Status(3843, 20f)],   // Riddle of Fire + Fire's Rumination
-        [25766] = [Status(2687, 15f), Status(3842, 15f)],   // Riddle of Wind + Wind's Rumination
+        [7395]  = [Status(1181, 20f), Unlocks(36950, Status(3843, 20f))],   // Riddle of Fire + Fire's Rumination
+        [25766] = [Status(2687, 15f), Unlocks(36949, Status(3842, 15f))],   // Riddle of Wind + Wind's Rumination
         [7396]  = [Status(1185, 20f), Status(1182, 20f)],   // Brotherhood + Meditative Brotherhood
         [69]    = [Status(110, 20f, 3)],                    // Perfect Balance (3 stk)
         [4262]  = [Status(2513, 30f)],                      // Form Shift → Formless Fist
         [36950] = [Status(2513, 30f)],                      // Fire's Reply → Formless Fist
         [25764] = [Status(2513, 30f)],                      // Masterful Blitz → Formless Fist
         [25765] = [Status(2513, 30f)], [25768] = [Status(2513, 30f)], [25769] = [Status(2513, 30f)], [36948] = [Status(2513, 30f)], // resolved blitz finishers → Formless Fist
+        [3545]  = [Status(2513, 30f)], [25882] = [Status(2513, 30f)], [3543] = [Status(2513, 30f)], // their lower-level forms (Elixir Field, Flint Strike, Tornado Kick)
         [7394]  = [Status(3841, 30f)],   // Riddle of Earth → Earth's Rumination
         [36940] = [Gauge(MnkChakra, 1)], [36941] = [Gauge(MnkChakra, 1)], [36942] = [Gauge(MnkChakra, 1)], [36943] = [Gauge(MnkChakra, 1)], // Meditation opens 1 Chakra
         [56] = [Status(107, 30f)], [66] = [Status(107, 30f)], [36947] = [Status(107, 30f)], [70] = [Status(107, 30f)],       // Opo-opo Form
@@ -542,11 +561,13 @@ internal static unsafe class JobActions
         // BRD
         [16495] = [Random(0.35f, Status(3861, 30f))],     // Burst Shot → Hawk's Eye (35%)
         [3560]  = [Random(0.35f, Status(3861, 30f))],     // Iron Jaws → Hawk's Eye (35%)
-        [7406]  = [Random(0.35f, Status(3861, 30f))], [7407] = [Random(0.35f, Status(3861, 30f))], [25783] = [Random(0.35f, Status(3861, 30f))], // Caustic Bite/Stormbite/Ladonsbite → Hawk's Eye (35%)
+        [7406]  = [EnemyStatus(1200, 45f), Random(0.35f, Status(3861, 30f))],   // Caustic Bite (+ Hawk's Eye 35%)
+        [7407]  = [EnemyStatus(1201, 45f), Random(0.35f, Status(3861, 30f))],   // Stormbite (+ Hawk's Eye 35%)
+        [100]   = [EnemyStatus(124, 45f)], [113] = [EnemyStatus(129, 45f)],      // Venomous Bite / Windbite
+        [25783] = [Random(0.35f, Status(3861, 30f))],                            // Ladonsbite → Hawk's Eye (35%)
         [107]   = [Status(1407, 10f), Status(3862, 30f)], // Barrage → Barrage + Resonant Arrow Ready
         [16496] = [Status(2692, 10f)],                    // Apex Arrow → Blast Arrow Ready
         [25785] = [Status(2722, 20f), Status(3863, 30f)], // Radiant Finale → Radiant Finale + Radiant Encore Ready
-        [3558]  = [Status(3137, 45f)],                    // Empyreal Arrow → Repertoire
         [101]   = [Status(125, 20f)],                     // Raging Strikes
         [118]   = [Status(141, 20f)],                     // Battle Voice
         [114]   = [Status(2217, 45f)],                    // Mage's Ballad
@@ -596,7 +617,14 @@ internal static unsafe class JobActions
         [34685] = [Status(3686, 10f)],                      // Tempera Coat → self-status (enables Tempera Grassa)
 
         // SGE
-        [24290] = [Status(2606, 0f)],                     // Eukrasia (toggle, no-expiry)
+        [24290] = [Status(2606, 0f), Gauge(SgeEukrasia, 1)], // Eukrasia (toggle, no-expiry)
+        [24291] = [Gauge(SgeEukrasia, -1)],               // Eukrasian Diagnosis
+        [24292] = [Gauge(SgeEukrasia, -1)],               // Eukrasian Prognosis
+        [24293] = [Gauge(SgeEukrasia, -1)],               // Eukrasian Dosis
+        [24308] = [Gauge(SgeEukrasia, -1)],               // Eukrasian Dosis II
+        [24314] = [Gauge(SgeEukrasia, -1)],               // Eukrasian Dosis III
+        [37032] = [Gauge(SgeEukrasia, -1)],               // Eukrasian Dyskrasia
+        [37034] = [Gauge(SgeEukrasia, -1)],               // Eukrasian Prognosis II
         [37035] = [Status(3898, 20f), Status(3899, 20f)], // Philosophia + Eudaimonia
         [24309] = [Gauge(SgeAddersgall, 1)],              // Rhizomata → +1 Addersgall (passive fill in TimedGauges)
     };
@@ -641,6 +669,7 @@ internal static unsafe class JobActions
         [1870] = [ActionId(90)], [3845] = [ActionId(36953)], [3844] = [ActionId(7400)], [3846] = [ActionId(36956)],
         // MNK
         [2513] = [AnyWeaponskill()], [3843] = [ActionId(36950)], [3842] = [ActionId(36949)], [3841] = [ActionId(36944)],
+        [107] = [AnyWeaponskill()], [108] = [AnyWeaponskill()], [109] = [AnyWeaponskill()], // one form at a time: the weaponskill re-grants its own
         // NIN
         [3851] = [ActionId(36961)], [2690] = [ActionId(25777), ActionId(25778)], [2689] = [ActionId(7402), ActionId(36960)],
         [2723] = [ActionId(25774)], [3850] = [ActionId(36959), ActionId(36960)], [3848] = [ActionId(36958), ActionId(2258), ActionId(16489)],
@@ -661,7 +690,9 @@ internal static unsafe class JobActions
         [3864] = [ActionId(17209)], [3866] = [ActionId(36982)], [3865] = [ActionId(36981)], [1946] = [ActionId(16766)], // Wildfire consumed by Detonator
         // BRD
         [3861] = [ActionId(7409), ActionId(16494), ActionId(36974)], [1407] = [ActionId(7409), ActionId(16494), ActionId(36974)],
-        [3862] = [ActionId(36976)], [2692] = [ActionId(25784)], [3863] = [ActionId(36977)], [3137] = [ActionId(7404)],
+        [3862] = [ActionId(36976)], [2692] = [ActionId(25784)], [3863] = [ActionId(36977)],
+        // One song at a time: starting another ends the one playing.
+        [2216] = [ActionId(114), ActionId(116)], [2217] = [ActionId(3559), ActionId(116)], [2218] = [ActionId(3559), ActionId(114)],
         // BLM
         [165] = [ActionId(152)], [3870] = [ActionId(36986), ActionId(36987), ActionId(153), ActionId(7420), ActionId(144), ActionId(7447)],
         // SMN
@@ -675,19 +706,23 @@ internal static unsafe class JobActions
         [3017] = [ActionId(15991), ActionId(15995)], [3018] = [ActionId(15992), ActionId(15996)],
         [1820] = [ActionId(16009)], [2699] = [ActionId(25791)], [2700] = [ActionId(25792)], [2698] = [ActionId(25790)],
         [3867] = [ActionId(36983)], [3868] = [ActionId(36984)], [3869] = [ActionId(36985)],
-        [1818] = [ActionId(16003)], [1819] = [ActionId(16004)],
+        [1818] = [ActionId(16003), ActionId(16191), ActionId(16192)],
+        [1819] = [ActionId(16004), ActionId(16193), ActionId(16194), ActionId(16195), ActionId(16196)],
         // WHM / SCH / SGE
         [3879] = [ActionId(37009)],
         [3881] = [ActionId(37011)],   // Divine Grace: consumed by Divine Caress
         [155]  = [ActionId(135)],     // Freecure: consumed by Cure II
 
         [3882] = [ActionId(37012)], [1896] = [ActionId(185), ActionId(37013), ActionId(3583), ActionId(7434), ActionId(37015), ActionId(37016)],
-        [2606] = [ActionId(24314), ActionId(37032), ActionId(24291), ActionId(37034)],
+        [2606] = [ActionId(24291), ActionId(24292), ActionId(24293), ActionId(24308), ActionId(24314), ActionId(37032), ActionId(37034)],
         // VPR
         [3772] = [ActionId(34607), ActionId(34615)], [3672] = [ActionId(34606), ActionId(34614)],
         [3645] = [ActionId(34610)], [3646] = [ActionId(34611)], [3647] = [ActionId(34612)], [3648] = [ActionId(34613)],
-        [3649] = [ActionId(34618)], [3650] = [ActionId(34619)], [3657] = [ActionId(34636)], [3658] = [ActionId(34637)],
-        [3659] = [ActionId(34638)], [3660] = [ActionId(34639)], [3665] = [ActionId(34644)], [3666] = [ActionId(34645)],
+        [3649] = [ActionId(34618)], [3650] = [ActionId(34619)],
+        // The other branch or a fresh Vicewinder / Vicepit ends a coil's or den's venom; the follow-ups
+        // that spend them (and the Poised buffs) are ViperStateHandler's, as they depend on press order.
+        [3657] = [ActionId(34622), ActionId(34620)], [3658] = [ActionId(34621), ActionId(34620)],
+        [3659] = [ActionId(34625), ActionId(34623)], [3660] = [ActionId(34624), ActionId(34623)],
         [3670] = [ActionId(34631)], [3671] = [ActionId(34626)],
         // PCT
         [3675] = [ActionId(34651), ActionId(34657), ActionId(34654), ActionId(34660)],
@@ -705,11 +740,33 @@ internal static unsafe class JobActions
 
     public static bool Knows(uint actionId) => Actions.ContainsKey(actionId);
 
+    // What the action does, whoever used it.
+    // The player's own press with the module off; a limit break resolves either way, as mechanics
+    // are built on them.
+    public static bool ResolvesWhenDisabled(uint actionId)
+        => AlwaysResolved.Contains(actionId) || LimitBreakHandler.IsLimitBreak(actionId);
+
     public static void ApplyEffects(SimCharacter caster, uint actionId, ulong targetId, System.Random rng)
     {
         if (!Actions.TryGetValue(actionId, out var effects)) return;
         var ctx = new ActionContext(actionId, targetId, caster, rng);
         foreach (var effect in effects) effect.Apply(ctx);
+    }
+
+    // Only the cleanse the action makes, for a copy of the world that holds the statuses but
+    // didn't see the rest of the press.
+    public static void ApplyDispel(SimCharacter caster, uint actionId, ulong targetId)
+        => ApplyOnly<DispelEffect>(caster, actionId, targetId);
+
+    // Only the provoke, for the copy of the world whose enemies run the fight.
+    public static void ApplyProvoke(SimCharacter caster, uint actionId, ulong targetId)
+        => ApplyOnly<ProvokeEffect>(caster, actionId, targetId);
+
+    private static void ApplyOnly<T>(SimCharacter caster, uint actionId, ulong targetId) where T : IActionEffect
+    {
+        if (!Actions.TryGetValue(actionId, out var effects)) return;
+        var ctx = new ActionContext(actionId, targetId, caster, System.Random.Shared);
+        foreach (var effect in effects.OfType<T>()) effect.Apply(ctx);
     }
 
     public static void ApplyAutoAttack(SimCharacter caster, uint actionId, ulong targetId, System.Random rng)
@@ -732,9 +789,8 @@ internal static unsafe class JobActions
         foreach (var effect in effects) effect.Apply(ctx);
     }
 
-    // Consumes one stack of every status the given action clears — `AddStatus(id, 0, -1)`
-    // decrements a stacking buff (Requiescat, Meikyo…) and despawns a plain proc (Stacks 0
-    // → 0 → removed), so both cases fall out of one call.
+    // Consumes one stack of every status the given action clears: a stacking buff (Requiescat,
+    // Meikyo…) loses one, a plain proc ends.
     public static void ClearStatuses(SimPlayer player, uint actionId)
     {
         List<ushort>? removed = null;
@@ -744,7 +800,7 @@ internal static unsafe class JobActions
             foreach (var predicate in predicates)
                 if (predicate.Matches(actionId))
                 {
-                    player.AddStatus(statusId, 0f, -1);
+                    player.RemoveStatus(statusId, stacks: 1);
                     if (!player.HasStatus(statusId)) (removed ??= []).Add(statusId);
                     break;
                 }
@@ -775,6 +831,18 @@ internal static unsafe class JobActions
     };
 
     // Generic spender pass: subtract an action's gauge cost, read straight from the sheet.
+    // Actions a status makes free, read before ClearStatuses ends it.
+    private static readonly Dictionary<uint, ushort> FreeUnder = new()
+    {
+        [34626] = 3671,   // Reawaken under Ready to Reawaken
+        // Enchanted melee under Magicked Swordplay, which spends a stack instead of the mana:
+        [7527] = 3875, [7528] = 3875, [7529] = 3875, [45960] = 3875, [45961] = 3875, [45962] = 3875,
+        [7530] = 3875, [37002] = 3875, [37003] = 3875,
+    };
+
+    public static bool IsFree(SimPlayer player, uint actionId)
+        => FreeUnder.TryGetValue(actionId, out var status) && player.HasStatus(status);
+
     public static void ApplyCost(uint actionId)
     {
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
@@ -789,14 +857,14 @@ internal static unsafe class JobActions
 
     private static IActionEffect Gauge(ResourceGauge gauge, int amount) => new GaugeEffect(gauge, amount);
     private static IActionEffect SetGauge(ResourceGauge gauge, int value) => new SetGaugeEffect(gauge, value);
-    private static IActionEffect Status(ushort statusId, float duration, int stacks = 0) => new StatusEffect(statusId, duration, stacks);
-    private static IActionEffect TargetStatus(ushort statusId, float duration, int stacks = 0) => new TargetStatusEffect(statusId, duration, stacks);
+    private static IActionEffect Status(ushort statusId, float duration, ushort? statusParam = null) => new StatusEffect(statusId, duration, statusParam);
+    private static IActionEffect TargetStatus(ushort statusId, float duration, ushort? statusParam = null) => new TargetStatusEffect(statusId, duration, statusParam);
     private static IActionEffect LimitBreakStatus(ushort statusId, float duration) => new LimitBreakStatusEffect(statusId, duration);
-    private static IActionEffect EnemyStatus(ushort statusId, float duration, int stacks = 0) => new EnemyStatusEffect(statusId, duration, stacks);
+    private static IActionEffect EnemyStatus(ushort statusId, float duration, ushort? statusParam = null) => new EnemyStatusEffect(statusId, duration, statusParam);
     private static IActionEffect Dispel() => new DispelEffect();
-    private static IActionEffect Provoke() => new ProvokeEffect();
     private static IActionEffect Combo(params IActionEffect[] inner) => new ComboEffect(inner);
     private static IActionEffect Random(float chance, params IActionEffect[] inner) => new RandomEffect(chance, inner);
+    private static IActionEffect Unlocks(uint actionId, params IActionEffect[] inner) => new UnlocksEffect(actionId, inner);
 
     private static IActionPredicate ActionId(uint id) => new ActionIdPredicate(id);
     private static IActionPredicate AnyWeaponskill() => new AnyWeaponskillPredicate();

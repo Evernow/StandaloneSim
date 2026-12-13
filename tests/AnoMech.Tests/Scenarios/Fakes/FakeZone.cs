@@ -2,6 +2,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
+using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 
 namespace AnoMech.Tests;

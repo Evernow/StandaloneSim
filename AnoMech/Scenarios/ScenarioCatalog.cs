@@ -1,5 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Scenarios;
+using AnoMech.Scenarios.Dsr.P3Nidhogg;
+using AnoMech.Scenarios.Dsr.P5DeathOfTheHeavens;
+using AnoMech.Scenarios.Dsr.P5WrathOfTheHeavens;
+using AnoMech.Scenarios.Dsr.P6WrothFlames;
+using AnoMech.Scenarios.Dsr.P7ExaflaresEdge;
 using AnoMech.Scenarios.Fru.P2DiamondDust;
 using AnoMech.Scenarios.Fru.P2LightRampant;
 using AnoMech.Scenarios.Fru.P3Apocalypse;
@@ -34,6 +40,8 @@ using AnoMech.Scenarios.Umad.P4KefkaSays;
 using AnoMech.Scenarios.Umad.P5Celestriad;
 using AnoMech.Scenarios.Umad.P5Exaflares;
 using AnoMech.Scenarios.Umad.P5Flood;
+using AnoMech.Scenarios.Uwu.P3TitanGaols;
+using AnoMech.Scenarios.Uwu.UltimateAnnihilation;
 using AnoMech.Scenarios.Uwu.UltimatePredation;
 using AnoMech.Scenarios.Uwu.UltimateSuppression;
 
@@ -115,7 +123,14 @@ public sealed class ScenarioCatalog
         new TeaI2TemporalStasisScenario(),
         new TeaP3AlexanderPrimeScenario(),
         new TeaP4PerfectAlexanderScenario(),
+        new DsrP3NidhoggScenario(),
+        new DsrP5WrathOfTheHeavensScenario(),
+        new DsrP5DeathOfTheHeavensScenario(),
+        new DsrP6WrothFlamesScenario(),
+        new DsrP7ExaflaresEdgeScenario(),
+        new UwuP3TitanGaolsScenario(),
         new UltimatePredationScenario(),
+        new UltimateAnnihilationScenario(),
         new UltimateSuppressionScenario(),
         new UcobP5ExaflaresScenario(),
     ]);

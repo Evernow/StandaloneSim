@@ -3,6 +3,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -48,7 +49,7 @@ public sealed class TopZone : IZone
 
     public StatusLanding? TankLimitBreakLanding => new StatusLanding(1.34f, 0.1335f, Shuffled: true);
 
-    public void Run(SimWorld world) => world.EnforceArenaBoundary(Geometry.ArenaRadius);
+    public void Run(SimWorld world) => world.EnforceArenaBoundary(new CircleArena(Geometry.ArenaRadius));
 
     private static void RaiseArenaEdge(SimWorld world) => world.Events.Add(0.04f, () => world.Map.AddEffect(0x00020001, 0x00));
 }

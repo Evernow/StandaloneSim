@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Multiplayer;
 using AnoMech.Scenarios;
 

@@ -8,6 +8,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Tea.TeaConstants;
@@ -117,14 +118,9 @@ public sealed class TeaI2TemporalStasisScenario : IMultiplayerReplayable
     // Temporal Stasis' end brings the time-stop track; time moving again brings P3's.
     public void RunInstanceEvents(SimWorld instanceWorld)
     {
-        Natives.TimelinePreload.Preload(PlaintTimelines, "TeaI2TemporalStasis");
         instanceWorld.Events.Add(15.58f, () => instanceWorld.SwitchBgm(Bgm.TimeStop));
         instanceWorld.Events.Add(25.60f, () => instanceWorld.SwitchBgm(Bgm.P3));
     }
-
-    // The Plaints play a gimmick timeline (LoadType 0) an actor drops unless it is already loaded.
-    // UNVERIFIED in game.
-    private static readonly (ushort Id, string Key)[] PlaintTimelines = [(5027, "mon_sp/gimmick/d2ac2_boss_gimmick05")];
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s ? new TeaI2TemporalStasisAiReplayStateMessage(s.BruteJusticeEast, TeaI2TemporalStasisState.Encode(s.Debuffs)) : null;

@@ -283,7 +283,7 @@ internal sealed class PacketRecorder
             Add(new SpawnNpcPacket(entityId, config.BNpcBaseId, config.NameId, config.Level, config.Targetable, config.EnemyList,
                 config.Visibility, config.ModelCharaId, config.InitialModeAttributeFlags, config.DisplayFlags, config.Engaged, config.LayoutId,
                 config.IsHostile, placement.Position.X, placement.Position.Y, placement.Position.Z, placement.Rotation,
-                config.ModelState, config.ModelScale, config.Appearance, config.Statuses?.ToList()));
+                config.ModelState, config.ModelScale, config.Appearance, config.Statuses?.ToList(), config.AnimationState));
         }
         return new RecordingBattleChara(chara, this, entityId);
     }
@@ -300,7 +300,7 @@ internal sealed class PacketRecorder
             SimAssets.WarnIfUnknown(SimAssetKind.Layout, config.LayoutId, "event object layout");
             SimAssets.WarnIfUnknown(SimAssetKind.EventId, (uint)config.EventId, "event object EventId");
             spawned.Add(obj.EntityId);
-            Add(new SpawnObjPacket(obj.EntityId, config.EObjId, config.ObjectIndex, config.TargetableStatus, config.Hidden, config.EntityId,
+            Add(new SpawnObjPacket(obj.EntityId, config.EObjId, config.TargetableStatus, config.Hidden, config.EntityId,
                 config.LayoutId, (uint)config.EventId, ActorOf(config.OwnerId), config.GimmickId, config.Radius, config.FateId, config.EventState,
                 config.Arg2, config.TimelineState, placement.Position.X, placement.Position.Y, placement.Position.Z, placement.Rotation));
         }
@@ -317,10 +317,10 @@ internal sealed class PacketRecorder
 
     private void RecordWorld(GamePacket packet) => Add(packet);
 
-    private void RecordBattleTalk(uint speakerNameId, uint textId, uint durationMs)
+    private void RecordBattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId)
     {
         if (Recording) SimAssets.WarnIfUnknown(SimAssetKind.BattleTalk, textId, "BattleTalk");
-        Add(new BattleTalkPacket(speakerNameId, textId, durationMs));
+        Add(new BattleTalkPacket(speakerNameId, textId, durationMs, ActorOf(speakerEntityId)));
     }
 
     private void RecordHaters(IReadOnlyList<Hater> haters)
@@ -413,10 +413,11 @@ internal sealed class PacketRecorder
             return sequence;
         }
 
-        public void ReceiveEffectResult(uint globalSequence, byte targetIndex, uint health)
+        public void ReceiveEffectResult(uint globalSequence, byte targetIndex, uint health, IReadOnlyList<EffectResultStatus>? statuses = null)
         {
-            recorder.Record(this, Delivery.Everyone, (actor, _) => new EffectResultPacket(actor, globalSequence, targetIndex, health, inner.MaxHealth));
-            inner.ReceiveEffectResult(globalSequence, targetIndex, health);
+            recorder.Record(this, Delivery.Everyone, (actor, _) => new EffectResultPacket(actor, globalSequence, targetIndex, health, inner.MaxHealth,
+                statuses?.Select(s => new StatusSlotPacket(s.Slot, s.Status.StatusId, s.Status.Param, s.Status.RemainingTime, recorder.SourceOf(s.Status.SourceEntityId))).ToList()));
+            inner.ReceiveEffectResult(globalSequence, targetIndex, health, statuses);
         }
 
         public void ActorControl(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0, uint arg7 = 0, uint arg8 = 0)
@@ -523,10 +524,10 @@ internal sealed class PacketRecorder
             recorder.RecordWorld(new CommencePacket());
         }
 
-        public bool BattleTalk(uint speakerNameId, uint textId, uint durationMs)
+        public bool BattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId)
         {
-            if (!recorder.realDirector.BattleTalk(speakerNameId, textId, durationMs)) return false;
-            recorder.RecordBattleTalk(speakerNameId, textId, durationMs);
+            if (!recorder.realDirector.BattleTalk(speakerNameId, textId, durationMs, speakerEntityId)) return false;
+            recorder.RecordBattleTalk(speakerNameId, textId, durationMs, speakerEntityId);
             return true;
         }
     }
@@ -548,6 +549,7 @@ internal sealed class PacketRecorder
         public string? StartBlockedReason(out string? settling) => Real.StartBlockedReason(out settling);
         public void EndSpeedBuffs() => Real.EndSpeedBuffs();
         public bool IsActive => Real.IsActive;
+        public bool IsReady(bool mapEffects) => Real.IsReady(mapEffects);
         public void TickGuard() => Real.TickGuard();
         public bool Enter(uint territoryId, Vector3 playerSpawn) => Real.Enter(territoryId, playerSpawn);
         public void Revert() => Real.Revert();

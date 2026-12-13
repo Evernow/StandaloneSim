@@ -1,4 +1,5 @@
 using System;
+using AnoMech.Core.Native.Interfaces;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace AnoMech.Core.UserActions;
@@ -12,9 +13,9 @@ internal sealed class JobActionHandler : IUserActionHandler
 {
     private readonly Random rng = new();
 
-    // A tank LB3's mitigation lands with the module off, as every limit break resolves.
+    // A limit break's effects, and a few role actions', land with the module off.
     public bool RunsWhenDisabledFor(ActionType actionType, uint actionId)
-        => actionType == ActionType.Action && LimitBreakHandler.IsLimitBreak(actionId);
+        => actionType == ActionType.Action && JobActions.ResolvesWhenDisabled(actionId);
 
     public void OnAction(ActionType actionType, uint actionId, ulong targetId)
     {
@@ -22,9 +23,13 @@ internal sealed class JobActionHandler : IUserActionHandler
         var player = Plugin.Game?.Player;
         if (player == null) return;
 
-        // Clear first so a line action can re-grant after its own weaponskill clear.
-        JobActions.ClearStatuses(player, actionId);
-        JobActions.ApplyCost(actionId);   // generic spender pass (sheet PrimaryCost)
+        if (Natives.UserActions.Enabled)
+        {
+            var free = JobActions.IsFree(player, actionId);
+            // Clear first so a line action can re-grant after its own weaponskill clear.
+            JobActions.ClearStatuses(player, actionId);
+            if (!free) JobActions.ApplyCost(actionId);   // generic spender pass (sheet PrimaryCost)
+        }
 
         JobActions.ApplyEffects(player, actionId, targetId, rng);
     }

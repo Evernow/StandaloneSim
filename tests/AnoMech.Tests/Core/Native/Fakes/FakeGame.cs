@@ -18,7 +18,6 @@ internal sealed class FakeGame
 
     private readonly FakeRsvFunctions rsv;
     private readonly DataminingGameData data;
-    private readonly FakeActionTimelinePreload timelinePreload;
     private readonly FakeLayoutFunctions layout = new();
     private readonly FakeInstanceContentDirector director;
     private readonly FakeRsfFunctions rsf;
@@ -33,7 +32,6 @@ internal sealed class FakeGame
     {
         rsv = new FakeRsvFunctions(Timeline);
         rsf = new FakeRsfFunctions(Timeline);
-        timelinePreload = new FakeActionTimelinePreload(Timeline);
         waymarks = new FakeWaymarks(Timeline);
         data = new DataminingGameData(rsv);
         BattleCharas = new FakeBattleCharas(Timeline);
@@ -65,7 +63,6 @@ internal sealed class FakeGame
         Natives.EventObjects = EventObjects;
         Natives.PlayerInput = PlayerInput;
         Natives.UserActions = UserActions;
-        Natives.TimelinePreload = timelinePreload;
         Natives.Zone = Zone;
         Natives.MapEffects = MapEffects;
         Natives.Layout = layout;

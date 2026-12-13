@@ -32,7 +32,7 @@ public class ForcedMoveKindsTests
         new(typeof(ForcedMove.Carry), (who, to, _) => who.CarryTo(to)),
         new(typeof(ForcedMove.IceSlide), (who, to, _) =>
         {
-            who.AddStatusParam(StatusId.ThinIce, (int)(Distance * 10), 3f);
+            who.AddStatus(StatusId.ThinIce, 3f, (ushort)(Distance * 10));
             who.IceSlideTo(to, 1.6f);
         }),
         new(typeof(ForcedMove.Teleport), (who, to, _) => who.TeleportTo(new Placement(to, 0f))),

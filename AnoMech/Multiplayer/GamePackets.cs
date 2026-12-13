@@ -64,11 +64,12 @@ public abstract record GamePacket
 public sealed record SpawnNpcPacket(
     uint Actor, uint BNpcBaseId, uint NameId, byte Level, bool Targetable, EnemyListMode EnemyList, SpawnVisibility Visibility,
     uint ModelCharaId, byte? InitialModeAttributeFlags, uint? DisplayFlags, bool Engaged, uint LayoutId, bool IsHostile,
-    float X, float Y, float Z, float Rotation, byte ModelState, byte ModelScale, NpcAppearance? Appearance, List<SpawnStatus>? Statuses)
+    float X, float Y, float Z, float Rotation, byte ModelState, byte ModelScale, NpcAppearance? Appearance, List<SpawnStatus>? Statuses,
+    byte AnimationState)
     : GamePacket;
 
 public sealed record SpawnObjPacket(
-    uint Actor, uint EObjId, sbyte ObjectIndex, byte TargetableStatus, bool Hidden, uint EntityId, uint LayoutId, uint EventId,
+    uint Actor, uint EObjId, byte TargetableStatus, bool Hidden, uint EntityId, uint LayoutId, uint EventId,
     uint Owner, uint GimmickId, float Radius, ushort FateId, byte EventState, uint Arg2, ushort TimelineState,
     float X, float Y, float Z, float Rotation) : GamePacket;
 
@@ -92,7 +93,8 @@ public sealed record EffectPacket(
 public sealed record EffectTargetPacket(uint Target, List<ActionEffectEntry>? Effects);
 
 // Health is on the host's scale, MaxHealth that actor's maximum on the host.
-public sealed record EffectResultPacket(uint Actor, uint Sequence, byte TargetIndex, uint Health, uint MaxHealth) : GamePacket;
+// Statuses: the slots a full EffectResult sets; null for an EffectResultBasic.
+public sealed record EffectResultPacket(uint Actor, uint Sequence, byte TargetIndex, uint Health, uint MaxHealth, List<StatusSlotPacket>? Statuses = null) : GamePacket;
 
 // An argument that names an actor goes as ArgActor, at Args[ArgIndex]. OwnerOnly: an ActorControlSelf
 // only the seat's own client acts on.
@@ -114,7 +116,7 @@ public sealed record DirectorDataPacket(byte Sequence, byte Unknown, byte[] Data
 
 public sealed record CommencePacket : GamePacket;
 
-public sealed record BattleTalkPacket(uint SpeakerNameId, uint TextId, uint DurationMs) : GamePacket;
+public sealed record BattleTalkPacket(uint SpeakerNameId, uint TextId, uint DurationMs, uint Speaker) : GamePacket;
 
 public sealed record HatersPacket(List<HaterPacket> Haters) : GamePacket;
 

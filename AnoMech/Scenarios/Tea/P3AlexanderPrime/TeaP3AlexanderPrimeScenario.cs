@@ -9,6 +9,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Tea.TeaConstants;
@@ -405,26 +406,8 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     // Scheduled by host and peer alike, so each client fakes its own tank's LB3 gauge.
     public void RunInstanceEvents(SimWorld instanceWorld)
     {
-        Natives.TimelinePreload.Preload(HelperTimelines, "TeaP3AlexanderPrime");
         instanceWorld.Party.LimitBreak.Set(3f);
     }
-
-    // The helpers' and adds' hits play gimmick timelines (LoadType 0), which an actor drops unless
-    // they are already loaded. UNVERIFIED in game.
-    private static readonly (ushort Id, string Key)[] HelperTimelines =
-    [
-        (1378, "mon_sp/gimmick/monster_hanyou_hitclip_nomi_saisoku"),
-        (1604, "mon_sp/gimmick/ultima_ultimadan_sakuretu"),
-        (4716, "mon_sp/gimmick/d2a6_boss_gimmick12"),
-        (4722, "mon_sp/gimmick/d2a6_boss_gimmick15"),
-        (5027, "mon_sp/gimmick/d2ac2_boss_gimmick05"),
-        (5029, "mon_sp/gimmick/d2ac2_boss_gimmick06"),
-        (5031, "mon_sp/gimmick/d2ac2_boss_gimmick07"),
-        (5037, "mon_sp/gimmick/d2ac2_boss_gimmick10"),
-        (5041, "mon_sp/gimmick/d2ac2_boss_gimmick12"),
-        (5057, "mon_sp/gimmick/d2ab2_boss_gimmick05"),
-        (7563, "mon_sp/gimmick/d2az_boss_gimmick02"),
-    ];
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s
@@ -705,7 +688,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
         DiagnosticLog.Info($"[TeaP3AlexanderPrime] Orb {k} went off on {RoleName(touched)} at ({at.Position.X:F1},{at.Position.Z:F1}).");
         orb.Cast((orb.HasStatus(StatusId.DamageDown) ? TeaActions.Aetheroplasm : TeaActions.AetheroplasmUnshrunk) with
         {
-            Area = new() { AdjustTargets = (ctx, _) => ctx.Party.Find.InsideActionAoe(ActionId.Aetheroplasm, at) },
+            Area = new() { AdjustTargets = new TeaTargets((ctx, _) => ctx.Party.Find.InsideActionAoe(ActionId.Aetheroplasm, at)) },
         }, OrbHolder(k));
         if (!electromagneticBurst && orbBursts.FirstOrDefault(b => Vector2.Distance(Flat(b.At), Flat(at.Position)) < OrbBurstSpacing) is { SetOffBy: { } other })
         {
@@ -740,7 +723,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
         {
             var inside = orbZones.Any(z => now < z.Until && Vector2.Distance(Flat(member.Position), Flat(z.At)) <= OrbZoneRadius);
             if (inside == member.HasStatus(StatusId.Heavy)) continue;
-            if (inside) member.AddStatus(StatusId.Heavy, stacks: OrbZoneSlow);
+            if (inside) member.AddStatus(StatusId.Heavy, statusParam: OrbZoneSlow);
             else member.RemoveStatus(StatusId.Heavy);
         }
     }
@@ -917,7 +900,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
         if (trueHeart is not { IsActive: true } heart) return;
         heartGold = true;
         heartGoldAt = world.Events.Elapsed;
-        heart.AddStatusParam(StatusId.EnigmaCodexHeart, 0x171);
+        heart.AddStatus(StatusId.EnigmaCodexHeart, statusParam: 0x171);
     }
 
     private static Vector3 SacramentSpot(int spot) => Geometry.OnCompass(22.5f + 45f * spot, SacramentRadius);

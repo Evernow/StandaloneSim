@@ -35,7 +35,7 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
 
     public void UseSprint(float duration)
     {
-        if (DebugBotControl.Enabled && !Dead && !ActionsLocked) SprintHandler.Apply(this, duration);
+        if (DebugBotControl.Enabled && !Dead && !ActionsLocked) { AddStatus(JobActions.SprintStatus, duration, JobActions.SprintSpeed); HostReport.RoleStatus([Role], JobActions.SprintStatus, duration, JobActions.SprintSpeed); }
     }
 
     // A press the strat has the debug bot make, which a human in its seat makes themselves: the

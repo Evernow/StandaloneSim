@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 

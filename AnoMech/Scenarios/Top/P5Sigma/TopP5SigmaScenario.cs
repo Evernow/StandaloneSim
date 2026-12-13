@@ -7,6 +7,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -29,7 +30,7 @@ public sealed class TopP5SigmaScenario : IMultiplayerReplayable
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
     private readonly TopP5SigmaSettingsWindow settingsWindow = new();
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP5SigmaAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP5SigmaAi(), new TopP5SigmaTuuflessAi()];
 
 
     private TopP5SigmaState state = null!;
@@ -76,20 +77,6 @@ public sealed class TopP5SigmaScenario : IMultiplayerReplayable
     {
     }
 
-    private static readonly (ushort Id, string Key)[] GimmickTimelines =
-    [
-        (6757, "mon_sp/gimmick/z3of_boss_gimmick16"),
-        (6758, "mon_sp/gimmick/z3of_boss_gimmick17"),
-        (10725, "mon_sp/gimmick/z3oz_boss_gimmick13"),
-        (6545, "mon_sp/gimmick/z3oe_boss_gimmick03"),
-        (10726, "mon_sp/gimmick/z3oz_boss_gimmick14"),
-        (10727, "mon_sp/gimmick/z3oz_boss_gimmick15"),
-        (10728, "mon_sp/gimmick/z3oz_boss_gimmick16"),
-        (1378, "mon_sp/gimmick/monster_hanyou_hitclip_nomi_saisoku"),
-    ];
-
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(GimmickTimelines, "TopP5Sigma");
-
     private void Run_PlayerTethers()
     {
         world.Events.Add(11.82f, () =>
@@ -105,7 +92,7 @@ public sealed class TopP5SigmaScenario : IMultiplayerReplayable
 
     private void Run_OtherDebuffs()
     {
-        state.DynamisTargets.ForEach(p => p.AddStatus(StatusId.QuickeningDynamis, stacks: 1));
+        state.DynamisTargets.ForEach(p => p.AddStatus(StatusId.QuickeningDynamis));
         world.Events.Add(11.82f, () => state.HelloWorldTargets.Get(0)?.AddStatus(StatusId.HelloNearWorld, 56.000f));
         world.Events.Add(11.82f, () => state.HelloWorldTargets.Get(1)?.AddStatus(StatusId.HelloDistantWorld, 56.000f));
         world.Events.Add(28.39f, () => party.ForEachActive(member => member.AddStatus(StatusId.Looper, 18.000f)));
@@ -124,30 +111,20 @@ public sealed class TopP5SigmaScenario : IMultiplayerReplayable
 
     private void Run_Omega_M_4000A63C()
     {
-        world.Events.Add(0f, () => omegaM = world.SpawnEnemy(new EnemySpawnConfig(BNpcBaseId: BNpcBaseId.OmegaMDynamis, NameId: BNpcNameId.OmegaMDynamis, Level: 90, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.OmegaMDynamis, Placement: new Placement(new Vector3(0.000f, 0.000f, 5.000f), MathF.PI), InitialModeAttributeFlags: 0x32)));
-        world.Events.Add(0.1f, () => omegaM?.AddStatus(StatusId.OmegaM));
+        world.Events.Add(0f, () => omegaM = world.SpawnEnemy(new EnemySpawnConfig(BNpcBaseId: BNpcBaseId.OmegaMDynamis, NameId: BNpcNameId.OmegaMDynamis, Level: 90, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.OmegaMDynamis, Placement: new Placement(new Vector3(0.000f, 0.000f, 5.000f), MathF.PI), InitialModeAttributeFlags: 0x32, Statuses: [new SpawnStatus(StatusId.OmegaM)])));
         world.Events.Add(0.1f, () => omegaM?.SetTarget(party.Get(PartyRole.MainTank), follow: false));
         world.Events.Add(2.46f, () => omegaM?.Cast(ActionId.Teleport7b42, Vector3.Zero, animationLock: 1.1f));
         world.Events.Add(3.22f, () => omegaM?.SetPosition(Vector3.Zero));
-        world.Events.Add(3.66f, () => world.Map.BattleTalk(BNpcNameId.OmegaMDynamis, BattleTalkId.AmplificationInconsistent, 6000));
+        world.Events.Add(3.65f, () => omegaM?.BattleTalk(BattleTalkId.AmplificationInconsistent, 6000));
         world.Events.Add(3.75f, () => omegaM?.Cast(Actions.RunMiSigmaVersion));
         world.Events.Add(11.82f, () => omegaM?.SetTargetable(false));
         world.Events.Add(11.87f, () => omegaM?.PlayActionTimeline(ActionTimelineId.WarpStart));
         world.Events.Add(13.88f, () => omegaM?.SetPosition(OmegaMSpot));
         world.Events.Add(13.96f, () => omegaM?.PlayActionTimeline(ActionTimelineId.WarpEnd));
-        world.Events.Add(26.16f, () => omegaM?.Cast(ActionId.SubjectSimulationFDynamis, animationLock: 2.1f));
-        world.Events.Add(27.23f, () => omegaM?.SetModelState(0x06));
-        world.Events.Add(27.23f, () => omegaM?.RemoveStatus(StatusId.OmegaM));
-        world.Events.Add(27.23f, () => omegaM?.AddStatus(StatusId.Superfluid, stacks: 493, overrideStacks: true)?.ShownAsFrom(omegaM));
-        world.Events.Add(28.25f, () => omegaM?.Cast(ActionId.SubjectSimulationFWarpDown, animationLock: 4.1f));
-        world.Events.Add(28.79f, () => omegaM?.SetModelState(0x0B));
-        world.Events.Add(32.36f, () => omegaM?.Cast(ActionId.Unknown7f30, animationLock: 4.1f));
-        world.Events.Add(36.02f, () => omegaM?.SetModelState(0x05));
-        world.Events.Add(36.02f, () => omegaM?.RemoveStatus(StatusId.Superfluid));
-        world.Events.Add(36.02f, () => omegaM?.AddStatus(StatusId.OmegaF, stacks: 492, overrideStacks: true)?.ShownAsFrom(omegaM));
-        world.Events.Add(36.02f, () => { if (omegaM is not null) omegaM.HelperName = BNpcNameId.OmegaFDynamis; });
-        world.Events.Add(36.47f, () => omegaM?.Cast(ActionId.Unknown7b20, animationLock: 2.1f));
-        world.Events.Add(37.13f, () => omegaM?.SetModelState(0x0B));
+        world.Events.Add(26.16f, () => omegaM?.Cast(Actions.SubjectSimulationFDynamis));
+        world.Events.Add(28.25f, () => omegaM?.Cast(Actions.SubjectSimulationFWarpDown));
+        world.Events.Add(32.36f, () => omegaM?.Cast(Actions.Unknown7f30));
+        world.Events.Add(36.47f, () => omegaM?.Cast(Actions.Unknown7b20));
         world.Events.Add(38.56f, () => omegaM?.Cast(ActionId.Teleport7b43, Vector3.Zero, animationLock: 1.1f));
         world.Events.Add(39.3f, () => omegaM?.SetPosition(Vector3.Zero));
         world.Events.Add(39.68f, () => omegaM?.Cast(Actions.Discharger));
@@ -248,8 +225,8 @@ public sealed class TopP5SigmaScenario : IMultiplayerReplayable
 
     private void Run_SuperfluidHelper()
     {
-        world.Events.Add(27.06f, () => beetle?.CastFromHelper(ActionId.SuperfluidAnimationM, at: OmegaMSpot, animationLock: 2.1f));
-        world.Events.Add(35.93f, () => beetle?.CastFromHelper(ActionId.SuperfluidAnimationF, at: OmegaMSpot, animationLock: 2.1f));
+        world.Events.Add(27.06f, () => omegaM?.CastFromHelper(ActionId.SuperfluidAnimationM, at: OmegaMSpot, animationLock: 2.1f));
+        world.Events.Add(35.93f, () => omegaM?.CastFromHelper(ActionId.SuperfluidAnimationF, at: OmegaMSpot, animationLock: 2.1f));
     }
 
     private void Run_EventObj_1EB83C_4000A6E7()

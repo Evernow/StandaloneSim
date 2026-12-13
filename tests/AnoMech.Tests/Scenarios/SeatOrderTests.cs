@@ -1,5 +1,6 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Scenarios;
+using AnoMech.Windows.ScenarioSettings;
 
 namespace AnoMech.Tests;
 

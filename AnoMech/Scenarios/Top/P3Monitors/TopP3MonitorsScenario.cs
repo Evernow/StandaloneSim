@@ -7,6 +7,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -35,11 +36,6 @@ public sealed class TopP3MonitorsScenario : IMultiplayerReplayable
 
     // Where Omega stands, facing north, from its teleport to its monitor's release.
     private static readonly Placement OmegaFiring = new(Vector3.Zero, MathF.PI);
-
-    private static readonly (ushort Id, string Key)[] SpreadTimelines =
-    [
-        (6738, "mon_sp/gimmick/z3of_boss_gimmick06"),
-    ];
 
     private SimWorld world = null!;
     private SimParty party = null!;
@@ -82,8 +78,6 @@ public sealed class TopP3MonitorsScenario : IMultiplayerReplayable
         world.Events.Add(33.55f, () => omega?.SetModelState(0x04));
         world.Events.Add(34.67f, () => world.Map.AddEffect(0x00020001, 0x14));
     }
-
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(SpreadTimelines, "TopP3Monitors");
 
     // Bots walk round Final Omega's hitbox, never through it.
     public void Tick(float delta, float elapsed)

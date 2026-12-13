@@ -28,7 +28,6 @@ public sealed unsafe class UserActions : IUserActions
     private readonly List<IUserActionHandler> handlers =
     [
         new ResetHandler(),
-        new SprintHandler(),
         new CastTimeHandler(),
         new JobActionHandler(),
         new EnemyHitHandler(),
@@ -42,6 +41,7 @@ public sealed unsafe class UserActions : IUserActions
         new DancerStateHandler(),
         new ViperStateHandler(),
         new NinjaStateHandler(),
+        new BardStateHandler(),
         new ActionEffectHandler(),
         new TimedGaugeHandler(),
         new CastInterruptHandler(),

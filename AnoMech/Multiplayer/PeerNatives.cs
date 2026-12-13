@@ -152,7 +152,6 @@ internal sealed class PeerNatives
         public void Despawn() { }
     }
 
-    // Taken as applied, so the caller's retry doesn't keep it.
     private sealed class PeerMapEffects(PeerNatives natives) : IMapEffects
     {
         public bool Loaded
@@ -185,8 +184,8 @@ internal sealed class PeerNatives
             if (!natives.HostOwnsArena) natives.RealDirector.Commence();
         }
 
-        public bool BattleTalk(uint speakerNameId, uint textId, uint durationMs)
-            => natives.HostOwnsArena || natives.RealDirector.BattleTalk(speakerNameId, textId, durationMs);
+        public bool BattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId)
+            => natives.HostOwnsArena || natives.RealDirector.BattleTalk(speakerNameId, textId, durationMs, speakerEntityId);
     }
 
     private sealed class PeerHaterList(PeerNatives natives) : IHaterList
@@ -205,6 +204,7 @@ internal sealed class PeerNatives
         public string? StartBlockedReason(out string? settling) => Real.StartBlockedReason(out settling);
         public void EndSpeedBuffs() => Real.EndSpeedBuffs();
         public bool IsActive => Real.IsActive;
+        public bool IsReady(bool mapEffects) => Real.IsReady(mapEffects);
         public void TickGuard() => Real.TickGuard();
         public bool Enter(uint territoryId, Vector3 playerSpawn) => Real.Enter(territoryId, playerSpawn);
         public void Revert() => Real.Revert();
@@ -299,7 +299,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
 
     public uint ReceiveActionEffect(ActionEffectData effect) => 0;
 
-    public void ReceiveEffectResult(uint globalSequence, byte targetIndex, uint health) { }
+    public void ReceiveEffectResult(uint globalSequence, byte targetIndex, uint health, IReadOnlyList<EffectResultStatus>? statuses = null) { }
 
     public void ActorControl(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0, uint arg7 = 0, uint arg8 = 0)
     {

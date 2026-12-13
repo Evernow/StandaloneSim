@@ -7,6 +7,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -45,20 +46,6 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
     private const uint VoidzoneArg2 = (0x50u << 16) | 0x3u;
     private const uint VoidzoneOff = 7;
     private const int HelperCount = 16;
-
-    // The helpers' gimmick rows (Superfluid's animation, the Wave Repeaters, the Sniper Cannons) and
-    // the show timeline Final Omega's MergeEnd plays, the only thing that brings it into view.
-    private static readonly (ushort Id, string Key)[] PreloadedTimelines =
-    [
-        (6758, "mon_sp/gimmick/z3of_boss_gimmick17"),
-        (10715, "mon_sp/gimmick/z3oz_boss_gimmick03"),
-        (10716, "mon_sp/gimmick/z3oz_boss_gimmick04"),
-        (10717, "mon_sp/gimmick/z3oz_boss_gimmick05"),
-        (10718, "mon_sp/gimmick/z3oz_boss_gimmick06"),
-        (6728, "mon_sp/gimmick/z3of_boss_gimmick01"),
-        (6730, "mon_sp/gimmick/z3of_boss_gimmick02"),
-        (4561, "mon_sp/m0515/show/mon_sp001"),
-    ];
 
     private SimWorld world = null!;
     private SimParty party = null!;
@@ -162,7 +149,6 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
 
     public void RunInstanceEvents(SimWorld instanceWorld)
     {
-        Natives.TimelinePreload.Preload(PreloadedTimelines, "TopP3Intermission");
         instanceWorld.Events.Add(13.03f, () => instanceWorld.SwitchBgm(BgmId.TopP3));
     }
 
@@ -194,8 +180,8 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
 
     private void TakeDownedForms()
     {
-        centreOmega?.AddStatus(StatusId.Superfluid, stacks: 493, overrideStacks: true);
-        northOmega?.AddStatus(StatusId.OmegaF, stacks: 491, overrideStacks: true);
+        centreOmega?.AddStatus(StatusId.Superfluid, statusParam: 493);
+        northOmega?.AddStatus(StatusId.OmegaF, statusParam: 491);
         ShowDownedModels();
     }
 
@@ -215,7 +201,7 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
     {
         northOmega?.SetModelState(0x05);
         northOmega?.RemoveStatus(StatusId.OmegaF);
-        northOmega?.AddStatus(StatusId.Superfluid, stacks: 493, overrideStacks: true);
+        northOmega?.AddStatus(StatusId.Superfluid, statusParam: 493);
     }
 
     private void MergeIntoTheCentre()

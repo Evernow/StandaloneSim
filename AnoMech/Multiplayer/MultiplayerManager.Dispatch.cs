@@ -15,7 +15,6 @@ using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Network;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
-using AnoMech.Scenarios;
 
 namespace AnoMech.Multiplayer;
 
@@ -224,6 +223,9 @@ public sealed partial class MultiplayerManager
                 break;
             case StreamGapMessage gap when IsHost:
                 if (stream != null) Transmit(stream.Resend(gap.PeerId, gap.From));
+                // A resent Start carries the clock it first left with; a ping behind it brings the
+                // peer's run up to ours now rather than at the next one.
+                pingTimer = PingIntervalSeconds;
                 break;
             case StreamGapMessage gap when gap.PeerId == MyPeerId:
                 if (stream != null) Transmit(stream.Resend(senderPeerId, gap.From));
@@ -261,8 +263,7 @@ public sealed partial class MultiplayerManager
                         DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported status {applied.StatusId} on unknown enemy 0x{entityId:X} -- dropping.");
                         continue;
                     }
-                    enemy.RemoveStatus(applied.StatusId);
-                    enemy.AddStatusParam(applied.StatusId, applied.Param, duration);
+                    enemy.AddStatus(applied.StatusId, duration, applied.Param);
                     DiagnosticLog.Info($"[Multiplayer] Host: applied {who}'s reported status {applied.StatusId} (duration={duration:F1}) to enemy 0x{entityId:X}.");
                 }
                 break;
@@ -271,7 +272,7 @@ public sealed partial class MultiplayerManager
             {
                 var who = Session.NameOf(applied.PeerId);
                 if (Session.RoleOf(applied.PeerId) is not { } reporter) break;
-                var sprint = applied.StatusId == SprintHandler.SprintStatusId;
+                var sprint = applied.StatusId == JobActions.SprintStatus;
                 if (!HostReport.IsReported(applied.StatusId))
                 {
                     DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported role status {applied.StatusId}, which the host doesn't act on -- dropping.");
@@ -287,13 +288,7 @@ public sealed partial class MultiplayerManager
                         DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported status {applied.StatusId} on role {role}, but that slot is empty -- dropping.");
                         continue;
                     }
-                    if (sprint) SprintHandler.Apply(member, duration);
-                    else
-                    {
-                        // A re-press replaces the status, as it does on the peer; AddStatus alone would stack it.
-                        member.RemoveStatus(applied.StatusId);
-                        member.AddStatusParam(applied.StatusId, applied.Param, duration);
-                    }
+                    member.AddStatus(applied.StatusId, duration, applied.Param);
                     DiagnosticLog.Info($"[Multiplayer] Host: applied {who}'s reported status {applied.StatusId} (duration={duration:F1}) to role {role}.");
                 }
                 break;

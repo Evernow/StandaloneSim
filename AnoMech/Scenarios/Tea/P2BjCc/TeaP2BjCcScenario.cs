@@ -8,6 +8,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Core.Game.Party.PartyRole;
@@ -260,28 +261,8 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
     // P2's music starts with J Kick.
     public void RunInstanceEvents(SimWorld instanceWorld)
     {
-        Natives.TimelinePreload.Preload(HelperTimelines, "TeaP2BjCc");
         instanceWorld.Events.Add(2.00f, () => instanceWorld.SwitchBgm(Bgm.P2));
     }
-
-    // The helpers' hits play gimmick timelines (LoadType 0), which an actor drops unless they are
-    // already loaded. UNVERIFIED in game beside Hawk Blaster's.
-    private static readonly (ushort Id, string Key)[] HelperTimelines =
-    [
-        (7587, "mon_sp/gimmick/d2az_boss_gimmick06"),
-        (5056, "mon_sp/gimmick/d2ab2_boss_gimmick04"),
-        (4696, "mon_sp/gimmick/d2a6_boss_gimmick02"),
-        (4698, "mon_sp/gimmick/d2a6_boss_gimmick03"),
-        (4700, "mon_sp/gimmick/d2a6_boss_gimmick04"),
-        (4702, "mon_sp/gimmick/d2a6_boss_gimmick05"),
-        (4704, "mon_sp/gimmick/d2a6_boss_gimmick06"),
-        (4706, "mon_sp/gimmick/d2a6_boss_gimmick07"),
-        (4708, "mon_sp/gimmick/d2a6_boss_gimmick08"),
-        (4716, "mon_sp/gimmick/d2a6_boss_gimmick12"),
-        (2915, "mon_sp/gimmick/bahamut2_souchi_ziraibom_syou"),
-        (2917, "mon_sp/gimmick/bahamut2_souchi_ziraibom_dai"),
-        (4449, "mon_sp/gimmick/alexfour_hitogata_shinpan"),
-    ];
 
     public void OnActionResolved(ActionResolved resolved) => PassCompressed(resolved);
 
@@ -933,7 +914,7 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
     // Cruise Chaser hits everyone he can see.
     private EnemyAction PropellerWind() => TeaActions.PropellerWind with
     {
-        Area = new() { AdjustTargets = (ctx, hits) => hits.Where(h => !BehindGaol(ctx.Caster.Position, h.Position)).ToList() },
+        Area = new() { AdjustTargets = new TeaTargets((ctx, hits) => hits.Where(h => !BehindGaol(ctx.Caster.Position, h.Position)).ToList()) },
     };
 
     // UNVERIFIED: the Gelid Gaol's shadow as BossMod draws it. In real clears Cruise Chaser stands

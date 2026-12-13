@@ -7,6 +7,7 @@ using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Core.EnemyActions.Distribution;
 using static AnoMech.Core.EnemyActions.EnemyActionEffects;
+using static AnoMech.Core.EnemyActions.Targets;
 using static AnoMech.Core.EnemyActions.Severity;
 using static AnoMech.Scenarios.Top.TopConstants;
 
@@ -30,14 +31,14 @@ public static class TopActions
     {
         Cast = new() { AnimationLock = 0.1f },
         Effects = [Damage()],
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
     };
 
     public static readonly EnemyAction AutoAttackP3 = new(ActionId.AutoAttackP3)
     {
         Cast = new() { AnimationLock = 0.1f },
         Effects = [Damage()],
-        Timing = new() { DamageDelay = 0.8f },
+        Timing = new() { ImpactDelay = 0.8f },
     };
 
     // UNVERIFIED: how far past its hitbox Final Omega reaches its tank.
@@ -60,13 +61,13 @@ public static class TopActions
     public static readonly EnemyAction LoopBlaster = new(ActionId.BlasterAoe)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects =
         [
             OnOthers(Damage(Lethal)),
             OnTarget(Damage(LoopVulns)),
             OnTarget(ApplyRuin(ComeRuin, 2, 10.96f)),
-            OnTarget(ApplyStatus(StatusId.HPPenalty, 9f, delayToEffectResult: true)),
+            OnTarget(ApplyStatus(StatusId.HPPenalty, 9f, atImpact: true)),
         ],
     };
 
@@ -75,7 +76,7 @@ public static class TopActions
     public static readonly EnemyAction LoopTower = new(ActionId.StorageViolationSolo)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.63f },
+        Timing = new() { ImpactDelay = 0.63f },
         Effects =
         [
             OnLackingStatus(StatusId.Looper, Dodge()),
@@ -92,21 +93,23 @@ public static class TopActions
     public static readonly EnemyAction LoopObliteration = new(ActionId.StorageViolationObliteration)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.67f },
+        Timing = new() { ImpactDelay = 0.67f },
         Effects =
         [
             Damage(LoopVulns),
             ApplyRuin(ComeRuin, 2, 10.96f),
-            ApplyStatus(StatusId.DamageDown, 180f, delayToEffectResult: true),
+            ApplyStatus(StatusId.DamageDown, 180f, atImpact: true),
         ],
         DeathExplanation = "tower unfilled",
     };
+
+    private static IEnemyActionEffect ApplyMagicVuln(float duration) => ApplyStatus(StatusId.MagicVulnerabilityUp, duration, amplitude: 1500);
 
     // -- Sword/shield/leg/staff body forms --
     public static readonly EnemyAction EfficientBladework = new(ActionId.EfficientBladework)
     {
         Cast = new() { OmenDelay = Duration.OmegaAttackOmenDelay, AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 0.9f },
+        Timing = new() { ImpactDelay = 0.9f },
         Effects = [Damage(Lethal)],
     };
 
@@ -120,7 +123,7 @@ public static class TopActions
     public static readonly EnemyAction OptimizedBlizzardIII = new(ActionId.OptimizedBlizzardIII)
     {
         Cast = new() { OmenDelay = Duration.OmegaAttackOmenDelay, AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 1.14f },
+        Timing = new() { ImpactDelay = 1.14f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -136,68 +139,89 @@ public static class TopActions
     private static EnemyAction SuperliminalSteelSide(uint actionId) => new(actionId)
     {
         Cast = new() { OmenDelay = Duration.OmegaAttackOmenDelay, AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.48f },
+        Timing = new() { ImpactDelay = 0.48f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
     public static readonly EnemyAction BeyondDefense = new(ActionId.BeyondDefenseAOE)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 0.76f },
+        Timing = new() { ImpactDelay = 0.76f },
         Effects =
         [
-            OnOthers(Damage(Lethal)),
-            OnTarget(Damage()),
-            OnTarget(ApplyRuin(ComeRuin, 2, 6.96f)),
+            On(ExceptCastTarget, Damage(Lethal)),
+            On(OnlyCastTarget, Damage()),
+            On(OnlyCastTarget, ApplyRuin(ComeRuin, 2, 6.96f)),
         ],
     };
 
     public static readonly EnemyAction PilePitch = new(ActionId.PilePitch)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 0.8f },
+        Timing = new() { ImpactDelay = 0.8f },
         Effects = [Damage(MagicVulns, split: Stack(3)), ApplyRuin(ComeRuin, 2, 6.96f)],
+    };
+
+    // -- Omega-M / Omega-F form swaps --
+    public static readonly EnemyAction SubjectSimulationF = FormSwap(ActionId.SubjectSimulationF, 2.1f, 1.07f, 0x06, (StatusId.Superfluid, Transformation.Superfluid));
+    public static readonly EnemyAction SubjectSimulationM = FormSwap(ActionId.SubjectSimulationM, 2.1f, 1.63f, 0x05, (StatusId.Superfluid, Transformation.Superfluid));
+    public static readonly EnemyAction SubjectSimulationFDynamis = FormSwap(ActionId.SubjectSimulationFDynamis, 2.1f, 1.09f, 0x06, (StatusId.Superfluid, Transformation.Superfluid));
+    public static readonly EnemyAction SubjectSimulationFWarpDown = FormSwap(ActionId.SubjectSimulationFWarpDown, 4.1f, 0.54f, 0x0B);
+    public static readonly EnemyAction Unknown7b17 = FormSwap(ActionId.Unknown7b17, 4.1f, 0.65f, 0x0B);
+    public static readonly EnemyAction Unknown7b1d = FormSwap(ActionId.Unknown7b1d, 4.1f, 3.30f, 0x06, (StatusId.OmegaM_D7E, Transformation.OmegaM));
+    public static readonly EnemyAction SubjectSimulationFWarpUp = FormSwap(ActionId.SubjectSimulationFWarpUp, 4.1f, 3.65f, 0x05, (StatusId.OmegaF, Transformation.OmegaF));
+    public static readonly EnemyAction Unknown7f30 = FormSwap(ActionId.Unknown7f30, 4.1f, 3.69f, 0x05, (StatusId.OmegaF, Transformation.OmegaFDynamis));
+    public static readonly EnemyAction Unknown7b1f = FormSwap(ActionId.Unknown7b1f, 2.1f, 0.79f, 0x0B);
+    public static readonly EnemyAction Unknown7b20 = FormSwap(ActionId.Unknown7b20, 2.1f, 0.61f, 0x0B);
+
+    private static EnemyAction FormSwap(uint actionId, float animationLock, float impactDelay, byte modelState, (ushort Status, ushort Transformation)? form = null) => new(actionId)
+    {
+        Cast = new() { AnimationLock = animationLock },
+        Timing = new() { ImpactDelay = impactDelay },
+        Effects = form is { } f
+            ? [ApplyStatus(f.Status, 0f, statusParam: f.Transformation), SetCasterModelState(modelState)]
+            : [SetCasterModelState(modelState)],
     };
 
     public static readonly EnemyAction Discharger = new(ActionId.Discharger)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 0.77f },
+        Timing = new() { ImpactDelay = 0.77f },
         Effects = [Knockback(KnockbackId.Discharger, knockbackDelay: 0.73f)],
     };
 
     public static readonly EnemyAction OptimizedFireIII = new(ActionId.OptimizedFireIII)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
-        Effects = [Damage(MagicVulns), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
+        Timing = new() { ImpactDelay = 0.62f },
+        Effects = [Damage(MagicVulns), ApplyMagicVuln(1.96f)],
     };
 
     // -- Wave Cannon / Oversampled / Diffuse --
     public static readonly EnemyAction OversampledWaveCannon = new(ActionId.OversampledWaveCannonAoe)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.64f },
+        Timing = new() { ImpactDelay = 0.64f },
         Effects =
         [
             Damage(MagicVulns),
+            ApplyMagicVuln(4.96f),
             ApplyRuin(ComeRuin, 2, 6.96f),
-            ApplyStatus(StatusId.MagicVulnerabilityUp, 4.96f),
         ],
     };
 
     public static readonly EnemyAction WaveCannon = new(ActionId.WaveCannonAoe)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.66f },
-        Effects = [Damage(MagicVulns), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
+        Timing = new() { ImpactDelay = 0.66f },
+        Effects = [Damage(MagicVulns), ApplyMagicVuln(1.96f)],
     };
 
     public static readonly EnemyAction DiffuseWaveCannon = new(ActionId.OmegaDiffuseWaveCannonAOE)
     {
         Cast = new() { AnimationLock = 1.1f },
         Area = new() { Size = MathF.PI / 3f },
-        Timing = new() { DamageDelay = 0.48f },
+        Timing = new() { ImpactDelay = 0.48f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -205,24 +229,25 @@ public static class TopActions
     public static readonly EnemyAction RunMiOmegaVersion = new(ActionId.RunMiOmegaVersion)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 1.16f },
+        Timing = new() { ImpactDelay = 1.16f },
         Effects = [Damage(MagicVulns)],
     };
 
     public static readonly EnemyAction Blaster = new(ActionId.OmegaBlasterAoe)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.64f },
+        Timing = new() { ImpactDelay = 0.64f },
         Effects =
         [
             Damage(MagicVulns),
+            // amplitude UNVERIFIED: retail's byte read as signed.
+            ApplyStatus(StatusId.HPPenalty, 3f, atImpact: true, amplitude: -99),
             ApplyRuin(ComeRuin, 2, 10.96f),
-            ApplyStatus(StatusId.MagicVulnerabilityUp, 4.96f),
-            ApplyStatus(StatusId.HPPenalty, 3f, delayToEffectResult: true),
+            ApplyMagicVuln(4.96f),
         ],
     };
 
-    // UNVERIFIED: the DamageDelay of both Solar Rays and of Blind Faith.
+    // UNVERIFIED: the ImpactDelay of both Solar Rays and of Blind Faith.
     public static readonly EnemyAction SolarRay = new(ActionId.SolarRay_81AD)
     {
         Cast = new() { AnimationLock = 3.1f },
@@ -260,7 +285,7 @@ public static class TopActions
                 var toWall = MathF.Sqrt(MathF.Max(0f, along * along - position.LengthSquared() + wallSq)) - along;
                 var distance = Math.Clamp(toWall, 0f, row?.Distance ?? 0f);
                 if (distance > 0f && row is { Speed: > 0f }) who.Push(heading, distance, distance / row.Speed);
-                ctx.AddStatus(who, StatusId.DownForTheCount, stacks: TimelineId.KnockoutLoop);
+                ctx.AddStatus(who, StatusId.DownForTheCount, statusParam: TimelineId.KnockoutLoop);
             }
         }
     }
@@ -269,22 +294,22 @@ public static class TopActions
     public static readonly EnemyAction StorageViolationSolo = StorageViolation(ActionId.StorageViolationSolo, 0.63f);
     public static readonly EnemyAction StorageViolationPair = StorageViolation(ActionId.StorageViolationPair, 0.66f);
 
-    private static EnemyAction StorageViolation(uint actionId, float damageDelay) => new(actionId)
+    private static EnemyAction StorageViolation(uint actionId, float impactDelay) => new(actionId)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = damageDelay },
+        Timing = new() { ImpactDelay = impactDelay },
         Effects =
         [
             Damage(MagicVulns),
             ApplyRuin(ComeRuin, 2, 10.96f),
-            RemoveStatus(StatusId.Looper),
+            RemoveStatus(StatusId.Looper, inActionEffect: false),
         ],
     };
 
     public static readonly EnemyAction StorageViolationObliteration = new(ActionId.StorageViolationObliteration)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.67f },
+        Timing = new() { ImpactDelay = 0.67f },
         Effects = [Damage(MagicVulns, Lethal)],
         DeathExplanation = "tower unfilled",
     };
@@ -293,19 +318,19 @@ public static class TopActions
     public static readonly EnemyAction HyperPulseSigma = new(ActionId.HyperPulseSigma)
     {
         Cast = new() { AnimationLock = 2.1f },
-        Timing = new() { DamageDelay = 0.48f },
-        Effects = [Damage(MagicVulns), ApplyStatus(StatusId.MagicVulnerabilityUp, 4.96f)],
+        Timing = new() { ImpactDelay = 0.48f },
+        Effects = [Damage(MagicVulns), ApplyMagicVuln(4.96f)],
     };
 
     public static readonly EnemyAction HyperPulseCharging = new(ActionId.HyperPulseDeltaCharging)
     {
-        Timing = new() { DamageDelay = 0.79f },
+        Timing = new() { ImpactDelay = 0.79f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
     public static readonly EnemyAction HyperPulseShoot = new(ActionId.HyperPulseDeltaShoot)
     {
-        Timing = new() { DamageDelay = 0.49f },
+        Timing = new() { ImpactDelay = 0.49f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -313,19 +338,20 @@ public static class TopActions
     public static readonly EnemyAction RunMiDeltaVersion = new(ActionId.RunMiDeltaVersion)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 1.15f },
+        Timing = new() { ImpactDelay = 1.15f },
         Effects = [Damage(MagicVulns)],
     };
 
     public static readonly EnemyAction DeltaExplosion = new(ActionId.DeltaExplosion)
     {
-        Timing = new() { DamageDelay = 1.1f },
+        Cast = new() { AnimationLock = 2.1f },
+        Timing = new() { ImpactDelay = 1.1f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
     public static readonly EnemyAction DeltaUnmitigatedExplosion = new(ActionId.DeltaUnmitigatedExplosion)
     {
-        Timing = new() { DamageDelay = 1.1f },
+        Timing = new() { ImpactDelay = 1.1f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -334,7 +360,7 @@ public static class TopActions
 
     private static EnemyAction SwivelCannon(uint actionId, float rotation) => new(actionId)
     {
-        Cast = new() { OmenDelay = 8f, Rotation = rotation, AnimationLock = 3.1f },
+        Cast = new() { OmenDelay = 8.0f, Rotation = rotation, AnimationLock = 3.1f },
         Area = new() { Size = Geometry.SwivelCannonHalfAngle },
         Effects = [Damage(MagicVulns, Lethal)],
     };
@@ -342,19 +368,20 @@ public static class TopActions
     public static readonly EnemyAction HwTetherBreak = new(ActionId.HwTetherBreak)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.63f },
+        Timing = new() { ImpactDelay = 0.63f },
         Effects =
         [
             Damage(MagicVulns),
+            // amplitude UNVERIFIED: 244 or 500, both send the same byte.
+            ApplyStatus(StatusId.MagicVulnerabilityUpMini, Duration.HwTetherBreakStack, amplitude: 244),
             ApplyRuin(ComeRuin, 3, Duration.HwTetherBreakStack),
-            ApplyStatus(StatusId.MagicVulnerabilityUpMini, Duration.HwTetherBreakStack),
         ],
     };
 
     public static readonly EnemyAction HwTetherFail = new(ActionId.HwTetherFail)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.63f },
+        Timing = new() { ImpactDelay = 0.63f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -362,7 +389,7 @@ public static class TopActions
     public static readonly EnemyAction RunMiSigmaVersion = new(ActionId.RunMiSigmaVersion)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 1.03f },
+        Timing = new() { ImpactDelay = 1.03f },
         Effects = [Damage(MagicVulns)],
     };
 
@@ -380,7 +407,7 @@ public static class TopActions
     public static readonly EnemyAction HelloWorldFail = new(ActionId.HelloWorldFail)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.63f },
+        Timing = new() { ImpactDelay = 0.63f },
         Effects = [Damage(MagicVulns, Lethal)],
         DeathExplanation = "Failed Hello World mechanic",
     };
@@ -390,24 +417,24 @@ public static class TopActions
     public static readonly EnemyAction HelloDistantWorld = HelloWorldSoak(ActionId.HelloDistantWorld, 0.63f);
     public static readonly EnemyAction HelloDistantWorldJump = HelloWorldSoak(ActionId.HelloDistantWorldJump, 0.61f);
 
-    private static EnemyAction HelloWorldSoak(uint actionId, float damageDelay) => new(actionId)
+    private static EnemyAction HelloWorldSoak(uint actionId, float impactDelay) => new(actionId)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = damageDelay },
+        Timing = new() { ImpactDelay = impactDelay },
         Effects =
         [
             Damage(MagicVulns, split: Exactly(1)),
             ApplyStatus(StatusId.QuickeningDynamis, 0f),
-            ApplyStatus(StatusId.MagicVulnerabilityUp, 4.96f),
+            ApplyMagicVuln(4.96f),
         ],
     };
 
     // -- Optical Unit --
-    // UNVERIFIED: the DamageDelay.
+    // UNVERIFIED: the ImpactDelay.
     public static readonly EnemyAction OpticalLaser = new(ActionId.OpticalLaser)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.48f },
+        Timing = new() { ImpactDelay = 0.48f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -415,9 +442,8 @@ public static class TopActions
     public static readonly EnemyAction Spotlight = new(ActionId.Spotlight)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.6f },
-        Effects = [Damage(MagicVulns, split: Stack(4)), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
-        ShownAs = BNpcNameId.OmegaM,
+        Timing = new() { ImpactDelay = 0.6f },
+        Effects = [Damage(MagicVulns, split: Stack(4)), ApplyMagicVuln(1.96f)],
     };
 
     // Solo has nobody to share a Spotlight with.
@@ -426,7 +452,7 @@ public static class TopActions
         Effects = [Damage(MagicVulns), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
-    public static readonly EnemyAction PartySynergyOpticalLaser = OpticalLaser with { Timing = new() { DamageDelay = 0.48f } };
+    public static readonly EnemyAction PartySynergyOpticalLaser = OpticalLaser with { Timing = new() { ImpactDelay = 0.48f } };
 
     // -- P3 intermission --
     // P2's enrage is already under way when the intermission starts: its bar is cast with what is
@@ -436,15 +462,15 @@ public static class TopActions
         Cast = new() { CastSecondsOverride = 4.36f },
     };
 
-    // UNVERIFIED: the DamageDelay.
+    // UNVERIFIED: the ImpactDelay.
     public static readonly EnemyAction WaveRepeater1 = new(ActionId.WaveRepeater1)
     {
         Cast = new() { AnimationLock = 2.1f },
-        Timing = new() { DamageDelay = 0.97f },
+        Timing = new() { ImpactDelay = 0.97f },
         Effects = [Damage(Lethal)],
     };
 
-    // UNVERIFIED: the 6-12 and 18-24 rings' DamageDelay, taken to be the 12-18 one's.
+    // UNVERIFIED: the 6-12 and 18-24 rings' ImpactDelay, taken to be the 12-18 one's.
     public static readonly EnemyAction WaveRepeater2 = WaveRepeaterRing(ActionId.WaveRepeater2, 6f);
     public static readonly EnemyAction WaveRepeater3 = WaveRepeaterRing(ActionId.WaveRepeater3, 12f);
     public static readonly EnemyAction WaveRepeater4 = WaveRepeaterRing(ActionId.WaveRepeater4, 18f);
@@ -453,22 +479,22 @@ public static class TopActions
     {
         Cast = new() { AnimationLock = 2.1f },
         Area = new() { Size = innerRadius },
-        Timing = new() { DamageDelay = 0.67f },
+        Timing = new() { ImpactDelay = 0.67f },
         Effects = [Damage(Lethal)],
     };
 
-    // UNVERIFIED: the DamageDelay.
+    // UNVERIFIED: the ImpactDelay.
     public static readonly EnemyAction ColossalBlow = new(ActionId.ColossalBlow)
     {
         Cast = new() { AnimationLock = 2.1f },
-        Timing = new() { DamageDelay = 0.9f },
+        Timing = new() { ImpactDelay = 0.9f },
         Effects = [Damage(Lethal)],
     };
 
     public static readonly EnemyAction SniperCannon = new(ActionId.SniperCannon)
     {
         Cast = new() { AnimationLock = 1.1f, FaceTarget = false },
-        Timing = new() { DamageDelay = 0.63f },
+        Timing = new() { ImpactDelay = 0.63f },
         Effects =
         [
             OnOthers(Damage(Lethal)),
@@ -480,7 +506,7 @@ public static class TopActions
     public static readonly EnemyAction HighPoweredSniperCannon = new(ActionId.HighPoweredSniperCannon)
     {
         Cast = new() { AnimationLock = 1.1f, FaceTarget = false },
-        Timing = new() { DamageDelay = 0.67f },
+        Timing = new() { ImpactDelay = 0.67f },
         Effects = [Damage(MagicVulns, split: Stack(2)), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
@@ -501,7 +527,7 @@ public static class TopActions
     public static readonly EnemyAction HelloWorld = new(ActionId.HelloWorld)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 1.26f },
+        Timing = new() { ImpactDelay = 1.26f },
         Effects = [Damage(MagicVulns)],
     };
 
@@ -509,7 +535,7 @@ public static class TopActions
     public static readonly EnemyAction CriticalError = new(ActionId.CriticalError)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Timing = new() { DamageDelay = 1.26f },
+        Timing = new() { ImpactDelay = 1.26f },
         Effects =
         [
             Damage(ProtectedBy(StatusId.HWImmuneDefamation), Lethal),
@@ -535,11 +561,11 @@ public static class TopActions
     private static EnemyAction Tower(uint actionId, ushort debuff) => new(actionId)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.92f },
+        Timing = new() { ImpactDelay = 0.92f },
         Effects =
         [
             Damage(Harmless),
-            ApplyStatus(debuff, 10f, delayToEffectResult: true),
+            ApplyStatus(debuff, 10f, atImpact: true),
         ],
     };
 
@@ -550,7 +576,7 @@ public static class TopActions
     private static EnemyAction TowerExpired(uint actionId) => new(actionId)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.78f },
+        Timing = new() { ImpactDelay = 0.78f },
         Effects = [Damage(Lethal)],
         DeathExplanation = "a tower debuff ran out before its rot",
     };
@@ -558,7 +584,7 @@ public static class TopActions
     public static readonly EnemyAction CriticalSynchronizationBug = new(ActionId.CriticalSynchronizationBug)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.67f },
+        Timing = new() { ImpactDelay = 0.67f },
         Effects =
         [
             Damage(MagicVulns, split: Stack(2)),
@@ -570,7 +596,7 @@ public static class TopActions
     public static readonly EnemyAction CriticalOverflowBug = new(ActionId.CriticalOverflowBug)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.65f },
+        Timing = new() { ImpactDelay = 0.65f },
         Effects =
         [
             Damage(MagicVulns),
@@ -587,7 +613,7 @@ public static class TopActions
     private static EnemyAction RotBurst(uint actionId, ushort towerDebuff) => new(actionId)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.63f },
+        Timing = new() { ImpactDelay = 0.63f },
         Effects =
         [
             OnTarget(Damage(Harmless)),
@@ -624,15 +650,15 @@ public static class TopActions
     public static readonly EnemyAction P4WaveCannonProtean = new(ActionId.P4WaveCannonProtean)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.49f },
+        Timing = new() { ImpactDelay = 0.49f },
         Effects = [Damage(MagicVulns), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
-    // UNVERIFIED: the DamageDelay.
+    // UNVERIFIED: the ImpactDelay.
     public static readonly EnemyAction P4WaveCannonProteanAoe = new(ActionId.P4WaveCannonProteanAoe)
     {
         Cast = new() { OmenDelay = 4.3f, AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.79f },
+        Timing = new() { ImpactDelay = 0.79f },
         Effects = [Damage(MagicVulns, Lethal)],
         DeathExplanation = "lingering line",
     };
@@ -640,14 +666,14 @@ public static class TopActions
     public static readonly EnemyAction P4WaveCannonStack = new(ActionId.P4WaveCannonStack)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.38f },
+        Timing = new() { ImpactDelay = 0.38f },
         Effects = [Damage(MagicVulns, split: Stack(4)), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
     public static readonly EnemyAction BlueScreenAoe = new(ActionId.BlueScreenAoe)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.65f },
+        Timing = new() { ImpactDelay = 0.65f },
         Effects = [Damage(MagicVulns)],
     };
 
@@ -667,7 +693,7 @@ public static class TopActions
     public static readonly EnemyAction CosmoMemory = new(ActionId.CosmoMemory)
     {
         Cast = new() { AnimationLock = 4.1f },
-        Timing = new() { DamageDelay = 2.26f },
+        Timing = new() { ImpactDelay = 2.26f },
         Effects = [Damage(TankLimitBreakRaidwide, Lethal)],
         DeathExplanation = "no tank LB3",
     };
@@ -681,7 +707,7 @@ public static class TopActions
     public static readonly EnemyAction FlashGale = new(ActionId.FlashGale)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [Damage(MagicVulns, TankBuster), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
@@ -704,7 +730,7 @@ public static class TopActions
     public static readonly EnemyAction CosmoArrowLine = new(ActionId.CosmoArrowDamage)
     {
         Cast = new() { AnimationLock = 2.1f },
-        Timing = new() { DamageDelay = 0.63f },
+        Timing = new() { ImpactDelay = 0.63f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -719,14 +745,14 @@ public static class TopActions
     private static EnemyAction CosmoDiveTankbuster(float requiredMitigation) => new(ActionId.CosmoDive_7BA7)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [Damage(MagicVulns, TankBuster.MinMit(requiredMitigation)), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
     public static readonly EnemyAction CosmoDiveStack = new(ActionId.CosmoDive_7BA8)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [Damage(MagicVulns, split: Stack(6)), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
@@ -738,21 +764,21 @@ public static class TopActions
     public static readonly EnemyAction ExaflareFirst = new(ActionId.WaveCannon_7BAD)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.92f },
+        Timing = new() { ImpactDelay = 0.92f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
     public static readonly EnemyAction ExaflareRest = new(ActionId.WaveCannon_7BAE)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
     public static readonly EnemyAction WaveCannonPuddle = new(ActionId.WaveCannon_7BAF)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.92f },
+        Timing = new() { ImpactDelay = 0.92f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
@@ -765,7 +791,7 @@ public static class TopActions
     public static readonly EnemyAction WaveCannonProtean = new(ActionId.WaveCannonProtean)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.64f },
+        Timing = new() { ImpactDelay = 0.64f },
         Effects =
         [
             OnTarget(Damage(MagicVulns)),
@@ -781,7 +807,7 @@ public static class TopActions
     private static EnemyAction WaveCannonWildCharge(float frontMitigation) => new(ActionId.WaveCannonWildCharge)
     {
         Cast = new() { AnimationLock = 4.1f },
-        Timing = new() { DamageDelay = 0.78f },
+        Timing = new() { ImpactDelay = 0.78f },
         Effects = [Damage(MagicVulns, split: WildCharge(front: 2, min: 8, frontHit: TankBuster.MinMit(frontMitigation)))],
     };
 
@@ -798,21 +824,21 @@ public static class TopActions
     public static readonly EnemyAction CosmoMeteorPuddle = new(ActionId.CosmoMeteorPuddle)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.92f },
+        Timing = new() { ImpactDelay = 0.92f },
         Effects = [Damage(MagicVulns, Lethal)],
     };
 
     public static readonly EnemyAction CosmoMeteorSpread = new(ActionId.CosmoMeteorSpread)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [Damage(MagicVulns), ApplyStatus(StatusId.MagicVulnerabilityUp, 1.96f)],
     };
 
     public static readonly EnemyAction CosmoMeteorStack = new(ActionId.CosmoMeteorStack)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [Damage(MagicVulns, split: Stack(5))],
     };
 
@@ -820,14 +846,14 @@ public static class TopActions
     public static readonly EnemyAction CosmoMeteorFlare = new(ActionId.CosmoMeteorFlare)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [OnTarget(Damage(MagicVulns)), OnOthers(Damage(MagicVulns, split: Falloff(20f)))],
     };
 
     public static readonly EnemyAction CosmoMeteorEnrage = new(ActionId.CosmoMeteorEnrage)
     {
         Cast = new() { AnimationLock = 1.1f },
-        Timing = new() { DamageDelay = 0.62f },
+        Timing = new() { ImpactDelay = 0.62f },
         Effects = [Damage(Lethal)],
         DeathExplanation = "a comet or meteor lived to its enrage",
     };
@@ -835,7 +861,7 @@ public static class TopActions
     public static readonly EnemyAction MagicNumber = new(ActionId.MagicNumber)
     {
         Cast = new() { AnimationLock = 5.1f },
-        Timing = new() { DamageDelay = 2.26f },
+        Timing = new() { ImpactDelay = 2.26f },
         Effects = [Damage(TankLimitBreakRaidwide, Lethal), new MagicNumberEffect()],
         DeathExplanation = "no tank LB3",
     };
@@ -853,7 +879,7 @@ public static class TopActions
         {
             foreach (var target in hits)
                 if (!ctx.IsKilled(target) && target.IsAlive()
-                    && ctx.AddStatus(target, StatusId.MagicNumber, 6f, delayToEffectResult: true) is { } status)
+                    && ctx.AddStatus(target, StatusId.MagicNumber, 6f, atImpact: true) is { } status)
                     status.RanOut = () => target.Die(ActionId.MagicNumber, "Magic Number ran out");
         }
     }

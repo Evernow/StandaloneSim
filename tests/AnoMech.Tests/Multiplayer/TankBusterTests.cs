@@ -2,6 +2,7 @@ using System.Diagnostics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
 using static AnoMech.Core.Game.Party.PartyRole;

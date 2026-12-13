@@ -9,6 +9,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Tea.TeaConstants;
@@ -120,26 +121,6 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     private const uint JailShownMask = 0x840;
     private const uint JailLandedState = 0x1000;
     private const uint JailLandedMask = 0x2000;
-
-    // Helpers' hits play these gimmick timelines, which an actor drops unless already loaded.
-    // UNVERIFIED in game.
-    private static readonly (ushort Id, string Key)[] HelperTimelines =
-    [
-        (7562, "mon_sp/gimmick/d2az_boss_gimmick01"),
-        (7564, "mon_sp/gimmick/d2az_boss_gimmick03"),
-        (7565, "mon_sp/gimmick/d2az_boss_gimmick04"),
-        (3638, "mon_sp/gimmick/baha_bahamut_lenge_gt"),
-        (5037, "mon_sp/gimmick/d2ac2_boss_gimmick10"),
-        (3607, "mon_sp/gimmick/baha_quarl_blasta_hatudou"),
-        (5021, "mon_sp/gimmick/d2ac2_boss_gimmick02"),
-        (5025, "mon_sp/gimmick/d2ac2_boss_gimmick04"),
-        (5026, "mon_sp/gimmick/d2ac2_boss_gimmick04_hit"),
-        (5027, "mon_sp/gimmick/d2ac2_boss_gimmick05"),
-        (5028, "mon_sp/gimmick/d2ac2_boss_gimmick05_hit"),
-        (5029, "mon_sp/gimmick/d2ac2_boss_gimmick06"),
-        (5030, "mon_sp/gimmick/d2ac2_boss_gimmick06_hit"),
-        (1378, "mon_sp/gimmick/monster_hanyou_hitclip_nomi_saisoku"),
-    ];
 
     public string Name => "Perfect Alexander";
     public IPhase Phase => TeaZone.P4;
@@ -374,8 +355,6 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
 
         if (practice.Start > 0f) world.Events.Advance(practice.Start);
     }
-
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(HelperTimelines, "TeaP4PerfectAlexander");
 
     // A stack taken alone sets off Faithlessness.
     public void OnActionResolved(ActionResolved resolved)
@@ -991,7 +970,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     {
         foreach (var role in Enum.GetValues<BetaRole>())
             if (projections.GetValueOrDefault(state.BetaHolder(role)) is { } projection && projection.IsAlive())
-                projection.AddStatusParam(StatusId.FateCalibrationBeta, IsLight(role) ? StatusParam.BetaLight : StatusParam.BetaDark, 4f);
+                projection.AddStatus(StatusId.FateCalibrationBeta, 4f, IsLight(role) ? StatusParam.BetaLight : StatusParam.BetaDark);
         TetherBetaPair(BetaRole.DarkNear, BetaRole.LightNear, TetherId.HouseArrest);
         TetherBetaPair(BetaRole.DarkFar, BetaRole.LightFar, TetherId.RestrainingOrder);
     }

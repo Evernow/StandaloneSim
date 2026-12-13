@@ -41,7 +41,7 @@ internal sealed record TankLayout(string Name, PartyRole HostSeat, IReadOnlyList
 
 // A hit the host judged on mitigation: whether the seat counted as a human's, what its own copy of
 // the seat had up, and the statuses that made it.
-internal sealed record MitigationCheck(float Time, PartyRole Seat, uint ActionId, DamageKind Kind, float Required, bool Judged,
+internal sealed record MitigationCheck(float Time, PartyRole Seat, uint ActionId, DamageType Kind, float Required, bool Judged,
     float Effective, IReadOnlyList<ushort> Statuses)
 {
     public override string ToString()
@@ -156,8 +156,8 @@ internal sealed class TankBusterRun
         {
             if (Plugin.Multiplayer is not { IsHost: true } || need.Target is not ISimPartyMember member) return;
             var statuses = need.Target.ActiveStatusSnapshot.Select(s => s.StatusId).ToList();
-            seen.Add(new MitigationCheck(Plugin.Game.World.Events.Elapsed, member.Role, need.ActionId, need.Kind, need.Required,
-                need.Judged, Mitigation.Effective(statuses, need.Kind), statuses));
+            seen.Add(new MitigationCheck(Plugin.Game.World.Events.Elapsed, member.Role, need.ActionId, need.Type, need.Required,
+                need.Judged, Mitigation.Effective(statuses, need.Type), statuses));
         }
 
         PlayerSeat Seat(PartyRole role) => new(role, BotControlled: !humans.ContainsKey(role) && !bystanders.Contains(role));

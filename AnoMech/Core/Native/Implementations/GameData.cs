@@ -1,4 +1,5 @@
 using AnoMech.Core.Native.Interfaces;
+using Lumina.Excel;
 using LuminaAction = Lumina.Excel.Sheets.Action;
 using LuminaBNpcBase = Lumina.Excel.Sheets.BNpcBase;
 using LuminaBNpcName = Lumina.Excel.Sheets.BNpcName;
@@ -8,6 +9,7 @@ using LuminaModelChara = Lumina.Excel.Sheets.ModelChara;
 using LuminaModelSkeleton = Lumina.Excel.Sheets.ModelSkeleton;
 using LuminaStatus = Lumina.Excel.Sheets.Status;
 using LuminaTerritoryType = Lumina.Excel.Sheets.TerritoryType;
+using LuminaTransformation = Lumina.Excel.Sheets.Transformation;
 using LuminaContentFinderCondition = Lumina.Excel.Sheets.ContentFinderCondition;
 using LuminaWeather = Lumina.Excel.Sheets.Weather;
 
@@ -31,8 +33,11 @@ internal sealed class GameData : IGameData
             row.CanTargetSelf,
             row.CanTargetParty,
             (sbyte)row.AttackType.RowId,
+            row.Aspect,
             row.TargetArea,
-            row.IsPlayerAction);
+            row.IsPlayerAction,
+            row.ClassJobLevel,
+            row.ClassJobCategory.RowId);
     }
 
     public KnockbackRow? Knockback(uint knockbackId)
@@ -60,9 +65,16 @@ internal sealed class GameData : IGameData
             ? new ModelSkeletonRow(skeletonId, row.Radius)
             : null;
 
+    // Lumina names the ExclusionGroup column Unknown0.
     public StatusRow? Status(ushort statusId)
         => Plugin.DataManager.GetExcelSheet<LuminaStatus>().TryGetRow(statusId, out var row)
-            ? new StatusRow(statusId, row.Name.ExtractText(), row.LockMovement, row.LockActions, row.LockControl, row.MaxStacks, row.ParamEffect)
+            ? new StatusRow(statusId, row.Name.ExtractText(), row.LockMovement, row.LockActions, row.LockControl, row.MaxStacks, row.ParamEffect,
+                row.CanDispel, row.Unknown0, row.Transfiguration)
+            : null;
+
+    public TransformationRow? Transformation(uint transformationId)
+        => Plugin.DataManager.GetExcelSheet<LuminaTransformation>().TryGetRow(transformationId, out var row)
+            ? new TransformationRow(transformationId, row.BNpcName.RowId)
             : null;
 
     public TerritoryTypeRow? TerritoryType(uint territoryId)
@@ -74,6 +86,11 @@ internal sealed class GameData : IGameData
         => Plugin.DataManager.GetExcelSheet<LuminaContentFinderCondition>().TryGetRow(contentFinderConditionId, out var row)
             ? new ContentFinderConditionRow(contentFinderConditionId, row.ClassJobLevelSync)
             : null;
+
+    // A bool column per ClassJob row, in row order, after Name.
+    public bool ClassJobCategoryIncludes(uint classJobCategoryId, byte classJob)
+        => Plugin.DataManager.GetExcelSheet<RawRow>(name: "ClassJobCategory").TryGetRow(classJobCategoryId, out var row)
+           && row.ReadBoolColumn(classJob + 1);
 
     public string? BNpcName(uint nameId)
         => Plugin.DataManager.GetExcelSheet<LuminaBNpcName>().TryGetRow(nameId, out var row) ? NonEmpty(row.Singular.ExtractText()) : null;

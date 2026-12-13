@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 
@@ -230,7 +231,7 @@ public sealed partial class MultiplayerManager
         // back inside the host's ring as the host does its own; the host's fence alone kills.
         if (NetGuard.ArenaRadius(arenaRadius) is { } radius)
         {
-            Plugin.Game.World.EnforceArenaBoundary(radius);
+            Plugin.Game.World.EnforceArenaBoundary(new CircleArena(radius));
             Plugin.Game.World.LowerArenaBoundary();
         }
         Plugin.Game.StartScenario(p, refusal => OnPeerStartResolved(refusal, clock, receivedAt));

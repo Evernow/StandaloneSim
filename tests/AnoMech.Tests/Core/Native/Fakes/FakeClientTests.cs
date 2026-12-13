@@ -92,7 +92,7 @@ public class FakeClientTests
     [TestCase(1.7f, 31.9f, 32.1f)]
     public void AThinIceSlideRunsAtTheClientsSpeed(float seconds, float least, float most)
     {
-        game.BattleCharas.Player.Statuses[(ThinIce, 0)] = new StatusSlot(ThinIce, ThinIceSlide, 30f, 0);
+        game.BattleCharas.Player.StatusSlots[0] = new StatusSlot(ThinIce, ThinIceSlide, 30f, 0);
         var start = game.BattleCharas.Player.Position;
 
         game.PlayerInput.Steer(new Vector2(0f, 1f), 0f);
@@ -110,7 +110,7 @@ public class FakeClientTests
     [Test]
     public void AKeyHeldOnThinIceSlidesAgainOnceTheSlideStops()
     {
-        game.BattleCharas.Player.Statuses[(ThinIce, 0)] = new StatusSlot(ThinIce, ThinIceSlide, 30f, 0);
+        game.BattleCharas.Player.StatusSlots[0] = new StatusSlot(ThinIce, ThinIceSlide, 30f, 0);
         var start = game.BattleCharas.Player.Position;
 
         game.PlayerInput.Steer(new Vector2(0f, 1f), 0f);

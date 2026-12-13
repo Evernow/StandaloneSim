@@ -187,18 +187,20 @@ public class PressOutcomeTests
         return client.Fake.PlayerInput.Press(actionId, (ulong)(target ?? player).GameObjectId);
     }
 
-    // The statuses the host decides with on each player's seat, and every enemy's.
+    // The statuses the host decides with on each player's seat and on every enemy (the mitigation a
+    // press puts there), with the param a client is shown: a stack count, or the value of a status
+    // that doesn't stack (Sprint's speed).
     private static List<Held> Kept(TestClient host)
     {
         var world = host.Game.World;
         var held = new List<Held>();
         foreach (var (role, member) in world.Party.FilledSlots().Where(s => AroundTheBoss.ContainsKey(s.role)))
-            held.AddRange(member.ActiveStatusSnapshot.Where(s => HostReport.IsReported(s.StatusId))
-                .Select(s => new Held(role.ToString(), s.StatusId, s.Stacks, s.RemainingTime)));
+            held.AddRange(member.ActiveStatuses.Where(s => HostReport.IsReported(s.StatusId))
+                .Select(s => new Held(role.ToString(), s.StatusId, s.StatusParam, s.RemainingTime)));
         var enemies = world.Children.OfType<SimEnemy>().Where(e => e.IsActive).OrderBy(e => e.EntityId).ToList();
         for (var k = 0; k < enemies.Count; k++)
-            held.AddRange(enemies[k].ActiveStatusSnapshot
-                .Select(s => new Held($"enemy {enemies[k].BNpcBaseId}#{k}", s.StatusId, s.Stacks, s.RemainingTime)));
+            held.AddRange(enemies[k].ActiveStatuses.Where(s => Mitigation.ByStatusId.ContainsKey(s.StatusId))
+                .Select(s => new Held($"enemy {enemies[k].BNpcBaseId}#{k}", s.StatusId, s.StatusParam, s.RemainingTime)));
         return held;
     }
 

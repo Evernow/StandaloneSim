@@ -34,6 +34,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
     private const int SignCount = 17;
     private const int MaxEffectTargets = 64;
     private const int MaxEntriesPerTarget = 8;
+    private const int EffectResultMaxStatuses = 4;
     private const int MaxDirectorDataBytes = 256;
     private const int MaxHaters = 32;
     // An actor that hasn't arrived by then never will; MapController gives the zone as long.
@@ -266,6 +267,9 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         return spawned.GetValueOrDefault(actor)?.Object?.EntityId ?? NoTarget;
     }
 
+    // A line no actor here says goes out with retail's 0, not NoTarget.
+    private uint SpeakerOf(uint actor) => EntityOf(actor) is var entityId && entityId != NoTarget ? entityId : 0;
+
     private GameObjectId? ObjectIdOf(uint actor)
     {
         if (actor == PacketActor.None) return null;
@@ -300,7 +304,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         var placement = new Placement(position, NetGuard.Rotation(p.Rotation));
         var config = new EnemySpawnConfig(p.BNpcBaseId, p.NameId, p.Level, p.Targetable, p.EnemyList, p.Visibility,
             world.Coordinates.ToLocal(placement), p.ModelCharaId, p.InitialModeAttributeFlags, p.DisplayFlags, p.Engaged, p.LayoutId, p.IsHostile,
-            p.Appearance, p.Statuses is { } statuses ? NetGuard.Cap(statuses, SpawnStatuses).ToList() : null, p.ModelState, p.ModelScale);
+            p.Appearance, p.Statuses is { } statuses ? NetGuard.Cap(statuses, SpawnStatuses).ToList() : null, p.ModelState, p.ModelScale, p.AnimationState);
         if (natives.RealCharas.SpawnBattleNpcFromPacket(config, placement, out var entityId) is not { } chara)
         {
             DiagnosticLog.Warn($"[Multiplayer] Peer: the host's BNpcBase {p.BNpcBaseId} (0x{p.Actor:X}) didn't spawn here -- its packets will be dropped.");
@@ -323,7 +327,6 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         {
             EObjId = p.EObjId,
             Placement = world.Coordinates.ToLocal(placement),
-            ObjectIndex = p.ObjectIndex,
             TargetableStatus = p.TargetableStatus,
             Hidden = p.Hidden,
             EntityId = p.EntityId,
@@ -443,7 +446,12 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
     private void EffectResult(EffectResultPacket p)
     {
         if (!effectSequences.TryGetValue(p.Sequence, out var sequence) || Character(p.Actor) is not { } target) return;
-        target.ReceiveEffectResult(sequence, p.TargetIndex, Scale(p.Health, p.MaxHealth, target.MaxHealth));
+        var statuses = p.Statuses is null ? null : NetGuard.Cap(p.Statuses, EffectResultMaxStatuses)
+            .Where(s => s.Slot < StatusSlots)
+            .Select(s => new EffectResultStatus(s.Slot, new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, 0f, 86_400f),
+                StatusSource(p.Actor, s.StatusId, s.Source))))
+            .ToList();
+        target.ReceiveEffectResult(sequence, p.TargetIndex, Scale(p.Health, p.MaxHealth, target.MaxHealth), statuses);
     }
 
     private void Control(ControlPacket p)
@@ -529,7 +537,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             var key = (actor, slot.StatusId, source);
             if (!keys.Add(key)) continue;
             if (shownStatuses.TryGetValue(key, out var shown) && shown.IsActive)
-                shown.Reapply(slot.RemainingTime, slot.Param - shown.Stacks);
+                shown.Refresh(slot.RemainingTime, slot.Param);
             else
                 shownStatuses[key] = mirror.ShowStatus(slot.StatusId, slot.Param, slot.RemainingTime,
                     source == 0 ? default : new GameObjectId { ObjectId = source, Type = 0 });
@@ -584,7 +592,8 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
                 MapEffectPacket m => natives.RealMap.Apply(m.PacketFlags, m.Index),
                 MapEffectSnapshotPacket s => natives.RealMap.ApplySnapshot(s.States, s.ZoneIn),
                 DirectorUpdatePacket d => natives.RealDirector.ProcessDirectorUpdate(d.Category, d.Arg1, d.Arg2, d.Arg3, d.Arg4, d.Arg5, d.Arg6),
-                BattleTalkPacket t => natives.RealDirector.BattleTalk(t.SpeakerNameId, t.TextId, t.DurationMs),
+                // Said by a copy still arriving: shown once it's here, so the line has its speaker.
+                BattleTalkPacket t => Readiness(t.Speaker) != false && natives.RealDirector.BattleTalk(t.SpeakerNameId, t.TextId, t.DurationMs, SpeakerOf(t.Speaker)),
                 _ => true,
             };
             if (!taken && ++arenaFrames < MaxWaitFrames) return;

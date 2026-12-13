@@ -328,7 +328,7 @@ public class TeaI1LimitCutScenarioTests
     [Test]
     public void BotsSprintWhereRealNumbersDo()
     {
-        static bool Sprinting(ScenarioProbe p, PartyRole role) => p.Member(role)!.FindStatus(SprintHandler.SprintStatusId) != null;
+        static bool Sprinting(ScenarioProbe p, PartyRole role) => p.Member(role)!.FindStatus(JobActions.SprintStatus) != null;
         bool? first = null, fifth = null, seventh = null, third = null, fourth = null;
         var run = Run(MainTank, 22f, p =>
         {

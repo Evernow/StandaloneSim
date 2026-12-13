@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Map;
 
 namespace AnoMech.Tests;
 
@@ -37,7 +38,7 @@ public class SimArenaBoundaryTests
     {
         using var party = new SeatedParty();
         Assert.That(party.World.ArenaRingRadius, Is.Null);
-        party.World.EnforceArenaBoundary(Radius);
+        party.World.EnforceArenaBoundary(new CircleArena(Radius));
         Assert.That(party.World.ArenaRingRadius, Is.EqualTo(Radius));
         party.World.LowerArenaBoundary();
         Assert.That(party.World.ArenaRingRadius, Is.EqualTo(Radius));
@@ -47,7 +48,7 @@ public class SimArenaBoundaryTests
     {
         var party = new SeatedParty();
         party[SeatedParty.PlayerRole].SetPosition(Vector3.Zero);
-        party.World.EnforceArenaBoundary(Radius);
+        party.World.EnforceArenaBoundary(new CircleArena(Radius));
         party.Frame();
         return party;
     }

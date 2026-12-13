@@ -6,6 +6,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -26,13 +27,6 @@ public sealed class TopP1ProgramLoopScenario : IMultiplayerReplayable
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
 
     private readonly TopP1ProgramLoopSettingsWindow settingsWindow = new();
-
-    private static readonly (ushort Id, string Key)[] GimmickTimelines =
-    [
-        (6545, "mon_sp/gimmick/z3oe_boss_gimmick03"),
-        (6547, "mon_sp/gimmick/z3oe_boss_gimmick04"),
-        (10713, "mon_sp/gimmick/z3oz_boss_gimmick01"),
-    ];
 
     private static readonly ushort[] InLineStatuses = [StatusId.FirstInLine, StatusId.SecondInLine, StatusId.ThirdInLine, StatusId.FourthInLine];
     private static readonly float[] LooperSeconds = [16f, 25f, 34f, 43f];
@@ -110,8 +104,6 @@ public sealed class TopP1ProgramLoopScenario : IMultiplayerReplayable
 
     public void Tick(float delta, float elapsed) => PassTethersFromTheDead();
 
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(GimmickTimelines, "TopP1ProgramLoop");
-
     // It waits north of the middle after every reset.
     private void SpawnBeetle()
         => beetle = world.SpawnEnemy(new EnemySpawnConfig(
@@ -143,8 +135,8 @@ public sealed class TopP1ProgramLoopScenario : IMultiplayerReplayable
             foreach (var role in state.WithNumber(number))
             {
                 if (party.Get(role) is not { } member || !member.IsAlive()) continue;
-                member.AddStatusParam(InLineStatuses[number - 1], 0);
-                member.AddStatusParam(StatusId.Looper, 0, LooperSeconds[number - 1]);
+                member.AddStatus(InLineStatuses[number - 1]);
+                member.AddStatus(StatusId.Looper, LooperSeconds[number - 1]);
             }
     }
 

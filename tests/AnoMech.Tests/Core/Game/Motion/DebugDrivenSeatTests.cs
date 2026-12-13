@@ -1,6 +1,7 @@
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Ucob.P5Exaflares;
@@ -97,10 +98,11 @@ public class DebugDrivenSeatTests
     private static Played Play(Type scenarioType, int strat, int seed, PartyRole seat)
     {
         var tracks = new Dictionary<PartyRole, List<(float At, Vector3 Position)>>();
-        var resolves = new SortedSet<float>();
+        var checks = new HashSet<(float At, uint ActionId)>();
+        var idle = new HashSet<(float At, uint ActionId)>();
         var now = 0f;
-        void Resolved(AoeQuery _) => resolves.Add(now);
-        AoeQuery.Evaluated += Resolved;
+        void Checked(AoeQuery query) => checks.Add((now, query.ActionId));
+        AoeQuery.Evaluated += Checked;
         try
         {
             var run = ScenarioRun.Execute(scenarioType, strat, seed, new ScenarioRunOptions
@@ -109,6 +111,8 @@ public class DebugDrivenSeatTests
                 Probe = probe =>
                 {
                     now = probe.Time;
+                    if (probe.World.SimEvents.Listener is { } listener and not IdleResolves)
+                        probe.World.SimEvents.Listener = new IdleResolves(listener, id => idle.Add((now, id)));
                     foreach (var role in Enum.GetValues<PartyRole>())
                         if (probe.Member(role) is { } member && member.IsAlive())
                         {
@@ -117,11 +121,27 @@ public class DebugDrivenSeatTests
                         }
                 },
             });
-            return new Played(tracks, resolves.ToList(), run);
+            var resolves = checks.Except(idle).Select(c => c.At).Distinct().Order().ToList();
+            return new Played(tracks, resolves, run);
         }
         finally
         {
-            AoeQuery.Evaluated -= Resolved;
+            AoeQuery.Evaluated -= Checked;
         }
+    }
+
+    // An action with no effects (a teleport, a visual) still checks its area as it resolves, but is
+    // no moment a strat stands anywhere for. Its resolve is passed on to the scenario's own hooks.
+    private sealed class IdleResolves(IWorldEventListener scenario, Action<uint> idle) : IWorldEventListener
+    {
+        public void OnActionResolved(ActionResolved e)
+        {
+            if (e.Action.Effects.Count == 0) idle(e.Action.ActionId);
+            scenario.OnActionResolved(e);
+        }
+
+        public void OnStatusAdded(StatusAdded added) => scenario.OnStatusAdded(added);
+        public void OnStatusLost(StatusLost lost) => scenario.OnStatusLost(lost);
+        public void OnTetherEnded(TetherEnded ended) => scenario.OnTetherEnded(ended);
     }
 }

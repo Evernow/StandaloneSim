@@ -8,6 +8,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -116,7 +117,6 @@ public sealed class TopP4BlueScreenScenario : IMultiplayerReplayable
     // The gauge starts full for the melee LB3 the phase opens with.
     public void RunInstanceEvents(SimWorld instanceWorld)
     {
-        Natives.TimelinePreload.Preload(GimmickTimelines, "TopP4BlueScreen");
         instanceWorld.Party.LimitBreak.Set(3f);
         instanceWorld.Events.Add(64.33f, instanceWorld.SilenceBgm);
     }
@@ -196,20 +196,6 @@ public sealed class TopP4BlueScreenScenario : IMultiplayerReplayable
     private void CastWaveRepeater() => helpers?.Next(Centre)?.Cast(Actions.WaveRepeater1, Vector3.Zero);
 
     private void WaveRepeaterRing(EnemyAction ring) => helpers?.Next(Centre)?.Cast(ring);
-
-    // Each hit's own timeline, the marker's included: one played before its resource has loaded drops.
-    private static readonly (ushort Id, string Key)[] GimmickTimelines =
-    [
-        (7582, "mon_sp/gimmick/n4r1_boss2_gimmick06"),
-        (6793, "mon_sp/gimmick/z3oe_boss_gimmick07"),
-        (6742, "mon_sp/gimmick/z3of_boss_gimmick08"),
-        (6094, "mon_sp/gimmick/z3oa_boss_gimmick05"),
-        (10715, "mon_sp/gimmick/z3oz_boss_gimmick03"),
-        (10716, "mon_sp/gimmick/z3oz_boss_gimmick04"),
-        (10717, "mon_sp/gimmick/z3oz_boss_gimmick05"),
-        (10718, "mon_sp/gimmick/z3oz_boss_gimmick06"),
-        (1378, "mon_sp/gimmick/monster_hanyou_hitclip_nomi_saisoku"),
-    ];
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s

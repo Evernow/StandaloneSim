@@ -152,7 +152,7 @@ public class TopP3HelloWorldScenarioTests
     [Test]
     public void LatentDefectRunningOutKills()
         => HelloWorld(MainTank)
-            .At(30f, p => p.Member(PhysRangedDps)!.FindStatus(StatusId.HWNeedDefamation)!.Reapply(1f, 0))
+            .At(30f, p => p.Member(PhysRangedDps)!.FindStatus(StatusId.HWNeedDefamation)!.Refresh(1f, 0))
             .ShouldKill(ActionId.LatentDefectExpired, PhysRangedDps)
             .ShouldKill(ActionId.HelloWorld, AllBut(PhysRangedDps));
 
@@ -160,7 +160,7 @@ public class TopP3HelloWorldScenarioTests
     [Test]
     public void LatentSynchronizationBugRunningOutKills()
         => HelloWorld(MainTank)
-            .At(30f, p => p.Member(PhysRangedDps)!.FindStatus(StatusId.HWNeedStack)!.Reapply(1f, 0))
+            .At(30f, p => p.Member(PhysRangedDps)!.FindStatus(StatusId.HWNeedStack)!.Refresh(1f, 0))
             .ShouldKill(ActionId.LatentSynchronizationDefect, PhysRangedDps)
             .ShouldKill(ActionId.HelloWorld, AllBut(PhysRangedDps));
 

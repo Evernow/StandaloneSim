@@ -25,7 +25,7 @@ public class OnLackingStatusTests
         helper.Cast(new EnemyAction(Raidwide)
         {
             Effects = [OnLackingStatus(Spares, Damage(Severity.Lethal))],
-            Timing = new() { DamageDelay = 0.5f },
+            Timing = new() { ImpactDelay = 0.5f },
         });
         party.RunFor(1f);
         Assert.That(party.Deaths.Select(d => d.Role), Is.EquivalentTo(PerRole.All.Where(r => r != Carrier)));

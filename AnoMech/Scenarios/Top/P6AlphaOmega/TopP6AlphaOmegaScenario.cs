@@ -9,6 +9,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -107,22 +108,6 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     private const int LeadingSpreadHelper = 4;
     private const int StackHelper = 4;
     private const int FirstFlareHelper = 5;
-
-    private static readonly (ushort Id, string Key)[] GimmickTimelines =
-    [
-        (10729, "mon_sp/gimmick/z3oz_boss_gimmick17"),
-        (10730, "mon_sp/gimmick/z3oz_boss_gimmick18"),
-        (10731, "mon_sp/gimmick/z3oz_boss_gimmick19"),
-        (10732, "mon_sp/gimmick/z3oz_boss_gimmick20"),
-        (10733, "mon_sp/gimmick/z3oz_boss_gimmick21"),
-        (10734, "mon_sp/gimmick/z3oz_boss_gimmick22"),
-        (10735, "mon_sp/gimmick/z3oz_boss_gimmick23"),
-        (10764, "mon_sp/gimmick/z3oz_boss_gimmick26"),
-        (4848, "mon_sp/gimmick/z2r2_boss3_gimmick02"),
-        (6111, "mon_sp/gimmick/z3oa_boss_gimmick14"),
-        (6109, "mon_sp/gimmick/z3oa_boss_gimmick13"),
-        (6734, "mon_sp/gimmick/z3of_boss_gimmick04"),
-    ];
 
     private SimWorld world = null!;
     private SimParty party = null!;
@@ -231,7 +216,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
         At(172.64f, () => BossCast(Actions.CosmoMeteor));
         // The effect gives Alpha Omega its status and model state; the ActorControl repeating the
         // state comes 2.5s later.
-        At(177.62f, () => alphaOmega?.AddStatusParam(StatusId.AlphaOmegaCosmoMeteor, 0x229));
+        At(177.62f, () => alphaOmega?.AddStatus(StatusId.AlphaOmegaCosmoMeteor, statusParam: 0x229));
         At(177.62f, () => alphaOmega?.SetModelState(0x1C));
         At(177.66f, DropMeteorPuddles);
         At(180.69f, ShowCosmoAdds);
@@ -278,8 +263,6 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
         }
         if (practice.Start > 0f) world.Events.Advance(practice.Start);
     }
-
-    public void RunInstanceEvents(SimWorld instanceWorld) => Natives.TimelinePreload.Preload(GimmickTimelines, "TopP6AlphaOmega");
 
     public void Tick(float delta, float elapsed)
     {
@@ -433,7 +416,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     private void GrantQuickeningDynamis()
     {
         foreach (var member in party.ActiveMembers().ToList())
-            member.AddStatus(StatusId.QuickeningDynamis, stacks: 3, overrideStacks: true);
+            member.AddStatus(StatusId.QuickeningDynamis, statusParam: 3);
     }
 
     private void ApplyDynamis()

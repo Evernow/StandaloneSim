@@ -50,16 +50,13 @@ internal sealed unsafe class SetGaugeEffect(ResourceGauge gauge, int value) : IA
     }
 }
 
-// Leaf: grant a status to the player for `duration` seconds (replaces any existing copy).
-// `stacks` sets Status.Param — 0 for a plain buff, or the stack count for a stacking buff
-// (Requiescat, Sacred Sight); we don't decrement per-consume yet, it just expires.
-internal sealed class StatusEffect(ushort statusId, float duration, int stacks = 0) : IActionEffect
+// Leaf: grant a status to the player for `duration` seconds; statusParam: see SimCharacter.AddStatus.
+internal sealed class StatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
     public void Apply(ActionContext ctx)
     {
-        ctx.Caster.RemoveStatus(statusId);
-        ctx.Caster.AddStatusParam(statusId, stacks, duration);
-        if (ctx.Caster is ISimPartyMember member) HostReport.RoleStatus([member.Role], statusId, duration, stacks);
+        var status = ctx.Caster.AddStatus(statusId, duration, statusParam);
+        if (ctx.Caster is ISimPartyMember member) HostReport.RoleStatus([member.Role], statusId, duration, status.StatusParam);
     }
 }
 
@@ -70,7 +67,7 @@ internal sealed class StatusEffect(ushort statusId, float duration, int stacks =
 internal static class HostReport
 {
     public static bool IsReported(ushort statusId)
-        => Mitigation.ByStatusId.ContainsKey(statusId) || KnockbackImmunity.IsImmunity(statusId) || statusId == SprintHandler.SprintStatusId;
+        => Mitigation.ByStatusId.ContainsKey(statusId) || KnockbackImmunity.IsImmunity(statusId) || statusId == JobActions.SprintStatus;
 
     public static void RoleStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, int stacks)
     {
@@ -110,14 +107,14 @@ internal sealed class DispelEffect : IActionEffect
 
     public static void Dispel(SimCharacter member)
     {
-        if (member.ActiveStatuses.FirstOrDefault(s => Natives.Data.CanDispel(s.StatusId)) is not { } status) return;
-        void Remove() => member.RemoveStatus(status.StatusId, status.SourceObject);
+        if (member.ActiveStatuses.FirstOrDefault(s => Natives.Data.Status(s.StatusId) is { CanDispel: true }) is not { } status) return;
+        void Remove() => member.RemoveStatus(status.StatusId, sourceObject: status.SourceObject);
         if (Plugin.Game is { } game) game.Events.Add(Delay, Remove);
         else Remove();
     }
 }
 
-// Leaf: tell the targeted enemy who provoked it; what that does is the scenario's to decide
+// Leaf: the enemy the action hits turns on the caster if it's provokable, and hears who provoked it
 // (SimEnemy.Provoked).
 internal sealed class ProvokeEffect : IActionEffect
 {
@@ -130,18 +127,18 @@ internal sealed class ProvokeEffect : IActionEffect
 }
 
 // Leaf: grant a status to the action's friendly recipients (see ActionTargets).
-internal sealed class TargetStatusEffect(ushort statusId, float duration, int stacks = 0) : IActionEffect
+internal sealed class TargetStatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
     public void Apply(ActionContext ctx)
     {
         var roles = new List<PartyRole>();
+        ushort param = 0;
         foreach (var member in ActionTargets.Friendly(ctx))
         {
-            member.RemoveStatus(statusId);
-            member.AddStatusParam(statusId, stacks, duration);
+            param = member.AddStatus(statusId, duration, statusParam).StatusParam;
             if (member is ISimPartyMember slot) roles.Add(slot.Role);
         }
-        HostReport.RoleStatus(roles, statusId, duration, stacks);
+        HostReport.RoleStatus(roles, statusId, duration, param);
     }
 }
 
@@ -172,8 +169,7 @@ internal sealed class LimitBreakStatusEffect(ushort statusId, float duration) : 
             game.Events.Add(landing.OnCaster + landing.EachNext * k, () =>
             {
                 if (!member.IsAlive()) return;
-                member.RemoveStatus(statusId);
-                member.AddStatusParam(statusId, 0, duration);
+                member.AddStatus(statusId, duration);
                 if (member is ISimPartyMember slot) HostReport.RoleStatus([slot.Role], statusId, duration, 0);
             });
         }
@@ -181,17 +177,16 @@ internal sealed class LimitBreakStatusEffect(ushort statusId, float duration) : 
 }
 
 // Leaf: debuff the enemies the action hits (Reprisal).
-internal sealed class EnemyStatusEffect(ushort statusId, float duration, int stacks = 0) : IActionEffect
+internal sealed class EnemyStatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
     public void Apply(ActionContext ctx)
     {
         var enemies = ActionTargets.Hostile(ctx);
+        ushort param = 0;
         foreach (var enemy in enemies)
-        {
-            enemy.RemoveStatus(statusId);
-            enemy.AddStatusParam(statusId, stacks, duration);
-        }
-        Plugin.Multiplayer?.ReportAppliedEnemyStatus(enemies, statusId, duration, (ushort)stacks);
+            param = enemy.AddStatus(statusId, duration, statusParam).StatusParam;
+        // The host takes only mitigation from a peer; a damage over time stays on the peer's screen.
+        if (Mitigation.ByStatusId.ContainsKey(statusId)) Plugin.Multiplayer?.ReportAppliedEnemyStatus(enemies, statusId, duration, param);
     }
 }
 
@@ -201,6 +196,17 @@ internal sealed class ComboEffect(IActionEffect[] inner) : IActionEffect
     public void Apply(ActionContext ctx)
     {
         if (!ctx.CasterIsPlayer || !PlayerCombo.IsActiveContinuation(ctx.ActionId)) return;
+        foreach (var e in inner) e.Apply(ctx);
+    }
+}
+
+// Wrapper: apply the inner effects only once the player's level reaches the action they unlock. A
+// trait's Ready status granted below it would turn a button into an action the player can't use yet.
+internal sealed class UnlocksEffect(uint actionId, IActionEffect[] inner) : IActionEffect
+{
+    public void Apply(ActionContext ctx)
+    {
+        if (ctx.CasterIsPlayer && Plugin.ObjectTable.LocalPlayer?.Level < Natives.Data.Action(actionId)?.ClassJobLevel) return;
         foreach (var e in inner) e.Apply(ctx);
     }
 }
