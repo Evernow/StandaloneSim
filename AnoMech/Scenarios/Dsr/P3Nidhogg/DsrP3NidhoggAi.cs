@@ -102,7 +102,7 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
         world.Events.Add(24.5f, LockClaimedSides);
         ai.Move(24.6f, () => ByRole(role => Order(role) == 1 ? JumpSpot(role) : Stack()), arrivalTime: 32.8f);
         world.Events.Add(32.9f, () => FaceArrowJumpers(1));
-        ai.Move(33.85f, () => ByRole(role => FirstRoundWheel(role, 0)), arrivalTime: 36.7f);
+        ai.MoveOnceShown(33.85f, () => DiveTowersShown(1), () => ByRole(role => FirstRoundWheel(role, 0)), arrivalTime: 36.7f);
         ai.Move(37.1f, () => ByRole(role => Order(role) == 3 ? FirstRoundWheel(role, 1) : null), arrivalTime: 39.5f);
         ai.Move(37.1f, () => ByRole(role => Order(role) == 3 ? null : FirstRoundWheel(role, 1)), arrivalTime: 39.7f);
         world.Events.Add(40.0f, DodgeGeirskogulLines);
@@ -114,11 +114,11 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
         ai.Move(40.1f, () => ByRole(role => Order(role) switch { 2 => JumpSpot(role), 1 => Stack(), _ => null }), arrivalTime: 42.8f);
         ai.Move(41.8f, () => ByRole(role => Order(role) == 3 ? InsideOwnSide(role) : null));
         world.Events.Add(42.9f, () => FaceArrowJumpers(2));
-        ai.Move(43.85f, () => ByRole(SecondRoundSoaks), arrivalTime: 49.6f);
+        ai.MoveOnceShown(43.85f, () => DiveTowersShown(2), () => ByRole(SecondRoundSoaks), arrivalTime: 49.6f);
         ai.Move(47.1f, () => ByRole(role => Order(role) == 3 ? JumpSpot(role) : null), arrivalTime: 53.7f);
         ai.Move(52.7f, () => ByRole(role => IsSideFirst(role) ? Stack() : null), arrivalTime: 54.8f);
         world.Events.Add(53.9f, () => FaceArrowJumpers(3));
-        ai.Move(55.1f, () => ByRole(role => ThirdRoundWheel(role, 2)), arrivalTime: 58.2f);
+        ai.MoveOnceShown(55.1f, () => DiveTowersShown(3), () => ByRole(role => ThirdRoundWheel(role, 2)), arrivalTime: 58.2f);
         ai.Move(58.6f, () => ByRole(role => ThirdRoundTower(role) is null ? null : ThirdRoundWheel(role, 3)), arrivalTime: 60.5f);
         ai.Move(58.6f, () => ByRole(role => ThirdRoundTower(role) is null ? ThirdRoundWheel(role, 3) : null), arrivalTime: 61.3f);
         ai.Move(61.6f, () => ByRole(ThirdRoundBaits), arrivalTime: 62.64f);
@@ -126,12 +126,12 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
         ai.Move(63.7f, () => ByRole(role => role == PartyRole.MainTank && ThirdRoundTower(role) is null ? At(NorthEast, TankSpotRadius) : null), arrivalTime: 65.7f);
         ai.Move(63.7f, () => ByRole(role => role != PartyRole.MainTank && ThirdRoundTower(role) is null ? Stack() : null), arrivalTime: 67.5f);
 
-        ai.Move(70.5f, () => ByRole(role => role == PartyRole.MainTank ? null : BehindNidhogg()), arrivalTime: 73.0f);
-        ai.Move(70.6f, () => ByRole(role => role == PartyRole.MainTank ? BehindNidhogg() : null), arrivalTime: 73.0f);
+        ai.MoveOnceShown(70.5f, DrachenlanceShown, () => ByRole(role => role == PartyRole.MainTank ? null : BehindNidhogg()), arrivalTime: 73.0f);
+        ai.MoveOnceShown(70.6f, DrachenlanceShown, () => ByRole(role => role == PartyRole.MainTank ? BehindNidhogg() : null), arrivalTime: 73.0f);
         ai.Move(73.8f, () => ByRole(HomeCounterTowerSpot));
         ai.Move(75.6f, () => ByRole(CounterTowerSoak), arrivalTime: 79.8f);
         ai.Move(80.2f, () => ByRole(CounterBait), arrivalTime: 81.72f);
-        ai.Move(80.2f, () => ByRole(TakeTetherOrWait));
+        ai.MoveOnceShown(80.2f, BothSoulTethersShown, () => ByRole(TakeTetherOrWait));
         ai.Move(81.4f, () => ByRole(TanksTakeTethers));
         ai.Move(81.8f, () => ByRole(LeaveCounterBait));
         ai.Move(82.6f, () => ByRole(TanksTakeTethers));
@@ -410,6 +410,12 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
     // A bot's own tower rather than where its jitter left it, so every client picks the same baiters.
     private Vector3 SoakingAt(PartyRole role)
         => IsHumanDriven(role) ? world.Party.Get(role)!.Position : DsrP3NidhoggState.CounterTower(counterTower[role]);
+
+    private bool BothSoulTethersShown() => state.SoulTethers.Count >= 2;
+
+    private bool DiveTowersShown(int order) => state.DiveTowers.ContainsKey(order);
+
+    private bool DrachenlanceShown() => Nidhogg() is { IsCasting: true, CastActionId: DsrConstants.ActionId.Drachenlance };
 
     private Vector3? TanksTakeTethers(PartyRole role) => IsTank(role) ? TakeTether(role) : null;
 

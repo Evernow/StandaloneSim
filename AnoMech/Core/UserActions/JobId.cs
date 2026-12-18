@@ -1,3 +1,5 @@
+using AnoMech.Core.Native.Interfaces;
+
 namespace AnoMech.Core.UserActions;
 
 // ClassJob sheet RowIds of the combat classes and jobs.
@@ -39,5 +41,5 @@ public enum JobId : uint
 
 internal static class PlayerJob
 {
-    public static JobId Current => (JobId)Plugin.PlayerState.ClassJob.RowId;
+    public static JobId Current => (JobId)Natives.PlayerActionState.ClassJob;
 }

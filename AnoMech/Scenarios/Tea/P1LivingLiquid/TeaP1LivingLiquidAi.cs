@@ -134,7 +134,7 @@ public sealed class TeaP1LivingLiquidAi : IScenarioAi<TeaP1LivingLiquidState>
             (MainTank, -0.6f, -16.8f), (OffTank, -4.5f, 5f), (RegenHealer, 2f, -3f), (ShieldHealer, 0.5f, -1.5f),
             (PhysRangedDps, 1f, -4f), (CasterDps, 3f, -1.5f), (MeleeDpsA, 4f, 0f), (MeleeDpsB, -1f, -3f)));
         ai.Move(118.85f, () => HandTellsPrayer() ? DragBossesApart() : AiMove.Create().NaturalOrder(), jitter: 0f);
-        ai.Move(119.4f, () => HandTellsPrayer() ? DragBossesApart() : RegroupClearOfEmboli(), jitter: 0f);
+        ai.MoveOnceShown(119.4f, SecondEmboliShown, () => HandTellsPrayer() ? DragBossesApart() : RegroupClearOfEmboli(), jitter: 0f);
     }
 
     private IAiMove StandSouthOfCentre() => ByRole(
@@ -421,6 +421,8 @@ public sealed class TeaP1LivingLiquidAi : IScenarioAi<TeaP1LivingLiquidState>
     }
 
     private static bool Throttled(SimCharacter? member) => member.IsAlive() && member!.ShowsStatus(TeaConstants.StatusId.Throttle);
+
+    private bool SecondEmboliShown() => state.Objects.Emboli.Count(o => o.IsActive) >= 2;
 
     private bool HandTellsPrayer() => state.Objects.LiquidHand?.ModelState == HandOfPrayerTell;
 

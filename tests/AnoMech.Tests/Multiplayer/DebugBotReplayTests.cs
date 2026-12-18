@@ -4,6 +4,15 @@ using System.Text.RegularExpressions;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Dsr.P3Nidhogg;
+using AnoMech.Scenarios.Fru.P3Apocalypse;
+using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
+using AnoMech.Scenarios.Tea.I1LimitCut;
+using AnoMech.Scenarios.Tea.P1LivingLiquid;
+using AnoMech.Scenarios.Top.P5Delta;
+using AnoMech.Scenarios.Umad.P2Forsaken;
+using AnoMech.Scenarios.Umad.P3BlackHole;
+using AnoMech.Scenarios.Uwu.UltimatePredation;
 
 namespace AnoMech.Tests;
 
@@ -47,10 +56,59 @@ public partial class DebugBotReplayTests
     [TestCaseSource(nameof(FirstStrats))]
     public void EveryBotPeerWalksWhereTheHostsAiSendsItsSeatOverALongLine(Type scenarioType) => Verify(scenarioType, 0, runs: 1, LongLine);
 
-    private static void Verify(Type scenarioType, int strat, int runs, ConnectionProfile? peerLink = null)
+    // A poor line: a peer is shown each change a round trip or more after the host's bots act on
+    // it, so a strat reacting to one has to wait until its own client shows it. Each case is a
+    // strat and seed whose reaction falls in that window, and that plays the same on every run.
+    private static readonly (Type Scenario, int Strat, int PingMs, int Seed)[] HarshLineCases =
+    [
+        .. Pings(typeof(FruP3ApocalypseScenario), 0, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(FruP3ApocalypseScenario), 1, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(FruP4DarklitDragonsongScenario), 2, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(TopP5DeltaScenario), 0, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(TopP5DeltaScenario), 1, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(UltimatePredationScenario), 0, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(UmadP2ForsakenScenario), 5, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(TeaI1LimitCutScenario), 0, [300, 400], [1, 2, 3]),
+        .. Pings(typeof(DsrP3NidhoggScenario), 0, [300], [1, 2, 3]),
+        (typeof(DsrP3NidhoggScenario), 0, 400, 1),
+        (typeof(DsrP3NidhoggScenario), 1, 300, 2),
+        (typeof(DsrP3NidhoggScenario), 1, 400, 2),
+        (typeof(DsrP3NidhoggScenario), 1, 400, 3),
+        .. Pings(typeof(TeaP1LivingLiquidScenario), 0, [300], [1, 2, 3]),
+        (typeof(TeaP1LivingLiquidScenario), 0, 400, 1),
+        (typeof(TeaP1LivingLiquidScenario), 0, 400, 2),
+        .. Pings(typeof(UmadP3BlackHoleScenario), 0, [300], [1, 2, 3]),
+        (typeof(UmadP3BlackHoleScenario), 0, 400, 2),
+        (typeof(UmadP3BlackHoleScenario), 0, 400, 3),
+    ];
+
+    private static IEnumerable<(Type, int, int, int)> Pings(Type scenario, int strat, int[] pings, int[] seeds)
+        => from ping in pings from seed in seeds select (scenario, strat, ping, seed);
+
+    private static IEnumerable<TestCaseData> HarshLines()
+    {
+        var catalog = ScenarioCatalog.Create().Scenarios;
+        foreach (var (type, strat, ping, seed) in HarshLineCases)
+        {
+            var scenario = catalog.Single(s => s.GetType() == type);
+            yield return new TestCaseData(type, strat, ping, seed)
+                .SetArgDisplayNames(scenario.FullName(), scenario.AiStrats[strat].Name, $"{ping} ms", $"seed {seed}");
+        }
+    }
+
+    // Jitter at 0.4 of a one-way trip, still in order.
+    [TestCaseSource(nameof(HarshLines))]
+    public void EveryBotPeerWalksWhereTheHostsAiSendsItsSeatOverAHarshLine(Type scenarioType, int strat, int pingMs, int seed)
+    {
+        var oneWay = pingMs / 2000.0;
+        var link = TestRelay.Perfect with { Name = $"{pingMs} ms ping", UploadLatency = oneWay, DownloadLatency = oneWay, DownloadJitter = oneWay * 0.4 };
+        Verify(scenarioType, strat, runs: 1, link, seed);
+    }
+
+    private static void Verify(Type scenarioType, int strat, int runs, ConnectionProfile? peerLink = null, int seed = 1)
     {
         var peers = Enum.GetValues<PartyRole>().Where(r => r != HostSeat).Select(r => new PlayerSeat(r)).ToList();
-        var run = MultiplayerRun.Play(scenarioType, strat, 1, new PlayerSeat(HostSeat), peers, peerLink: peerLink, runs: runs,
+        var run = MultiplayerRun.Play(scenarioType, strat, seed, new PlayerSeat(HostSeat), peers, peerLink: peerLink, runs: runs,
             configure: client => client.Fake.UserActions.Enabled = true);
         Assert.That(run.Failure, Is.Null);
 

@@ -59,7 +59,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     public byte ModelState => Actor?.ModelState ?? 0;
 
     // A fake draws nothing, so it has no look to copy.
-    public NpcAppearance? Appearance => Actor is null ? null : new NpcAppearance();
+    public NpcAppearance? Appearance => Actor is null ? null : Actor.Appearance ?? new NpcAppearance();
 
     // ── Casting ──────────────────────────────────────────────────────────────
 
@@ -90,9 +90,13 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     private static uint nextSequence;
 
     // The client pushes its own player from a knockback entry the moment it applies it.
+    // Each ActionEffect the client was sent, as it handles it.
+    public event Action<ActionEffectData>? EffectReceived;
+
     public uint ReceiveActionEffect(ActionEffectData effect)
     {
         var sequence = ++nextSequence;
+        EffectReceived?.Invoke(effect);
         var hits = (effect.Targets ?? []).Select(t => owner.Find(Id(t.Id))?.Name ?? Id(t.Id).ToString("X8")).ToList();
         // The replay's ability x/z is the caster's position, not the packet's.
         Record("ability", effect.ActionId.ToString(), ActionName(effect.ActionId), Id(effect.AnimationTarget),
@@ -178,6 +182,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
             impactRow = owner.Timeline.Rows[^1];
         }
         owner.RecordResult(globalSequence, EntityId, statuses, impactRow);
+        owner.ResultSent?.Invoke(new SentResult(EntityId, globalSequence, targetIndex, health, statuses));
         if (Actor is not { } a) return;
         WriteStatusSlots(a, (statuses ?? []).Select(s => ((int)s.Slot, s.Status)), recordList: false);
         a.Health = health;
@@ -204,6 +209,15 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
         Record(slot < 0 ? "ac_self" : "ac", $"0x{category:X}", p: SimTimeline.Params(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8));
         switch (category)
         {
+            case 0x04: // combat
+                if (Actor is { } fighter) fighter.InCombat = arg1 != 0;
+                break;
+            case 0x101: // set buddy: the client's, whatever actor it arrives on
+                owner.Buddy.SetBuddy(arg1, arg2, arg3, arg4, arg5);
+                break;
+            case 0x104: // pet info: the client's own, taken only unrecorded (every sim call is)
+                owner.Buddy.SetPetInfo(arg1, arg2, arg3, arg4, arg5);
+                break;
             case 0x0F: // cancel cast
                 if (Actor is { } casting)
                 {
@@ -225,6 +239,15 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
                     t.TargetableStatus = arg1 != 0
                         ? (byte)(t.TargetableStatus | TargetableBits)
                         : (byte)(t.TargetableStatus & ~TargetableBits);
+                break;
+            case 0x24 or 0x10B: // PopIn, FadeIn: show an actor spawned hidden
+                if (Actor is { } shown) shown.IsDrawObjectVisible = true;
+                break;
+            case 0x10A or 0x5F3: // FadeOut, a Bunshin shadow's fade-out
+                if (Actor is { } faded) faded.IsDrawObjectVisible = false;
+                break;
+            case 0x5F4: // a Bunshin shadow's fade-in
+                if (Actor is { } shadow) shadow.IsDrawObjectVisible = true;
                 break;
             case 0x197: // action timeline; a warp_start hides the actor, any other shows a hidden one
                 if (Actor is { } warped)

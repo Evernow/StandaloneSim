@@ -24,6 +24,7 @@ public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragons
     private PartyRole[] seats = [];
     private PartyRole[] afterWaterSwap = [];
     private bool baitEast;
+    private Vector3 oracleBeforeTheSomberDance;
 
     public void Run(FruP4DarklitDragonsongState stateParam, SimWorld worldParam)
     {
@@ -42,7 +43,8 @@ public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragons
         world.Events.Add(40.5f, BaitSomberDanceAwayFromOracle);
         ai.Move(40.6f, () => ByRole(role => role == PartyRole.MainTank ? FromSim(0, baitEast ? 43 : -43) : null), arrivalTime: 43.8f);
         ai.Move(42.4f, () => ByRole(role => role == PartyRole.MainTank ? null : AwayFromTheSecondHit(role)), arrivalTime: 43.8f);
-        ai.Move(45f, () => ByRole(role => role == PartyRole.MainTank ? JustPastOracleFromCenter() : null), jitter: 0f, arrivalTime: 47f);
+        ai.MoveOnceShown(45f, OracleJumpedAtTheSomberDanceBait, () => ByRole(role => role == PartyRole.MainTank ? JustPastOracleFromCenter() : null),
+            jitter: 0f, arrivalTime: 47f);
         ai.Move(50.15f, () => ByRole(SevenToOneAkhMorn), arrivalTime: 57.7f);
     }
 
@@ -79,8 +81,11 @@ public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragons
         return oracle.LengthSquared() > 0.01f ? oracle + Vector3.Normalize(oracle) * 2f : oracle;
     }
 
+    private bool OracleJumpedAtTheSomberDanceBait() => Vector3.Distance(OraclePosition(), oracleBeforeTheSomberDance) > 0.01f;
+
     private void BaitSomberDanceAwayFromOracle()
     {
+        oracleBeforeTheSomberDance = OraclePosition();
         var x = OraclePosition().X;
         baitEast = x < -4f * S || MathF.Abs(x) < 4f * S && state.EastWing;
     }

@@ -2,62 +2,78 @@
 
 _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pure damage/heal/mitigation, or a native game button-swap)._
 
+Covered at 70 / 80 / 90 / 100 by `NinjaRotationTests`; Bunshin's shadow by `PetTests`.
+
+The client turns Ten / Chi / Jin and Ninjutsu into their forms itself (`ActionManager.GetAdjustedActionId`, ffxiv_dx11 0x8F9750) from Mudra's (496) and Ten Chi Jin's (1186) params and Kassatsu (497), and allows the mudra forms while Mudra or Kassatsu is up. `NinjaStateHandler` keeps the signs and sends those params as retail does: two bits a sign in press order (Ten 1, Chi 2, Jin 3), the first sign's 6 s kept by the later ones. The test fakes decode them the same way.
+
 ## Actions
 | Action | ID | Status | Note |
 |--------|----|:------:|------|
 | Spinning Edge | 2240 | ✅ | Ninki +5 |
-| Shade Shift | 2241 | ➖ | |
+| Shade Shift | 2241 | ✅ | Shade Shift (488), 20 s; a 20%-of-max-HP shield (Mitigation table) |
 | Gust Slash | 2242 | ✅ | combo Ninki +5 |
-| Hide | 2245 | ❌ | grants Hidden (614); not set (OOC-only, low impact) |
+| Hide | 2245 | ✅ | toggles Hidden (614), ended by any action but Sprint; restores both mudra charges (30); ends Doton (45) |
 | Throwing Dagger | 2247 | ✅ | Ninki +5 |
-| Mug | 2248 | ➖ | target debuff; → Dokumori at 66 |
-| Trick Attack | 2258 | ✅ | consumes Shadow Walker |
-| Aeolian Edge | 2255 | ✅ | combo Ninki +15; Kazematoi −1 |
-| Ten | 2259 | ✅ | mudra; tracked, grants Mudra (496) |
-| Ninjutsu | 2260 | ✅ | becomes the jutsu the mudras spell (client's action-id query answered) |
+| Mug | 2248 | ✅ | Vulnerability Up (638), 20 s, on the target; → Dokumori at 66 |
+| Trick Attack | 2258 | ✅ | consumes Shadow Walker; Trick Attack (3254), 15 s, on the target |
+| Aeolian Edge | 2255 | ✅ | combo Ninki +5 / +10 from 78 / +15 from 84 (Shukiho); Kazematoi −1 |
+| Ten | 2259 | ✅ | mudra; tracked, grants Mudra (496), its param the signs so far; the client shows its mudra form |
+| Ninjutsu | 2260 | ✅ | the client decodes Mudra's param into the jutsu |
 | Chi | 2261 | ✅ | mudra; tracked |
 | Death Blossom | 2254 | ✅ | Ninki +5 |
 | Assassinate | 2246 | ➖ | |
 | Shukuchi | 2262 | ➖ | |
 | Jin | 2263 | ✅ | mudra; tracked |
-| Kassatsu | 2264 | ✅ | grant; mudras skip charges, any ninjutsu consumes it, Katon/Hyoton → Goka/Hyosho |
+| Kassatsu | 2264 | ✅ | grant; the first sign is already its mudra form (no charge), any ninjutsu consumes it; the client makes Katon/Hyoton Goka/Hyosho from 76 |
 | Hakke Mujinsatsu | 16488 | ✅ | combo Ninki +5 |
-| Armor Crush | 3563 | ✅ | combo Ninki +15; Kazematoi +2 |
+| Armor Crush | 3563 | ✅ | combo Ninki by Shukiho as Aeolian Edge; Kazematoi +2 |
 | Dream Within a Dream | 3566 | ➖ | |
 | Hellfrog Medium | 7401 | ✅ | Ninki −50 (native cost); → Deathfrog Medium under Higi with 50 Ninki (handler swap) |
-| Dokumori | 36957 | ✅ | Ninki +40; grants Higi |
+| Dokumori | 36957 | ✅ | Ninki +40; Dokumori (3849), 20 s, on the main target; grants Higi |
 | Bhavacakra | 7402 | ✅ | Ninki −50 (native cost); → Zesho Meppo under Higi with 50 Ninki (handler swap) |
-| Ten Chi Jin | 7403 | ✅ | TCJ + Tenri Jindo Ready set; Ten/Chi/Jin step through its three jutsu; a spent mudra isn't greyed out |
-| Meisui | 16489 | ✅ | Ninki +50; grants Meisui; dispels Shadow Walker |
-| Bunshin | 16493 | ✅ | Ninki −50; Bunshin + PK Ready; per-hit +5 trickle not modelled |
-| Phantom Kamaitachi | 25774 | ✅ | Ninki +10; consumes PK Ready |
-| Hollow Nozuchi | 25776 | ➖ | |
+| Ten Chi Jin | 7403 | ✅ | TCJ + Tenri Jindo Ready set; TCJ's param the jutsu spent, from which the client steps Ten/Chi/Jin through its three jutsu; a spent mudra is its plain mudra again and signs nothing |
+| Meisui | 16489 | ✅ | Ninki +50; Meisui (2689) from 88; dispels Shadow Walker |
+| Bunshin | 16493 | ✅ | Ninki −50; Bunshin ×5 + PK Ready; calls the shadow (a pet, row 19, `PartyPets`), which answers each weaponskill but Phantom Kamaitachi with its own action (17413-17420, 25878, 25879), each spending a stack; +5 Ninki as each hit lands |
+| Phantom Kamaitachi | 25774 | ✅ | Ninki +5, and +5 as the shadow's 25775 lands; the damage is the shadow's; consumes PK Ready |
 | Forked Raiju | 25777 | ✅ | Ninki +5; consumes Raiju Ready |
 | Fleeting Raiju | 25778 | ✅ | Ninki +5; consumes Raiju Ready |
-| Kunai's Bane | 36958 | ✅ | consumes Shadow Walker |
+| Kunai's Bane | 36958 | ✅ | consumes Shadow Walker; Kunai's Bane (3906), 15 s, on the main target |
 | Deathfrog Medium | 36959 | ✅ | Ninki −50; consumes Higi (3850). |
 | Zesho Meppo | 36960 | ✅ | Ninki −50; consumes Higi |
 | Tenri Jindo | 36961 | ✅ | consumes Tenri Jindo Ready |
 | Fuma Shuriken | 2265 | ➖ | requires mudra to cast |
-| Katon | 2266 | ➖ | → Goka under Kassatsu (native swap) |
-| Raiton | 2267 | ✅ | grants a Raiju Ready stack, up to 3; Forked/Fleeting Raiju spend one, any other weaponskill ends them all |
-| Hyoton | 2268 | ➖ | target Bind |
+| Katon | 2266 | ✅ | resets Shukuchi (Enhanced Shukuchi, 64); → Goka Mekkyaku under Kassatsu from 76 |
+| Raiton | 2267 | ✅ | resets Shukuchi; from 90 a Raiju Ready stack, up to 3; Forked/Fleeting Raiju spend one, any other melee weaponskill (not Throwing Dagger or Phantom Kamaitachi) ends them all |
+| Hyoton | 2268 | ⚠️ | resets Shukuchi; its Bind isn't applied (bosses are immune) |
 | Huton | 2269 | ✅ | grants Shadow Walker |
-| Doton | 2270 | ➖ | self status only gates Hollow Nozuchi damage |
+| Doton | 2270 | ✅ | Doton (501), 18 s, on the ninja (the patch itself does damage only) |
 | Suiton | 2271 | ✅ | grants Shadow Walker |
-| Goka Mekkyaku | 16491 | ➖ | Kassatsu-only |
-| Hyosho Ranryu | 16492 | ➖ | Kassatsu-only |
+| Goka Mekkyaku | 16491 | ➖ | Kassatsu-only, from 76 (below, Kassatsu's Katon stays Katon) |
+| Hyosho Ranryu | 16492 | ➖ | Kassatsu-only, from 76 |
 
 ## Traits
 | Trait | Status | Note |
 |-------|:------:|------|
-| Enhanced Raiton | ⚠️ | grants Raiju Ready stacks — per-cast stack count wrong (Raiton bug) |
+| Enhanced Raiton (90) | ✅ | one Raiju Ready stack per Raiton, up to 3 |
+| Enhanced Kassatsu (76) | ✅ | Goka Mekkyaku / Hyosho Ranryu |
+| Shukiho (62 / 78 / 84) | ✅ | combo finisher Ninki 5 / 10 / 15 |
+| Enhanced Meisui (88) | ✅ | Meisui (2689) |
+| Enhanced Shukuchi (64) | ✅ | Katon / Raiton / Hyoton reset Shukuchi |
+| Enhanced Hide (30 / 45) | ✅ | mudra charges / Doton |
 
 ## Role actions
 Second Wind, Leg Sweep, Bloodbath, Feint, Arm's Length, True North — all ➖.
 
 ## Not simulated
-- **Ten Chi Jin doesn't grey out a spent mudra.** Pressing it again isn't counted, but the client still plays it as the first step's Fuma Shuriken.
-- **Mudras are tracked by the plugin, not the game.** The native swap reads a mudra-combination value FFXIVClientStructs never exposes, so `NinjaStateHandler` keeps the sequence itself and answers `GetAdjustedActionId`: Ten/Chi/Jin become their mudra forms (18805-18807), Ninjutsu the jutsu, and under Ten Chi Jin each press that step's jutsu (18873-18881).
-- **Hide (2245) → Hidden (614) not set** (OOC-only, low impact).
-- **Bunshin per-hit +5 Ninki trickle not modelled** (the shadow's autonomous attacks aren't simulated) — minor.
+- **Ten Chi Jin doesn't grey out a spent mudra.** The client's own decode turns only the remaining mudra, so a spent one is plain Ten / Chi / Jin and pressing it signs nothing. The sim can't refuse it (its usability hook only grants), so whatever the client answers for plain Ten under Ten Chi Jin stands. UNVERIFIED: retail's exact icon and refusal code for a spent mudra.
+- **A broken mudra.** Any action but a mudra or Ninjutsu while mudras are open shows Mudra's param 255 on a fresh 5 s, as retail's replays do, and the client's decode makes Ninjutsu Rabbit Medium. A fourth mudra shows 255 too.
+- **Bunshin's shadow** spawns without the copies of its owner's buffs retail's spawn carries, and its ActionEffects list no Ninki gauge entry (0x3E), as the player's own don't. Retail's ActorControl 0xEF after Phantom Kamaitachi and the shadow's 3 s counter packet aren't sent.
+- **Hyoton's Bind** isn't applied (ultimate bosses are immune).
+
+## Unverified (decided on the best evidence)
+- Mudra's param after a fourth mudra: 255, as after another action.
+- The client refreshing its button forms on a param-only Mudra or Ten Chi Jin update (the sim sends the same status lists retail does).
+- Hidden's param: 1 (BossMod counts Hidden only with a non-zero param; the real value is unknown).
+- Bunshin's shadow: the extra DisplayFlags bits retail's spawns carry by owner (0x40, 0x800, 0x100000) are left out; what ActorControl 0x69 on its exit does; whether retail sends the owner 260 for it (no replay of a Ninja's own client at 80+); the Ninki's timing on the owner's own client (taken from the shadow's ActionEffect).
+- Ten Chi Jin's Katon / Raiton / Hyoton resetting Shukuchi; Goka / Hyosho not.
+- Dokumori's cone: only the main target gets 3849 (the framework has no cone targeting).

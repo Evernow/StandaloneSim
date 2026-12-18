@@ -1,3 +1,4 @@
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
@@ -12,9 +13,9 @@ namespace AnoMech.Core.UserActions;
 //  - Swiftcast / Triplecast — consumed by the next cast-time spell (priority below Dualcast; skipped
 //    when Acceleration/Firestarter/Thunderhead already made the cast instant).
 //  - Dualcast — consumed by executing ANY action except an ability (oGCD, ActionCategory 4): instant
-//    spells, weaponskills, items, Sprint, etc. all waste it. The one exception is a cast-time spell
-//    that Acceleration reduces to instant — then Acceleration is consumed and Dualcast is preserved.
-//    (Odd, but this is how the game behaves.)
+//    spells, weaponskills, items, Sprint, etc. all waste it. The exceptions are a cast-time spell
+//    that Acceleration reduces to instant — then Acceleration is consumed and Dualcast is preserved
+//    (odd, but this is how the game behaves) — and Grand Impact.
 //  - Acceleration / Firestarter / Thunderhead — granted+consumed by the JobActions table.
 //
 // A press is handled when it happens: OnCastStart for a hard cast, OnAction for an instant one.
@@ -22,9 +23,9 @@ namespace AnoMech.Core.UserActions;
 // before JobActionHandler so the spell-specific statuses are still present when we check them.
 internal sealed class CastTimeHandler : IUserActionHandler
 {
-    private const ushort SwiftcastStatus = 167, DualcastStatus = 1393, TriplecastStatus = 1211;
-    private const ushort Acceleration = 1238, Firestarter = 165, Thunderhead = 3870;
-    private const uint SwiftcastAction = 7561, TriplecastAction = 7421, Foul = 7422;
+    private const ushort SwiftcastStatus = 167, DualcastStatus = 1249, TriplecastStatus = 1211;
+    private const ushort Acceleration = 1238, Firestarter = 165, Thunderhead = 3870, RainbowBright = 3679;
+    private const uint SwiftcastAction = 7561, TriplecastAction = 7421, Foul = 7422, Despair = 16505, GrandImpact = 37006, RainbowDrip = 34688;
 
     // The hard cast in progress (0 = none), and whether resolving it grants Dualcast.
     private uint castAction;
@@ -45,8 +46,14 @@ internal sealed class CastTimeHandler : IUserActionHandler
            && IsCastTimeSpell(actionId) ? 0 : null;
 
     private static bool IsCastTimeSpell(uint actionId)
-        => Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(actionId, out var row)
-           && row.ActionCategory.RowId == 2 && row.Cast100ms > 0 && actionId != Foul;
+        => Natives.Data.Action(actionId) is { ActionCategory: 2, CastSeconds: > 0f } && !TraitInstant(actionId);
+
+    // Instant by trait though the sheet gives a cast: Foul from 80 (Enhanced Foul), Despair at 100 (Enhanced Astral Fire).
+    private static bool TraitInstant(uint actionId)
+        => actionId == Foul && Natives.PlayerActionState.Level >= 80 || actionId == Despair && Natives.PlayerActionState.Level >= 100;
+
+    // What Acceleration makes instant: Verthunder/Veraero (their III forms from 82) and Scatter/Impact.
+    private static bool Accelerated(uint actionId) => actionId is 25855 or 25856 or 16526 or 7505 or 7507 or 7509;
 
     public void OnAction(ActionType actionType, uint actionId)
     {
@@ -54,7 +61,7 @@ internal sealed class CastTimeHandler : IUserActionHandler
         {
             castAction = 0;
             if (castGrantsDualcast && Plugin.Game?.Player is { } player)
-                player.AddStatus(DualcastStatus, 15f);
+                player.AddStatus(DualcastStatus, 15f).ShownAsFrom(player);
             return;
         }
         OnPress(actionType, actionId);
@@ -68,27 +75,22 @@ internal sealed class CastTimeHandler : IUserActionHandler
         if (player == null) return false;
 
         // Grant Swiftcast / Triplecast (both abilities → they don't consume Dualcast, so return).
-        if (actionType == ActionType.Action && actionId == SwiftcastAction) { player.AddStatus(SwiftcastStatus, 10f); return false; }
-        if (actionType == ActionType.Action && actionId == TriplecastAction) { player.AddStatus(TriplecastStatus, 15f, statusParam: 3); return false; }
+        if (actionType == ActionType.Action && actionId == SwiftcastAction) { player.AddStatus(SwiftcastStatus, 10f).ShownAsFrom(player); return false; }
+        if (actionType == ActionType.Action && actionId == TriplecastAction) { player.AddStatus(TriplecastStatus, 15f, statusParam: 3).ShownAsFrom(player); return false; }
 
         // Classify the executed action. Anything that isn't a category-4 ability (spell, weaponskill,
         // item, Sprint, …) consumes Dualcast.
         bool isAbility = false, isCastTimeSpell = false;
-        if (actionType == ActionType.Action)
+        if (actionType == ActionType.Action && Natives.Data.Action(actionId) is { } row)
         {
-            var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-            if (sheet.TryGetRow(actionId, out var row))
-            {
-                var cat = row.ActionCategory.RowId;
-                isAbility = cat == 4;
-                isCastTimeSpell = cat == 2 && row.Cast100ms > 0 && actionId != Foul;
-            }
+            isAbility = row.ActionCategory == 4;
+            isCastTimeSpell = IsCastTimeSpell(actionId);
         }
-        bool accelReduced = isCastTimeSpell && player.HasStatus(Acceleration) && actionId is 25855 or 25856 or 16526;
+        bool accelReduced = isCastTimeSpell && player.HasStatus(Acceleration) && Accelerated(actionId);
 
-        // Dualcast: any non-ability action consumes it, except an Acceleration-reduced cast.
+        // Dualcast: any non-ability action consumes it, except an Acceleration-reduced cast and Grand Impact.
         bool dualcastConsumed = false;
-        if (player.HasStatus(DualcastStatus) && !isAbility && !accelReduced)
+        if (player.HasStatus(DualcastStatus) && !isAbility && !accelReduced && actionId != GrandImpact)
         {
             player.RemoveStatus(DualcastStatus);
             dualcastConsumed = true;
@@ -109,7 +111,8 @@ internal sealed class CastTimeHandler : IUserActionHandler
     // Verthunder III/Veraero III/Impact; Firestarter → Fire III; Thunderhead → the Thunder line).
     private static bool SpellSpecific(SimPlayer p, uint actionId)
     {
-        if (p.HasStatus(Acceleration) && actionId is 25855 or 25856 or 16526) return true;
+        if (p.HasStatus(Acceleration) && Accelerated(actionId)) return true;
+        if (p.HasStatus(RainbowBright) && actionId == RainbowDrip) return true;
         if (p.HasStatus(Firestarter) && actionId == 152) return true;
         if (p.HasStatus(Thunderhead) && actionId is 144 or 7447 or 153 or 7420 or 36986 or 36987) return true;
         return false;

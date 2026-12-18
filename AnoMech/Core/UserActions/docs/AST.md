@@ -2,59 +2,52 @@
 
 _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pure damage/heal/mitigation, or a native game button-swap)._
 
+Server side: `Jobs/Data/Astrologian.cs` (table) and `Jobs/AstrologianStateHandler.cs` (deck, Earthly Star /
+Horoscope buttons, Collective Unconscious ring). Every status shows the player as its source. Tests:
+`AstrologianRotationTests`.
+
 ## Actions
 | Action | ID | Status | Note |
 |--------|----|:------:|------|
-| Malefic | 3596 | ➖ | |
-| Benefic | 3594 | ✅ | 15% chance to grant Enhanced Benefic II (815). |
-| Combust | 3599 | ➖ | |
-| Lightspeed | 3606 | ✅ | |
-| Helios | 3600 | ➖ | |
-| Ascend | 3603 | ➖ | |
-| Essential Dignity | 3614 | ➖ | |
-| Benefic II | 3610 | ✅ | Consumes Enhanced Benefic II (815). |
-| Astral Draw | 37017 | ✅ | Packs Balance/Arrow/Spire+Lord, CurrentDraw→Umbral. |
-| Umbral Draw | 37018 | ✅ | Packs Spear/Bole/Ewer+Lady, CurrentDraw→Astral. |
-| Play I | 37019 | ✅ | Clears card slot 0 (base + swapped 37023/37026). |
-| Play II | 37020 | ✅ | Clears card slot 1 (base + swapped 37024/37027). |
-| Play III | 37021 | ✅ | Clears card slot 2 (base + swapped 37025/37028). |
-| Aspected Benefic | 3595 | ➖ | |
-| Aspected Helios | 3601 | ➖ | |
-| Gravity | 3615 | ➖ | |
-| Combust II | 3608 | ➖ | |
-| Synastry | 3612 | ❌ | Self Synastry (845) icon not granted; no gate. |
-| Divination | 16552 | ✅ | +Divining (3893). |
-| Malefic II | 3598 | ➖ | |
-| Collective Unconscious | 3613 | ❌ | Wheel of Fortune (956/1206) self-buff icons not granted; no gate. |
-| Celestial Opposition | 16553 | ➖ | |
-| Earthly Star | 7439 | ✅ | Grants Earthly Dominance (1224), enabling Stellar Detonation. |
-| Stellar Detonation | 8324 | ✅ | Consumes Earthly Dominance (1224). |
-| Malefic III | 7442 | ➖ | |
-| Minor Arcana | 37022 | ✅ | Clears arcana slot (base + swapped Lord/Lady of Crowns 7444/7445). |
-| Combust III | 16554 | ➖ | |
-| Malefic IV | 16555 | ➖ | |
-| Celestial Intersection | 16556 | ➖ | |
-| Horoscope | 16557 | ❌ | Self Horoscope (1890/1891) + re-press behaviour not modelled. |
-| Neutral Sect | 16559 | ✅ | Grants Suntouched (3895), enabling Sun Sign. |
-| Fall Malefic | 25871 | ➖ | |
-| Gravity II | 25872 | ➖ | |
-| Exaltation | 25873 | ➖ | |
-| Macrocosmos | 25874 | ✅ | Grants Macrocosmos (2718), enabling Microcosmos. |
-| Microcosmos | 25875 | ✅ | Consumes Macrocosmos (2718). |
-| Oracle | 37029 | ✅ | Consumes Divining (3893). |
-| Helios Conjunction | 37030 | ➖ | |
-| Sun Sign | 37031 | ✅ | Consumes Suntouched (3895). |
+| Malefic (I–IV, Fall), Gravity (I/II), Ascend, Essential Dignity, Benefic II heal | | ➖ | MP charged by ManaHandler; charges are the client's |
+| Benefic | 3594 | ✅ | 15% Enhanced Benefic II (815, 15 s), from 36. |
+| Benefic II | 3610 | ✅ | Consumes 815. |
+| Combust / Combust II / Combust III | 3599 / 3608 / 16554 | ✅ | Enemy DoT 838 / 843 / 1881, 30 s (Combust II is the lv70 form). |
+| Aspected Benefic | 3595 | ✅ | Target regen 835, 15 s; + Neutral Sect barrier 1921, 30 s, while Neutral Sect is up. |
+| Helios | 3600 | ✅ | Upgrades the player's Horoscope (1890) on everyone it reaches to Horoscope Helios (1891, 30 s). |
+| Aspected Helios / Helios Conjunction | 3601 / 37030 | ✅ | Party (20 y) regen 836 / 3894, 15 s; + 1921 under Neutral Sect; upgrades Horoscope. |
+| Lightspeed | 3606 | ✅ | 841, 15 s (cast times: the client's). |
+| Synastry | 3612 | ✅ | Self 845 + target 846, 20 s. |
+| Collective Unconscious | 3613 | ⚠️ | Self 848 (18 s) ending on the next action or when the Astrologian moves or turns; party (30 y) 849, 10 s; Wheel of Fortune 956 (15 s) on whoever is (or steps) within 8 y. Not re-applied to members who stay inside. |
+| Divination | 16552 | ✅ | Self + party (30 y) 1878, 20 s; Divining (3893, 30 s) only from 92. |
+| Oracle | 37029 | ✅ | Consumes Divining. |
+| Celestial Opposition | 16553 | ✅ | Party (20 y) 1879, 15 s. |
+| Earthly Star / Stellar Detonation | 7439 / 8324 | ✅ | Earthly Dominance 1224 (10 s) → Giant Dominance 1248 (10 s) → the star goes off and 1248 ends. While either is up the button is Stellar Detonation and the client's refusal of it (no star object) is lifted; it ends either. |
+| Astral / Umbral Draw | 37017 / 37018 | ✅ | Deck Balance/Arrow/Spire + Lord, or Spear/Bole/Ewer + Lady; `CurrentDraw` flips; restores 20% max MP. |
+| Play I / II / III, Minor Arcana | 37019–37022 | ✅ | Clear their slot (base + swapped card ids). |
+| the Balance / the Spear | 37023 / 37026 | ✅ | Target 3887 / 3889, 15 s. |
+| the Arrow / the Bole | 37024 / 37027 | ✅ | Target 3888 / 3890, 15 s. |
+| the Spire / the Ewer | 37025 / 37028 | ✅ | Target 3892 (30 s) / 3891 (15 s). |
+| Lord / Lady of Crowns | 7444 / 7445 | ➖ | damage / heal; clear the arcana slot |
+| Celestial Intersection | 16556 | ✅ | Target 1889, 30 s. |
+| Horoscope | 16557 / 16558 | ✅ | Self + party (30 y) 1890, 10 s. While the player holds 1890 / 1891 the button is its reading (16558), lifted if the client refuses it; the reading takes both off everyone. |
+| Neutral Sect | 16559 | ✅ | 1892, 20 s; Suntouched (3895, 30 s) only at 100. |
+| Sun Sign | 37031 | ✅ | Consumes Suntouched; self + party (30 y) 3896, 15 s. |
+| Exaltation | 25873 | ✅ | Target 2717, 8 s. |
+| Macrocosmos / Microcosmos | 25874 / 25875 | ✅ | Self + party (20 y) 2718, 15 s; Microcosmos takes every copy off. |
 
 ## Traits
-| Trait | Status | Note |
-|-------|:------:|------|
-| Enhanced Benefic | ✅ | Benefic has a 15% chance to grant Enhanced Benefic II (815). |
-| Enhanced Neutral Sect | ✅ | Neutral Sect grants Suntouched (3895). |
+Enhanced Benefic (36), Minor Arcana Mastery (70), Enhanced Divination (92), Aspected Helios Mastery (96),
+Enhanced Neutral Sect (100): ✅. Charge / recast traits (68, 78, 88, 98): the client's. The rest → ➖.
 
-## Role actions
-Repose, Esuna, Rescue, Surecast, Lucid Dreaming — ➖. Swiftcast ✅ (167 → next spell instant).
-
-## Not simulated
-- **Earthly Star post-10s stage unverified** — Earthly Star grants Earthly Dominance (1224) to gate Stellar Detonation, but the Giant Dominance (1248) transition after 10s and the exact gating mechanic aren't verified in-game.
-- **Card deck encoding unconfirmed in-game** — the handler packs `AstrologianGauge.Cards` + `CurrentDraw`, but the exact card set each draw grants and the `CurrentDraw` direction are not verified against the live game.
-- **Minor self-buff icons** (no follow-up gate): Synastry (845), Collective Unconscious Wheel of Fortune (956/1206), Horoscope (1890/1891).
+## Unverified / not modelled
+- The deck: the card set per draw and `CurrentDraw` meaning the draw shown next agree with RSR, Wrath (slot order)
+  and XIVCombo; not captured in game.
+- Card durations (Spire 30 s, the rest 15 s) are from the official job guide; the 7.58 dump lacks the card tooltips.
+- Neutral Sect's barrier on Aspected Helios / Helios Conjunction is taken to be 1921 (Wrath/VBM "NeutralSectShield").
+- Stellar Detonation's and Horoscope's swaps are answered by the sim from the statuses; on retail they follow the
+  star object / Horoscope state, which last exactly as long.
+- Collective Unconscious keeps Wheel of Fortune only for whoever enters; its continuous re-application is not modelled.
+- Mitigation numbers (849, 3890, 2717, 3896, barriers) are not in `Mitigation.ByStatusId`.
+- Plugin audit (RSR `AstrologianRotation`/`AST_Reborn`/`BeirutaAST`, Wrath `AST`, XIVCombo `AST`): `Cards`
+  (`Card1-3`/`DrawnCards`, `DrawnCrownCard`), `CurrentDraw` (`ActiveDraw`) and the statuses are written; no gap found.

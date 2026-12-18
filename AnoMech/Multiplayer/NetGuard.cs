@@ -21,6 +21,13 @@ internal static class NetGuard
     public const int MaxSessionPeers = 64;
     public const uint MaxHp = 50_000_000;
     public const float MaxMitigationSeconds = 120f;
+    // A player's longest status on an enemy runs 60s.
+    public const float MaxPlayerStatusSeconds = 600f;
+    public const int MaxLevel = 200;
+    public const int MaxSubstat = 100_000;
+    // A tick's base runs to a few thousand at level 100.
+    public const long MaxPeriodicBase = 1_000_000;
+    public const double MaxPeriodicMultiplier = 10.0;
     // Every fight's arena ring is about 20y.
     public const float MaxArenaRadius = 200f;
 

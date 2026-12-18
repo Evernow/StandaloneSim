@@ -22,6 +22,7 @@ public sealed class TeaI1LimitCutAi : IScenarioAi<TeaI1LimitCutState>
     private static readonly float[] FaceAt = [11.40f, 13.10f, 15.00f, 18.10f, 20.65f, 22.60f, 25.10f, 27.20f];
     // A reaction after each warp ends (11.55, 16.16, 20.80, 25.50).
     private static readonly float[] BehindCruiseChaserAt = [11.80f, 16.41f, 21.05f, 25.75f];
+    private const float LastStepBehindCruiseChaserThatMakesTheHit = 0.5f;
     private static readonly float[] HitAt = [12.64f, 14.14f, 17.31f, 18.80f, 21.95f, 23.42f, 26.58f, 28.05f];
     private static readonly (float From, float To)[] SprintWindows = [(7.7f, 17.7f), default, default, default, (14.4f, 24.4f), default, (20.4f, 30.4f), default];
 
@@ -80,12 +81,14 @@ public sealed class TeaI1LimitCutAi : IScenarioAi<TeaI1LimitCutState>
 
     private TeaI1LimitCutState state = null!;
     private SimWorld world = null!;
+    private Vector2 cruiseChaserSeenAt;
 
     public void Run(TeaI1LimitCutState stateParam, SimWorld worldParam)
     {
         state = stateParam;
         world = worldParam;
         var ai = new AiManager(world);
+        cruiseChaserSeenAt = Flat(TeaI1LimitCutScenario.CruiseChaserSpawn);
 
         ai.Move(0.3f, StackInCentre);
         for (var number = 1; number <= 8; number++)
@@ -96,7 +99,8 @@ public sealed class TeaI1LimitCutAi : IScenarioAi<TeaI1LimitCutState>
             else
             {
                 world.Events.Add(FaceAt[n - 1], () => FaceCruiseChaser(n));
-                ai.Move(BehindCruiseChaserAt[n / 2 - 1], () => ByNumber((n, BehindCruiseChaser())));
+                ai.MoveOnceShown(BehindCruiseChaserAt[n / 2 - 1], () => CruiseChaserWarpShown(n), () => StepBehindCruiseChaser(n),
+                    maxWait: LastStepBehindCruiseChaserThatMakesTheHit);
             }
             var window = SprintWindows[n - 1];
             if (window.To > window.From)
@@ -153,6 +157,16 @@ public sealed class TeaI1LimitCutAi : IScenarioAi<TeaI1LimitCutState>
         var coords = new Vector2?[8];
         foreach (var (number, spot) in spots) coords[number - 1] = spot;
         return AiMove.Create(coords).Assignments(state.Numbers);
+    }
+
+    private bool CruiseChaserWarpShown(int number)
+        => state.Objects.CruiseChaser is { } cruiseChaser
+           && (Vector2.Distance(Flat(cruiseChaser.Position), cruiseChaserSeenAt) > 0.01f || Member(number - 1) is not { } odd || !odd.IsAlive());
+
+    private IAiMove StepBehindCruiseChaser(int number)
+    {
+        if (state.Objects.CruiseChaser is { } cruiseChaser) cruiseChaserSeenAt = Flat(cruiseChaser.Position);
+        return ByNumber((number, BehindCruiseChaser()));
     }
 
     private Vector2 BehindCruiseChaser()

@@ -1,23 +1,56 @@
+using System.Numerics;
 using AnoMech.Core.Native.Implementations;
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
 namespace AnoMech.Core.UserActions.Jobs;
 
 // Pictomancer's Motif -> Canvas -> Muse pipeline (the CanvasFlags / CreatureFlags bitfields a scalar
-// ResourceGauge can't hold). PalleteGauge, Paint, and the Aetherhues / Hammer Time / Starry statuses
-// are scalar/status effects the JobActions data table already handles — untouched here.
+// ResourceGauge can't hold), Starry Muse's landscape (Hyperphantasia spent and Inspiration held only
+// inside it, Rainbow Bright when the last stack goes), and Tempera's recast refund when its barrier is
+// used up. PalleteGauge, Paint and the other statuses are the JobActions table's.
 //
-// CanvasFlags = which motif is painted and ready to spend. CreatureFlags = the creature-cycle
-// progression (depiction bits Pom -> Wings -> Claw) that drives the Creature Motif button swap and
-// readies the Moogle/Madeen portraits. Ids received are already GetAdjustedActionId-resolved, so a
-// Creature/Living Muse press arrives as the concrete Pom/Wing/Claw/Maw variant.
+// CreatureFlags holds the depictions Pom(1) / Wings(2) / Claw(4) that pick the next Creature Motif, and
+// the Moogle(16) / Madeen(32) portraits. Ids arrive GetAdjustedActionId-resolved, so a Living Muse press
+// is the concrete Pom/Winged/Clawed/Fanged Muse.
 internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
 {
+    private const uint StarryMuse = 34675, TemperaCoat = 34685, TemperaGrassa = 34686;
+    private const ushort Hyperphantasia = 3688, Inspiration = 3689, RainbowBright = 3679;
+    private const ushort TemperaCoatStatus = 3686, TemperaGrassaStatus = 3687;
+    // The landscape's radius: Starry Muse's own 30 y (UNVERIFIED).
+    private const float LandscapeRadius = 30f;
+    // A barrier gone with more left than a frame was used up, not run out.
+    private const float AbsorbedIfLeft = 0.1f;
+
+    private Vector3? landscape;
+    private float coatLeft, grassaLeft;
+    private bool coatTraded;
+
+    public void OnScenarioStart()
+    {
+        landscape = null;
+        coatLeft = grassaLeft = 0f;
+        coatTraded = false;
+    }
+
     public void OnAction(ActionType actionType, uint actionId)
     {
         if (actionType != ActionType.Action) return;
-        if (PlayerJob.Current != JobId.Pictomancer) return;
+        if (PlayerJob.Current != JobId.Pictomancer || Plugin.Game?.Player is not { } player) return;
+        var level = Natives.PlayerActionState.Level;
+
+        if (actionId == StarryMuse) landscape = player.Position;
+        if (actionId == TemperaGrassa) coatTraded = true;
+        if (actionId == TemperaCoat) coatTraded = false;
+        if (SpendsHyperphantasia(actionId) && InLandscape(player) && player.HasStatus(Hyperphantasia))
+        {
+            player.RemoveStatus(Hyperphantasia, stacks: 1);
+            if (!player.HasStatus(Hyperphantasia) && level >= 92) player.AddStatus(RainbowBright, 30f).ShownAsFrom(player);
+        }
+
         using var edit = JobGaugeEdit.Begin();
         var jgm = edit.Gauge;
         if (jgm == null) return;
@@ -33,10 +66,8 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
             case 34668: g.CanvasFlags |= CanvasFlags.Weapon;    break;   // Hammer Motif (Weapon Motif swap)
             case 34669: g.CanvasFlags |= CanvasFlags.Landscape; break;   // Starry Sky Motif (Landscape Motif swap)
 
-            // Creature muses (Living Muse swaps to these): spend the painted creature, advance the cycle.
-            // VERIFY in-game: CreatureFlags accumulates depiction bits Pom(1)->Wings(2)->Claw(4) to pick the
-            // next Creature Motif; Winged Muse readies Moogle, Fanged Muse readies Madeen then clears them.
-            // Encoding inferred from the action descriptions, not from the CS/sheets.
+            // Creature muses: spend the painted creature, depict it. Winged Muse paints the moogle once Pom is
+            // depicted; Fanged Muse paints Madeen once Pom, Wings and Claw are, and wipes the depictions.
             case 34670:                                                  // Pom Muse
                 g.CanvasFlags &= ~CanvasFlags.Pom;
                 g.CreatureFlags |= CreatureFlags.Pom;
@@ -46,6 +77,8 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
                 g.CreatureFlags |= CreatureFlags.Wings;
                 if (g.CreatureFlags.HasFlag(CreatureFlags.Pom))
                     g.CreatureFlags |= CreatureFlags.MooglePortait;
+                // Below 96 the cycle is Pom, Wing only: the next motif is Pom again (byte value UNVERIFIED).
+                if (level < 96) g.CreatureFlags &= ~(CreatureFlags.Pom | CreatureFlags.Wings);
                 break;
             case 34672:                                                  // Clawed Muse
                 g.CanvasFlags &= ~CanvasFlags.Claw;
@@ -64,5 +97,43 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
             case 34676: g.CreatureFlags &= ~CreatureFlags.MooglePortait;  break;   // Mog of the Ages
             case 34677: g.CreatureFlags &= ~CreatureFlags.MadeenPortrait; break;   // Retribution of the Madeen
         }
+    }
+
+    // The aetherhue spells, Holy, Comet and Star Prism; not motifs, hammers or Rainbow Drip.
+    private static bool SpendsHyperphantasia(uint actionId)
+        => actionId is >= 34650 and <= 34663 or 34681;
+
+    private bool InLandscape(SimPlayer player)
+    {
+        if (landscape is not { } c) return false;
+        var dx = player.Position.X - c.X;
+        var dz = player.Position.Z - c.Z;
+        return dx * dx + dz * dz <= LandscapeRadius * LandscapeRadius;
+    }
+
+    public void OnTick(float deltaSeconds)
+    {
+        if (PlayerJob.Current != JobId.Pictomancer || Plugin.Game?.Player is not { } player) return;
+
+        // Inspiration: inside the landscape while Hyperphantasia lasts; the landscape goes with it.
+        if (!player.HasStatus(Hyperphantasia)) landscape = null;
+        var inspired = player.HasStatus(Hyperphantasia) && InLandscape(player);
+        if (inspired && !player.HasStatus(Inspiration)) player.AddStatus(Inspiration).ShownAsFrom(player);
+        else if (!inspired && player.HasStatus(Inspiration)) player.RemoveStatus(Inspiration);
+
+        // Tempera Coat's recast comes back 60 s when its barrier is used up, 30 s when Tempera Grassa's is.
+        // Trading the coat for Tempera Grassa isn't using it up.
+        var coat = player.FindStatus(TemperaCoatStatus);
+        if (coat == null && coatLeft > AbsorbedIfLeft && !coatTraded && !player.Dead) Refund(60f);
+        coatLeft = coat?.RemainingTime ?? 0f;
+        var grassa = player.FindStatus(TemperaGrassaStatus);
+        if (grassa == null && grassaLeft > AbsorbedIfLeft && !player.Dead) Refund(30f);
+        grassaLeft = grassa?.RemainingTime ?? 0f;
+    }
+
+    private static void Refund(float seconds)
+    {
+        var state = Natives.PlayerActionState;
+        state.AdvanceRecast(state.RecastGroup(TemperaCoat), seconds);
     }
 }

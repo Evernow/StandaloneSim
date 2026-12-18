@@ -43,4 +43,10 @@ internal interface IUserActionHandler
     uint? AdjustActionId(uint actionId) => null;
     int? AdjustCastTime(ActionType actionType, uint actionId) => null;
     uint? AdjustActionStatus(ActionType actionType, uint actionId, bool checkRecast) => null;
+
+    // The same with the game's own code, asked whatever it is: 0 when it allows the action, so a
+    // handler may refuse one the game can't know is spent, or a refusal code, so it may lift only
+    // the refusal its state answers. By default only refusals go to the form above.
+    uint? AdjustActionStatus(ActionType actionType, uint actionId, bool checkRecast, uint native)
+        => native == 0 ? null : AdjustActionStatus(actionType, actionId, checkRecast);
 }

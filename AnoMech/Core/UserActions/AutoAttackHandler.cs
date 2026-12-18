@@ -12,7 +12,7 @@ namespace AnoMech.Core.UserActions;
 
 // The client only flips the auto-attack flag; the swings are server ActionEffects on the
 // server's own weapon-delay timer, which the sim firewall blocks. This runs that timer and
-// replays each swing at the player's target. Animation only: no damage, no flytext.
+// replays each swing at the player's target, with its damage entry and EffectResult (ActionResult).
 internal sealed unsafe class AutoAttackHandler : IUserActionHandler
 {
     public const float SwingLock = 0.1f;
@@ -55,22 +55,27 @@ internal sealed unsafe class AutoAttackHandler : IUserActionHandler
 
         var actionId = JobActions.AutoAttackActionId((byte)job);
         swingCooldown = WeaponDelay();
-        Swing(actionId, enemy);
+        using (var result = ActionResult.Begin(game.Player, actionId, (ulong)enemy.GameObjectId))
+        {
+            JobActions.ApplyAutoAttack(game.Player, actionId, enemy.GameObjectId, rng);
+            Swing(actionId, enemy, result);
+        }
         game.Player.CountAutoAttackSwing();
         Swung?.Invoke(actionId, (ulong)enemy.GameObjectId);
-        JobActions.ApplyAutoAttack(game.Player, actionId, enemy.GameObjectId, rng);
         EnemyHitHandler.Report(enemy, game.Player);
     }
 
     // Shaped like the server's: no source sequence (it swings on its own timer), a 0.1s lock and
     // the variation cycling 0-2.
-    private void Swing(uint actionId, SimEnemy enemy)
+    private void Swing(uint actionId, SimEnemy enemy, ActionResult result)
     {
         var player = BattleCharaProxy.LocalPlayer;
-        player.ReceiveActionEffect(new ActionEffectData(
+        var targets = result.Build(enemy.GameObjectId, comboMarker: false);
+        if (targets.Count == 0) targets = [new ActionEffectTarget(enemy.GameObjectId)];
+        var sequence = player.ReceiveActionEffect(new ActionEffectData(
             actionId, ActionType.Action, SwingLock, (ushort)actionId, (byte)(swingCount++ % 3), 0, player.Rotation, player.Position,
-            AnimationTarget: enemy.GameObjectId,
-            Targets: [new ActionEffectTarget(enemy.GameObjectId)]));
+            AnimationTarget: enemy.GameObjectId, Targets: targets));
+        result.Confirm(sequence, direct: true);
     }
 
     // The swing is delivered to the enemy, so it must resolve through CharacterManager.

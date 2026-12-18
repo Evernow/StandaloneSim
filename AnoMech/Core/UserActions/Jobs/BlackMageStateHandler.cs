@@ -1,165 +1,228 @@
 using System;
+using System.Numerics;
 using AnoMech.Core.Native.Implementations;
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
 namespace AnoMech.Core.UserActions.Jobs;
 
-// Black Mage's elemental gauge — the Astral Fire / Umbral Ice state machine plus Umbral Hearts,
-// Astral Soul, the 15s Enochian countdown, and the Paradox marker.
-// A scalar ResourceGauge can't hold this. Polyglot stays in the JobActions data table (do not write it).
+// Black Mage's elemental gauge as the 7.2+ server keeps it: Astral Fire / Umbral Ice last until replaced,
+// Thunderhead comes with each change of aspect, the Paradox marker with each swap out of a full stance,
+// and EnochianTimer counts down to the next Polyglot. Also the MP the gauge moves (Ice-spell and Umbral
+// Soul restores, Manafont, Flare and Despair taking all MP) and Ley Lines' Circle of Power.
+// Runs after JobActionHandler; ManaHandler has already charged the client's cost.
 internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
 {
-    // Resolved (post-GetAdjustedActionId) ids. Fire/Blizzard resolve to Paradox while its marker is up,
-    // so the base ids only fire on the neutral/transition case. Fire II / Blizzard II upgrade to their
-    // High-* variants at level 82 — both handled.
     private const uint Fire = 141, FireII = 147, HighFireII = 25794, FireIII = 152, FireIV = 3577;
     private const uint Blizzard = 142, BlizzardII = 25793, HighBlizzardII = 25795, BlizzardIII = 154, BlizzardIV = 3576;
     private const uint Freeze = 159, Flare = 162, FlareStar = 36989, Despair = 16505;
     private const uint UmbralSoul = 16506, Transpose = 149, Manafont = 158, Paradox = 25797;
+    private const uint LeyLines = 3573, Retrace = 36988;
+    private const ushort Firestarter = 165, Thunderhead = 3870, LeyLinesStatus = 737, CircleOfPower = 738;
+    private const float PolyglotSeconds = 30f, CircleRadius = 3f;
 
-    public void OnAction(ActionType actionType, uint actionId)
+    // Seconds to the next Polyglot, kept here so frames don't lose the fraction the short drops.
+    private float polyglotLeft;
+    private Vector3? circle;
+
+    public void OnScenarioStart()
     {
-        if (actionType != ActionType.Action) return;
-        if (PlayerJob.Current != JobId.BlackMage) return;
+        polyglotLeft = 0f;
+        circle = null;
+    }
+
+    public void OnAction(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
+    {
+        if (actionType != ActionType.Action || PlayerJob.Current != JobId.BlackMage) return;
+        if (Plugin.Game?.Player is not { } player) return;
+        if (actionId is LeyLines or Retrace)
+        {
+            // Retrace moves the circle without touching Ley Lines' timer.
+            circle = player.Position;
+            return;
+        }
+
+        var level = Natives.PlayerActionState.Level;
         using var edit = JobGaugeEdit.Begin();
-        var jgm = edit.Gauge;
-        if (jgm == null) return;
-        var g = &jgm->BlackMage;
+        if (edit.Gauge == null) return;
+        var g = &edit.Gauge->BlackMage;
+        int stance = g->ElementStance, cap = StanceCap(level);
 
         switch (actionId)
         {
-            // Fire I: neutral/ice -> Astral Fire I, already-fire -> +1 (cap 3); burns one Umbral Heart.
-            // VERIFY in-game: whether Fire I from Umbral Ice lands on AF1 (assumed here, per the brief)
-            // or instead drops to neutral (the "removes Umbral Ice" reading of the tooltip).
+            // "Grants Astral Fire or removes Umbral Ice": from Umbral Ice it goes neutral.
             case Fire:
-                SetStance(g, g->ElementStance <= 0 ? (sbyte)1 : (sbyte)Math.Min(g->ElementStance + 1, 3));
-                ConsumeHearts(g, 1);
+                if (stance < 0) Aspect(g, 0, player, level);
+                else
+                {
+                    if (stance > 0) SpendHearts(g, 1);
+                    Aspect(g, Math.Min(stance + 1, cap), player, level);
+                }
                 break;
 
+            // Below 35 Fire II grants one stack like Fire.
             case FireII or HighFireII:
-                SetStance(g, 3);
-                ConsumeHearts(g, 1);
+                if (stance > 0) SpendHearts(g, 1);
+                Aspect(g, level >= 35 ? 3 : stance < 0 ? 0 : Math.Min(stance + 1, cap), player, level);
                 break;
 
-            case FireIII or Despair:
-                SetStance(g, 3);
-                break;
-
-            case Flare:
-                SetStance(g, 3);
-                ConsumeHearts(g, 3);   // Flare consumes all remaining (heart cap is 3)
-                AddAstralSoul(g, 3);
+            // A Firestarter Fire III costs nothing, so it spends no heart.
+            case FireIII:
+                if (stance > 0 && !player.HasStatus(Firestarter)) SpendHearts(g, 1);
+                player.RemoveStatus(Firestarter);
+                Aspect(g, 3, player, level);
                 break;
 
             case FireIV:
-                Refresh(g);
-                AddAstralSoul(g, 1);
+                SpendHearts(g, 1);
+                if (level >= 100) g->AstralSoulStacks = Math.Min(g->AstralSoulStacks + 1, 6);
+                break;
+
+            // Despair and Flare take all MP; with hearts Flare costs a third less and spends them all.
+            case Despair:
+                SetMana(player, 0);
+                Aspect(g, 3, player, level);
+                break;
+
+            case Flare:
+                SetMana(player, g->UmbralHearts > 0 ? Mana(player) / 3 : 0);
+                g->UmbralHearts = 0;
+                Aspect(g, 3, player, level);
+                if (level >= 100) g->AstralSoulStacks = Math.Min(g->AstralSoulStacks + 3, 6);
                 break;
 
             case FlareStar:
-                Refresh(g);
-                SetAstralSoul(g, 0);   // spends the full 6 stacks
+                g->AstralSoulStacks = 0;
                 break;
 
-            // Enhanced Manafont (level 84+): AF3 + 3 Umbral Hearts + Paradox.
-            case Manafont:
-                SetStance(g, 3);
-                g->UmbralHearts = 3;
-                g->ParadoxActive = true;
-                break;
-
-            // Blizzard I: neutral/fire -> Umbral Ice I, already-ice -> +1 stack (cap -3).
-            // VERIFY in-game: whether Blizzard I from Astral Fire lands on UI1 (assumed) or drops to neutral.
             case Blizzard:
-                SetStance(g, g->ElementStance >= 0 ? (sbyte)-1 : (sbyte)Math.Max(g->ElementStance - 1, -3));
-                TryArmParadox(g);
+                Aspect(g, stance > 0 ? 0 : Math.Max(stance - 1, -cap), player, level);
+                IceLanded(g, player);
                 break;
 
-            case BlizzardII or HighBlizzardII or BlizzardIII:
-                SetStance(g, -3);
-                TryArmParadox(g);
+            case BlizzardII or HighBlizzardII:
+                Aspect(g, level >= 35 ? -3 : stance > 0 ? 0 : Math.Max(stance - 1, -cap), player, level);
+                IceLanded(g, player);
                 break;
 
-            case BlizzardIV or Freeze:
-                Refresh(g);
-                g->UmbralHearts = 3;
-                TryArmParadox(g);
+            case BlizzardIII:
+                Aspect(g, -3, player, level);
+                IceLanded(g, player);
+                break;
+
+            case Freeze or BlizzardIV:
+                if (level >= 58) g->UmbralHearts = 3;
+                IceLanded(g, player);
+                break;
+
+            // Out of combat it fills the stance, the hearts and the MP at once.
+            case UmbralSoul when !InCombat():
+                Aspect(g, -cap, player, level);
+                if (level >= 58) g->UmbralHearts = 3;
+                ManaHandler.Add(player, 10000);
                 break;
 
             case UmbralSoul:
-                SetStance(g, (sbyte)Math.Max(g->ElementStance - 1, -3));
-                g->UmbralHearts = (byte)Math.Min(g->UmbralHearts + 1, 3);
-                TryArmParadox(g);
+                Aspect(g, Math.Max(stance - 1, -cap), player, level);
+                if (level >= 58) g->UmbralHearts = (byte)Math.Min(g->UmbralHearts + 1, 3);
+                ManaHandler.Add(player, IceRestore(g->ElementStance));
                 break;
 
             case Transpose:
-                if (g->ElementStance > 0) SetStance(g, -1);
-                else if (g->ElementStance < 0) SetStance(g, 1);
-                break;   // no-op at neutral
+                if (stance != 0) Aspect(g, stance > 0 ? -1 : 1, player, level);
+                break;
 
+            case Manafont:
+                ManaHandler.Add(player, 10000);
+                Aspect(g, 3, player, level);
+                if (level >= 58) g->UmbralHearts = 3;
+                if (level >= 90) g->ParadoxActive = true;
+                break;
+
+            // In Astral Fire it grants Firestarter. In Umbral Ice it adds no stack (7.2 removed that).
             case Paradox:
-                Refresh(g);
                 g->ParadoxActive = false;
+                if (stance > 0) player.AddStatus(Firestarter).ShownAsFrom(player);
                 break;
         }
     }
 
-    public void OnTick(float deltaSeconds)
+    // Moves the stance and everything a change of aspect brings.
+    private void Aspect(BlackMageGauge* g, int stance, SimPlayer player, int level)
     {
-        if (PlayerJob.Current != JobId.BlackMage) return;
-        using var edit = JobGaugeEdit.Begin();
-        var jgm = edit.Gauge;
-        if (jgm == null) return;
-        var g = &jgm->BlackMage;
-
-        if (g->EnochianTimer <= 0) return;
-        // Approximate: hold the stance indefinitely under Umbral Ice (Umbral Soul is the in-game refresh);
-        // only Astral Fire is drained here.
-        // VERIFY in-game: whether the Enochian countdown truly pauses under Umbral Ice.
-        if (g->ElementStance < 0) return;
-
-        g->EnochianTimer = (short)(g->EnochianTimer - deltaSeconds * 1000f);
-        if (g->EnochianTimer <= 0)
+        int old = g->ElementStance;
+        if (stance == old) return;
+        var swap = old != 0 && stance != 0 && Math.Sign(old) != Math.Sign(stance);
+        if (old == 0 || swap) player.AddStatus(Thunderhead).ShownAsFrom(player);
+        // Aspect Mastery V: armed by leaving Astral Fire III, or Umbral Ice III with 3 hearts, for the other element.
+        if (swap && level >= 90 && (old == 3 || old == -3 && g->UmbralHearts == 3)) g->ParadoxActive = true;
+        if (old > 0 && stance <= 0) g->AstralSoulStacks = 0;
+        g->ElementStance = (sbyte)stance;
+        if (stance == 0)
         {
-            g->EnochianTimer = 0;
-            g->ElementStance = 0;
-            g->UmbralHearts = 0;
             g->EnochianActive = false;
             g->ParadoxActive = false;
-            g->AstralSoulStacks = 0;
+            g->UmbralHearts = 0;
+            g->EnochianTimer = 0;
+        }
+        else if (level >= 56 && !g->EnochianActive)
+        {
+            g->EnochianActive = true;
+            polyglotLeft = PolyglotSeconds;
+            if (level >= 70) g->EnochianTimer = (short)(PolyglotSeconds * 1000f);
         }
     }
 
-    // Enter/maintain an aspect: set the stance, (re)grant Enochian and reset the 15s countdown.
-    private static void SetStance(BlackMageGauge* g, sbyte stance)
+    // An Ice spell landing in Umbral Ice, after its own stance change.
+    private static void IceLanded(BlackMageGauge* g, SimPlayer player) => ManaHandler.Add(player, IceRestore(g->ElementStance));
+
+    private static int IceRestore(int stance) => stance switch { -1 => 2500, -2 => 5000, <= -3 => 10000, _ => 0 };
+
+    private static int StanceCap(int level) => level >= 35 ? 3 : level >= 20 ? 2 : 1;
+
+    private static void SpendHearts(BlackMageGauge* g, int n) => g->UmbralHearts = (byte)Math.Max(g->UmbralHearts - n, 0);
+
+    private static int Mana(SimPlayer player) => player.Proxy is { Exists: true } chara ? (int)chara.Mana : 0;
+
+    private static void SetMana(SimPlayer player, int mana) => ManaHandler.Add(player, mana - Mana(player));
+
+    private static bool InCombat() => Plugin.Game?.World.Party.InCombat ?? false;
+
+    public void OnTick(float deltaSeconds)
     {
-        g->ElementStance = stance;
-        g->EnochianActive = true;
-        g->EnochianTimer = 15000;
+        if (PlayerJob.Current != JobId.BlackMage || Plugin.Game?.Player is not { } player) return;
+        TickCircle(player);
+
+        var level = Natives.PlayerActionState.Level;
+        if (level < 70) return;
+        using var edit = JobGaugeEdit.Begin();
+        if (edit.Gauge == null) return;
+        var g = &edit.Gauge->BlackMage;
+        if (!g->EnochianActive) return;
+        // At the cap the countdown keeps cycling and the Polyglot is lost.
+        polyglotLeft -= deltaSeconds;
+        if (polyglotLeft <= 0f)
+        {
+            polyglotLeft += PolyglotSeconds;
+            if (g->PolyglotStacks < JobActions.BlmPolyglotCap(level)) g->PolyglotStacks++;
+        }
+        g->EnochianTimer = (short)Math.Clamp(polyglotLeft * 1000f, 0f, PolyglotSeconds * 1000f);
     }
 
-    // In-stance cast that keeps the current aspect but refreshes its timer.
-    private static void Refresh(BlackMageGauge* g) => g->EnochianTimer = 15000;
-
-    private static void ConsumeHearts(BlackMageGauge* g, int n)
-        => g->UmbralHearts = (byte)Math.Max(g->UmbralHearts - n, 0);
-
-    private static void SetAstralSoul(BlackMageGauge* g, int stacks)
-        => g->AstralSoulStacks = Math.Clamp(stacks, 0, 6);
-
-    private static void AddAstralSoul(BlackMageGauge* g, int delta)
-        => SetAstralSoul(g, g->AstralSoulStacks + delta);
-
-    // Fire/Blizzard swap to Paradox once its gauge marker is armed. The marker is granted on reaching
-    // Umbral Ice III with 3 Umbral Hearts (plus directly by Manafont); it persists — carried into Astral
-    // Fire — until Paradox is cast.
-    // VERIFY in-game: exact grant condition. The brief also lists an "AF3 with Enochian" source, but a
-    // blanket Astral-Fire check would spuriously re-arm Paradox on every Fire IV / Firestarter Fire III,
-    // so the fire-side source is modelled solely as Manafont's explicit grant.
-    private static void TryArmParadox(BlackMageGauge* g)
+    // Circle of Power: held while standing in the circle Ley Lines drew, for as long as Ley Lines lasts.
+    private void TickCircle(SimPlayer player)
     {
-        if (g->ElementStance == -3 && g->UmbralHearts == 3)
-            g->ParadoxActive = true;
+        var inside = false;
+        if (circle is { } c && player.HasStatus(LeyLinesStatus))
+        {
+            var dx = player.Position.X - c.X;
+            var dz = player.Position.Z - c.Z;
+            inside = dx * dx + dz * dz <= CircleRadius * CircleRadius;
+        }
+        else circle = null;
+        if (inside && !player.HasStatus(CircleOfPower)) player.AddStatus(CircleOfPower).ShownAsFrom(player);
+        else if (!inside && player.HasStatus(CircleOfPower)) player.RemoveStatus(CircleOfPower);
     }
 }

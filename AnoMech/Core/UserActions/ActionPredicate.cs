@@ -24,3 +24,9 @@ internal sealed class AnyGcdPredicate : IActionPredicate
 {
     public bool Matches(uint actionId) => Natives.Data.Action(actionId)?.ActionCategory is 2 or 3;
 }
+
+// Any action at all. For statuses that end "upon using another action"; the press that grants one re-grants it after the clear.
+internal sealed class AnyActionPredicate : IActionPredicate
+{
+    public bool Matches(uint actionId) => true;
+}

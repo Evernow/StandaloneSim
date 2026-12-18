@@ -65,8 +65,11 @@ public sealed record SpawnNpcPacket(
     uint Actor, uint BNpcBaseId, uint NameId, byte Level, bool Targetable, EnemyListMode EnemyList, SpawnVisibility Visibility,
     uint ModelCharaId, byte? InitialModeAttributeFlags, uint? DisplayFlags, bool Engaged, uint LayoutId, bool IsHostile,
     float X, float Y, float Z, float Rotation, byte ModelState, byte ModelScale, NpcAppearance? Appearance, List<SpawnStatus>? Statuses,
-    byte AnimationState)
+    byte AnimationState, PetSpawnPacket? Pet = null)
     : GamePacket;
+
+// A job's pet: its owner's seat, and the spawn's ObjectType and Behavior. Its HP is its owner's on each client.
+public sealed record PetSpawnPacket(uint Owner, uint ObjectType, ushort Behavior);
 
 public sealed record SpawnObjPacket(
     uint Actor, uint EObjId, byte TargetableStatus, bool Hidden, uint EntityId, uint LayoutId, uint EventId,

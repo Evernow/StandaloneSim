@@ -37,11 +37,18 @@ public sealed class SimPartyNpc : SimNpc, ISimPartyMember
 
     private sealed record LimitBreakCast(uint ActionId, int Level, SimCharacter? At, Vector3? Location);
 
-    // A bot's button press: the animation, then the same JobActions effects a player's press applies.
+    // A bot's button press: the same JobActions effects a player's press applies, then its ActionEffect
+    // with what they did (ActionResult; representative stats), as retail shows a party member's.
     private void Press(uint actionId, SimCharacter? target = null)
     {
-        PlayAction(actionId, target: target);
-        JobActions.ApplyEffects(this, actionId, (ulong)(target ?? this).GameObjectId, Random.Shared);
+        var at = (target ?? this).GameObjectId;
+        using var result = ActionResult.Begin(this, actionId, (ulong)at);
+        JobActions.ApplyEffects(this, actionId, (ulong)at, Random.Shared);
+        var targets = result.Build(at, comboMarker: false);
+        var sequence = Casting.NativeActionEffect(actionId, 0.6f, (ushort)actionId, 0, ActionType.Action, 0,
+            animationTargetId: at, targets: targets.Count > 0 ? targets : [new ActionEffectTarget(at)]);
+        result.Confirm(sequence, direct: false);
+        Plugin.Game?.World.Party.Pets.OwnerAction(this, actionId, (ulong)at);
     }
 
     private LimitBreakCast? pendingLimitBreak;

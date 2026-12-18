@@ -107,6 +107,9 @@ public class PacketFieldsTests
             return new NpcAppearance(gear.MainHand + 1, gear.OffHand + 1, gear.Equipment?.Select(e => e + 1).ToArray(),
                 gear.Customize?.Select(c => (byte)(c + 1)).ToArray());
         }
+        // A pet's owner is an actor and its HP its owner's on each client; an enemy has no pet part.
+        if (type == typeof(PetSpawn))
+            return value is PetSpawn pet ? pet with { ObjectType = pet.ObjectType + 1, Behavior = (ushort)(pet.Behavior + 1) } : null!;
         if (type == typeof(IReadOnlyList<SpawnStatus>))
             return (value as IReadOnlyList<SpawnStatus> ?? [new SpawnStatus(UmadConstants.StatusId.FirstInLine)])
                 .Select(s => s with { StatusParam = (ushort)(s.StatusParam + 1) }).ToList();

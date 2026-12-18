@@ -2,63 +2,57 @@
 
 _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pure damage/heal/mitigation, or a native game button-swap)._
 
+Covered at 70 / 80 / 90 / 100 by `MonkRotationTests`.
+
 ## Actions
 | Action | ID | Status | Note |
 |--------|----|:------:|------|
-| Bootshine | 53 | ✅ | → Raptor Form (108). |
-| True Strike | 54 | ✅ | → Coeurl Form (109). |
-| Snap Punch | 56 | ✅ | → Opo-opo Form (107). |
-| Steeled Meditation | 36940 | ✅ | +1 Chakra. |
-| Steel Peak | 25761 | ✅ | Spends 5 Chakra (CostGauges). |
-| Twin Snakes | 61 | ✅ | → Coeurl Form (109); Raptor's Fury 1 (from level 30), spent by True Strike / Rising Raptor. |
-| Arm of the Destroyer | 62 | ✅ | → Raptor Form (108). |
-| Demolish | 66 | ✅ | → Opo-opo Form (107); Coeurl's Fury 2, spent one at a time by Snap Punch / Pouncing Coeurl. |
-| Rockbreaker | 70 | ✅ | → Opo-opo Form (107). |
-| Thunderclap | 25762 | ➖ | Gap closer. |
-| Inspirited Meditation | 36941 | ✅ | +1 Chakra. |
-| Howling Fist | 25763 | ✅ | Spends 5 Chakra (CostGauges). |
-| Mantra | 65 | ➖ | Party heal buff. |
-| Four-point Fury | 16473 | ✅ | → Coeurl Form (109). |
-| Dragon Kick | 74 | ✅ | → Raptor Form (108); Opo-opo's Fury 1, spent by Bootshine / Leaping Opo. |
-| Perfect Balance | 69 | ✅ | Status 110 (3 stk) + opens the Beast Chakra build window (handler). |
-| Form Shift | 4262 | ✅ | Formless Fist (2513); consumed by any WS. |
-| Forbidden Meditation | 36942 | ✅ | +1 Chakra. |
-| The Forbidden Chakra | 3547 | ✅ | Spends 5 Chakra (CostGauges). |
-| Masterful Blitz | 25764 | ✅ | Formless Fist (2513); handler opens Nadi + clears Beast Chakra. |
-| Tornado Kick | 3543 | ✅ | Pre-upgrade of Phantom Rush: Formless Fist; handler opens/consumes Nadi + clears Beast Chakra. |
-| Elixir Field | 3545 | ✅ | Pre-upgrade of Elixir Burst: Formless Fist; handler opens Nadi + clears Beast Chakra. |
-| Celestial Revolution | 25765 | ✅ | Formless Fist (2513); handler opens Nadi + clears Beast Chakra. |
-| Flint Strike | 25882 | ✅ | Pre-upgrade of Rising Phoenix: Formless Fist; handler opens Nadi + clears Beast Chakra. |
-| Riddle of Earth | 7394 | ✅ | Grants Earth's Rumination (3841), gating Earth's Reply. |
-| Earth's Reply | 36944 | ➖ | Heal; consumes Earth's Rumination (3841). |
-| Riddle of Fire | 7395 | ✅ | Riddle of Fire (1181) + Fire's Rumination (3843) once Fire's Reply is unlocked. |
-| Brotherhood | 7396 | ✅ | Brotherhood (1185) + Meditative Brotherhood (1182). |
-| Riddle of Wind | 25766 | ✅ | Riddle of Wind (2687) + Wind's Rumination (3842) once Wind's Reply is unlocked. |
-| Enlightened Meditation | 36943 | ✅ | +1 Chakra. |
-| Enlightenment | 16474 | ✅ | Spends 5 Chakra (CostGauges). |
-| Six-sided Star | 16476 | ➖ | Speed-down self-buff gates nothing; Chakra close (cost 99) unmapped, moot. |
-| Shadow of the Destroyer | 25767 | ✅ | → Raptor Form (108). |
-| Rising Phoenix | 25768 | ✅ | Formless Fist (2513); handler opens Nadi + clears Beast Chakra. |
-| Phantom Rush | 25769 | ✅ | Formless Fist (2513); handler opens/consumes Nadi + clears Beast Chakra. |
-| Leaping Opo | 36945 | ✅ | → Raptor Form (108). |
-| Rising Raptor | 36946 | ✅ | → Coeurl Form (109). |
-| Pouncing Coeurl | 36947 | ✅ | → Opo-opo Form (107). |
-| Elixir Burst | 36948 | ✅ | Formless Fist (2513); handler opens Nadi + clears Beast Chakra. |
-| Wind's Reply | 36949 | ✅ | Consumes Wind's Rumination (3842). |
-| Fire's Reply | 36950 | ✅ | Consumes Fire's Rumination (3843); grants Formless Fist (2513). |
+| Bootshine / Leaping Opo | 53 / 36945 | ✅ | → Raptor Form (108); spends Opo-opo's Fury; Opo-opo Form Bonus = guaranteed crit (chakra). |
+| Dragon Kick | 74 | ✅ | → Raptor Form; Opo-opo's Fury 1 only with the Opo-opo Form Bonus (opo form, Perfect Balance or Formless Fist). |
+| Arm of the Destroyer | 62 | ✅ | → Raptor Form; no crit bonus. |
+| Shadow of the Destroyer | 25767 | ✅ | → Raptor Form; Opo-opo Form Bonus = guaranteed crit. |
+| True Strike / Rising Raptor | 54 / 36946 | ✅ | → Coeurl Form (109); spends Raptor's Fury. |
+| Twin Snakes | 61 | ✅ | → Coeurl Form; Raptor's Fury 1. |
+| Four-point Fury | 16473 | ✅ | → Coeurl Form. |
+| Snap Punch / Pouncing Coeurl | 56 / 36947 | ✅ | → Opo-opo Form (107); spends one Coeurl's Fury. |
+| Demolish | 66 | ✅ | → Opo-opo Form; Coeurl's Fury 2. No DoT in 7.x. |
+| Rockbreaker | 70 | ✅ | → Opo-opo Form. |
+| Steeled / Inspirited / Forbidden / Enlightened Meditation | 36940-36943 | ✅ | +1 Chakra in combat; all five out of combat. |
+| Steel Peak / The Forbidden Chakra / Howling Fist / Enlightenment | 25761 / 3547 / 25763 / 16474 | ✅ | Spend 5 Chakra (CostGauges). |
+| Perfect Balance | 69 | ✅ | Perfect Balance (110) ×3, 20 s; from 60 the 20 s Blitz window (BlitzTimeRemaining). |
+| Form Shift | 4262 | ✅ | Formless Fist (2513), 30 s. No hit, so no chakra. |
+| Masterful Blitz + finishers | 25764, 3545, 36948, 25765, 25882, 25768, 3543, 25769 | ✅ | Formless Fist; handler opens / spends the Nadi, closes the Beast Chakra and the window; crit roll for chakra. |
+| Six-sided Star | 16476 | ✅ | Closes all chakra (cost 99:0); Six-sided Star (2514) 5 s; its crits open none; leaves form / PB / Formless alone. |
+| Wind's Reply | 36949 | ✅ | Consumes Wind's Rumination (3842); crit roll for chakra. |
+| Fire's Reply | 36950 | ✅ | Consumes Fire's Rumination (3843); Formless Fist; crit roll for chakra. |
+| Riddle of Fire | 7395 | ✅ | Riddle of Fire (1181) 20 s + Fire's Rumination (3843) 20 s from 100. |
+| Riddle of Wind | 25766 | ✅ | Riddle of Wind (2687) 15 s + Wind's Rumination (3842) 15 s from 96. |
+| Riddle of Earth | 7394 | ⚠️ | Riddle of Earth (1179) 10 s, 20% mitigation (Mitigation table) + Earth's Rumination (3841) 30 s. Earth's Resolve (1180) on taking damage is not granted. |
+| Earth's Reply | 36944 | ➖ | Heal; consumes Earth's Rumination. |
+| Brotherhood | 7396 | ✅ | Brotherhood (1185) + Meditative Brotherhood (1182), 20 s, to self and party within 30 y; chakra cap 10 while the monk holds 1185. |
+| Mantra | 65 | ✅ | Mantra (102), 15 s, to self and party within 30 y. |
+| Thunderclap | 25762 | ➖ | Gap closer; charges are client-side. |
 
-Forms (Opo-opo 107, Raptor 108, Coeurl 109) replace each other: every weaponskill clears the form held, then grants its own.
+## Passive behaviour
+- **Forms.** The forms, Perfect Balance and Formless Fist share one Status-sheet exclusion group (31): one shows at a time, so Perfect Balance and Formless Fist take the held form's place. A form weaponskill under Perfect Balance spends a stack, opens the Beast Chakra of the form it changes to (Enhanced Perfect Balance, 60) and changes no form (a form would end Perfect Balance). Otherwise it ends Formless Fist and changes form. Only the form weaponskills touch forms, Formless Fist and Perfect Balance.
+- **Chakra from hits** (`MonkChakraEffect`, rolled with the press's RNG):
+  - Deep Meditation: a crit opens one, 80% of the time at 38-73, always from 74. Bootshine, Leaping Opo and Shadow of the Destroyer crit for certain with the Opo-opo Form Bonus; every other damaging weaponskill rolls the crit rate (`MonkCritRate`: 25% base + Battle Litany 10%, Devilment 20%, the Wanderer's Minuet 2% on the monk, Chain Stratagem 10% on the target). Six-sided Star's crits never count.
+  - The monk's own Meditative Brotherhood: one more per landed weaponskill, always from 88 (Enhanced Brotherhood), 20% below.
+  - Each party member holding the monk's Meditative Brotherhood: a 20% chance each GCD, on a 2.5 s cadence from a random phase (`MonkStateHandler`), as the sim's bots land none.
+  - Cap 5, 10 while the monk holds Brotherhood; chakra above 5 stays when Brotherhood ends, until spent.
+- **Blitz window.** Perfect Balance sets BlitzTimeRemaining to 20 s, counted down; Beast Chakra still unspent at 0 close (else Perfect Balance, which needs no Beast Chakra, could never be used again). A finisher zeroes it.
 
-## Traits
-| Trait | Status | Note |
-|-------|:------:|------|
-| Deep Meditation (+ II) | ❌ | Chakra-on-crit is reactive, not simulable (the Meditation actions do generate Chakra). |
-| Enhanced Brotherhood | ❌ | Guaranteed Chakra open under Meditative Brotherhood is reactive — not simulated. |
-
-All other traits are potency or native button-swaps → ➖ (including Enhanced Perfect Balance, whose Beast Chakra generation is now handled).
+## Unverified (decided on the best evidence)
+- Chakra opens at the press, not when the hit's damage lands (retail lands it with the damage, a fraction of a second later; no data gives the delay).
+- The 25% base crit rate: the sim cannot read the character's Critical Hit stat at the sync level.
+- A crit under Meditative Brotherhood opening two (the tooltips are separate rules); an AoE weaponskill opening one per action, not per target; chakra above 5 kept after Brotherhood.
+- Party members' GCD cadence (2.5 s) and whether every GCD counts (the tooltip says "weaponskill or spell").
+- The Blitz window starting at Perfect Balance (ClientStructs: "20 seconds"; VBM reads it as a deadline) and the Beast Chakra closing at 0.
+- Six-sided Star under Meditative Brotherhood still opening Brotherhood's chakra (only its crits are excluded by the tooltip).
+- Six-sided Star's movement speed: 2514 is sent with param 0 (its ParamEffect is movement speed; the amount is unknown).
 
 ## Role actions
-Second Wind, Leg Sweep, Bloodbath, Feint, Arm's Length, True North — all ➖.
+Second Wind ➖, Leg Sweep ➖ (bosses immune), Bloodbath ✅, Feint ✅, Arm's Length ✅, True North ✅ (shared Roles table).
 
 ## Not simulated
-- **Chakra from crits.** Deep Meditation and Enhanced Brotherhood open Chakra when the player's hits crit or land, which the sim doesn't roll; only the Meditation actions open it.
+- **Earth's Resolve (1180)** on taking damage under Riddle of Earth: the framework has no hook for the player being hit.

@@ -1,57 +1,58 @@
 # Gunbreaker (GNB)
 
-_✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pure damage/heal/mitigation, or a native game button-swap)._
+_✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pure damage/heal, or a native game button-swap)._
+
+Covered at the ultimates' sync levels 70 / 80 / 90 / 100 by `GunbreakerRotationTests`. Statuses carry the player
+as their source. GNB has no MP costs or restores.
+
+Cartridges (`GunbreakerGauge.Ammo`): cap 2, 3 from 88 (Cartridge Charge II); Bloodfest (5051) raises it to 4 / 6
+while it lasts, and what is over the base cap is lost when it ends (`GunbreakerStateHandler`).
+Routes (`AmmoComboStep`): Gnashing Fang 1 → Savage Claw 2 → Wicked Talon 0; Reign of Beasts 3 → Noble Blood 4 →
+Lion Heart 0. Each opener sets its step outright, so the two routes break each other; the basic combo actions break
+both. The routes send no linear-combo marker.
 
 ## Actions
 | Action | ID | Status | Note |
 |--------|----|:------:|------|
-| Keen Edge | 16137 | ✅ | Resets Gnashing route step; linear combo native. |
-| No Mercy | 16138 | ✅ | Dmg buff (1831) + Ready to Break (3886). |
-| Brutal Shell | 16139 | ✅ | Resets Gnashing route step; barrier is mitigation. |
-| Camouflage | 16140 | ➖ | Mitigation. |
-| Demon Slice | 16141 | ✅ | Resets Gnashing route step. |
-| Royal Guard | 16142 | ➖ | Tank stance. |
+| Keen Edge / Demon Slice | 16137 / 16141 | ✅ | Break the routes; linear combo native. |
+| Brutal Shell | 16139 | ✅ | Breaks the routes; combo bonus Brutal Shell (1898) barrier 30 s. |
+| Solid Barrel / Demon Slaughter | 16145 / 16149 | ✅ | Combo +1 cartridge (to the cap); break the routes. |
+| No Mercy | 16138 | ✅ | No Mercy (1831) 20 s + Ready to Break (3886) 30 s. |
+| Camouflage | 16140 | ✅ | 1832 20 s. |
+| Royal Guard | 16142 | ✅ | Royal Guard (1833), permanent; reuse ends it. The client swaps the button off the status. |
+| Release Royal Guard | 32068 | ✅ | Removes Royal Guard (1833). |
 | Lightning Shot | 16143 | ➖ | |
-| Danger Zone | 16144 | ➖ | |
-| Solid Barrel | 16145 | ✅ | +1 cartridge (combo finish). |
-| Burst Strike | 16162 | ✅ | Spends 1 cartridge; Ready to Blast (2686). |
-| Nebula | 16148 | ➖ | Mitigation. |
-| Demon Slaughter | 16149 | ✅ | +1 cartridge (AoE combo finish). |
-| Aurora | 16151 | ➖ | Heal. |
-| Superbolide | 16152 | ➖ | Invuln; mitigation. |
-| Sonic Break | 16153 | ✅ | Consumes Ready to Break (3886). |
+| Danger Zone / Blasting Zone | 16144 / 16165 | ➖ | |
+| Burst Strike | 16162 | ✅ | 1 cartridge; Ready to Blast (2686) 10 s from 86. |
+| Fated Circle | 16163 | ✅ | 1 cartridge; Ready to Raze (3839) 10 s from 96. |
+| Nebula | 16148 | ✅ | Nebula (1834) 15 s (30 %). |
+| Great Nebula | 36935 | ✅ | Great Nebula (3838) 15 s. |
+| Aurora | 16151 | ✅ | Aurora (1835) 18 s on the target. |
+| Superbolide | 16152 | ⚠️ | 1836 10 s; the HP drop to 50 % is not simulated. |
+| Sonic Break | 16153 | ✅ | Consumes Ready to Break; DoT (1837) 15 s on the target. |
+| Bow Shock | 16159 | ✅ | DoT (1838) 15 s on enemies within 5 y. |
+| Gnashing Fang | 16146 | ✅ | 1 cartridge; step 1; Ready to Rip (1842) 10 s. |
+| Savage Claw | 16147 | ✅ | Step 2; Ready to Tear (1843). |
+| Wicked Talon | 16150 | ✅ | Step 0; Ready to Gouge (1844). |
+| Continuation | 16155 | ➖ | Native swap to the Ready-to consumer. |
+| Jugular Rip / Abdomen Tear / Eye Gouge | 16156 / 16157 / 16158 | ✅ | Consume their Ready status (any weaponskill also ends it). |
+| Hypervelocity / Fated Brand | 25759 / 36936 | ✅ | Consume Ready to Blast / Raze. |
+| Bloodfest | 16164 | ✅ | Bloodfest (5051) 30 s, then +2 cartridges (+3 from 88) on top; Ready to Reign (3840) 30 s at 100. |
+| Heart of Light | 16160 | ✅ | 1839 15 s on the party in 30 y. |
+| Heart of Stone | 16161 | ✅ | Heart of Stone (1840) 7 s on the target; Brutal Shell (1898) 30 s to a party-member target while the gunbreaker holds it. |
+| Heart of Corundum | 25758 | ✅ | 2683 8 s + 2684 4 s + 2685 20 s on the target; the same Brutal Shell share. |
+| Double Down | 25760 | ✅ | 2 cartridges. |
 | Trajectory | 36934 | ➖ | Gap closer. |
-| Gnashing Fang | 16146 | ✅ | Spends 1 cartridge; route step +1; Ready to Rip (1842). |
-| Savage Claw | 16147 | ✅ | Route step +1; Ready to Tear (1843). |
-| Wicked Talon | 16150 | ✅ | Ends route; Ready to Gouge (1844). |
-| Bow Shock | 16159 | ➖ | DoT. |
-| Heart of Light | 16160 | ➖ | Party mitigation. |
-| Heart of Stone | 16161 | ➖ | Mitigation. |
-| Continuation | 16155 | ➖ | Native swap to the Ready-to consumer; the driving statuses are set on their source actions. |
-| Jugular Rip | 16156 | ✅ | Consumes Ready to Rip (1842). |
-| Abdomen Tear | 16157 | ✅ | Consumes Ready to Tear (1843). |
-| Eye Gouge | 16158 | ✅ | Consumes Ready to Gouge (1844). |
-| Fated Circle | 16163 | ✅ | Spends 1 cartridge; Ready to Raze (3839). |
-| Bloodfest | 16164 | ⚠️ | +3 cartridges + Ready to Reign (3840); cap→6 for 30s not modelled (Max fixed 3). |
-| Blasting Zone | 16165 | ➖ | |
-| Heart of Corundum | 25758 | ➖ | Mitigation/heal. |
-| Hypervelocity | 25759 | ✅ | Consumes Ready to Blast (2686). |
-| Double Down | 25760 | ✅ | Spends 2 cartridges (CostGauges). |
-| Great Nebula | 36935 | ➖ | Mitigation. |
-| Fated Brand | 36936 | ✅ | Consumes Ready to Raze (3839). |
-| Reign of Beasts | 36937 | ✅ | Consumes Ready to Reign (3840); resets Gnashing route step. |
-| Noble Blood | 36938 | ✅ | Resets Gnashing route step; Reign combo native. |
-| Lion Heart | 36939 | ✅ | Resets Gnashing route step; Reign combo native. |
-
-## Traits
-| Trait | Status | Note |
-|-------|:------:|------|
-| Cartridge Charge II | ⚠️ | Baseline cartridge cap 3 modelled; Bloodfest's temporary →6 window is not. |
+| Reign of Beasts | 36937 | ✅ | Consumes Ready to Reign; step 3. |
+| Noble Blood / Lion Heart | 36938 / 36939 | ✅ | Step 4 / 0. |
 
 ## Role actions
-Rampart, Low Blow, Provoke, Interject, Reprisal, Arm's Length, Shirk — all ➖.
+Rampart, Reprisal, Arm's Length, Provoke: `Roles.cs`. Low Blow's stun, Interject, Shirk: not simulated.
 
-## Not simulated
-- **Bloodfest cartridge cap→6.** `GnbCartridge.Max` is fixed at 3; the 30s window that raises the cap to 6 isn't modelled. Bloodfest grants exactly +3, so only banking above 3 inside the window is lost.
-- **Gnashing route timer ring.** `GnbComboStep` auto-resets after 30s (TimedGauges) but never writes `GunbreakerGauge.MaxTimerDuration`, so the gauge's countdown ring doesn't animate; the step reset itself works.
-- **Gnashing route reset coverage.** Burst Strike, Double Down and Sonic Break don't reset `GnbComboStep`, so weaving one mid-route would leave the button swap advanced — unreachable in a normal back-to-back 3-GCD route.
+## Unverified / not simulated
+- **Route window**: the sim's 30 s decay; `MaxTimerDuration` is never written (its meaning is undocumented).
+- **Route breakers**: Solid Barrel / Demon Slaughter (The Balance) and the other basic combo actions (as the sim had
+  it) break the routes; Burst Strike, Fated Circle, Sonic Break, Double Down and Lightning Shot don't.
+- **Bloodfest expiry** dropping the excess cartridges: every plugin assumes it; no tooltip says so.
+- **Brutal Shell's barrier** is counted as a 200-potency shield (the heal it restored).
+- Superbolide's HP drop; Catharsis of Corundum's early heal; Low Blow's stun.

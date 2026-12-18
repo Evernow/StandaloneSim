@@ -910,7 +910,7 @@ internal sealed unsafe class DebugMenu
         recastTimesHook!.Original(entityId, packet);
     }
 
-    private static void FireClearedRecastTimes() => RecastTimes.ClearAll();
+    private static void FireClearedRecastTimes() => Natives.PlayerActionState.ClearRecasts();
 
     // How far each model trails the sim's own position (yalms, XZ): the lag of the SetPos/Move
     // packets that drive it. The local player is the game's own, so it always reads 0.

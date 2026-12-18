@@ -11,9 +11,9 @@ namespace AnoMech.Core.UserActions;
 // eats that packet, so we synthesize it. No interrupt inside the last
 // CastInterruptThreshold seconds (~0.5s = when the server resolves the action): that's
 // the slidecast window, where the cast is committed.
-internal sealed unsafe class CastInterruptHandler : IUserActionHandler
+internal sealed class CastInterruptHandler : IUserActionHandler
 {
-    private readonly ActorControl localPlayer = new(() => BattleCharaProxy.LocalPlayer);
+    private readonly ActorControl localPlayer = new(() => Natives.PlayerActionState.Self);
 
     // A limit break's cast breaks on movement with the module off too.
     public bool RunsWhenDisabledFor(ActionType actionType, uint actionId)
@@ -28,13 +28,13 @@ internal sealed unsafe class CastInterruptHandler : IUserActionHandler
         var hooks = Natives.PlayerInput;
         var cancelRequested = hooks.PollCancelCast(); // drain every frame so a stale latch can't carry over
 
-        var player = (BattleChara*)(Plugin.ObjectTable.LocalPlayer?.Address ?? 0);
-        if (player == null || !player->CastInfo.IsCasting) return;
+        var player = Natives.PlayerActionState.Self;
+        if (!player.Exists || !player.IsCasting) return;
 
-        var remaining = player->CastInfo.TotalCastTime - player->CastInfo.CurrentCastTime;
+        var remaining = player.TotalCastTime - player.CurrentCastTime;
         if (remaining <= Plugin.Config.CastInterruptThreshold) return;
 
         if (hooks.MovementInputActive || hooks.IsJumping || cancelRequested)
-            localPlayer.CancelCast(player->CastInfo.ActionId, CastCancelReason.SelfCancelled);
+            localPlayer.CancelCast(player.CastActionId, CastCancelReason.SelfCancelled);
     }
 }

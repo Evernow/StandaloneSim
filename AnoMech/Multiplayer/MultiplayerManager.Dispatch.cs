@@ -243,31 +243,11 @@ public sealed partial class MultiplayerManager
             case ActedMessage acted when IsHost:
                 OnPeerActed(acted);
                 break;
+            case PeerAppliedStatusMessage applied when IsHost:
+                OnPeerAppliedStatus(applied);
+                break;
             // Mitigation reports put statuses on the host's own characters: seated peers only,
             // known ids only, durations clamped.
-            case PeerAppliedEnemyStatusMessage applied when IsHost:
-            {
-                var who = Session.NameOf(applied.PeerId);
-                if (Session.RoleOf(applied.PeerId) is null) break;
-                if (!AnoMech.Core.UserActions.Mitigation.ByStatusId.ContainsKey(applied.StatusId))
-                {
-                    DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported enemy status {applied.StatusId}, which is no known mitigation -- dropping.");
-                    break;
-                }
-                var duration = NetGuard.Clamp(applied.Duration, 0f, NetGuard.MaxMitigationSeconds);
-                var enemies = Plugin.Game.World.Children.OfType<SimEnemy>().Where(e => e.IsActive).ToList();
-                foreach (var entityId in NetGuard.Cap(applied.Enemies, NetGuard.MaxReportedEnemies))
-                {
-                    if (enemies.FirstOrDefault(e => e.EntityId == entityId) is not { } enemy)
-                    {
-                        DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported status {applied.StatusId} on unknown enemy 0x{entityId:X} -- dropping.");
-                        continue;
-                    }
-                    enemy.AddStatus(applied.StatusId, duration, applied.Param);
-                    DiagnosticLog.Info($"[Multiplayer] Host: applied {who}'s reported status {applied.StatusId} (duration={duration:F1}) to enemy 0x{entityId:X}.");
-                }
-                break;
-            }
             case PeerAppliedRoleStatusMessage applied when IsHost:
             {
                 var who = Session.NameOf(applied.PeerId);
@@ -349,6 +329,9 @@ public sealed partial class MultiplayerManager
                 DiagnosticLog.Info($"[Multiplayer] Host: {who} (role {casterRole}) cleansed role {dispelled.Role}.");
                 break;
             }
+            case PeerClearedRoleStatusMessage { StatusOff: true } off when IsHost:
+                OnPeerStatusOff(off);
+                break;
             case PeerClearedRoleStatusMessage cleared when IsHost:
             {
                 var who = Session.NameOf(cleared.PeerId);

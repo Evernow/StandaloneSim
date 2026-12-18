@@ -15,7 +15,15 @@ namespace AnoMech.Tests;
 // game's own memory and isn't taken.
 internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions userActions) : ILocalPlayerInput
 {
-    public event Action<ActionType, uint, ulong, Vector3?>? ActionExecuted { add { } remove { } }
+    // What the real UserActions module hears, for a test that installs one: the client's execution of
+    // an instant press, with the sequence it starts.
+    public event Action<ActionType, uint, ulong, Vector3?>? ActionExecuted;
+
+    public void Execute(uint actionId, ulong targetId)
+    {
+        if (Natives.PlayerActionState is FakePlayerActionState client) client.LastActionSequence++;
+        ActionExecuted?.Invoke(ActionType.Action, actionId, targetId, null);
+    }
 
     public bool MovementInputActive { get; set; }
     public bool IsJumping { get; set; }
@@ -143,7 +151,17 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
 
     public Func<uint, uint?>? AdjustActionId { get; set; }
     public Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
-    public Func<ActionType, uint, bool, uint?>? AdjustActionStatus { get; set; }
+    public Func<ActionType, uint, bool, uint, uint?>? AdjustActionStatus { get; set; }
+    public event Action<uint, uint>? StatusOffRequested;
+
+    // As the client's ExecuteStatusOff: only a status it shows on the player goes to the server, naming
+    // the applier it shows.
+    public bool StatusOff(ushort statusId)
+    {
+        if (player.Statuses.Keys.FirstOrDefault(k => k.StatusId == statusId) is not { StatusId: not 0 } shown) return false;
+        StatusOffRequested?.Invoke(statusId, shown.Source == 0 ? 0xE0000000 : shown.Source);
+        return true;
+    }
 
     public void Dispose() { }
 }

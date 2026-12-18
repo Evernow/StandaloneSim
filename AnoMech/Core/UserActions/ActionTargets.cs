@@ -22,7 +22,7 @@ internal static class ActionTargets
                 if (target != null && !ReferenceEquals(target, ctx.Caster) && action.CanTargetParty) return [target];
                 return action.CanTargetSelf ? [ctx.Caster] : [];
             case CastType.Circle:
-                return members.Where(m => InRange(ctx.Caster, m, action.EffectRange)).ToList();
+                return members.Where(m => InRange(ctx.AreaCentre, m, action.EffectRange)).ToList();
             default:
                 Plugin.Log.Warning($"ActionTargets: action {ctx.ActionId} has unsupported CastType {action.CastType}; applied to the caster only");
                 return [ctx.Caster];

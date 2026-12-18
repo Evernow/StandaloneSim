@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using AnoMech.Core.Native.Interfaces;
 using Lumina.Excel;
 using LuminaAction = Lumina.Excel.Sheets.Action;
@@ -37,7 +38,26 @@ internal sealed class GameData : IGameData
             row.TargetArea,
             row.IsPlayerAction,
             row.ClassJobLevel,
-            row.ClassJobCategory.RowId);
+            row.ClassJobCategory.RowId,
+            row.ActionCombo.RowId,
+            row.PreservesCombo,
+            row.PrimaryCostType,
+            row.PrimaryCostValue,
+            row.SecondaryCostType,
+            (ushort)row.SecondaryCostValue.RowId,
+            row.Recast100ms / 10f,
+            row.CooldownGroup,
+            row.AdditionalCooldownGroup,
+            row.MaxCharges,
+            (sbyte)row.ClassJob.RowId,
+            row.IsRoleAction,
+            row.IsPvP);
+    }
+
+    public IEnumerable<uint> ComboPrerequisites()
+    {
+        foreach (var row in Plugin.DataManager.GetExcelSheet<LuminaAction>())
+            if (row.ActionCombo.RowId != 0) yield return row.ActionCombo.RowId;
     }
 
     public KnockbackRow? Knockback(uint knockbackId)
@@ -69,7 +89,7 @@ internal sealed class GameData : IGameData
     public StatusRow? Status(ushort statusId)
         => Plugin.DataManager.GetExcelSheet<LuminaStatus>().TryGetRow(statusId, out var row)
             ? new StatusRow(statusId, row.Name.ExtractText(), row.LockMovement, row.LockActions, row.LockControl, row.MaxStacks, row.ParamEffect,
-                row.CanDispel, row.Unknown0, row.Transfiguration)
+                row.CanDispel, row.Unknown0, row.Transfiguration, row.CanStatusOff)
             : null;
 
     public TransformationRow? Transformation(uint transformationId)

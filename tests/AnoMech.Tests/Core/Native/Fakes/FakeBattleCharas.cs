@@ -17,6 +17,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
     private const uint PacketSpawnEntityIdBase = 0x4000FE00u;
     private const uint DoppelMaxHealth = 100_000;
     private const uint EnemyMaxHealth = 1_000_000;
+    private const uint HiddenDisplayFlag = 0x20;
     private const float DoppelHitboxRadius = 0.5f;
     private const uint DemihumanSkeletonIdBase = 10000;
     private const byte IsTargetable = 0x02;
@@ -35,6 +36,12 @@ internal sealed class FakeBattleCharas : IBattleCharas
     // How many frames a spawn packet's actor takes to arrive, as the engine's handler takes; none
     // by default.
     public (int Min, int Max) PacketSpawnFrames { get; set; }
+
+    // The client's own UIState.Buddy, which 257 and 260 write.
+    public FakeBuddy Buddy { get; } = new();
+
+    // Dalamud's PetBuddy.GameObject: the object table's actor for the own pet's entity.
+    public FakeCharacter? PetBuddyObject => Buddy.HasPetBuddy ? Find(Buddy.PetEntityId) : null;
 
     public FakeCharacter Player { get; } = new(0x10000001u, "Player") { MaxHealth = 100_000, Health = 100_000, HitboxRadius = 0.5f, HasDrawObject = true, IsDrawObjectVisible = true };
 
@@ -87,6 +94,9 @@ internal sealed class FakeBattleCharas : IBattleCharas
 
     internal FakeCharacter? ActorAt(int slot) => slot < 0 ? Player : slots[slot];
 
+    // Every EffectResult any proxy of this table was sent, whatever the sequence.
+    internal Action<SentResult>? ResultSent;
+
     // Every character in the table but the local player: doppels and NPCs.
     internal int Live => slots.Count(s => s != null);
 
@@ -126,10 +136,17 @@ internal sealed class FakeBattleCharas : IBattleCharas
             Position = placement.Position,
             Rotation = placement.Rotation,
             HitboxRadius = NativeHitboxRadius(modelChara, bnpc.Scale),
-            MaxHealth = EnemyMaxHealth,
-            Health = EnemyMaxHealth,
+            MaxHealth = config.Pet?.MaxHealth ?? EnemyMaxHealth,
+            Health = config.Pet?.Health ?? EnemyMaxHealth,
+            OwnerId = config.Pet?.OwnerId ?? 0xE0000000,
+            SubKind = config.Pet is null ? (byte)5 : (byte)2,
+            ObjectType = config.Pet?.ObjectType ?? 0,
+            Appearance = config.Appearance,
             HasDrawObject = true,
-            IsDrawObjectVisible = config.Visibility == SpawnVisibility.Visible,
+            // A pet is drawn as its DisplayFlags say: 0x20 keeps it hidden until PopIn or FadeIn.
+            IsDrawObjectVisible = config.Pet is null
+                ? config.Visibility == SpawnVisibility.Visible
+                : ((config.DisplayFlags ?? (uint)config.Visibility) & HiddenDisplayFlag) == 0,
         };
         Place(slot, actor);
         Timeline.Add("spawn", entityId, name, config.BNpcBaseId.ToString(), "BNpcBase", position: placement.Position,
@@ -140,7 +157,8 @@ internal sealed class FakeBattleCharas : IBattleCharas
                     + (config.ModelState != 0 ? $" model_state=0x{config.ModelState:X}" : "")
                     + (config.AnimationState != 0 ? $" animation_state=0x{config.AnimationState:X}" : "")
                     + (config.ModelScale != 0 ? $" model_scale={config.ModelScale}" : "")
-                    + (AppearanceText(config.Appearance) is { Length: > 0 } appearance ? $" appearance={appearance}" : ""),
+                    + (AppearanceText(config.Appearance) is { Length: > 0 } appearance ? $" appearance={appearance}" : "")
+                    + (config.Pet is { } pet ? $" sub_kind=2 object_type=0x{pet.ObjectType:X} behavior={pet.Behavior}" : ""),
             data: new SpawnData(config, placement));
         var statusSlot = 0;
         foreach (var status in config.Statuses ?? [])
@@ -237,3 +255,5 @@ internal sealed class FakeBattleCharas : IBattleCharas
         return -1;
     }
 }
+
+internal sealed record SentResult(uint EntityId, uint Sequence, byte TargetIndex, uint Health, IReadOnlyList<EffectResultStatus>? Statuses);

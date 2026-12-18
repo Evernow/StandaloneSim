@@ -1,22 +1,23 @@
+using AnoMech.Core.Native.Implementations;
+using AnoMech.Core.Native.Interfaces;
 using System;
 using System.Collections.Generic;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.SimObjects.Pets;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
 namespace AnoMech.Core.UserActions.Jobs;
 
-// Mudras, Ninjutsu, Ten Chi Jin and Higi. The game picks what Ten/Chi/Jin, Ninjutsu and the Ninki
-// spenders become from state that only arrives from the server (a mudra-combination value no
-// structure exposes), and refuses the forms they become without it. So the handler keeps the mudras
-// itself, answers the client's GetAdjustedActionId with the forms, and clears the refusals of them,
-// keeping their own rules.
+// Mudras, Ninjutsu, Ten Chi Jin and Higi. The client turns Ten/Chi/Jin and Ninjutsu into their forms
+// itself (ActionManager.GetAdjustedActionId, ffxiv_dx11 0x8F9750) from Mudra's and Ten Chi Jin's params
+// and Kassatsu, and allows the mudra forms while Mudra or Kassatsu is up: the handler keeps the signs
+// and sends those params as the server does. The Higi forms it swaps and allows itself.
 internal sealed unsafe class NinjaStateHandler : IUserActionHandler
 {
     private const uint Ten = 2259, Chi = 2261, Jin = 2263, Ninjutsu = 2260, TenChiJin = 7403;
     private const uint TenMudra = 18805, ChiMudra = 18806, JinMudra = 18807;
-    private const uint FumaShuriken = 2265, Katon = 2266, Raiton = 2267, Hyoton = 2268;
-    private const uint Huton = 2269, Doton = 2270, Suiton = 2271, RabbitMedium = 2272;
+    private const uint FumaShuriken = 2265, Raiton = 2267, RabbitMedium = 2272;
     private const uint GokaMekkyaku = 16491, HyoshoRanryu = 16492;
     private const uint TenChiJinRaiton = 18877;
     private const uint ForkedRaiju = 25777, FleetingRaiju = 25778;
@@ -36,14 +37,25 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
     private const ushort HigiStatus = 3850;
     private const int HigiFormNinki = 50;
     private const ushort RaijuReadyStatus = 2690;
-    private const float MudraSeconds = 6f;
+    private const ushort BunshinStatus = 1954;
+    // Later signs keep the first's clock; a broken sequence shows 255 for a fresh 5 s.
+    private const float MudraSeconds = 6f, FailedMudraSeconds = 5f;
     private const float RaijuReadySeconds = 30f;
+    private const int EnhancedRaitonLevel = 90;
+    private const uint ThrowingDagger = 2247, PhantomKamaitachi = 25774;
+    // A failed (Rabbit Medium) sequence.
+    private const ushort FailedMudraParam = 255;
 
-    private static readonly AnyWeaponskillPredicate Weaponskill = new();
+    // Raiju Ready ends on any melee weaponskill (Enhanced Raiton): not the ranged ones, not the Raiju, which spend a stack each.
+    private static readonly MeleeWeaponskillPredicate EndsRaiju = new(ThrowingDagger, PhantomKamaitachi, ForkedRaiju, FleetingRaiju);
+    // The shadow strikes with every weaponskill but Phantom Kamaitachi, its own attack.
+    private static readonly MeleeWeaponskillPredicate ShadowFollows = new(PhantomKamaitachi);
 
     // Ten = 1, Chi = 2, Jin = 3, in the order pressed.
     private readonly List<int> mudras = [];
     private float mudraLeft;
+    // Another action came between the mudras and Ninjutsu: it fails (Ninjutsu tooltip).
+    private bool mudrasBroken;
     private readonly List<int> tenChiJinSpent = [];
 
     public void OnScenarioStart()
@@ -59,54 +71,40 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
         if (mudraLeft <= 0f) ClearMudras();
     }
 
+    // Retail swaps them only once Higi is up and the Ninki for them is there.
     public uint? AdjustActionId(uint actionId)
-    {
-        if (PlayerJob.Current != JobId.Ninja) return null;
-        // Retail swaps them only once Higi is up and the Ninki for them is there.
-        if (actionId is HellfrogMedium or Bhavacakra)
-            return HasStatus(HigiStatus) && Ninki() >= HigiFormNinki ? actionId == HellfrogMedium ? DeathfrogMedium : ZeshoMeppo : null;
-        if (InTenChiJin())
-            return actionId is Ten or Chi or Jin && Mudra(actionId) is { } mudra && !tenChiJinSpent.Contains(mudra)
-                ? TenChiJinJutsu[tenChiJinSpent.Count][mudra - 1]
-                : null;
-        if (!MudrasOpen()) return null;
-        return actionId switch
-        {
-            Ten => TenMudra,
-            Chi => ChiMudra,
-            Jin => JinMudra,
-            Ninjutsu when mudras.Count > 0 => Jutsu(),
-            _ => null,
-        };
-    }
+        => PlayerJob.Current == JobId.Ninja && actionId is (HellfrogMedium or Bhavacakra) && HasStatus(HigiStatus) && Ninki() >= HigiFormNinki
+            ? actionId == HellfrogMedium ? DeathfrogMedium : ZeshoMeppo
+            : null;
 
-    // The client checks a pressed button's own action, which may be refused (Ten out of charges,
-    // Bhavacakra under Higi) where the action the handler swapped it to isn't: answer for that one.
-    // The forms themselves are refused outright, so the handler keeps their rules: a mudra form past
-    // the 0.5s recast, a Higi form under Higi with the Ninki for it.
+    // The client checks a pressed button's own action, which may be refused (Bhavacakra under Higi)
+    // where the form the handler swapped it to isn't: answer for that one. The forms themselves are
+    // refused outright, so the handler keeps their rule: under Higi with the Ninki for them.
     public uint? AdjustActionStatus(ActionType actionType, uint actionId, bool checkRecast)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.Ninja) return null;
-        var am = ActionManager.Instance();
-        if (am == null) return null;
+        var state = Natives.PlayerActionState;
         if (AdjustActionId(actionId) is { } swapped && swapped != actionId)
-            return am->GetActionStatus(ActionType.Action, swapped, checkRecastActive: checkRecast);
-        var open = actionId switch
-        {
-            TenMudra or ChiMudra or JinMudra => !InTenChiJin() && MudrasOpen(),
-            DeathfrogMedium or ZeshoMeppo => HasStatus(HigiStatus) && Ninki() >= HigiFormNinki,
-            _ => false,
-        };
-        if (!open) return null;
-        return checkRecast && am->IsRecastTimerActive(ActionType.Action, actionId) ? null : 0u;
+            return state.ActionStatus(ActionType.Action, swapped, checkRecast);
+        if (actionId is not (DeathfrogMedium or ZeshoMeppo) || !HasStatus(HigiStatus) || Ninki() < HigiFormNinki) return null;
+        return checkRecast && state.Recast(state.RecastGroup(actionId)).Total > 0f ? null : 0u;
     }
 
     public void OnAction(ActionType actionType, uint actionId)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.Ninja || Plugin.Game?.Player is not { } player) return;
-        // The Raiju spend a stack each (JobActions); any other weaponskill ends them all.
-        if (actionId is not (ForkedRaiju or FleetingRaiju) && Weaponskill.Matches(actionId))
-            player.RemoveStatus(RaijuReadyStatus);
+        if (EndsRaiju.Matches(actionId)) player.RemoveStatus(RaijuReadyStatus);
+        if (ShadowFollows.Matches(actionId) && player.HasStatus(BunshinStatus))
+        {
+            player.RemoveStatus(BunshinStatus, stacks: 1);
+            if (PartyPets.ShadowAttackOf(actionId) is { } shadow) JobActions.NinShadowHit(player, shadow.ActionId);
+        }
+        if (mudras.Count > 0 && Mudra(actionId) is null && !IsJutsu(actionId) && actionId != Ninjutsu && TenChiJinMudra(actionId) is null)
+        {
+            if (!mudrasBroken) mudraLeft = FailedMudraSeconds;
+            mudrasBroken = true;
+            ShowMudras(player);
+        }
         if (actionId == TenChiJin)
         {
             ClearMudras();
@@ -118,12 +116,15 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
             tenChiJinSpent.Add(spent);
             if (actionId == TenChiJinRaiton) GrantRaijuReady(player);
             if (tenChiJinSpent.Count == TenChiJinJutsu.Length) player.RemoveStatus(TenChiJinStatus);
+            else if (player.FindStatus(TenChiJinStatus) is { } tenChiJin)
+                player.AddStatus(TenChiJinStatus, tenChiJin.RemainingTime, Encode(tenChiJinSpent)).ShownAsFrom(player);
         }
-        else if (Mudra(actionId) is { } mudra)
+        // "Only ninjutsu available while active": a mudra under Ten Chi Jin signs nothing.
+        else if (Mudra(actionId) is { } mudra && !InTenChiJin())
         {
             if (mudras.Count == 0) mudraLeft = MudraSeconds;
             mudras.Add(mudra);
-            player.AddStatus(MudraStatus, mudraLeft);
+            ShowMudras(player);
         }
         else if (IsJutsu(actionId))
         {
@@ -133,8 +134,18 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
         }
     }
 
-    // Kassatsu opens the mudras too, so the first one skips the charge.
-    private bool MudrasOpen() => mudras.Count > 0 || HasStatus(KassatsuStatus);
+    // Mudra's param, in the same update as the sign's action effect: each sign in 2 bits, in order.
+    private void ShowMudras(SimCharacter player)
+        => player.AddStatus(MudraStatus, mudraLeft, Failed() ? FailedMudraParam : Encode(mudras)).ShownAsFrom(player);
+
+    private static ushort Encode(List<int> signs)
+    {
+        var param = 0;
+        for (var k = 0; k < signs.Count; k++) param |= signs[k] << (2 * k);
+        return (ushort)param;
+    }
+
+    private bool Failed() => mudrasBroken || mudras.Count > 3;
 
     private bool InTenChiJin()
     {
@@ -143,23 +154,10 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
         return false;
     }
 
-    // The last mudra picks the element, how many were pressed the tier; any mudra twice fails.
-    private uint Jutsu()
+    private static void GrantRaijuReady(SimCharacter player)
     {
-        if (mudras.Count != new HashSet<int>(mudras).Count || mudras.Count > 3) return RabbitMedium;
-        var last = mudras[^1];
-        var jutsu = mudras.Count switch
-        {
-            1 => FumaShuriken,
-            2 => last switch { 1 => Katon, 2 => Raiton, _ => Hyoton },
-            _ => last switch { 1 => Huton, 2 => Doton, _ => Suiton },
-        };
-        if (HasStatus(KassatsuStatus))
-            jutsu = jutsu switch { Katon => GokaMekkyaku, Hyoton => HyoshoRanryu, _ => jutsu };
-        return jutsu;
+        if (Natives.PlayerActionState.Level >= EnhancedRaitonLevel) player.AddStatus(RaijuReadyStatus, RaijuReadySeconds).ShownAsFrom(player);
     }
-
-    private static void GrantRaijuReady(SimCharacter player) => player.AddStatus(RaijuReadyStatus, RaijuReadySeconds);
 
     private static int? Mudra(uint actionId) => actionId switch
     {
@@ -184,7 +182,7 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
 
     private static int Ninki()
     {
-        var jgm = JobGaugeManager.Instance();
+        var jgm = JobGaugeEdit.Peek();
         return jgm == null ? 0 : jgm->Ninja.Ninki;
     }
 
@@ -192,6 +190,7 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
     {
         mudras.Clear();
         mudraLeft = 0f;
+        mudrasBroken = false;
         Plugin.Game?.Player?.RemoveStatus(MudraStatus);
     }
 }

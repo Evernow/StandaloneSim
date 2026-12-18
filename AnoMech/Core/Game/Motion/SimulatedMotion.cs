@@ -118,6 +118,9 @@ internal sealed class SimulatedMotion : CharacterMotion, INavigated
 
     public void HomeIn(SimCharacter? target, float speed) => navigator.Follow(target, speed, forced: false, toCentre: true);
 
+    // Keep `distance` from the target's centre, whatever either hitbox is: a pet at heel.
+    public void Heel(SimCharacter? target, float speed, float distance) => navigator.Follow(target, speed, forced: false, distance, toCentre: true);
+
     public void KeepFacing(SimCharacter? target) => navigator.KeepFacing(target);
 
     public override void Intercept(SimTether? tether, float margin) => navigator.Intercept(tether, margin);

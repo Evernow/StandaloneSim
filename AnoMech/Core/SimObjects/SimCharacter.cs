@@ -229,8 +229,16 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // at MaxStacks; for any other status, its param (a transformation, a VFX variant…), default 0.
     // sourceObject tells apart same-id instances from different appliers (UMAD P1 Tele-portent applies
     // the same id twice with separate expiries).
+    // During a player action's resolve (ActionResult.Collecting) the gain rides in its ActionEffect
+    // instead of a separate GainEffect.
     public SimStatus AddStatus(ushort statusId, float duration = 0f, ushort? statusParam = null, GameObjectId sourceObject = default)
-        => AddStatus(statusId, duration, statusParam, sourceObject, announceGain: true, hidden: false, listed: true, appliedBy: null);
+    {
+        var result = ActionResult.Collecting;
+        var inActionEffect = result is { IsCollecting: true } && !SimOnlyStatus.Is(statusId);
+        var status = AddStatus(statusId, duration, statusParam, sourceObject, announceGain: !inActionEffect, hidden: false, listed: true, appliedBy: null);
+        if (inActionEffect) result!.NoteStatusGain(this, status);
+        return status;
+    }
 
     // An action's effect: its ActionEffect carries the gain unless announceGain, and `hidden` keeps a
     // new status out of the status list until SimStatus.Reveal; refreshing one the client already
@@ -278,6 +286,11 @@ public abstract class SimCharacter : ISimObject, IPositioned
         statusList.Add(status);
         return status;
     }
+
+    // One a multiplayer peer's own press applied: that player's client showed the gain from its own
+    // action, so it is listed and not announced again.
+    internal SimStatus AddReportedStatus(ushort statusId, float duration, ushort? statusParam)
+        => AddStatus(statusId, duration, statusParam, default, announceGain: false, hidden: false, listed: true, appliedBy: null);
 
     // A status of the same exclusion group gives up its slot to the new one, with no loss of its own,
     // once the new one shows.
@@ -348,6 +361,18 @@ public abstract class SimCharacter : ISimObject, IPositioned
                 ActorControl.GainEffect(status.StatusId, status.StatusParam);
         unannouncedGains.Clear();
     }
+
+    // A gain an action's result collected but couldn't list: its flytext as any other gain's.
+    internal void AnnounceGain(SimStatus status)
+    {
+        if (!unannouncedGains.Contains(status)) unannouncedGains.Add(status);
+    }
+
+    // The server's status list after a periodic tick, with the HP it holds.
+    internal void ResendStatusList() => SendStatusList(Proxy?.Health ?? 0, Proxy?.Mana ?? 0);
+
+    // MP goes out on the status list, as the server's does.
+    internal void SendMana(uint mana) => SendStatusList(Proxy?.Health ?? 0, mana);
 
     // HP no action dealt goes out on the status list, as the server's does.
     private protected void SendHealth(uint health) => SendStatusList(health, Proxy?.Mana ?? 0);

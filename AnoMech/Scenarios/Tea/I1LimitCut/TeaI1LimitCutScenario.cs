@@ -27,6 +27,7 @@ public sealed class TeaI1LimitCutScenario : IMultiplayerReplayable
     // The client plays a slash along the model's facing, so Cruise Chaser turns to each bait by a
     // teleport on his own spot first; real turns land up to 0.14s before the hit.
     private const float TurnLead = 0.13f;
+    internal static readonly Vector3 CruiseChaserSpawn = new(3f, 0f, 0f);
 
     public string Name => "Limit Cut";
     public IPhase Phase => TeaZone.I1;
@@ -158,7 +159,7 @@ public sealed class TeaI1LimitCutScenario : IMultiplayerReplayable
         state.Objects.CruiseChaser = world.SpawnEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.CruiseChaser, NameId: BNpcNameId.CruiseChaser, Level: Level,
             Targetable: false, EnemyList: EnemyListMode.Manual, Visibility: SpawnVisibility.HiddenUntilShown,
-            Placement: new Placement(new Vector3(3f, 0f, 0f), 0f)));
+            Placement: new Placement(CruiseChaserSpawn, 0f)));
         bruteJustice = world.SpawnEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.BruteJustice, NameId: BNpcNameId.BruteJustice, Level: Level,
             Targetable: false, EnemyList: EnemyListMode.Manual, Visibility: SpawnVisibility.HiddenUntilShown,

@@ -38,14 +38,22 @@ public sealed class ActorControl
     private const uint GimmickJumpCategory = 0xDC;
     private const uint ZoneInCategory = 0xC8;
     private const uint FellOutCategory = 0xED;
+    private const uint FadeInCategory = 0x10B;
     private const uint FallStateCategory = 0x107;
     private const uint SlideCategory = 0xDF;
     private const uint WarpCategory = 0xF1;
     private const uint ActionTimelineCategory = 0x197;
     private const uint SetOwnerCategory = 0x1A1;
+    private const uint SetBuddyCategory = 0x101;
+    private const uint PetInfoCategory = 0x104;
     private const uint FadeOutCategory = 0x25F;
+    private const uint ShadowFadeOutCategory = 0x5F3;
+    private const uint ShadowFadeInCategory = 0x5F4;
     private const uint ReviveCategory = 0x5F9;
+    private const uint WithdrawCategory = 0x69;
     private const uint TransformCategory = 0x5FB;
+    private const uint HotTickCategory = 0x604;
+    private const uint DotTickCategory = 0x605;
 
     // ActorControlTarget.
     private const uint SetTargetCategory = 0x32;
@@ -167,8 +175,32 @@ public sealed class ActorControl
 
     public void FadeCorpse() => Send(CorpseFadeCategory);
 
+    // Reveals a pet that was already out at zone-in (spawned hidden, DisplayFlags 0x20); retail
+    // sends it with no params, followed by Targetable.
+    public void FadeIn() => Send(FadeInCategory);
+
+    // ActorControlSelf 257: names `pet` as `owner`'s (0xE0000000 clears it). The client reads the
+    // owner from p1, not from the actor it arrives on; mine fills the receiving client's own PetInfo,
+    // which Dalamud's PetBuddy reads. p5 1 = a pet (0 a companion, 2 a duty helper).
+    public void SetBuddy(uint owner, byte row, uint pet, bool mine) => Send(SetBuddyCategory, owner, row, pet, mine ? 1u : 0u, 1);
+
+    // ActorControlSelf 260: PetInfo's DataId (the pet row the client's own action gates read), its
+    // order, stance and sic bytes, and zoneIn while a pet that walked in is still settling. Whatever
+    // actor it arrives on, it sets the receiving client's own PetInfo; the client takes it only
+    // unrecorded.
+    public void SetPetInfo(byte row, byte order, byte stance, byte sic, bool zoneIn = false) => Send(PetInfoCategory, row, order, stance, sic, zoneIn ? 1u : 0u);
+
     // Retail follows every other player's spawn with it, ~0.6-1.2s later.
     public void ZoneIn() => Send(ZoneInCategory);
+
+    // Bunshin's shadow, spawned hidden: the client shows it at alpha 0 and fades it in over 0.5 s, or
+    // fades it out over 0.2 s.
+    public void ShadowFadeIn() => Send(ShadowFadeInCategory);
+    public void ShadowFadeOut() => Send(ShadowFadeOutCategory);
+
+    // Retail's on Bunshin's shadow as it leaves, ahead of its despawn. The client sets two flags on
+    // the object with it; what they do is UNVERIFIED.
+    public void Withdraw() => Send(WithdrawCategory);
 
     public void FadeOut()
     {
@@ -205,6 +237,13 @@ public sealed class ActorControl
 
     // ActorControlSelf. p4 is the gain's reason; 0 = passive tick or resync.
     public void SetLimitBreakGauge(uint bars, uint units, uint unitsPerBar) => Send(LimitBreakGaugeCategory, bars, units, unitsPerBar);
+
+    // The server's combined periodic tick on this character, every ~3 s: status 0 for the sum of every
+    // DoT (HoT) on it, one source, damage type -1 (the client's mapping skipped). Flytext and the log
+    // only; the status list that follows carries HP.
+    public void DotTick(uint amount, uint sourceEntityId) => Send(DotTickCategory, 0, amount, sourceEntityId, uint.MaxValue);
+
+    public void HotTick(uint amount, uint sourceEntityId) => Send(HotTickCategory, 0, amount, sourceEntityId, uint.MaxValue);
 
     public void SetTargetable(bool targetable) => Send(TargetableCategory, targetable ? 1u : 0u);
 

@@ -16,7 +16,8 @@ namespace AnoMech.Multiplayer;
 // What this client's own sim may still send to an actor's native on a peer.
 internal enum PeerSeat
 {
-    // A mirror of an actor the host spawned: only the host's packets reach it.
+    // A mirror of an actor the host spawned: only the host's packets reach it, and the gains our
+    // own presses announce on it.
     Silent,
     // A seat the host's bot plays: this client spawns and despawns it, and gives it the ZoneIn
     // each client makes for a spawn it sees; the rest is the host's.
@@ -133,6 +134,8 @@ internal sealed class PeerNatives
         public bool IsInCharacterManager(uint entityId) => natives.RealCharas.IsInCharacterManager(entityId);
 
         public void ReleaseSlot(int slot) => natives.RealCharas.ReleaseSlot(slot);
+
+        public bool SpawnsOwnNpcs => false;
     }
 
     // The spawn wall is the zone stay's, each client's own.
@@ -306,6 +309,8 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
         var passes = PacketRules.Controls.TryGetValue(category, out var rule) && Seat switch
         {
             PeerSeat.Bot or PeerSeat.Remote => rule.Delivery == Delivery.ZoneIn,
+            // Our own press's gain on the host's actor, which the host lists without announcing.
+            PeerSeat.Silent => category == GainEffectCategory,
             // A status reported to the host is the host's to show (see WriteStatuses), and to announce.
             PeerSeat.LocalPlayer => rule.OwnPlayer
                                     && !(category is GainEffectCategory or LoseEffectCategory && HostReport.IsReported((ushort)arg1)),

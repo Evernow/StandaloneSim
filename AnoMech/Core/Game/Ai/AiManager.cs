@@ -39,30 +39,53 @@ public sealed class AiManager
     public void Move(float time, Func<IAiMove> positions, float jitter = DefaultJitter, float? arrivalTime = null, bool sprint = false,
         float? facing = null, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        world.Events.Add(time, () =>
-        {
-            var move = positions();
-            for (int i = 0; i < 8; i++)
-            {
-                if (move[i] is not { } local) continue;
-                var member = world.Party.Get(i);
-                if (member == null || !member.IsAlive()) continue;
-                var target = Jitter(new Vector3(local.X, 0f, local.Y), jitter);
-                var partyMember = member as ISimPartyMember;
-                var role = partyMember?.Role.ToString() ?? $"slot{i}";
-                var dist = Vector2.Distance(new Vector2(member.Position.X, member.Position.Z), new Vector2(target.X, target.Z));
-                var (sprinting, delay) = arrivalTime is { } arrival
-                    ? PlanArrival(dist, arrival - time - MoveDeadlineSafetyMargin)
-                    : (sprint, 0f);
-                var speed = sprinting ? SprintSpeed : RunSpeed;
+        world.Events.Add(time, () => Make(time, positions(), jitter, arrivalTime, sprint, facing, file, line), file, line);
+    }
 
-                if (sprinting) partyMember?.UseAction(JobActions.Sprint);
-                // `for`: the spot before the jitter, which each client rolls on its own stream.
-                AnoMech.Core.DiagnosticLog.Info($"[AiManager] Move@{time:F1}: {role} ({member.Position.X:F1},{member.Position.Z:F1}) -> ({target.X:F1},{target.Z:F1}) for ({local.X:F2},{local.Y:F2}) {dist:F1}y{(sprinting ? " sprinting" : "")}{(delay > 0f ? $", leaving in {delay:F2}s" : "")}.");
-                if (delay > 0f) world.Events.Add(delay, () => member.MoveTo(target, speed, facing), file, line);
-                else member.MoveTo(target, speed, facing);
+    // A Move reacting to a change the server makes, made once this client shows it (`shown`). Where
+    // this client's own sim makes the change (a host, single player) it has by `time`; a multiplayer
+    // peer is shown it about a round trip later, and waits for it up to `maxWait`.
+    public void MoveOnceShown(float time, Func<bool> shown, Func<IAiMove> positions, float jitter = DefaultJitter,
+        float? arrivalTime = null, bool sprint = false, float? facing = null, float maxWait = DefaultShowWait,
+        [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        void Try(float waited)
+        {
+            if (waited < maxWait && !Natives.BattleCharas.SpawnsOwnNpcs && !shown())
+            {
+                world.Events.Add(ShowPoll, () => Try(waited + ShowPoll), file, line);
+                return;
             }
-        }, file, line);
+            Make(time, positions(), jitter, arrivalTime - waited, sprint, facing, file, line);
+        }
+        world.Events.Add(time, () => Try(0f), file, line);
+    }
+
+    private const float DefaultShowWait = 1f;
+    private const float ShowPoll = 0.05f;
+
+    private void Make(float time, IAiMove move, float jitter, float? arrivalTime, bool sprint, float? facing, string file, int line)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            if (move[i] is not { } local) continue;
+            var member = world.Party.Get(i);
+            if (member == null || !member.IsAlive()) continue;
+            var target = Jitter(new Vector3(local.X, 0f, local.Y), jitter);
+            var partyMember = member as ISimPartyMember;
+            var role = partyMember?.Role.ToString() ?? $"slot{i}";
+            var dist = Vector2.Distance(new Vector2(member.Position.X, member.Position.Z), new Vector2(target.X, target.Z));
+            var (sprinting, delay) = arrivalTime is { } arrival
+                ? PlanArrival(dist, arrival - time - MoveDeadlineSafetyMargin)
+                : (sprint, 0f);
+            var speed = sprinting ? SprintSpeed : RunSpeed;
+
+            if (sprinting) partyMember?.UseAction(JobActions.Sprint);
+            // `for`: the spot before the jitter, which each client rolls on its own stream.
+            AnoMech.Core.DiagnosticLog.Info($"[AiManager] Move@{time:F1}: {role} ({member.Position.X:F1},{member.Position.Z:F1}) -> ({target.X:F1},{target.Z:F1}) for ({local.X:F2},{local.Y:F2}) {dist:F1}y{(sprinting ? " sprinting" : "")}{(delay > 0f ? $", leaving in {delay:F2}s" : "")}.");
+            if (delay > 0f) world.Events.Add(delay, () => member.MoveTo(target, speed, facing), file, line);
+            else member.MoveTo(target, speed, facing);
+        }
     }
 
     // Walk, leaving as late as still arrives in time; sprint now if walking can't make it.

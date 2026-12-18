@@ -1,7 +1,6 @@
-using AnoMech.Core.Native.Implementations;
+using System.Collections.Generic;
 using AnoMech.Core.Native.Interfaces;
 using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace AnoMech.Core.UserActions;
@@ -11,37 +10,119 @@ namespace AnoMech.Core.UserActions;
 // the Type-0x1B marker that advances the client's own combo. Combo routes (Gnashing Fang etc.) use
 // a separate system. Dedup of queued/re-entrant executions is UserActions' job, so OnAction only
 // sees actual, once-per-execution calls.
-internal sealed unsafe class ActionEffectHandler : IUserActionHandler
+internal sealed class ActionEffectHandler : IUserActionHandler
 {
-    public void OnAction(ActionType actionType, uint actionId)
+    // The server's animation lock: an instant's, and what is left after a hard cast's bar.
+    public const float InstantLock = 0.6f, CastLock = 0.1f;
+
+    // The actions whose own animation holds the player for another time, as instants.
+    private static readonly Dictionary<uint, float> InstantLocks = new()
     {
+        [2259] = 0.35f, [2261] = 0.35f, [2263] = 0.35f,     // Ten, Chi, Jin
+        [18805] = 0.35f, [18806] = 0.35f, [18807] = 0.35f,  // their mudra forms
+        [7419] = 0.8f,                                      // Between the Lines
+        [34684] = 0.8f,                                     // Smudge
+        [25835] = 0.75f,                                    // Crimson Cyclone
+        [7493] = 0.8f,                                      // Hissatsu: Yaten
+        [112] = 0.8f,                                       // Repelling Shot
+        [16146] = 0.7f, [16147] = 0.5f, [16150] = 0.77f,    // Gnashing Fang, Savage Claw, Wicked Talon
+        [25753] = 1.15f,                                    // Primal Rend
+        [197] = 1.93f, [198] = 3.86f,                       // Shield Wall, Stronghold
+        [4240] = 3.86f, [17105] = 3.86f,                    // Land Waker, Gunmetal Soul
+        // UNVERIFIED from here.
+        [155] = 0.8f,                                       // Aetherial Manipulation
+        [7515] = 0.8f,                                      // Displacement
+        [24295] = 0.7f,                                     // Icarus
+        [92] = 0.8f, [16478] = 0.8f, [94] = 0.8f, [96] = 0.8f,   // Jump, High Jump, Elusive Jump, Dragonfire Dive
+        [16480] = 1.5f,                                     // Stardiver
+        [2262] = 0.8f,                                      // Shukuchi
+        [24401] = 0.8f, [24402] = 0.8f, [24403] = 0.8f,     // Hell's Ingress, Hell's Egress, Regress
+        [199] = 3.86f, [4241] = 3.86f,                      // Last Bastion, Dark Force
+    };
+
+    // The same after a cast bar: the limit breaks.
+    private static readonly Dictionary<uint, float> CastLocks = new()
+    {
+        [206] = 2.1f, [207] = 5.13f,                        // Healing Wind, Breath of the Earth
+        [200] = 3.86f, [201] = 3.86f,                       // Braver, Bladedance
+        [4238] = 3.1f, [4239] = 3.1f,                       // Big Shot, Desperado
+        [203] = 3.1f, [204] = 5.1f,                         // Skyshard, Starstorm
+        [202] = 3.7f, [17106] = 3.7f,                       // Final Heaven, Crimson Lotus
+        // UNVERIFIED from here.
+        [4242] = 3.7f, [4243] = 3.7f, [7861] = 3.7f, [24858] = 3.7f,   // Dragonsong Dive, Chimatsuri, Doom of the Living, the End
+        [4244] = 3.7f, [4245] = 3.7f,                       // Sagittarius Arrow, Satellite Beam
+        [205] = 8.1f, [4246] = 8.1f, [7862] = 8.1f,         // Meteor, Teraflare, Vermilion Scourge
+        [208] = 8.1f, [4247] = 8.1f, [4248] = 8.1f, [24859] = 8.1f,    // Pulse of Life, Angel Feathers, Astral Stasis, Techne Makre
+    };
+
+    // The lock the server's ActionEffect starts for `actionId`, used instantly or at the end of its cast.
+    // A limit break missing above takes its role's.
+    public static float AnimationLock(uint actionId, bool cast)
+    {
+        if ((cast ? CastLocks : InstantLocks).TryGetValue(actionId, out var seconds)) return seconds;
+        if (LimitBreakHandler.IsLimitBreak(actionId)) return LimitBreakHandler.FinisherLock(actionId);
+        return cast ? CastLock : InstantLock;
+    }
+
+    // Reads the press's combo role first of all handlers, before a state handler spends what decides it
+    // (Meikyo Shisui's last stack).
+    internal sealed class ComboReader : IUserActionHandler
+    {
+        public uint ActionId { get; private set; }
+        public ComboRole Role { get; private set; }
+
+        public void OnAction(ActionType actionType, uint actionId)
+        {
+            ActionId = actionType == ActionType.Action ? actionId : 0;
+            Role = actionType == ActionType.Action ? PlayerCombo.RoleOf(actionId) : ComboRole.None;
+        }
+    }
+
+    public ComboReader Reader { get; } = new();
+
+    private uint castAction;
+
+    public void OnCastStart(ActionType actionType, uint actionId) => castAction = actionId;
+
+    public void OnCastInterrupted(ActionType actionType, uint actionId) => castAction = 0;
+
+    public void OnAction(ActionType actionType, uint actionId, ulong targetId)
+    {
+        var cast = castAction == actionId;
+        castAction = 0;
         if (actionType != ActionType.Action) return;
-        var role = PlayerCombo.RoleOf(actionId);
+        var role = Reader.ActionId == actionId ? Reader.Role : PlayerCombo.RoleOf(actionId);
 
-        var player = BattleCharaProxy.LocalPlayer;
+        var player = Natives.PlayerActionState.Self;
         if (!player.Exists) return;
-        var am = ActionManager.Instance();
-        if (am == null) return;
         // SourceSequence makes the client treat it as that action resolving.
-        var target = DeliveryTarget(player);
-        player.ReceiveActionEffect(new ActionEffectData(
-            actionId, ActionType.Action, 0f, (ushort)actionId, 0, 0, player.Rotation, player.Position,
-            AnimationTarget: target,
-            // Every action lands so its hit plays on the target; a combo step also carries its marker.
-            Targets: [role == ComboRole.None
+        var target = DeliveryTarget(player, targetId);
+        var result = ActionResult.Collecting is { } collecting && collecting.ActionId == actionId ? collecting : null;
+        var targets = result?.Build(target, role != ComboRole.None) ?? [];
+        // An action the result has nothing for still lands so its hit plays on the target; a combo
+        // step also carries its marker.
+        if (targets.Count == 0)
+            targets = [role == ComboRole.None
                 ? new ActionEffectTarget(target)
-                : new ActionEffectTarget(target, [ActionEffectEntry.ActionMarker(actionId, role == ComboRole.Continuation)])],
-            SourceSequence: am->LastUsedActionSequence));
+                : new ActionEffectTarget(target, [ActionEffectEntry.ActionMarker(actionId)])];
+        var sequence = player.ReceiveActionEffect(new ActionEffectData(
+            actionId, ActionType.Action, AnimationLock(actionId, cast), (ushort)actionId, 0, 0, player.Rotation, player.Position,
+            AnimationTarget: target, Targets: targets, SourceSequence: Natives.PlayerActionState.LastActionSequence));
+        result?.Confirm(sequence, direct: true);
     }
 
-    // The player's target, as the server delivers it; the player itself when the target isn't a
-    // registered BattleChara the client could deliver to.
-    private static GameObjectId DeliveryTarget(BattleCharaProxy player)
+    // What the action was used on (a plugin's heal on a party member while an enemy is targeted), else
+    // the player's target; the player itself when neither is a registered BattleChara the client could
+    // deliver to.
+    private static GameObjectId DeliveryTarget(IBattleCharaProxy player, ulong targetId)
     {
-        var tgt = (GameObject*)(Plugin.TargetManager.Target?.Address ?? 0);
-        if (tgt == null) return player.GameObjectId;
-        var cm = CharacterManager.Instance();
-        if (cm == null || cm->LookupBattleCharaByEntityId(tgt->EntityId) == null) return player.GameObjectId;
-        return tgt->GetGameObjectId();
+        var used = (uint)targetId;
+        if (used == player.EntityId) return player.GameObjectId;
+        if (used is not (0 or InvalidEntityId) && Natives.BattleCharas.IsInCharacterManager(used)) return new GameObjectId { ObjectId = used, Type = 0 };
+        if (Plugin.TargetManager?.Target is not { } target || !Natives.BattleCharas.IsInCharacterManager(target.EntityId))
+            return player.GameObjectId;
+        return target.GameObjectId;
     }
+
+    private const uint InvalidEntityId = 0xE0000000;
 }

@@ -52,7 +52,8 @@ public sealed class UmadP2ForsakenYanAiHelper
         ai.Move(47.22f, TowerPositions(3), jitter: .0f, arrivalTime: 53.22f);
         ai.Move(54.35f, AllThingsEndsBait(1, 4), arrivalTime: 57f);
         ai.Move(59.26f, TowerPositions(4), jitter: .0f, arrivalTime: 63.86f);
-        ai.Move(65.4f, TowerPositions(5), jitter: .0f, arrivalTime: 73.27f);
+        world.Events.Add(59.26f, NoteLockonsBeforeTheFifthTowers);
+        ai.MoveOnceShown(65.4f, FifthTowersLockonsShown, TowerPositions(5), jitter: .0f, arrivalTime: 73.27f);
         ai.Move(75.4f, AllThingsEndsBait(2, 6), arrivalTime: 78f);
         ai.Move(81.31f, TowerPositions(6), jitter: .0f, arrivalTime: 85.8f);
         ai.Move(90.32f, TowerPositions(7), jitter: .0f, arrivalTime: 94.32f);
@@ -70,6 +71,14 @@ public sealed class UmadP2ForsakenYanAiHelper
     // own tight transition. Both casters sit at the origin.
     private const float PastMeleeFromCenter = 9.7f;
     private const float FutureMeleeFromCenter = 11f;
+
+    private Dictionary<PartyRole, uint> lockonsBeforeTheFifthTowers = [];
+
+    private void NoteLockonsBeforeTheFifthTowers() => lockonsBeforeTheFifthTowers = new(state.Lockons);
+
+    private bool FifthTowersLockonsShown()
+        => state.Lockons.Count != lockonsBeforeTheFifthTowers.Count
+           || state.Lockons.Any(l => lockonsBeforeTheFifthTowers.GetValueOrDefault(l.Key) != l.Value);
 
     private Func<IAiMove> AllThingsEndsBait(int i, int northIndex)
     {

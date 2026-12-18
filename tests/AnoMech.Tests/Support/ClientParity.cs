@@ -152,7 +152,11 @@ internal static partial class ClientParity
                 if (rule.Delivery == Delivery.Movement && player) return null;
                 if (rule.Delivery == Delivery.SeatOwner && player && actor != peerSeat) return null;
                 if (rule.Delivery == Delivery.EachOwnPlayer && actor == client.Seat.ToString()) actor = OwnPlayer;
-                return $"ac {actor} 0x{category:X} {NamedArgs(client, Value("p"), rule.ActorArg, at)}";
+                // Each client's own (pet info): the host's shows none for another seat.
+                if (rule.ClientWide) return null;
+                var args = NamedArgs(client, Value("p"), rule.ActorArg, at);
+                if (rule.BuddyOwner) args = BuddyArgs(client, args, at);
+                return $"ac {actor} 0x{category:X} {args}";
             }
             case "ac_target":
             {
@@ -203,6 +207,16 @@ internal static partial class ClientParity
     private static partial Regex ActorId();
 
     // The timeline's hex argument list, with the one that names an actor named.
+    // 257's owner as each client names it; whether it is that client's own player differs by design.
+    private static string BuddyArgs(TestClient client, string args, double at)
+    {
+        var parts = args.Split(',');
+        if (parts.Length <= PacketRecorder.BuddyMineArg) return args;
+        parts[PacketRecorder.BuddyOwnerArg] = client.NameAt(Convert.ToUInt32(parts[PacketRecorder.BuddyOwnerArg], 16), at);
+        parts[PacketRecorder.BuddyMineArg] = "mine";
+        return string.Join(",", parts);
+    }
+
     private static string NamedArgs(TestClient client, string args, int entityIndex, double at)
     {
         if (entityIndex < 0 || args.Length == 0) return args;

@@ -20,4 +20,18 @@ public sealed record ActionRow(
     bool TargetArea,
     bool IsPlayerAction,
     byte ClassJobLevel,
-    uint ClassJobCategory);
+    uint ClassJobCategory,
+    // What a player's action costs, combos from and recasts with.
+    uint ActionCombo = 0,
+    bool PreservesCombo = false,
+    byte PrimaryCostType = 0,
+    ushort PrimaryCostValue = 0,
+    byte SecondaryCostType = 0,
+    ushort SecondaryCostValue = 0,
+    float RecastSeconds = 0f,
+    byte CooldownGroup = 0,
+    byte AdditionalCooldownGroup = 0,
+    byte MaxCharges = 0,
+    sbyte ClassJob = -1,
+    bool IsRoleAction = false,
+    bool IsPvP = false);

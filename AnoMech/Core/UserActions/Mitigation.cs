@@ -31,11 +31,17 @@ public readonly record struct Mitigation(
         [1191] = new(Damage: 0.20f),   // Rampart
         [1193] = new(Damage: 0.10f),   // Reprisal (on the enemy)
 
+        // Melee / caster role (on the enemy)
+        [1195] = new(Physical: 0.10f, Magic: 0.05f),   // Feint
+        [1203] = new(Physical: 0.05f, Magic: 0.10f),   // Addle
+
         // PLD
         [82]   = new(Damage: Invulnerable),                   // Hallowed Ground
+        [74]   = new(Damage: 0.30f),   // Sentinel
         [3829] = new(Damage: 0.40f),   // Guardian
         [3830] = new(ShieldPotency: 1000f),   // Guardian's Will
         [77]   = new(Damage: 0.20f),   // Bulwark (guaranteed block; the real reduction scales with the shield)
+        [1856] = new(Damage: 0.15f),   // Sheltron
         [2674] = new(Damage: 0.15f),   // Holy Sheltron
         [2675] = new(Damage: 0.15f),   // Knight's Resolve
         [1174] = new(Damage: 0.10f),   // Intervention
@@ -44,8 +50,10 @@ public readonly record struct Mitigation(
 
         // WAR
         [409]  = new(Damage: Invulnerable),   // Holmgang
+        [89]   = new(Damage: 0.30f),   // Vengeance
         [3832] = new(Damage: 0.40f),   // Damnation
         [87]   = new(MaxHp: 0.20f),    // Thrill of Battle
+        [735]  = new(Damage: 0.10f),   // Raw Intuition
         [2678] = new(Damage: 0.10f),   // Bloodwhetting
         [2679] = new(Damage: 0.10f),   // Stem the Flow
         [2680] = new(ShieldPotency: 400f),    // Stem the Tide
@@ -55,6 +63,7 @@ public readonly record struct Mitigation(
 
         // DRK
         [810]  = new(Damage: Invulnerable),   // Living Dead
+        [747]  = new(Damage: 0.30f),   // Shadow Wall
         [3835] = new(Damage: 0.40f),   // Shadowed Vigil
         [746]  = new(Magic: 0.20f, Physical: 0.10f),   // Dark Mind
         [2682] = new(Damage: 0.10f),   // Oblation
@@ -64,12 +73,48 @@ public readonly record struct Mitigation(
 
         // GNB
         [1836] = new(Damage: Invulnerable),   // Superbolide
+        [1834] = new(Damage: 0.30f),   // Nebula
         [3838] = new(Damage: 0.40f, MaxHp: 0.20f),     // Great Nebula
         [1832] = new(Damage: 0.10f),   // Camouflage
+        [1840] = new(Damage: 0.15f),   // Heart of Stone
         [2683] = new(Damage: 0.15f),   // Heart of Corundum
         [2684] = new(Damage: 0.15f),   // Clarity of Corundum
         [1839] = new(Magic: 0.10f, Physical: 0.05f),   // Heart of Light
+        [1898] = new(ShieldPotency: 200f),    // Brutal Shell
         [1931] = new(Damage: 0.80f),   // Gunmetal Soul
+
+        // SAM
+        [1232] = new(Damage: 0.10f),   // Third Eye (the next hit)
+        [3853] = new(Damage: 0.10f),   // Tengentsu (the next hit)
+
+        // RPR
+        [2596] = new(ShieldHp: 0.10f), // Crest of Time Borrowed
+
+        // BRD / MCH / DNC: one exclusion group, so only one holds at a time. 15% from level 98, which a
+        // status-keyed table can't tell apart.
+        [1934] = new(Damage: 0.10f),   // Troubadour
+        [1951] = new(Damage: 0.10f),   // Tactician
+        [1826] = new(Damage: 0.10f),   // Shield Samba
+        [860]  = new(Damage: 0.10f),   // Dismantled (on the enemy)
+
+        // MNK
+        [1179] = new(Damage: 0.20f),   // Riddle of Earth
+
+        // NIN
+        [488]  = new(ShieldHp: 0.20f), // Shade Shift
+
+        // BLM
+        [168]  = new(ShieldHp: 0.30f), // Manaward
+
+        // SMN
+        [2702] = new(ShieldHp: 0.20f), // Radiant Aegis
+
+        // RDM
+        [2707] = new(Magic: 0.10f),    // Magick Barrier
+
+        // PCT
+        [3686] = new(ShieldHp: 0.20f), // Tempera Coat
+        [3687] = new(ShieldHp: 0.10f), // Tempera Grassa
     };
 
     // The single damage reduction that would let a full-HP target survive the same hit, 0..1:

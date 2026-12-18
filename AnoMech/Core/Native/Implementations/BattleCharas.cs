@@ -127,7 +127,25 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         common.AnimationState = config.AnimationState;
         if (config.Appearance is { } appearance) WriteAppearance(&packet.Common, appearance);
         if (config.Statuses is { } statuses) WriteStatuses(&packet.Common, statuses);
+        if (config.Pet is { } pet) WritePet(ref packet, pet);
         return packet;
+    }
+
+    // Every retail pet spawn's (12 pet types, levels 70-100).
+    private const byte PetCharacterDataFlags = 0x1;
+    private const byte PetSubKind = 2;
+
+    private static void WritePet(ref SpawnNpcPacket packet, PetSpawn pet)
+    {
+        packet.CharacterDataFlags = PetCharacterDataFlags;
+        ref var common = ref packet.Common;
+        common.OwnerId = pet.OwnerId;
+        common.ObjectType = pet.ObjectType;
+        common.SubKind = PetSubKind;
+        common.Battalion = FriendlyBattalion;
+        common.MaxHealthPoints = pet.MaxHealth;
+        common.HealthPoints = pet.Health;
+        common.Behavior = pet.Behavior;
     }
 
     private const int SpawnStatusSlots = 30;

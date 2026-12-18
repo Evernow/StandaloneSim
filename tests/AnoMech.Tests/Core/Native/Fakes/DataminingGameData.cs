@@ -44,8 +44,24 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
             row.Bool("TargetArea"),
             row.Bool("IsPlayerAction"),
             row.Byte("ClassJobLevel"),
-            row.UInt("ClassJobCategory"));
+            row.UInt("ClassJobCategory"),
+            row.UInt("ActionCombo"),
+            row.Bool("PreservesCombo"),
+            row.Byte("PrimaryCostType"),
+            (ushort)row.UInt("PrimaryCostValue"),
+            row.Byte("SecondaryCostType"),
+            (ushort)row.UInt("SecondaryCostValue"),
+            row.UInt("Recast100ms") / 10f,
+            row.Byte("CooldownGroup"),
+            row.Byte("AdditionalCooldownGroup"),
+            row.Byte("MaxCharges"),
+            row.SByte("ClassJob"),
+            row.Bool("IsRoleAction"),
+            row.Bool("IsPvP"));
     }
+
+    public IEnumerable<uint> ComboPrerequisites()
+        => Actions.Value.Ids.Select(id => Actions.Value.Row(id) is { } row ? row.UInt("ActionCombo") : 0u).Where(prereq => prereq != 0);
 
     // Every action a player presses outside PvP.
     public static IEnumerable<uint> PlayerActionIds()
@@ -96,7 +112,8 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
     public StatusRow? Status(ushort statusId)
         => Statuses.Value.Row(statusId) is { } row
             ? new StatusRow(statusId, Resolve(row.Text("Name")) ?? "", row.Bool("LockMovement"), row.Bool("LockActions"), row.Bool("LockControl"), row.Byte("MaxStacks"),
-                row.Byte("ParamEffect"), row.Bool("CanDispel"), row.Byte("ExclusionGroup"), row.Bool("Transfiguration"))
+                row.Byte("ParamEffect"), row.Bool("CanDispel"), row.Byte("ExclusionGroup"), row.Bool("Transfiguration"),
+                row.Bool("CanStatusOff"))
             : null;
 
     public TransformationRow? Transformation(uint transformationId)

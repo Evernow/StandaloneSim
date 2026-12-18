@@ -12,6 +12,10 @@ internal unsafe ref struct JobGaugeEdit
 {
     private static readonly JobGaugeManager* Scratch =
         (JobGaugeManager*)NativeMemory.AllocZeroed((nuint)sizeof(JobGaugeManager));
+    private static readonly JobGaugeManager* PeekScratch =
+        (JobGaugeManager*)NativeMemory.AllocZeroed((nuint)sizeof(JobGaugeManager));
+    private static readonly JobGaugeManager* Before =
+        (JobGaugeManager*)NativeMemory.AllocZeroed((nuint)sizeof(JobGaugeManager));
     private static bool open;
 
     // Null when the player has no gauge; still dispose it.
@@ -21,22 +25,36 @@ internal unsafe ref struct JobGaugeEdit
     {
         if (open) throw new InvalidOperationException("A job gauge edit is already open.");
         if (!Natives.PlayerActionState.HasJobGauge) return default;
-        var live = JobGaugeManager.Instance();
+        var live = Natives.PlayerActionState.Gauge;
         open = true;
-        *Scratch = *live;
+        Fill(Scratch, live);
+        Fill(Before, live);
         return new JobGaugeEdit { Gauge = Scratch };
+    }
+
+    // The gauge as the client holds it, to read; null when there is none. Valid until the next Peek.
+    public static JobGaugeManager* Peek()
+    {
+        if (!Natives.PlayerActionState.HasJobGauge) return null;
+        Fill(PeekScratch, Natives.PlayerActionState.Gauge);
+        return PeekScratch;
+    }
+
+    // The same, as a copy.
+    public static JobGaugeManager Snapshot()
+    {
+        var gauge = Peek();
+        return gauge == null ? default : *gauge;
     }
 
     public void Dispose()
     {
         if (Gauge == null) return;
         open = false;
-        var live = JobGaugeManager.Instance();
-        if (live == null || live->CurrentGauge == null || live->ClassJobId != Scratch->ClassJobId) return;
-        var values = new ReadOnlySpan<byte>((byte*)Scratch + ActorGaugePacket.ManagerValuesOffset, ActorGaugePacket.ValuesLength);
-        if (values.SequenceEqual(new ReadOnlySpan<byte>((byte*)live + ActorGaugePacket.ManagerValuesOffset, ActorGaugePacket.ValuesLength)))
-            return;
-        Send(Scratch);
+        var state = Natives.PlayerActionState;
+        if (!state.HasJobGauge || state.Gauge.ClassJobId != Scratch->ClassJobId) return;
+        if (Values(Scratch).SequenceEqual(Values(Before))) return;
+        state.SendGauge(PacketOf(Scratch));
     }
 
     // Every byte the packet carries to 0.
@@ -48,24 +66,24 @@ internal unsafe ref struct JobGaugeEdit
 
     // The gauge as it is now, to Restore later.
     public static ActorGaugePacket? Capture()
-    {
-        if (!Natives.PlayerActionState.HasJobGauge) return null;
-        return PacketOf(JobGaugeManager.Instance());
-    }
+        => Natives.PlayerActionState.HasJobGauge ? Natives.PlayerActionState.Gauge : null;
 
     // Skipped once the player has changed job: the values would decode as another job's gauge.
     public static void Restore(ActorGaugePacket packet)
     {
-        if (!Natives.PlayerActionState.HasJobGauge) return;
-        var live = JobGaugeManager.Instance();
-        if (live->ClassJobId != packet.ClassJobId) return;
-        PacketDispatcherPointers.HandleActorGaugePacket(live, &packet);
+        var state = Natives.PlayerActionState;
+        if (!state.HasJobGauge || state.Gauge.ClassJobId != packet.ClassJobId) return;
+        state.SendGauge(packet);
     }
 
-    private static void Send(JobGaugeManager* source)
+    private static ReadOnlySpan<byte> Values(JobGaugeManager* gauge)
+        => new((byte*)gauge + ActorGaugePacket.ManagerValuesOffset, ActorGaugePacket.ValuesLength);
+
+    private static void Fill(JobGaugeManager* target, ActorGaugePacket packet)
     {
-        var packet = PacketOf(source);
-        PacketDispatcherPointers.HandleActorGaugePacket(JobGaugeManager.Instance(), &packet);
+        target->ClassJobId = packet.ClassJobId;
+        Buffer.MemoryCopy(packet.Values, (byte*)target + ActorGaugePacket.ManagerValuesOffset,
+            ActorGaugePacket.ValuesLength, ActorGaugePacket.ValuesLength);
     }
 
     private static ActorGaugePacket PacketOf(JobGaugeManager* source)

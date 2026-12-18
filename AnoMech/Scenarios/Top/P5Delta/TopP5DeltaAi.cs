@@ -26,7 +26,7 @@ public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
         ai.Move(21f, FistResolveSlots);
         ai.Move(28.8f, TetherResolveStep);
         ai.Move(31.2f, HyperPulseBaitArms);
-        ai.Move(36.2f, HyperPulseDodge, 0);
+        ai.MoveOnceShown(36.2f, BeyondDefenseTargetShown, HyperPulseDodge, 0);
         ai.Move(38.4f, MonitorPositions);
         ai.Move(40, MonitorAdjustment, 0);
         ai.Move(46f, SwivelDodge);
@@ -182,6 +182,8 @@ public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
         .ApplySwaps(Swap01, Swap45)
         .ApplyPositions(TurnWithTheEye);
     }
+
+    private bool BeyondDefenseTargetShown() => state.BeyondDefenseTarget is not null;
 
     private IAiMove HyperPulseDodge()
     {

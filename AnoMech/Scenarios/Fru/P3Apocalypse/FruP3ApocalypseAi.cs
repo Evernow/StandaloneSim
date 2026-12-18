@@ -38,7 +38,7 @@ public sealed class FruP3ApocalypseAi : IScenarioAi<FruP3ApocalypseState>
         ai.Move(42f, () => ByRole(role => role == PartyRole.OffTank ? TankBait(near: false) : null));
         ai.Move(42f, () => ByRole(role => role == PartyRole.OffTank ? null : Vector3.Zero), arrivalTime: 44f);
         ai.Move(44.3f, () => ByRole(role => KnockbackStack(role, DanceLandingShortOfTheFarBait())), jitter: 0f);
-        ai.Move(45.6f, () => ByRole(role => KnockbackStack(role, OraclePosition())), jitter: 0f);
+        ai.MoveOnceShown(45.6f, OracleLandedOffTheCentre, () => ByRole(role => KnockbackStack(role, OraclePosition())), jitter: 0f);
         ai.Move(48.4f, () => ByRole(ReturnStack), jitter: 0f);
     }
 
@@ -110,6 +110,8 @@ public sealed class FruP3ApocalypseAi : IScenarioAi<FruP3ApocalypseState>
 
     private Vector3 OraclePosition()
         => world.Children.OfType<SimEnemy>().FirstOrDefault(e => e.BNpcBaseId == BNpcBaseId.OracleP3)?.Position ?? Vector3.Zero;
+
+    private bool OracleLandedOffTheCentre() => OraclePosition().LengthSquared() > 0.01f;
 
     private Vector3 DanceLandingShortOfTheFarBait() => DanceLanding(Vector3.Zero, TankBait(near: false));
 

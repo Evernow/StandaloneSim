@@ -75,6 +75,7 @@ public sealed partial class MultiplayerManager
         gameEventsSubscribed = true;
         Plugin.Game.InstanceExited += OnInstanceExited;
         Natives.UserActions.Acted += OnActed;
+        Natives.PlayerInput.StatusOffRequested += OnStatusOffRequested;
         Plugin.Game.World.Announced += text =>
         {
             if (!IsHost || stream == null) return;
@@ -264,6 +265,8 @@ public sealed partial class MultiplayerManager
             }
             else if (!hostScenarioStarted)
             {
+                // The stage's walk-in pets, which peers show with their own seating.
+                FlushPackets();
                 return;
             }
             else
@@ -293,6 +296,7 @@ public sealed partial class MultiplayerManager
                 return;
             }
             replay?.Tick();
+            ReportOwnStatuses();
             TickDebugBotReplay(deltaSeconds);
             SyncClockToHost();
             CatchUpClockToHost();

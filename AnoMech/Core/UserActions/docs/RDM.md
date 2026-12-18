@@ -7,9 +7,9 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 |--------|----|:------:|------|
 | Riposte | 7504 | ➖ | Enchanted swap is native off the White/Black gauge. |
 | Jolt | 7503 | ✅ | +2 W/+2 B; Jolt II from 62, Jolt III from 84. |
-| Verthunder | 7505 | ✅ | +6 B; 50% Verfire Ready. Verthunder III from 62. |
+| Verthunder | 7505 | ✅ | +6 B; 50% Verfire Ready, certain under Acceleration (spent). Verthunder III from 82. |
 | Corps-a-corps | 7506 | ➖ | |
-| Veraero | 7507 | ✅ | +6 W; 50% Verstone Ready. Veraero III from 62. |
+| Veraero | 7507 | ✅ | +6 W; 50% Verstone Ready, certain under Acceleration (spent). Veraero III from 82. |
 | Scatter | 7509 | ✅ | +3 W/+3 B; Impact from 66. |
 | Verthunder II | 16524 | ✅ | +7 B. |
 | Veraero II | 16525 | ✅ | +7 W. |
@@ -24,22 +24,22 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Moulinet | 7513 | ➖ | Enchanted swap native off gauge. |
 | Vercure | 7514 | ➖ | Heal. |
 | Contre Sixte | 7519 | ➖ | |
-| Embolden | 7520 | ✅ | Grants Embolden + Thorned Flourish. |
+| Embolden | 7520 | ✅ | Embolden (1239) on the player, 1297 on the party; Thorned Flourish. |
 | Manafication | 7521 | ✅ | Grants Magicked Swordplay (3) + Prefulgence Ready + range buff. |
 | Jolt II | 7524 | ✅ | +2 W/+2 B; Jolt III from 84. |
 | Verraise | 7523 | ➖ | Raise. |
 | Impact | 16526 | ✅ | +3 W/+3 B. |
-| Verflare | 7525 | ✅ | +11 B, −3 Mana Stacks, 20% Verfire Ready. |
-| Verholy | 7526 | ✅ | +11 W, −3 Mana Stacks, 20% Verstone Ready. |
+| Verflare | 7525 | ✅ | +11 B, −3 Mana Stacks, its MP (cost type 78); Verfire Ready certain if White leads, else 20%. |
+| Verholy | 7526 | ✅ | +11 W, −3 Mana Stacks, its MP; Verstone Ready certain if Black leads, else 20%. |
 | Reprise | 16529 | ➖ | Enchanted swap native off gauge. |
 | Scorch | 16530 | ✅ | +4 W/+4 B; chained after Verflare/Verholy. |
-| Verthunder III | 25855 | ✅ | +6 B, 50% Verfire Ready. |
-| Veraero III | 25856 | ✅ | +6 W, 50% Verstone Ready. |
+| Verthunder III | 25855 | ✅ | +6 B, 50% Verfire Ready; certain under Acceleration, which it spends (Dualcast kept). |
+| Veraero III | 25856 | ✅ | +6 W, 50% Verstone Ready; certain under Acceleration, which it spends (Dualcast kept). |
 | Jolt III | 37004 | ✅ | +2 W/+2 B. |
-| Magick Barrier | 25857 | ➖ | Mitigation. |
+| Magick Barrier | 25857 | ✅ | 2707 (10 s) on the player and party; 10% magic in Mitigation. |
 | Resolution | 25858 | ✅ | +4 W/+4 B; chained after Scorch. |
 | Vice of Thorns | 37005 | ✅ | Consumes Thorned Flourish. |
-| Grand Impact | 37006 | ✅ | +3 W/+3 B; consumes Grand Impact Ready. |
+| Grand Impact | 37006 | ✅ | +3 W/+3 B; consumes Grand Impact Ready; leaves Dualcast. |
 | Prefulgence | 37007 | ✅ | Consumes Prefulgence Ready. |
 | Enchanted Riposte | 7527 | ✅ | −20 W/−20 B via cost path (free under Magicked Swordplay); +1 Mana Stack. |
 | Enchanted Zwerchhau | 7528 | ✅ | −15 W/−15 B (free under Magicked Swordplay); +1 Mana Stack. |
@@ -53,11 +53,12 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 ## Traits
 | Trait | Status | Note |
 |-------|:------:|------|
-| Dualcast | ✅ | Buff granted on cast completion; consumed by any non-ability action (Acceleration-reduced casts excepted). The next spell is made instant by answering the client's cast-time query. |
+| Dualcast | ✅ | The PvE status 1249, granted on cast completion; consumed by any non-ability action except an Acceleration-reduced cast and Grand Impact. |
 
 ## Role actions
 Addle, Sleep, Lucid Dreaming, Surecast — ➖. Swiftcast ✅ (167 → next spell instant; priority Acceleration → Dualcast → Swiftcast).
 
-## Not simulated
-- **Unbalanced mana** — White/Black clamp independently; the |White − Black| > 30 penalty (lower colour generates at half rate) and crystal recolour are unmodelled (`// TODO`).
-- **Conditional proc guarantees** — procs roll their flat chance (Verthunder III/Veraero III/Impact 50%, Verflare/Verholy 20%) even where the game guarantees 100%: while Acceleration is up, and (for Verflare/Verholy) when the opposite mana colour is higher.
+## Not simulated / unverified
+- Mana imbalance: more than 30 apart before the gain, the lower colour gains half, rounded down (boundary and rounding unverified).
+- The combo marker after the enchanted melee, and Manafication cancelling a combo, are left to the shared combo code.
+- Corps-a-corps / Displacement / Engagement movement is not modelled.

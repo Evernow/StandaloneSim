@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Implementations.Pointers;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions.Jobs;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
@@ -15,7 +16,7 @@ namespace AnoMech.Core.UserActions;
 // client-side, filling in the server responses the sim firewall blocks. Handlers run only
 // while Enabled, unless they declare RunsWhenDisabled, or RunsWhenDisabledFor the action at hand.
 // Nothing in the engine depends on it.
-public sealed unsafe class UserActions : IUserActions
+public sealed class UserActions : IUserActions
 {
     private readonly ILocalPlayerInput hooks;
 
@@ -24,29 +25,50 @@ public sealed unsafe class UserActions : IUserActions
     // when it starts). In order: ResetHandler first so every other handler's OnScenarioStart lands on
     // the reset; CastTimeHandler before JobActionHandler, which clears the statuses it checks; and
     // JobActionHandler and the state handlers before ActionEffectHandler so their combo-gated logic reads the
-    // pre-advance combo state.
-    private readonly List<IUserActionHandler> handlers =
-    [
-        new ResetHandler(),
-        new CastTimeHandler(),
-        new JobActionHandler(),
-        new EnemyHitHandler(),
-        new LimitBreakHandler(),
-        new SamuraiStateHandler(),
-        new BlackMageStateHandler(),
-        new SummonerStateHandler(),
-        new AstrologianStateHandler(),
-        new MonkStateHandler(),
-        new PictomancerStateHandler(),
-        new DancerStateHandler(),
-        new ViperStateHandler(),
-        new NinjaStateHandler(),
-        new BardStateHandler(),
-        new ActionEffectHandler(),
-        new TimedGaugeHandler(),
-        new CastInterruptHandler(),
-        new AutoAttackHandler(),
-    ];
+    // pre-advance combo state; its Reader before them all, for the combo role they may spend.
+    private readonly List<IUserActionHandler> handlers = Handlers();
+
+    internal PeriodicTicks Periodic { get; }
+
+    private static List<IUserActionHandler> Handlers()
+    {
+        var actionEffects = new ActionEffectHandler();
+        return
+        [
+            new ResetHandler(),
+            actionEffects.Reader,
+            new CastTimeHandler(),
+            new ManaHandler(),
+            new WhiteMageStateHandler(),
+            new ScholarStateHandler(),
+            new JobActionHandler(),
+            new EnemyHitHandler(),
+            new LimitBreakHandler(),
+            new SamuraiStateHandler(),
+            new BlackMageStateHandler(),
+            new SummonerStateHandler(),
+            new AstrologianStateHandler(),
+            new SageStateHandler(),
+            new MonkStateHandler(),
+            new DragoonStateHandler(),
+            new PictomancerStateHandler(),
+            new DancerStateHandler(),
+            new ViperStateHandler(),
+            new ReaperStateHandler(),
+            new NinjaStateHandler(),
+            new BardStateHandler(),
+            new MachinistStateHandler(),
+            new PaladinStateHandler(),
+            new DarkKnightStateHandler(),
+            new GunbreakerStateHandler(),
+            actionEffects,
+            new PeriodicTicks(),
+            new TimedGaugeHandler(),
+            new CastInterruptHandler(),
+            new AutoAttackHandler(),
+            new PetHandler(),
+        ];
+    }
 
     // A hard cast whose effects are deferred until it completes.
     private bool pendingResolve;
@@ -80,10 +102,12 @@ public sealed unsafe class UserActions : IUserActions
     public UserActions(ILocalPlayerInput hooks)
     {
         this.hooks = hooks;
+        Periodic = handlers.OfType<PeriodicTicks>().Single();
         hooks.ActionExecuted += OnActionExecuted;
         hooks.AdjustActionId = AdjustActionId;
         hooks.AdjustCastTime = AdjustCastTime;
         hooks.AdjustActionStatus = AdjustActionStatus;
+        hooks.StatusOffRequested += OnStatusOff;
         // The server shows a swing to the party as it would any action.
         foreach (var autoAttacks in handlers.OfType<AutoAttackHandler>())
             autoAttacks.Swung += (actionId, targetId) => Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, ActionType.Action, actionId, targetId));
@@ -110,8 +134,7 @@ public sealed unsafe class UserActions : IUserActions
     public void OnSessionStart()
     {
         // The lift rewinds the sequence to here, so a number the last session processed comes again.
-        var am = ActionManager.Instance();
-        if (am != null) processedSeq = am->LastUsedActionSequence;
+        processedSeq = Natives.PlayerActionState.LastActionSequence;
         gaugeSnapshot = JobGaugeEdit.Capture();
     }
 
@@ -134,18 +157,23 @@ public sealed unsafe class UserActions : IUserActions
     private void OnActionExecuted(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
     {
         if (!SimActive) return;
-        var am = ActionManager.Instance();
-        if (am == null) return;
-        var seq = am->LastUsedActionSequence;
+        // A pet command is no action of the player's: no sequence, cast or effect of its own.
+        if (actionType == ActionType.PetAction)
+        {
+            // A multiplayer peer's pets are the host's: it relays the command there.
+            Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, actionType, actionId, 0xE0000000, Location: location));
+            foreach (var handler in handlers.OfType<PetHandler>()) if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, 0, location);
+            return;
+        }
+        var seq = Natives.PlayerActionState.LastActionSequence;
         if (seq == processedSeq) return; // queued press / re-entrant fire — already handled
         processedSeq = seq;
 
         // Effects resolve when the cast finishes. Instant (or made instant) → now; a real cast bar
         // this action started → deferred to completion (see ResolvePendingCast). The ActionId match
         // keeps oGCDs woven during another cast from being mistaken for a hard cast.
-        var bc = (BattleChara*)(Plugin.ObjectTable.LocalPlayer?.Address ?? 0);
-        bool hardCast = bc != null && bc->CastInfo.IsCasting && bc->CastInfo.TotalCastTime > 0.1f
-                        && bc->CastInfo.ActionId == actionId;
+        var self = Natives.PlayerActionState.Self;
+        bool hardCast = self.Exists && self.IsCasting && self.TotalCastTime > 0.1f && self.CastActionId == actionId;
         if (hardCast)
         {
             pendingResolve = true;
@@ -153,15 +181,16 @@ public sealed unsafe class UserActions : IUserActions
             pendingAction = actionId;
             pendingTarget = targetId;
             pendingLocation = location;
-            pendingTotal = bc->CastInfo.TotalCastTime;
-            pendingMax = bc->CastInfo.CurrentCastTime;
+            pendingTotal = self.TotalCastTime;
+            pendingMax = self.CurrentCastTime;
             Acted?.Invoke(new PlayerAction(PlayerActionStep.CastStarted, actionType, actionId, targetId, pendingTotal, location));
             foreach (var handler in handlers) if (Runs(handler, actionType, actionId)) handler.OnCastStart(actionType, actionId);
         }
         else
         {
             Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, actionType, actionId, targetId, Location: location));
-            foreach (var handler in handlers) if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, targetId, location);
+            using (BeginResult(actionType, actionId, targetId))
+                foreach (var handler in handlers) if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, targetId, location);
         }
     }
 
@@ -169,23 +198,23 @@ public sealed unsafe class UserActions : IUserActions
     private void ResolvePendingCast()
     {
         if (!pendingResolve) return;
-        var bc = (BattleChara*)(Plugin.ObjectTable.LocalPlayer?.Address ?? 0);
-        if (bc == null) { pendingResolve = false; return; }
+        var self = Natives.PlayerActionState.Self;
+        if (!self.Exists) { pendingResolve = false; return; }
 
-        if (bc->CastInfo.IsCasting && bc->CastInfo.ActionId == pendingAction)
+        if (self.IsCasting && self.CastActionId == pendingAction)
         {
-            if (bc->CastInfo.CurrentCastTime > pendingMax) pendingMax = bc->CastInfo.CurrentCastTime;
+            if (self.CurrentCastTime > pendingMax) pendingMax = self.CurrentCastTime;
             return;
         }
 
         // Cast ended: apply only if it reached the slidecast window, which an interrupt never does.
         if (pendingMax >= pendingTotal - Plugin.Config.CastInterruptThreshold)
         {
-            var am = ActionManager.Instance();
-            if (am != null) processedSeq = am->LastUsedActionSequence; // dedup any re-entrant combo fire during dispatch
+            processedSeq = Natives.PlayerActionState.LastActionSequence; // dedup any re-entrant combo fire during dispatch
             Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, pendingType, pendingAction, pendingTarget, Location: pendingLocation));
-            foreach (var handler in handlers)
-                if (Runs(handler, pendingType, pendingAction)) handler.OnAction(pendingType, pendingAction, pendingTarget, pendingLocation);
+            using (BeginResult(pendingType, pendingAction, pendingTarget))
+                foreach (var handler in handlers)
+                    if (Runs(handler, pendingType, pendingAction)) handler.OnAction(pendingType, pendingAction, pendingTarget, pendingLocation);
         }
         else
         {
@@ -196,9 +225,17 @@ public sealed unsafe class UserActions : IUserActions
         pendingMax = 0;
     }
 
+    // The press's result collects what its handlers do, for the ActionEffect ActionEffectHandler sends;
+    // none when that handler won't run, so the gains are announced as before.
+    private ActionResult? BeginResult(ActionType actionType, uint actionId, ulong targetId)
+        => actionType == ActionType.Action && Plugin.Game?.Player is { } player && handlers.OfType<ActionEffectHandler>().Any(h => Runs(h, actionType, actionId))
+            ? ActionResult.Begin(player, actionId, targetId)
+            : null;
+
     public void Dispose()
     {
         hooks.ActionExecuted -= OnActionExecuted;
+        hooks.StatusOffRequested -= OnStatusOff;
         hooks.AdjustActionId = null;
         hooks.AdjustCastTime = null;
         hooks.AdjustActionStatus = null;
@@ -221,11 +258,29 @@ public sealed unsafe class UserActions : IUserActions
         return null;
     }
 
-    private uint? AdjustActionStatus(ActionType actionType, uint actionId, bool checkRecast)
+    private uint? AdjustActionStatus(ActionType actionType, uint actionId, bool checkRecast, uint native)
     {
         if (!SimActive) return null;
         foreach (var handler in handlers)
-            if (Runs(handler) && handler.AdjustActionStatus(actionType, actionId, checkRecast) is { } adjusted) return adjusted;
+            if (Runs(handler) && handler.AdjustActionStatus(actionType, actionId, checkRecast, native) is { } adjusted) return adjusted;
         return null;
     }
+
+    // The server ends a status the player may click off once the client asks; the client checked it
+    // is theirs to end (the Status sheet's CanStatusOff) before asking.
+    private void OnStatusOff(uint statusId, uint sourceId)
+    {
+        if (!SimActive || Plugin.Game?.Player is not { } player) return;
+        EndStatus(player, statusId, sourceId);
+    }
+
+    // The one the client named: by id, and by the applier it shows unless that is none.
+    internal static void EndStatus(SimCharacter holder, uint statusId, uint sourceId)
+    {
+        var status = holder.ActiveStatuses.FirstOrDefault(s => s.StatusId == statusId && !s.Hidden
+            && (sourceId == InvalidEntityId || (s.ShownSource ?? s.SourceObject).ObjectId == sourceId));
+        if (status != null) holder.RemoveStatus(status.StatusId, sourceObject: status.SourceObject);
+    }
+
+    internal const uint InvalidEntityId = 0xE0000000;
 }

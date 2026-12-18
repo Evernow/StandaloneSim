@@ -57,7 +57,7 @@ public class UltimatePredationAi : IScenarioAi<UltimatePredationState>
         ai.Move(43.25f, EruptionBaits4, jitter: 0.25f);
         ai.Move(45.35f, () => AiMove.All(new(0, -8.9f)), jitter: 0.25f);
         ai.Move(54f, () => AiMove.All(new(0, -18)), jitter: 0.25f);
-        ai.Move(55.6f, LandslidesDodge, jitter: 0.125f);
+        ai.MoveOnceShown(55.6f, UltimaLandslideLinesShown, LandslidesDodge, jitter: 0.125f);
         ai.Move(58.4f, () => AiMove.All(new(0, -18)), jitter: 0.25f);
         ai.Move(60f, PartySplit, jitter: 0.25f);
         ai.Move(73.5f, PartySplitFeatherRain, jitter: 0.5f);
@@ -278,6 +278,9 @@ public class UltimatePredationAi : IScenarioAi<UltimatePredationState>
             new(13, -8.5f) // R2
             ).NaturalOrder();
     }
+
+    private bool UltimaLandslideLinesShown()
+        => world.Children.OfType<SimEnemy>().Any(e => e.IsCasting && e.CastActionId == ActionId.LandslideLineUltima);
 
     private IAiMove LandslidesDodge()
     {

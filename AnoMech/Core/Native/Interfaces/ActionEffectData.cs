@@ -31,6 +31,13 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
 {
     private const byte DodgeType = 0x01;
     private const byte DamageType = 0x03;
+    private const byte HealType = 0x04;
+    private const byte MpGainType = 0x0B;
+    private const byte StatusGainSourceType = 0x0F;
+    private const byte FullResistStatusType = 0x37;
+    // Damage Param0 bits; a heal's crit is its Param1 bit.
+    private const byte CritFlag = 0x20;
+    private const byte DirectHitFlag = 0x40;
     private const byte StatusGainType = 0x0E;
     private const byte StatusLossType = 0x10;
     private const byte StatusRefreshType = 0x14;
@@ -49,6 +56,26 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
     public static ActionEffectEntry Damage(uint amount, byte attackType, byte aspect) => new(
         DamageType, 0, (byte)(aspect << 4 | (attackType & 0x0F)),
         0, (byte)(amount >> 16), amount > ushort.MaxValue ? LargeValueFlag : (byte)0, (ushort)amount);
+
+    // A player's hit: crit / direct hit in Param0, the log's bonus % (positional, combo) in Param2.
+    public static ActionEffectEntry Damage(uint amount, byte attackType, byte aspect, bool crit, bool directHit, sbyte bonusPercent = 0) => new(
+        DamageType, (byte)((crit ? CritFlag : 0) | (directHit ? DirectHitFlag : 0)), (byte)(aspect << 4 | (attackType & 0x0F)),
+        (byte)bonusPercent, (byte)(amount >> 16), amount > ushort.MaxValue ? LargeValueFlag : (byte)0, (ushort)amount);
+
+    // Heals never direct-hit. atSource: a lifesteal, in the enemy's list.
+    public static ActionEffectEntry Heal(uint amount, bool crit, bool atSource = false) => new(
+        HealType, 0, crit ? CritFlag : (byte)0, 0, (byte)(amount >> 16),
+        (byte)((amount > ushort.MaxValue ? LargeValueFlag : 0) | (atSource ? AtSourceFlag : 0)), (ushort)amount);
+
+    // In the caster's own list, at source (retail Kerachole).
+    public static ActionEffectEntry MpGain(uint amount) => new(MpGainType, 0, 0, 0, 0, AtSourceFlag, (ushort)amount);
+
+    // StatusGain's layout, for the caster's own gain riding on the list of whoever the action hit.
+    public static ActionEffectEntry StatusGainSource(ushort statusId, ushort param = 0, int amplitude = 0)
+        => new(StatusGainSourceType, (byte)amplitude, 0, (byte)param, 0, AtSourceFlag, statusId);
+
+    // The status was resisted outright (2 = stun on an immune target); Wrath blacklists it.
+    public static ActionEffectEntry FullResistStatus(ushort statusId) => new(FullResistStatusType, 0, 0, 0, 0, 0, statusId);
 
     public static ActionEffectEntry Dodge() => new(DodgeType, 0, 0, 0, 0, 0, 0);
 
@@ -81,7 +108,7 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
     public static ActionEffectEntry Knockback(uint knockbackRow) => new(KnockbackType, 0, 0, 0, 0, 0, (ushort)knockbackRow);
 
     // Retail ends every target's list of an enemy action with it. On the local player's own action it
-    // sets ActionManager.Combo, as a combo starter or, with comboContinuation, the next step.
-    public static ActionEffectEntry ActionMarker(uint actionId, bool comboContinuation = false)
-        => new(ActionMarkerType, comboContinuation ? (byte)1 : (byte)0, 0, 0, 0, AtSourceFlag, (ushort)actionId);
+    // sets ActionManager.Combo to the value, starter or later step alike: the client reads only the
+    // value and the source flag, and retail sends params 0-3 as zero.
+    public static ActionEffectEntry ActionMarker(uint actionId) => new(ActionMarkerType, 0, 0, 0, 0, AtSourceFlag, (ushort)actionId);
 }

@@ -25,7 +25,16 @@ public sealed partial class MultiplayerManager
     // them on that player's seat, as the host shows them there.
     private void OnActed(PlayerAction action)
     {
-        if (!running || action.ActionType != ActionType.Action || MyClaimedRole is not { } seat) return;
+        if (!running || MyClaimedRole is not { } seat) return;
+        // A pet command: the host's own pets take the host's at once (PetHandler); a peer's go to the host.
+        if (action.ActionType == ActionType.PetAction)
+        {
+            if (!IsHost && peerRunStarted)
+                _ = Send(new ActedMessage(MyPeerId, action.Step, action.ActionType, action.ActionId, NoTargetId, 0f,
+                    action.Location?.X, action.Location?.Y, action.Location?.Z));
+            return;
+        }
+        if (action.ActionType != ActionType.Action) return;
         if (IsHost)
         {
             if (hostScenarioStarted) ShowAction(seat, action.Step, action.ActionId, ObjectIdOf(action.TargetId), action.CastSeconds, action.Location);
@@ -40,6 +49,11 @@ public sealed partial class MultiplayerManager
     private void OnPeerActed(ActedMessage acted)
     {
         if (Session.RoleOf(acted.PeerId) is not { } seat || !running || !hostScenarioStarted) return;
+        if (acted.ActionType == ActionType.PetAction)
+        {
+            OnPeerPetCommand(seat, acted);
+            return;
+        }
         if (!Enum.IsDefined(acted.Step) || acted.ActionType != ActionType.Action || !SimAssets.AllowAction(acted.ActionId, "a player's action")) return;
         var location = Natives.Data.Action(acted.ActionId)?.TargetArea == true
             ? NetGuard.TryPosition(acted.LocationX, acted.LocationY, acted.LocationZ)
@@ -47,6 +61,19 @@ public sealed partial class MultiplayerManager
         ShowAction(seat, acted.Step, acted.ActionId, HostObjectOf(acted.Target), NetGuard.Clamp(acted.CastSeconds, 0f, NetGuard.MaxPlayerCastSeconds), location);
         if (acted.Step != PlayerActionStep.Interrupted && LimitBreakHandler.IsLimitBreak(acted.ActionId))
             OnPeerLimitBreak(seat, acted.Step, acted.ActionId, acted.Target, location);
+        // The host spawns every pet: the seat's press is its pet's cue here.
+        if (acted.Step == PlayerActionStep.Resolved && Plugin.Game.World.Party.Get(seat) is { } member)
+            Plugin.Game.World.Party.Pets.OwnerAction(member, acted.ActionId, (ulong)(HostObjectOf(acted.Target) ?? member.GameObjectId));
+    }
+
+    // PetAction rows 1-8 (Away, Heel, Place, Stay, Guard, Steady, Sic, Obey): the seat's own pet's
+    // orders, Place's at its ground point.
+    private const uint FirstPetCommand = 1, LastPetCommand = 8;
+
+    private void OnPeerPetCommand(PartyRole seat, ActedMessage acted)
+    {
+        if (acted.ActionId is < FirstPetCommand or > LastPetCommand || Plugin.Game.World.Party.Get(seat) is not { } member) return;
+        Plugin.Game.World.Party.Pets.Command(member, acted.ActionId, NetGuard.TryPosition(acted.LocationX, acted.LocationY, acted.LocationZ));
     }
 
     // As the server shows a seat's own action to the party: its cast bar, the cast's cancel, the

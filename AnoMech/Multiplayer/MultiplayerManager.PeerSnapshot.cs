@@ -56,15 +56,6 @@ public sealed partial class MultiplayerManager
         pendingSelfPoseSend = Send(pose);
     }
 
-    public void ReportAppliedEnemyStatus(IReadOnlyList<SimEnemy> enemies, ushort statusId, float duration, ushort param)
-    {
-        if (IsHost || relay is not { IsConnected: true } || replay is null || enemies.Count == 0) return;
-        var hostIds = enemies.Select(replay.HostActorOf).Where(id => id != PacketActor.None).ToList();
-        if (hostIds.Count == 0) return;
-        DiagnosticLog.Info($"[Multiplayer] Peer: reporting applied status {statusId} on the host's enemies [{string.Join(",", hostIds.Select(id => $"0x{id:X}"))}].");
-        _ = Send(new PeerAppliedEnemyStatusMessage(MyPeerId, hostIds, statusId, duration, param));
-    }
-
     public void ReportAppliedRoleStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, ushort param)
     {
         if (IsHost || relay is not { IsConnected: true } || roles.Count == 0) return;
@@ -169,6 +160,7 @@ public sealed partial class MultiplayerManager
         replay.MirrorStatuses = scenario is IMultiplayerReplayable { MirrorsHostStatuses: true };
         earlyPackets.Clear();
         reportedAttacks.Clear();
+        reportedStatuses.Clear();
         peerEnteredInstance = false;
         peerRunStarted = false;
         peerEntryQueued = true;

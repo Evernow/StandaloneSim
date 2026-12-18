@@ -12,10 +12,9 @@ internal enum ComboRole { None, Starter, Continuation }
 // combo (ActionEffectHandler) must query before firing. Combo routes (Gnashing Fang etc.) use
 // a separate system and aren't covered.
 //
-// All id comparisons go through GetAdjustedActionId: an action that upgrades with level
-// (Hakaze->Gyofu, Split Shot->Heated Split Shot) is pressed as the upgraded id, but the
-// sheet records combos against the base id — adjusting both sides makes them match
-// regardless of which form the game stored, so upgraded chains combo like any other.
+// An action that upgrades with level or a proc (Hakaze->Gyofu, True Thrust->Raiden Thrust) is pressed
+// as its form, but the sheet records combos against the base id: ComboForms maps each form back. The
+// client's GetAdjustedActionId can't answer this, as a combo plugin's hook replaces what it returns.
 internal static class PlayerCombo
 {
     // Actions that are the prerequisite of some action's combo — i.e. combo starters
@@ -25,34 +24,39 @@ internal static class PlayerCombo
 
     private static HashSet<uint> BuildStarters()
     {
-        var set = new HashSet<uint>();
-        foreach (var row in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>())
-        {
-            var prereq = row.ActionCombo.RowId;
-            if (prereq != 0) set.Add(prereq);
-        }
-        return set;
+        return [.. Natives.Data.ComboPrerequisites()];
     }
 
     // Actions the sheet doesn't chain but the game combos as another: RDM's enchanted melee, whose swap
-    // is gone by the time the press resolves, having spent the mana it read, and Verholy, which leads
-    // into Scorch as Verflare does though the sheet names only Verflare.
+    // is gone by the time the press resolves, having spent the mana it read; Verholy, which leads
+    // into Scorch as Verflare does though the sheet names only Verflare; and the level and proc forms.
     private static readonly Dictionary<uint, uint> ComboForms = new()
     {
         [7527] = 7504, [45960] = 7504, // Enchanted Riposte
         [7528] = 7512, [45961] = 7512, // Enchanted Zwerchhau
         [7529] = 7516, [45962] = 7516, // Enchanted Redoublement
         [7526] = 7525,                 // Verholy
+        [7411] = 2866, [7412] = 2868,  // Heated Split Shot, Heated Slug Shot
+        [16479] = 75, [36954] = 78, [25771] = 84,   // Raiden Thrust, Lance Barrage, Heavens' Thrust
+        [36955] = 87, [25772] = 88, [25770] = 86,   // Spiral Blow, Chaotic Spring, Draconian Fury
+        [36963] = 7477, [25780] = 7483,             // Gyofu, Fuko
+        [34607] = 34606, [34615] = 34614,           // Reaving Fangs, Reaving Maw
+    };
+
+    // A second step a continuation follows, which the sheet's single ActionCombo can't name.
+    private static readonly Dictionary<uint, uint> AlsoFollows = new()
+    {
+        [36952] = 3556,   // Drakesbane after Wheeling Thrust
+        // Viper's third step follows either second step; its venom picks which one the button becomes.
+        [34610] = 34609, [34611] = 34609,   // Flanksting Strike, Flanksbane Fang after Swiftskin's Sting
+        [34612] = 34608, [34613] = 34608,   // Hindsting Strike, Hindsbane Fang after Hunter's Sting
+        [34618] = 34617, [34619] = 34617,   // Jagged Maw, Bloodied Maw after Swiftskin's Bite
     };
 
     private static uint ComboId(uint actionId) => ComboForms.GetValueOrDefault(actionId, actionId);
 
     // The action `actionId` combos from (0 = it isn't a continuation).
-    private static uint PrerequisiteOf(uint actionId)
-    {
-        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Action>();
-        return sheet.TryGetRow(actionId, out var row) ? row.ActionCombo.RowId : 0;
-    }
+    private static uint PrerequisiteOf(uint actionId) => Natives.Data.Action(actionId)?.ActionCombo ?? 0;
 
     // Classifies how using `actionId` now participates in a linear combo: Continuation
     // (correctly follows the active combo, so it gets its bonus), Starter (begins one),
@@ -61,23 +65,26 @@ internal static class PlayerCombo
     {
         var player = Natives.PlayerActionState;
         actionId = ComboId(actionId);
+        // A route (Gnashing Fang, the Confiteor blades, Viper's coils) runs beside the linear combo,
+        // which it keeps: its steps are on the gauge, and no marker of theirs may overwrite the combo.
+        if (Natives.Data.Action(actionId) is { PreservesCombo: true }) return ComboRole.None;
         var prereq = PrerequisiteOf(actionId);
         if (prereq != 0)
-            return player.ComboTimer > 0f && Same(player, player.ComboAction, prereq)
+            return WaivesPrerequisites() || player.ComboTimer > 0f && (Same(player.ComboAction, prereq) || AlsoFollows.TryGetValue(actionId, out var also) && Same(player.ComboAction, also))
                 ? ComboRole.Continuation : ComboRole.None;
 
-        if (Starters.Contains(actionId)) return ComboRole.Starter;
-        var adjusted = player.AdjustedActionId(actionId);
-        foreach (var starter in Starters)
-            if (player.AdjustedActionId(starter) == adjusted) return ComboRole.Starter;
-        return ComboRole.None;
+        return Starters.Contains(actionId) ? ComboRole.Starter : ComboRole.None;
     }
 
     // True while using `actionId` correctly continues the active combo (gets its bonus).
-    public static bool IsActiveContinuation(uint actionId)
-        => Natives.PlayerActionState.ComboTimer > 0f && RoleOf(actionId) == ComboRole.Continuation;
+    public static bool IsActiveContinuation(uint actionId) => RoleOf(actionId) == ComboRole.Continuation;
 
-    // Whether two action ids denote the same action once level upgrades are applied.
-    private static bool Same(IPlayerActionState player, uint a, uint b)
-        => ComboId(a) == ComboId(b) || player.AdjustedActionId(a) == player.AdjustedActionId(b);
+    // Meikyo Shisui: every step counts as a combo hit without its prerequisite, so the client's combo
+    // moves to it as after the step before.
+    private const ushort MeikyoShisui = 1233;
+
+    private static bool WaivesPrerequisites() => Plugin.Game?.Player?.HasStatus(MeikyoShisui) ?? false;
+
+    // Whether two action ids denote the same combo step once forms are mapped back.
+    private static bool Same(uint a, uint b) => ComboId(a) == ComboId(b);
 }

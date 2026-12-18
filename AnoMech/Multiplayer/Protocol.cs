@@ -100,7 +100,8 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(UwuP3TitanGaolsAiReplayStateMessage), "uwuP3TitanGaolsAiReplayState")]
 [JsonDerivedType(typeof(UltimateAnnihilationAiReplayStateMessage), "ultimateAnnihilationAiReplayState")]
 [JsonDerivedType(typeof(UltimateAnnihilationHazardsUpdateMessage), "ultimateAnnihilationHazardsUpdate")]
-[JsonDerivedType(typeof(PeerAppliedEnemyStatusMessage), "peerAppliedEnemyStatus")]
+// Under its first name, which deployed relays pass from a peer (RelayWire.PeerMessageTypes).
+[JsonDerivedType(typeof(PeerAppliedStatusMessage), "peerAppliedEnemyStatus")]
 [JsonDerivedType(typeof(PeerAppliedRoleStatusMessage), "peerAppliedRoleStatus")]
 [JsonDerivedType(typeof(PeerDispelledMessage), "peerDispelled")]
 [JsonDerivedType(typeof(PeerProvokedEnemyMessage), "peerProvokedEnemy")]
@@ -493,9 +494,15 @@ public sealed record FruP5FulgentBladeAiReplayStateMessage(int PositionIndex, in
 // The subset FruP5ParadiseRegainedAi reads.
 public sealed record FruP5ParadiseRegainedAiReplayStateMessage(int Rotation, bool DarkFirst) : MpMessage, IScenarioReplayStateMessage;
 
-// Peer -> host: an enemy debuff (Reprisal) applied locally; the peer's enemy doppels
-// are cosmetic, so this is how the host's enemy gets the debuff. Enemies by host entity id.
-public sealed record PeerAppliedEnemyStatusMessage(Guid PeerId, List<uint> Enemies, ushort StatusId, float Duration, ushort Param = 0) : MpMessage, IPeerMessage;
+// Peer -> host: a status this player's own press put on one of the host's enemies, or a heal over
+// time on a seat, new or refreshed. The host holds every client's copy of them; Periodic carries
+// what its ticks take from the press. Target names an actor as a GamePacket does; Param is the
+// status's whole param (its stacks).
+public sealed record PeerAppliedStatusMessage(Guid PeerId, uint Target, ushort StatusId, float Duration, ushort Param, PeriodicNumbers? Periodic = null)
+    : MpMessage, IPeerMessage;
+
+// PeriodicTicks.Snapshot's numbers; Crit is the crit stat its crit damage scales with.
+public sealed record PeriodicNumbers(bool Heal, long Base, int Level, int Crit, float CritRate, float DirectHitRate, double Multiplier);
 
 // Party counterpart, the peer's own role included: a peer's presses land only on its own
 // client, and the host decides who lives from the statuses on its own copies.
@@ -511,8 +518,9 @@ public sealed record PeerProvokedEnemyMessage(Guid PeerId, List<uint> Enemies) :
 public sealed record PeerAttackedEnemyMessage(Guid PeerId, uint Enemy) : MpMessage, IPeerMessage;
 
 // Peer -> host: statuses the peer's own press took off its own role (a dispel), which the host's
-// copy would otherwise keep counting.
-public sealed record PeerClearedRoleStatusMessage(Guid PeerId, List<ushort> StatusIds) : MpMessage, IPeerMessage;
+// copy would otherwise keep counting; or, StatusOff, the one it ended itself (/statusoff), whose
+// applier Source names as a GamePacket names an actor, PacketActor.None for any.
+public sealed record PeerClearedRoleStatusMessage(Guid PeerId, List<ushort> StatusIds, bool StatusOff = false, uint Source = 0) : MpMessage, IPeerMessage;
 
 // Peer -> host: a step of this player's own action (IUserActions.Acted), which the host shows on
 // the peer's seat for the rest of the party. Target names an actor as a GamePacket does; Location

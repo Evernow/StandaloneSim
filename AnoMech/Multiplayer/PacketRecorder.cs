@@ -15,7 +15,8 @@ namespace AnoMech.Multiplayer;
 // Host: what its sim sends its own game client, recorded as it goes out so every peer can play it
 // on its own. Installed over Natives for the multiplayer stay; every call reaches the real client
 // first. Recording starts with the first run: the zone-in each client makes for itself (zone,
-// spawn wall, first phase, party seating) is not the host's to send.
+// spawn wall, first phase, party seating) is not the host's to send. The seating's walk-in pets are
+// the exception: the server's, sent every client with the zone-in (ReachEveryClient).
 internal sealed class PacketRecorder
 {
     private const uint NoTarget = 0xE0000000;
@@ -37,6 +38,7 @@ internal sealed class PacketRecorder
     private readonly HashSet<uint> unruled = [];
     private readonly RecordingBattleChara localPlayer;
     private PartyRole? shownBy;
+    private bool everyClient, seatsTagged;
 
     public bool Recording { get; set; }
     public bool HasPending => pending.Count > 0;
@@ -85,6 +87,7 @@ internal sealed class PacketRecorder
     public void TagSeats(SimParty party)
     {
         seats.Clear();
+        seatsTagged = true;
         foreach (var role in Enum.GetValues<PartyRole>())
         {
             var member = party.Get(role);
@@ -114,7 +117,7 @@ internal sealed class PacketRecorder
 
     private void Add(GamePacket packet, uint actor = PacketActor.None)
     {
-        if (Recording) pending.Add(shownBy is { } seat && actor == PacketActor.Seat(seat) ? packet with { ShownBy = seat } : packet);
+        if (Records(actor)) pending.Add(shownBy is { } seat && actor == PacketActor.Seat(seat) ? packet with { ShownBy = seat } : packet);
     }
 
     // What `show` sends that seat's own character is its player's own action, which its client
@@ -126,6 +129,17 @@ internal sealed class PacketRecorder
         try { show(); }
         finally { shownBy = null; }
     }
+
+    // Before the run, what `show` sends and the actors it spawns from then on.
+    public void ReachEveryClient(Action show)
+    {
+        var outer = everyClient;
+        everyClient = true;
+        try { show(); }
+        finally { everyClient = outer; }
+    }
+
+    private bool Records(uint actor) => Recording || everyClient || (PacketActor.IsSpawned(actor) && spawned.Contains(actor));
 
     private bool AlreadyShown(RecordingBattleChara proxy)
         => shownBy is { } seat && ReferenceEquals(proxy, localPlayer) && seats.TryGetValue(proxy, out var own) && own.Role == seat;
@@ -140,7 +154,7 @@ internal sealed class PacketRecorder
     {
         actor = PacketActor.None;
         ownerOnly = false;
-        if (!Recording) return false;
+        if (!Records(proxy.EntityId)) return false;
         if (seats.TryGetValue(proxy, out var seat))
         {
             switch (seat.Kind)
@@ -220,8 +234,16 @@ internal sealed class PacketRecorder
         if (!proxy.Exists || !TryAddress(proxy, rule.Delivery, out var actor, out var ownerOnly)) return;
         if (category == SetTetherCategory) SimAssets.WarnIfUnknown(SimAssetKind.Tether, args[1], "tether");
         var (sent, index, argActor) = WithEntityArg(args, rule.ActorArg);
+        if (rule.BuddyOwner) sent[BuddyOwnerArg] = sent[BuddyMineArg] = 0;
         Add(new ControlPacket(actor, category, sent, index, argActor, ownerOnly), actor);
     }
+
+    internal const int BuddyOwnerArg = 0, BuddyMineArg = 3;
+
+    // A control the client applies to itself whatever actor it names, for a seat other than the
+    // host's own player: that seat's client alone takes it.
+    private bool KeptOffHostClient(RecordingBattleChara proxy, uint category)
+        => PacketRules.Controls.GetValueOrDefault(category) is { ClientWide: true } && !ReferenceEquals(proxy, localPlayer);
 
     private void RecordControlTarget(IBattleCharaProxy proxy, uint category, GameObjectId target, uint[] args)
     {
@@ -266,15 +288,16 @@ internal sealed class PacketRecorder
     // would otherwise stay.
     private void RecordDespawn(uint entityId)
     {
-        if (!spawned.Remove(entityId)) return;
+        if (!spawned.Contains(entityId)) return;
+        Add(new DespawnPacket(entityId), entityId);
+        spawned.Remove(entityId);
         gone.Add(entityId);
-        Add(new DespawnPacket(entityId));
     }
 
     private IBattleCharaProxy? SpawnNpc(EnemySpawnConfig config, Placement placement, out uint entityId)
     {
         if (realCharas.SpawnBattleNpcFromPacket(config, placement, out entityId) is not { } chara) return null;
-        if (Recording)
+        if (Recording || everyClient)
         {
             SimAssets.WarnIfUnknown(SimAssetKind.BNpcBase, config.BNpcBaseId, "NPC spawn");
             SimAssets.WarnIfUnknown(SimAssetKind.ModelChara, config.ModelCharaId, "NPC spawn model");
@@ -283,7 +306,8 @@ internal sealed class PacketRecorder
             Add(new SpawnNpcPacket(entityId, config.BNpcBaseId, config.NameId, config.Level, config.Targetable, config.EnemyList,
                 config.Visibility, config.ModelCharaId, config.InitialModeAttributeFlags, config.DisplayFlags, config.Engaged, config.LayoutId,
                 config.IsHostile, placement.Position.X, placement.Position.Y, placement.Position.Z, placement.Rotation,
-                config.ModelState, config.ModelScale, config.Appearance, config.Statuses?.ToList(), config.AnimationState));
+                config.ModelState, config.ModelScale, config.Appearance, config.Statuses?.ToList(), config.AnimationState,
+                config.Pet is { } pet ? new PetSpawnPacket(ActorOf(pet.OwnerId), pet.ObjectType, pet.Behavior) : null));
         }
         return new RecordingBattleChara(chara, this, entityId);
     }
@@ -347,6 +371,10 @@ internal sealed class PacketRecorder
         public bool IsInCharacterManager(uint entityId) => recorder.realCharas.IsInCharacterManager(entityId);
 
         public void ReleaseSlot(int slot) => recorder.realCharas.ReleaseSlot(slot);
+
+        public bool SpawnsReachEveryClient => recorder.Recording || recorder.seatsTagged;
+
+        public void ReachEveryClient(Action show) => recorder.ReachEveryClient(show);
     }
 
     // spawnedEntityId: the spawn packet's, for a despawn before the actor arrived; 0 for the local
@@ -423,7 +451,8 @@ internal sealed class PacketRecorder
         public void ActorControl(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0, uint arg7 = 0, uint arg8 = 0)
         {
             recorder.RecordControl(this, category, [arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8]);
-            if (!recorder.AlreadyShown(this)) inner.ActorControl(category, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+            if (!recorder.AlreadyShown(this) && !recorder.KeptOffHostClient(this, category))
+                inner.ActorControl(category, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
         }
 
         public void ActorControlTarget(uint category, GameObjectId target, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0)

@@ -1,4 +1,5 @@
 using System;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Native.Implementations;
 
 namespace AnoMech.Core.UserActions;
@@ -13,7 +14,7 @@ internal sealed class ResetHandler : IUserActionHandler
 
     public void OnScenarioStart()
     {
-        RecastTimes.ClearAll();
+        Natives.PlayerActionState.ClearRecasts();
         ClearGauge();
         if (Plugin.Game?.Player is { } player) JobActions.ApplyStartingResources(player, rng);
     }

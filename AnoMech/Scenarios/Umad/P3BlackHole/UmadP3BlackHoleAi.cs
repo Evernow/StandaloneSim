@@ -87,7 +87,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder)
         world.Events.Add(66f, () => ReturnToMiddle(playerIndex: 4));
         world.Events.Add(69f, () => GrabTether(tetherIndex: 1, playerIndex: 1, intercept: 1f));
         world.Events.Add(71f, () => ReturnToMiddle(playerIndex: 0));
-        ai.Move(73.1f, DodgeEdictAndLookUpon);
+        ai.MoveOnceShown(73.1f, ChaosDamningEdictShown, DodgeEdictAndLookUpon);
         ai.Move(80f, StackCentre);
         world.Events.Add(82f, ResolveSecondThunder);
         // The first hit lands at 84.16.
@@ -327,6 +327,8 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder)
     // (rect 100x16 along the KefkaPosition[2] axis through center) snapshot only ~1.4s
     // apart — too tight to dodge in two hops. Hold one spot safe from both: behind the
     // edict boss and clear of the Look-Upon corridor.
+    private bool ChaosDamningEdictShown() => state.ScenarioObjects.Chaos is { IsCasting: true, CastActionId: ActionId.DamningEdict };
+
     private IAiMove DodgeEdictAndLookUpon()
     {
         var theta = state.KefkaPosition[2].RadiansFromNorth;

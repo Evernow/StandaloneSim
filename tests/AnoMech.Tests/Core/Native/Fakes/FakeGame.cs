@@ -15,6 +15,7 @@ internal sealed class FakeGame
     public FakeUserActions UserActions { get; } = new();
     public FakeLocalPlayerInput PlayerInput { get; }
     public FakePlayerConditions PlayerConditions { get; }
+    public FakePlayerActionState PlayerActionState { get; }
 
     private readonly FakeRsvFunctions rsv;
     private readonly DataminingGameData data;
@@ -24,7 +25,6 @@ internal sealed class FakeGame
     private readonly FakePartyHud partyHud = new();
     private readonly FakeHaterList haterList;
     private readonly FakeLimitBreakController limitBreak;
-    private readonly FakePlayerActionState playerActionState = new();
     private readonly FakeWaymarks waymarks;
     private readonly FakeBgm bgm;
 
@@ -35,6 +35,7 @@ internal sealed class FakeGame
         waymarks = new FakeWaymarks(Timeline);
         data = new DataminingGameData(rsv);
         BattleCharas = new FakeBattleCharas(Timeline);
+        PlayerActionState = new FakePlayerActionState(BattleCharas);
         EventObjects = new FakeEventObjects(Timeline);
         MapEffects = new FakeMapEffects(Timeline);
         Zone = new FakeZoneControl(BattleCharas.Player, Timeline);
@@ -73,7 +74,7 @@ internal sealed class FakeGame
         Natives.HaterList = haterList;
         Natives.PlayerConditions = PlayerConditions;
         Natives.LimitBreak = limitBreak;
-        Natives.PlayerActionState = playerActionState;
+        Natives.PlayerActionState = PlayerActionState;
         Natives.Waymarks = waymarks;
         Natives.Bgm = bgm;
         DalamudServices.Install(nameof(Plugin.Framework), Framework);

@@ -24,6 +24,7 @@ namespace AnoMech.Core.Native.Implementations;
 public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 {
     public event Action<ActionType, uint, ulong, Vector3?>? ActionExecuted;
+    public event Action<uint, uint>? StatusOffRequested;
 
     // --- Player activity signals (read by SimPlayer to drive Party.Player.IsMoving/IsActing) ---
     // The engine's own per-frame movement sample (the signal bossmod reads): input intent, not a
@@ -112,10 +113,13 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     private readonly Hook<ActionManager.Delegates.GetAdjustedActionId> adjustedActionIdHook;
     private readonly Hook<ActionManager.Delegates.GetAdjustedCastTime> adjustedCastTimeHook;
     private readonly Hook<ActionManager.Delegates.GetActionStatus> actionStatusHook;
+    private readonly Hook<StatusManager.Delegates.ExecuteStatusOff> statusOffHook;
+    private delegate bool ExecuteLocationCommandDelegate(int command, Vector3* position, int param1, int param2, int param3, int param4);
+    private readonly Hook<ExecuteLocationCommandDelegate> locationCommandHook;
 
     public Func<uint, uint?>? AdjustActionId { get; set; }
     public Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
-    public Func<ActionType, uint, bool, uint?>? AdjustActionStatus { get; set; }
+    public Func<ActionType, uint, bool, uint, uint?>? AdjustActionStatus { get; set; }
 
     public LocalPlayerInputHooks(IGameInteropProvider hook)
     {
@@ -135,6 +139,10 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
             ActionManager.Addresses.GetAdjustedCastTime.Value, AdjustedCastTimeDetour);
         actionStatusHook = hook.HookFromAddress<ActionManager.Delegates.GetActionStatus>(
             ActionManager.Addresses.GetActionStatus.Value, ActionStatusDetour);
+        statusOffHook = hook.HookFromAddress<StatusManager.Delegates.ExecuteStatusOff>(
+            StatusManager.Addresses.ExecuteStatusOff.Value, StatusOffDetour);
+        locationCommandHook = hook.HookFromAddress<ExecuteLocationCommandDelegate>(
+            (nint)FFXIVClientStructs.FFXIV.Client.Game.GameMain.MemberFunctionPointers.ExecuteLocationCommand, LocationCommandDetour);
 
         rmiWalkHook.Enable();
         updateHook.Enable();
@@ -144,6 +152,8 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         adjustedActionIdHook.Enable();
         adjustedCastTimeHook.Enable();
         actionStatusHook.Enable();
+        statusOffHook.Enable();
+        locationCommandHook.Enable();
     }
 
     public void Dispose()
@@ -156,6 +166,8 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         adjustedActionIdHook?.Dispose();
         adjustedCastTimeHook?.Dispose();
         actionStatusHook?.Dispose();
+        statusOffHook?.Dispose();
+        locationCommandHook?.Dispose();
     }
 
     // The three below run every frame for every hotbar slot: an override that throws must not take the
@@ -165,7 +177,9 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         var native = adjustedActionIdHook.Original(self, actionId);
         try
         {
-            return AdjustActionId?.Invoke(actionId) ?? native;
+            // On what the hooks inside ours made of the button, a combo plugin's replacement included, so
+            // ours refines theirs (Ten into its mudra) instead of overriding it, as the client's own swap would.
+            return AdjustActionId?.Invoke(native) ?? native;
         }
         catch (Exception e)
         {
@@ -191,16 +205,30 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     private uint ActionStatusDetour(ActionManager* self, ActionType actionType, uint actionId, ulong targetId, bool checkRecastActive, bool checkCastingActive, uint* outOptExtraInfo)
     {
         var native = actionStatusHook.Original(self, actionType, actionId, targetId, checkRecastActive, checkCastingActive, outOptExtraInfo);
-        if (native == 0) return native;
         try
         {
-            return AdjustActionStatus?.Invoke(actionType, actionId, checkRecastActive) ?? native;
+            return AdjustActionStatus?.Invoke(actionType, actionId, checkRecastActive, native) ?? native;
         }
         catch (Exception e)
         {
             Plugin.Log.Error($"[LocalPlayerInputHooks] AdjustActionStatus: {e.Message}");
             return native;
         }
+    }
+
+    // /statusoff and the status right-click both come here; true once the client sent the request.
+    private bool StatusOffDetour(uint statusId, uint sourceId)
+    {
+        var sent = statusOffHook.Original(statusId, sourceId);
+        try
+        {
+            if (sent) StatusOffRequested?.Invoke(statusId, sourceId);
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Error($"[LocalPlayerInputHooks] StatusOffRequested: {e.Message}");
+        }
+        return sent;
     }
 
     // The player asked to cancel their cast; latch it and let the original run (its
@@ -285,6 +313,18 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
             var areaTargeted = actionType == ActionType.Action && location != null && Natives.Data.Action(ran)?.TargetArea == true;
             ActionExecuted?.Invoke(actionType, ran, targetId, areaTargeted ? *location : null);
         }
+        return result;
+    }
+
+    // The pet's Place (PetAction 3) goes out as location command 1800, not through UseActionLocation;
+    // VBM sends it the same way. Reported as the pet action at its ground point.
+    private const int PetActionLocationCommand = 1800;
+
+    private bool LocationCommandDetour(int command, Vector3* position, int param1, int param2, int param3, int param4)
+    {
+        var result = locationCommandHook.Original(command, position, param1, param2, param3, param4);
+        if (command == PetActionLocationCommand && position != null)
+            ActionExecuted?.Invoke(ActionType.PetAction, (uint)param1, 0xE0000000, *position);
         return result;
     }
 

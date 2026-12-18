@@ -26,6 +26,9 @@ internal sealed unsafe class TimedGaugeHandler : IUserActionHandler
     private sealed class Tracker { public float Timer; public int LastValue = -1; }
     private readonly Dictionary<TimedGauge, Tracker> trackers = new();
 
+    // A pull starts every timer afresh, as ResetHandler does the gauge.
+    public void OnScenarioStart() => trackers.Clear();
+
     public void OnTick(float deltaSeconds)
     {
         var job = PlayerJob.Current;
@@ -44,7 +47,7 @@ internal sealed unsafe class TimedGaugeHandler : IUserActionHandler
 
     private static void TickRegen(TimedGauge tg, Tracker tr, JobGaugeManager* jgm, float dt)
     {
-        if (tg.Gauge.Read(jgm) >= tg.Gauge.Max)   // full — the fill pauses (empty ring)
+        if (tg.Gauge.Read(jgm) >= tg.Gauge.MaxNow)   // full — the fill pauses (empty ring)
         {
             tr.Timer = 0f;
             tg.WriteTimer?.Invoke(jgm, 0);

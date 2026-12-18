@@ -8,6 +8,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.SimObjects.Pets;
 using AnoMech.Core.UserActions;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
@@ -48,6 +49,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         public IBattleCharaProxy? Character;
         public IEventObjectProxy? Object;
         public SimEnemy? Enemy;
+        public SimPet? Pet;
         public SimEventObject? Prop;
     }
 
@@ -112,7 +114,10 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         if (packet.ShownBy == myRole) return;
         switch (packet)
         {
-            case SpawnNpcPacket p: SpawnNpc(p); return;
+            // A pet waits for its owner, whom the server spawns first: one seated a frame ago may
+            // not be built here yet.
+            case SpawnNpcPacket p when !waiting.ContainsKey(p.Actor) && Arrived(p): SpawnNpc(p); return;
+            case SpawnNpcPacket p: Wait(p.Actor, p); return;
             case SpawnObjPacket p: SpawnObject(p); return;
             case MapEffectPacket or MapEffectSnapshotPacket or DirectorUpdatePacket or BattleTalkPacket:
                 QueueArena(packet);
@@ -164,6 +169,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         try
         {
             if (packet is HatersPacket haters) Haters(haters);
+            else if (packet is SpawnNpcPacket spawn) SpawnNpc(spawn);
             else if (Readiness(ActorOf(packet)) == true) ApplyTo(packet);
         }
         catch (Exception e)
@@ -215,6 +221,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
     // Every actor the packet names besides its own, which it can't show without.
     private static IEnumerable<uint> Named(GamePacket packet) => packet switch
     {
+        SpawnNpcPacket { Pet: { } pet } => [pet.Owner],
         CastPacket p => [p.Target, p.Ballista],
         EffectPacket p => [p.AnimationTarget, p.Ballista, .. NetGuard.Cap(p.Targets, MaxEffectTargets).Select(t => t?.Target ?? PacketActor.None)],
         ControlPacket p => [p.ArgActor],
@@ -237,9 +244,11 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             if (role == myRole) return true;
             return world.Party.Get(role) is { } member ? member.Proxy is { Exists: true } : null;
         }
-        if (!spawned.TryGetValue(actor, out var copy)) return null;
+        if (!spawned.TryGetValue(actor, out var copy)) return SpawnWaiting(actor) ? false : null;
         return copy.Object != null || copy.Character is { Exists: true };
     }
+
+    private bool SpawnWaiting(uint actor) => waiting.TryGetValue(actor, out var queue) && queue.Packets.Any(p => p is SpawnNpcPacket);
 
     private bool IsOurSeat(uint actor) => actor == PacketActor.Self || (PacketActor.IsSeat(actor, out var role) && role == myRole);
 
@@ -258,6 +267,13 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         if (PacketActor.IsSeat(actor, out var role))
             return world.Party.Get(role)?.Proxy is PeerProxy seat ? seat.Inner : null;
         return spawned.GetValueOrDefault(actor)?.Character;
+    }
+
+    // A seat's character here: this client's own player, a bot's doppel or a remote seat's puppet.
+    private SimCharacter? SeatCharacter(uint actor)
+    {
+        if (IsOurSeat(actor)) return world.Party.Player;
+        return PacketActor.IsSeat(actor, out var role) ? world.Party.Get(role) : null;
     }
 
     private uint EntityOf(uint actor)
@@ -293,6 +309,9 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
 
     // ── Spawns ───────────────────────────────────────────────────────────────
 
+    // A pet's ObjectType: the Pet row and the mirage above it, nothing more.
+    private const uint PetObjectTypeMask = 0xFFFF;
+
     private void SpawnNpc(SpawnNpcPacket p)
     {
         if (!PacketActor.IsSpawned(p.Actor) || !NetGuard.TryPosition(p.X, p.Y, p.Z, out var position)) return;
@@ -302,12 +321,25 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         if (p.LayoutId != 0 && !SimAssets.Allow(SimAssetKind.Layout, p.LayoutId, "NPC spawn layout")) return;
         if (spawned.ContainsKey(p.Actor)) Despawn(p.Actor);
         var placement = new Placement(position, NetGuard.Rotation(p.Rotation));
+        var owner = p.Pet is { } petPacket ? SeatCharacter(petPacket.Owner) : null;
+        if (p.Pet is not null && owner is null) return;
         var config = new EnemySpawnConfig(p.BNpcBaseId, p.NameId, p.Level, p.Targetable, p.EnemyList, p.Visibility,
             world.Coordinates.ToLocal(placement), p.ModelCharaId, p.InitialModeAttributeFlags, p.DisplayFlags, p.Engaged, p.LayoutId, p.IsHostile,
-            p.Appearance, p.Statuses is { } statuses ? NetGuard.Cap(statuses, SpawnStatuses).ToList() : null, p.ModelState, p.ModelScale, p.AnimationState);
+            p.Appearance, p.Statuses is { } statuses ? NetGuard.Cap(statuses, SpawnStatuses).ToList() : null, p.ModelState, p.ModelScale, p.AnimationState,
+            p.Pet is { } pet && owner is not null
+                ? new PetSpawn(owner.EntityId, pet.ObjectType & PetObjectTypeMask, owner.Proxy?.Health ?? 0, owner.Proxy?.MaxHealth ?? 0, pet.Behavior)
+                : null);
         if (natives.RealCharas.SpawnBattleNpcFromPacket(config, placement, out var entityId) is not { } chara)
         {
             DiagnosticLog.Warn($"[Multiplayer] Peer: the host's BNpcBase {p.BNpcBaseId} (0x{p.Actor:X}) didn't spawn here -- its packets will be dropped.");
+            return;
+        }
+        if (owner is not null)
+        {
+            // A pet is no enemy: its copy keeps to its owner's party slot, not the world's enemies.
+            var mirror = natives.Adopting(chara, entityId, () => world.Party.Pets.Mirror(world, owner, config));
+            spawned[p.Actor] = new Spawned { LocalEntityId = entityId, Character = chara, Pet = mirror };
+            Copied?.Invoke(entityId, p.Actor);
             return;
         }
         var enemy = natives.Adopting(chara, entityId, () => world.SpawnEnemy(config));
@@ -361,6 +393,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         }
         if (!spawned.Remove(actor, out var copy)) return;
         copy.Enemy?.Despawn();
+        if (copy.Pet is { } pet) world.Party.Pets.Unmirror(pet);
         copy.Prop?.Despawn();
         copy.Character?.Despawn();
         copy.Object?.Despawn();
@@ -460,6 +493,11 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         if (p.OwnerOnly && !IsOurSeat(p.Actor)) return;
         var args = p.Args.ToArray();
         if (p.ArgIndex is >= 0 and < 8) args[p.ArgIndex] = EntityOf(p.ArgActor);
+        if (PacketRules.Controls.GetValueOrDefault(p.Category) is { BuddyOwner: true })
+        {
+            args[PacketRecorder.BuddyOwnerArg] = EntityOf(p.Actor);
+            args[PacketRecorder.BuddyMineArg] = IsOurSeat(p.Actor) ? 1u : 0u;
+        }
         if (p.Category == LimitBreakGaugeCategory) gaugeAsFound ??= Natives.LimitBreak.Read();
         if (p.Category == SetTetherCategory && !SimAssets.Allow(SimAssetKind.Tether, args[1], "tether")) return;
         if (Character(p.Actor) is { } chara)

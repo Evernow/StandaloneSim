@@ -78,9 +78,16 @@ public record struct EnemySpawnConfig(
     // ModelScale row; retail sends 0 for most BNpcs.
     byte ModelScale = 0,
     // What SetAnimationState sets, already in place at spawn: 4 bits per slot.
-    byte AnimationState = 0);
+    byte AnimationState = 0,
+    // Set only for a job's pet (SimPet): the spawn retail sends for one, everything else unchanged.
+    PetSpawn? Pet = null);
 
 public readonly record struct SpawnStatus(ushort StatusId, ushort StatusParam = 0);
+
+// What retail's spawn of a job's pet carries that an enemy's doesn't: SubKind 2 (Pet), the owner,
+// ObjectType = the Pet row | mirage << 8 (which the client matches against 260's row), the owner's
+// HP, CharacterDataFlags 1, and a Behavior value whose meaning is UNVERIFIED.
+public sealed record PetSpawn(uint OwnerId, uint ObjectType, uint Health, uint MaxHealth, ushort Behavior);
 
 // The weapons, gear and customize bytes retail's spawn packet carries. The client builds human and
 // demihuman models from these parts; a demihuman spawned without them draws nothing.

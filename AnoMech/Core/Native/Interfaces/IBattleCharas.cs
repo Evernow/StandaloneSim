@@ -1,3 +1,4 @@
+using System;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
@@ -22,4 +23,14 @@ public interface IBattleCharas
 
     void ReleaseSlot(int slot);
 
+    // False where another client's sim spawns every NPC (a multiplayer peer): its own sim spawns
+    // none, pets included.
+    bool SpawnsOwnNpcs => true;
+
+    // False until a multiplayer host's seats are known to its recording.
+    bool SpawnsReachEveryClient => true;
+
+    // A multiplayer host records what `show` sends, and the actors it spawns from then on, for its
+    // peers even before the run's recording starts.
+    void ReachEveryClient(Action show) => show();
 }

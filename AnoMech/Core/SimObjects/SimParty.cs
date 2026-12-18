@@ -7,6 +7,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.SimObjects.Pets;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Core.SimObjects;
@@ -36,6 +37,8 @@ public sealed class SimParty : ISimObject
     public CharacterFind<SimCharacter> Find { get; }
 
     public LimitBreakGauge LimitBreak { get; }
+
+    public PartyPets Pets { get; } = new();
 
     // An order to the seat in `role` to use its job's limit break at the level the gauge holds, at
     // `target`: a bot casts it as a player does, the debug bot presses the local player's LB3 through
@@ -116,6 +119,7 @@ public sealed class SimParty : ISimObject
         }
         foreach (var member in slots)
             if (member is not null) member.SimEvents = world.SimEvents;
+        Pets.Seat(world, AllMembers().ToList());
     }
 
     private SimWorld? world;
@@ -247,12 +251,16 @@ public sealed class SimParty : ISimObject
                 slots[i] = null;
             }
         }
+        Pets.Tick(deltaSeconds);
         Natives.PartyHud.Refresh(this);
     }
+
+    public bool InCombat { get; private set; }
 
     // The whole party, the local player included, is in combat for the whole run.
     internal void SetInCombat(bool inCombat)
     {
+        InCombat = inCombat;
         foreach (var member in AllMembers()) member.ActorControl.SetInCombat(inCombat);
     }
 
@@ -265,6 +273,7 @@ public sealed class SimParty : ISimObject
     // Between runs of one zone stay: the members stay spawned, what the run left on them goes.
     internal void EndRun()
     {
+        Pets.EndRun();
         ClearMarks();
         SetInCombat(false);
         LimitBreak.Restore();
@@ -274,6 +283,7 @@ public sealed class SimParty : ISimObject
 
     public void Despawn()
     {
+        Pets.Despawn();
         ClearMarks();
         SetInCombat(false);
         LimitBreak.Restore();

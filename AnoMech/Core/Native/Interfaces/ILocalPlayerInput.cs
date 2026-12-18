@@ -30,13 +30,18 @@ public interface ILocalPlayerInput : IDisposable
     // or sprint speed the sim expects, which a headless client moves them at.
     void Steer(System.Numerics.Vector2? direction, float speed);
 
-    // Asked whenever the client settles which action a button is, how long a spell casts and why an
-    // action can't be used, to stand in for state the firewall keeps from it; null keeps the game's
-    // own answer. AdjustActionStatus is asked only about a refusal, and 0 lifts it; its flag says
-    // whether a running recast counts (a press) or not (the hotbar, which shows it as a sweep).
+    // Asked whenever the client settles which action a button is, how long a spell casts and whether
+    // an action can be used, to stand in for state the firewall keeps from it; null keeps the game's
+    // own answer. AdjustActionStatus gets the game's code (0 usable, else the refusal's LogMessage
+    // row); 0 lifts a refusal and any other code refuses. Its flag says whether a running recast
+    // counts (a press) or not (the hotbar, which shows it as a sweep).
     Func<uint, uint?>? AdjustActionId { get; set; }
     Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
-    Func<ActionType, uint, bool, uint?>? AdjustActionStatus { get; set; }
+    Func<ActionType, uint, bool, uint, uint?>? AdjustActionStatus { get; set; }
+
+    // The player asked the server to end a status of theirs (/statusoff, a right-click, a plugin's
+    // ExecuteStatusOff) and the client let it go out: status id, and its source (0xE0000000 any).
+    event Action<uint, uint>? StatusOffRequested;
     // The job's LB3, pressed through the client as its player would: an area-targeted one placed at
     // worldLocation, the rest used on targetId. False when the client refuses it.
     bool PressLimitBreakThree(ulong targetId, Vector3? worldLocation);

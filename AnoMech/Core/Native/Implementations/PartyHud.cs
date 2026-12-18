@@ -52,7 +52,7 @@ internal sealed unsafe class PartyHud : IPartyHud
                 realParty = SnapshotPacket(ref gm->MainGroup);
                 ownsRoster = true;
             }
-            SendRoster(members, realParty);
+            SendRoster(members, realParty, party);
             sentRoster.Clear();
             sentRoster.AddRange(roster);
         }
@@ -80,13 +80,13 @@ internal sealed unsafe class PartyHud : IPartyHud
         return list;
     }
 
-    private void SendRoster(List<nint> members, in UpdatePartyPacket real)
+    private void SendRoster(List<nint> members, in UpdatePartyPacket real, SimParty party)
     {
         var packet = new UpdatePartyPacket();
         var entries = (UpdatePartyPacketMember*)&packet;
         var count = Math.Min(members.Count, UpdatePartyPacket.Capacity);
         for (var i = 0; i < count; i++)
-            WriteEntry(&entries[i], (BattleChara*)members[i]);
+            WriteEntry(&entries[i], (BattleChara*)members[i], party);
         packet.MemberCount = (byte)count;
         packet.LeaderIndex = 0;
         packet.PartyId = real.PartyId != 0 ? real.PartyId : SimPartyId;
@@ -94,14 +94,15 @@ internal sealed unsafe class PartyHud : IPartyHud
         PacketDispatcherPointers.HandleUpdatePartyPacket(0, &packet, 0);
     }
 
-    private static void WriteEntry(UpdatePartyPacketMember* entry, BattleChara* bc)
+    private static void WriteEntry(UpdatePartyPacketMember* entry, BattleChara* bc, SimParty party)
     {
         var obj = (GameObject*)bc;
         // The local player keeps its real ids: AgentReadyCheck and other party lookups match on them.
         entry->ContentId = bc->ContentId != 0 ? bc->ContentId : DoppelContentIdTag | obj->EntityId;
         entry->AccountId = bc->AccountId != 0 ? bc->AccountId : DoppelContentIdTag | obj->EntityId;
         entry->EntityId = obj->EntityId;
-        entry->PetEntityId = 0xE0000000;
+        // What 257 set for the member (PartyMember.PetEntityId), which this packet would otherwise wipe.
+        entry->PetEntityId = party.Pets.PetEntityIdOf(obj->EntityId);
         entry->CompanionEntityId = 0xE0000000;
         entry->CurrentHP = bc->Health;
         entry->MaxHP = bc->MaxHealth;

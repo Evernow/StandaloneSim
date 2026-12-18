@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace AnoMech.Core.Native.Interfaces;
 
 // Excel sheets and game files. Rows are our own records, not Lumina's: tests have no game files.
@@ -6,6 +8,9 @@ namespace AnoMech.Core.Native.Interfaces;
 public interface IGameData
 {
     ActionRow? Action(uint actionId);
+
+    // Every Action row's ActionCombo that isn't 0: what some action, a swapped-in form included, combos from.
+    IEnumerable<uint> ComboPrerequisites();
     KnockbackRow? Knockback(uint knockbackId);
     ClassJobRow? ClassJob(uint classJobId);
     BNpcBaseRow? BNpcBase(uint bnpcBaseId);

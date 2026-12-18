@@ -15,6 +15,14 @@ internal sealed class FakeCharacter(uint entityId, string name)
     public GameObjectId GameObjectId => new() { ObjectId = EntityId, Type = 0 };
     public string Name { get; set; } = name;
     public byte ClassJob { get; set; }
+    // What the spawn named: its owner, SubKind (2 a pet, 5 a combatant) and ObjectType.
+    public uint OwnerId { get; set; } = 0xE0000000;
+    public byte SubKind { get; set; }
+    public uint ObjectType { get; set; }
+    // Its weapons, gear and customize: a spawn's own, or a test's for a player.
+    public AnoMech.Core.SimObjects.NpcAppearance? Appearance { get; set; }
+    // The local player's in-combat flag, as ActorControl 0x04 sets it.
+    public bool InCombat { get; set; }
 
     public Vector3 Position { get; set; }
     public float Rotation { get; set; }

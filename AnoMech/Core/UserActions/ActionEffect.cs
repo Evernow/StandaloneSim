@@ -5,6 +5,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.SimObjects.Pets;
 
 namespace AnoMech.Core.UserActions;
 
@@ -23,6 +24,8 @@ internal sealed class ActionContext(uint actionId, ulong targetId, SimCharacter 
     public ulong TargetId { get; } = targetId;
     public uint ActionId { get; } = actionId;
     public SimCharacter Caster { get; } = caster;
+    // Where an area the action's row gives is centred: the caster, or the pet a job's order sends.
+    public SimCharacter AreaCentre { get; init; } = caster;
     // The job gauge and combo state are the local player's alone.
     public bool CasterIsPlayer => Caster is SimPlayer;
     public Random Rng { get; } = rng;
@@ -55,7 +58,7 @@ internal sealed class StatusEffect(ushort statusId, float duration, ushort? stat
 {
     public void Apply(ActionContext ctx)
     {
-        var status = ctx.Caster.AddStatus(statusId, duration, statusParam);
+        var status = ctx.Caster.AddStatus(statusId, duration, statusParam).ShownAsFrom(ctx.Caster);
         if (ctx.Caster is ISimPartyMember member) HostReport.RoleStatus([member.Role], statusId, duration, status.StatusParam);
     }
 }
@@ -135,10 +138,51 @@ internal sealed class TargetStatusEffect(ushort statusId, float duration, ushort
         ushort param = 0;
         foreach (var member in ActionTargets.Friendly(ctx))
         {
-            param = member.AddStatus(statusId, duration, statusParam).StatusParam;
+            param = member.AddStatus(statusId, duration, statusParam).ShownAsFrom(ctx.Caster).StatusParam;
             if (member is ISimPartyMember slot) roles.Add(slot.Role);
         }
         HostReport.RoleStatus(roles, statusId, duration, param);
+    }
+}
+
+// Wrapper: an order its pet carries out. The inner effects land when the owner's pet plays
+// `petActionId` (PartyPets.WhenActs), in that action's ActionEffect, its area around the pet; at once
+// around the owner where no pet here acts (a multiplayer peer).
+internal sealed class PetActionEffect(uint petActionId, IActionEffect[] inner) : IActionEffect
+{
+    public void Apply(ActionContext ctx)
+    {
+        void Land(SimCharacter centre)
+        {
+            var landed = new ActionContext(petActionId, ctx.TargetId, ctx.Caster, ctx.Rng) { AreaCentre = centre };
+            foreach (var effect in inner) effect.Apply(landed);
+        }
+        if (Plugin.Game?.World.Party.Pets.WhenActs(ctx.Caster, petActionId, Land) != true) Land(ctx.Caster);
+    }
+}
+
+// A fairy order's status on the members around the fairy, shown from the Scholar: Eos's action and
+// status, or Seraph's while she is out; nothing with no fairy.
+internal sealed class FairyOrderEffect(uint eosAction, ushort eosStatus, uint seraphAction, ushort seraphStatus, float duration) : IActionEffect
+{
+    public void Apply(ActionContext ctx)
+    {
+        if (FairyOf(ctx.Caster) is not { } fairy) return;
+        var seraph = fairy == PetKind.Seraph;
+        new PetActionEffect(seraph ? seraphAction : eosAction, [new TargetStatusEffect(seraph ? seraphStatus : eosStatus, duration)]).Apply(ctx);
+    }
+
+    // The player's as their client holds it (PetInfo); anyone else's as the sim has it out.
+    private static PetKind? FairyOf(SimCharacter caster)
+    {
+        if (caster is SimPlayer)
+            return Natives.PlayerActionState.PetRow switch
+            {
+                var row when row == PetIdentities.Of(PetKind.Eos).Row => PetKind.Eos,
+                var row when row == PetIdentities.Of(PetKind.Seraph).Row => PetKind.Seraph,
+                _ => null,
+            };
+        return Plugin.Game?.World.Party.Pets.KindOf(caster) is var kind and (PetKind.Eos or PetKind.Seraph) ? kind : null;
     }
 }
 
@@ -169,7 +213,7 @@ internal sealed class LimitBreakStatusEffect(ushort statusId, float duration) : 
             game.Events.Add(landing.OnCaster + landing.EachNext * k, () =>
             {
                 if (!member.IsAlive()) return;
-                member.AddStatus(statusId, duration);
+                member.AddStatus(statusId, duration).ShownAsFrom(ctx.Caster);
                 if (member is ISimPartyMember slot) HostReport.RoleStatus([slot.Role], statusId, duration, 0);
             });
         }
@@ -181,12 +225,8 @@ internal sealed class EnemyStatusEffect(ushort statusId, float duration, ushort?
 {
     public void Apply(ActionContext ctx)
     {
-        var enemies = ActionTargets.Hostile(ctx);
-        ushort param = 0;
-        foreach (var enemy in enemies)
-            param = enemy.AddStatus(statusId, duration, statusParam).StatusParam;
-        // The host takes only mitigation from a peer; a damage over time stays on the peer's screen.
-        if (Mitigation.ByStatusId.ContainsKey(statusId)) Plugin.Multiplayer?.ReportAppliedEnemyStatus(enemies, statusId, duration, param);
+        foreach (var enemy in ActionTargets.Hostile(ctx))
+            enemy.AddStatus(statusId, duration, statusParam).ShownAsFrom(ctx.Caster);
     }
 }
 
@@ -206,7 +246,7 @@ internal sealed class UnlocksEffect(uint actionId, IActionEffect[] inner) : IAct
 {
     public void Apply(ActionContext ctx)
     {
-        if (ctx.CasterIsPlayer && Plugin.ObjectTable.LocalPlayer?.Level < Natives.Data.Action(actionId)?.ClassJobLevel) return;
+        if (ctx.CasterIsPlayer && Natives.PlayerActionState.Level < Natives.Data.Action(actionId)?.ClassJobLevel) return;
         foreach (var e in inner) e.Apply(ctx);
     }
 }
@@ -218,5 +258,52 @@ internal sealed class RandomEffect(float chance, IActionEffect[] inner) : IActio
     {
         if (ctx.Rng.NextSingle() >= chance) return;
         foreach (var e in inner) e.Apply(ctx);
+    }
+}
+
+// Wrapper: apply the inner effects only from `level` on (a trait's level), or only below it. A bot
+// counts as level 100, as its presses always have.
+internal sealed class LevelEffect(int level, bool from, IActionEffect[] inner) : IActionEffect
+{
+    public const int BotLevel = 100;
+
+    public void Apply(ActionContext ctx)
+    {
+        var casterLevel = ctx.CasterIsPlayer ? Natives.PlayerActionState.Level : BotLevel;
+        if (casterLevel >= level != from) return;
+        foreach (var e in inner) e.Apply(ctx);
+    }
+}
+
+// Leaf: lengthen a status on the caster by `seconds`, to at most `cap`; grant it for `seconds` when absent
+// unless `extendOnly` (Inner Release's Surging Tempest).
+internal sealed class ExtendStatusEffect(ushort statusId, float seconds, float cap, bool extendOnly = false) : IActionEffect
+{
+    public void Apply(ActionContext ctx)
+    {
+        if (ctx.Caster.FindStatus(statusId) is { } status)
+        {
+            // A stacking status keeps its stacks: AddStatus adds the param to them.
+            var param = SimStatus.IsStacking(statusId) ? (ushort)0 : status.StatusParam;
+            ctx.Caster.AddStatus(statusId, MathF.Min(status.RemainingTime + seconds, cap), param).ShownAsFrom(ctx.Caster);
+        }
+        else if (!extendOnly) ctx.Caster.AddStatus(statusId, MathF.Min(seconds, cap)).ShownAsFrom(ctx.Caster);
+    }
+}
+
+// Leaf: take a status off the caster (a stance released).
+internal sealed class RemoveStatusEffect(ushort statusId) : IActionEffect
+{
+    public void Apply(ActionContext ctx) => ctx.Caster.RemoveStatus(statusId);
+}
+
+// Leaf: run another action's recast on by `seconds`, as the server's recast reductions do.
+internal sealed class ReduceRecastEffect(uint actionId, float seconds) : IActionEffect
+{
+    public void Apply(ActionContext ctx)
+    {
+        if (!ctx.CasterIsPlayer) return;
+        var state = Natives.PlayerActionState;
+        state.AdvanceRecast(state.RecastGroup(actionId), seconds);
     }
 }
