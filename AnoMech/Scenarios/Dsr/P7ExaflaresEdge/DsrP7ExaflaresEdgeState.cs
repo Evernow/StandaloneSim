@@ -32,14 +32,24 @@ public sealed class DsrP7ExaflaresEdgeState
             .Where(IsValid)];
 
     public bool FlamesOfAscalon { get; }
-    public IReadOnlyList<Exaflare> Exaflares { get; }
+    public int Layout { get; }
+    public IReadOnlyList<Exaflare> Exaflares => Layouts[Layout];
     public Exaflare SafeExaflare => Exaflares.Single(e => IsSafe(Exaflares, e));
 
     public DsrP7ExaflaresEdgeState(Rng rng, DsrP7ExaflaresEdgeStateOverrides overrides)
     {
         FlamesOfAscalon = overrides.FlamesOfAscalon ?? rng.NextBool();
-        Exaflares = Layouts[rng.Next(Layouts.Count)];
+        Layout = rng.Next(Layouts.Count);
     }
+
+    private DsrP7ExaflaresEdgeState(bool flamesOfAscalon, int layout)
+    {
+        FlamesOfAscalon = flamesOfAscalon;
+        Layout = layout;
+    }
+
+    public static DsrP7ExaflaresEdgeState? FromNetworkReplay(bool flamesOfAscalon, int layout)
+        => layout >= 0 && layout < Layouts.Count ? new DsrP7ExaflaresEdgeState(flamesOfAscalon, layout) : null;
 
     private static IReadOnlyList<Exaflare> BuildLayout(Direction[] headings)
     {

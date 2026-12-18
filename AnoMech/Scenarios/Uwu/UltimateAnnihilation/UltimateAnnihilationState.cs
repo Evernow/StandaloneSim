@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game.Party;
@@ -40,4 +41,15 @@ public class UltimateAnnihilationState
             _ => Rng.Next(2) == 1,
         };
     }
+
+    // A peer's shadow: the rolls the Ai reads; puddles and orbs follow as the host's land.
+    private UltimateAnnihilationState(PartyRole searingWindTarget, bool ifritSouthWest)
+    {
+        Rng = Rng.Detached;
+        SearingWindTarget = searingWindTarget;
+        IfritSouthWest = ifritSouthWest;
+    }
+
+    public static UltimateAnnihilationState? FromNetworkReplay(PartyRole searingWindTarget, bool ifritSouthWest)
+        => Enum.IsDefined(searingWindTarget) && !searingWindTarget.IsTank() && !searingWindTarget.IsDps() ? new UltimateAnnihilationState(searingWindTarget, ifritSouthWest) : null;
 }

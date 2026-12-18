@@ -4,10 +4,12 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
+using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Dsr.DsrConstants;
 using Actions = AnoMech.Scenarios.Dsr.DsrActions;
 
@@ -18,10 +20,11 @@ namespace AnoMech.Scenarios.Dsr.P5WrathOfTheHeavens;
 // Twisting Dive and the twisters it leaves, Thunderstruck on two, Ascalon's Mercy Revealed's
 // proteans, Altar Flare chasing one of the three, Liquid Heaven dropping on another, both dragons'
 // Cauterize at the marked player, then Empty Dimension under Ser Grinnaux as Thunderstruck runs out.
-public sealed class DsrP5WrathOfTheHeavensScenario : IScenario<DsrP5WrathOfTheHeavensRolls>
+public sealed class DsrP5WrathOfTheHeavensScenario : IScenario<DsrP5WrathOfTheHeavensRolls>, IMultiplayerReplayable
 {
     public string Name => "Wrath of the Heavens";
     public IPhase Phase => DsrZone.P5;
+    public bool SupportsMultiplayer => true;
     public float BgmSecondsAtStart => 24.1f;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new DsrP5WrathOfTheHeavensAi()];
@@ -36,6 +39,7 @@ public sealed class DsrP5WrathOfTheHeavensScenario : IScenario<DsrP5WrathOfTheHe
 
     private SimWorld world = null!;
     private Rolls<DsrP5WrathOfTheHeavensRolls> rolls = null!;
+    private Rolls<DsrP5WrathOfTheHeavensRolls>? lastRolls;
     private Twisters twisters = null!;
     private readonly List<Vector3> burningPuddles = new();
     private SimEnemy? thordan, grinnaux, charibert, ignasse, paulecrain, vellguine, vedrfolnir, vidofnir, darkscale;
@@ -44,6 +48,7 @@ public sealed class DsrP5WrathOfTheHeavensScenario : IScenario<DsrP5WrathOfTheHe
     {
         world = worldParam;
         rolls = rollsParam;
+        lastRolls = rolls;
         burningPuddles.Clear();
         twisters = new Twisters(world, EObjId.Twister, DirectorEventId, TwisterSpec.ShowsAfterSnapshot, TwisterSpec.Reach, TwisterSpec.AvoidRadius);
         if (selectedAi is { } idx && idx < AiStrats.Count)
@@ -292,5 +297,41 @@ public sealed class DsrP5WrathOfTheHeavensScenario : IScenario<DsrP5WrathOfTheHe
         foreach (var role in rolls.Thunderstruck)
             if (Living(role) is { } holder)
                 darkscale?.CastFromHelper(Actions.ChainLightningHit, originator: holder);
+    }
+
+    public MpMessage? BuildReplayStateMessage()
+        => lastRolls is { } r
+            ? new DsrP5WrathOfTheHeavensAiReplayStateMessage(r.Vedrfolnir.Index(), r.GrinnauxSide.WithVedrfolnir,
+                RolledAssignment.Of(DsrP5WrathOfTheHeavensRolls.Main, r.Main), RolledAssignment.Of(DsrP5WrathOfTheHeavensRolls.Drops, r.Drops),
+                RolledAssignment.Of(DsrP5WrathOfTheHeavensRolls.AltarFlare, r.AltarFlare))
+            : null;
+
+    public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
+    {
+        if (message is not DsrP5WrathOfTheHeavensAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
+        if (msg.Vedrfolnir is < 0 or >= 8) return null;
+        var pins = new RollPins();
+        try
+        {
+            pins.Pin(DsrP5WrathOfTheHeavensRolls.Vedrfolnir, Direction.All[msg.Vedrfolnir]);
+            pins.Pin(DsrP5WrathOfTheHeavensRolls.GrinnauxSide, msg.GrinnauxWithVedrfolnir ? GrinnauxLanding.VedrfolnirsSide : GrinnauxLanding.Across);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        if (!msg.Main.TryPin(pins, DsrP5WrathOfTheHeavensRolls.Main) || !msg.Drops.TryPin(pins, DsrP5WrathOfTheHeavensRolls.Drops)
+            || !msg.AltarFlare.TryPin(pins, DsrP5WrathOfTheHeavensRolls.AltarFlare)) return null;
+        if (RolledAssignments.Draw<DsrP5WrathOfTheHeavensRolls>(pins, myRole) is not { } shadow) return null;
+        ((IScenarioAi<Rolls<DsrP5WrathOfTheHeavensRolls>>)AiStrats[aiIndex]).Run(shadow, replayWorld);
+        return shadow;
+    }
+
+    // Each twister a peer is shown, until it's gone.
+    public void RebuildPeerObstacles(ObstacleField obstacles, IReadOnlyDictionary<int, SimEnemy> peerEnemies,
+        IReadOnlyDictionary<int, SimEventObject> peerEventObjects, SimCharacter? localPlayer)
+    {
+        foreach (var twister in peerEventObjects.Values.Where(o => o.EObjRowId == EObjId.Twister))
+            obstacles.Add(new CircleObstacle(new Vector2(twister.Position.X, twister.Position.Z), TwisterSpec.AvoidRadius));
     }
 }

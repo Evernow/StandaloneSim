@@ -2,21 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Uwu.UwuConstants;
 using static AnoMech.Scenarios.Uwu.UwuUtils;
 using Actions = AnoMech.Scenarios.Uwu.UwuActions;
 
 namespace AnoMech.Scenarios.Uwu.UltimateAnnihilation;
 
-public sealed class UltimateAnnihilationScenario : IScenario
+public sealed class UltimateAnnihilationScenario : IMultiplayerReplayable
 {
     public string Name => "Ultimate Annihilation";
     public IPhase Phase => UwuZone.Ultima;
+    public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new UltimateAnnihilationAi()];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
@@ -49,6 +52,9 @@ public sealed class UltimateAnnihilationScenario : IScenario
     private SimParty party = null!;
     private UwuUtils utils = null!;
     private UltimateAnnihilationState state = null!;
+    private UltimateAnnihilationState? lastState;
+    // Edge-triggers BuildMidRunUpdateMessage.
+    private (int Puddles, int Orbs) broadcastHazards;
 
     private SimEnemy? ultima;
     private SimEnemy? garuda;
@@ -73,6 +79,8 @@ public sealed class UltimateAnnihilationScenario : IScenario
         party = world.Party;
         utils = new UwuUtils(world);
         state = new UltimateAnnihilationState(world.Rng, party, settingsWindow.Overrides);
+        lastState = state;
+        broadcastHazards = (0, 0);
         unpoppedOrbs.Clear();
         orbSoakersNeeded.Clear();
 
@@ -314,4 +322,40 @@ public sealed class UltimateAnnihilationScenario : IScenario
         unpoppedOrbs.Remove(orb);
         state.UnpoppedOrbs--;
     }
+
+    public MpMessage? BuildReplayStateMessage()
+        => lastState is { } s ? new UltimateAnnihilationAiReplayStateMessage(s.SearingWindTarget, s.IfritSouthWest) : null;
+
+    public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
+    {
+        if (message is not UltimateAnnihilationAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
+        if (UltimateAnnihilationState.FromNetworkReplay(msg.SearingWindTarget, msg.IfritSouthWest) is not { } shadow) return null;
+        ((IScenarioAi<UltimateAnnihilationState>)AiStrats[aiIndex]).Run(shadow, replayWorld);
+        return shadow;
+    }
+
+    public MpMessage? BuildMidRunUpdateMessage()
+    {
+        if (lastState is not { } s || (s.Puddles.Count, s.UnpoppedOrbs) == broadcastHazards) return null;
+        broadcastHazards = (s.Puddles.Count, s.UnpoppedOrbs);
+        return new UltimateAnnihilationHazardsUpdateMessage(
+            s.Puddles.SelectMany(p => new[] { p.Center.X, p.Center.Y, p.Radius, p.LandsAt }).ToArray(), s.UnpoppedOrbs);
+    }
+
+    public void ApplyMidRunUpdate(object shadowStateObj, MpMessage message)
+    {
+        if (shadowStateObj is not UltimateAnnihilationState shadow || message is not UltimateAnnihilationHazardsUpdateMessage update) return;
+        if (update.Puddles.Length % 4 != 0 || update.Puddles.Length > 4 * MaxPuddles || !update.Puddles.All(float.IsFinite)
+            || update.UnpoppedOrbs is < 0 or > MaxOrbs)
+        {
+            DiagnosticLog.Warn($"[UltimateAnnihilation] Dropped a hazards update: {update.Puddles.Length} puddle values, {update.UnpoppedOrbs} orbs.");
+            return;
+        }
+        shadow.Puddles.Clear();
+        shadow.Puddles.AddRange(update.Puddles.Chunk(4).Select(p => new UltimateAnnihilationState.Puddle(new Vector2(p[0], p[1]), p[2], p[3])));
+        shadow.UnpoppedOrbs = update.UnpoppedOrbs;
+    }
+
+    private const int MaxPuddles = 64;
+    private const int MaxOrbs = 8;
 }

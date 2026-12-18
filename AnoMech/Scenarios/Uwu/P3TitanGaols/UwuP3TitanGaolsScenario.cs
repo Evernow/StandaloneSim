@@ -9,6 +9,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Uwu.UwuConstants;
 using static AnoMech.Scenarios.Uwu.UwuUtils;
 using static AnoMech.Scenarios.Uwu.P3TitanGaols.UwuP3TitanGaolsState;
@@ -17,10 +18,11 @@ using Actions = AnoMech.Scenarios.Uwu.UwuActions;
 namespace AnoMech.Scenarios.Uwu.P3TitanGaols;
 
 // From Titan's first jump to his awakening, which only a bomb chain bursting every gaol earns.
-public sealed class UwuP3TitanGaolsScenario : IScenario
+public sealed class UwuP3TitanGaolsScenario : IMultiplayerReplayable
 {
     public string Name => "Titan Gaols";
     public IPhase Phase => UwuZone.Titan;
+    public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new UwuP3TitanGaolsAi()];
     public void DrawSettings() => settingsWindow.Draw();
@@ -47,6 +49,7 @@ public sealed class UwuP3TitanGaolsScenario : IScenario
     private SimParty party = null!;
     private UwuUtils utils = null!;
     private UwuP3TitanGaolsState state = null!;
+    private UwuP3TitanGaolsState? lastState;
 
     private SimEnemy? titan;
     private readonly SimEnemy?[] bombs = new SimEnemy?[6];
@@ -69,6 +72,7 @@ public sealed class UwuP3TitanGaolsScenario : IScenario
         party = world.Party;
         utils = new UwuUtils(world);
         state = new UwuP3TitanGaolsState(world.Rng, settingsWindow.Overrides, party.Player != null ? party.PlayerRole : null);
+        lastState = state;
         titan = null;
         gaols.Clear();
         sludges.Clear();
@@ -355,4 +359,25 @@ public sealed class UwuP3TitanGaolsScenario : IScenario
     }
 
     private static Vector2 Flat(Vector3 p) => new(p.X, p.Z);
+
+    public MpMessage? BuildReplayStateMessage()
+        => lastState is { } s
+            ? new UwuP3TitanGaolsAiReplayStateMessage((int)MathF.Round(s.FirstJumpBearing / 45f) % 8, s.SafeSide, s.GaolTargets.ToArray())
+            : null;
+
+    public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
+    {
+        if (message is not UwuP3TitanGaolsAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
+        if (UwuP3TitanGaolsState.FromNetworkReplay(msg.FirstJumpEighths, msg.SafeSide, msg.GaolTargets) is not { } shadow) return null;
+        ((IScenarioAi<UwuP3TitanGaolsState>)AiStrats[aiIndex]).Run(shadow, replayWorld);
+        return shadow;
+    }
+
+    // Each sludge a peer is shown, until it's gone.
+    public void RebuildPeerObstacles(ObstacleField obstacles, IReadOnlyDictionary<int, SimEnemy> peerEnemies,
+        IReadOnlyDictionary<int, SimEventObject> peerEventObjects, SimCharacter? localPlayer)
+    {
+        foreach (var sludge in peerEventObjects.Values.Where(o => o.EObjRowId == EObjId.Sludge))
+            obstacles.Add(new CircleObstacle(Flat(sludge.Position), SludgeAvoidRadius));
+    }
 }

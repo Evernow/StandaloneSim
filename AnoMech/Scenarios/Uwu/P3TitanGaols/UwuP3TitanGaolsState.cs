@@ -41,6 +41,22 @@ public sealed class UwuP3TitanGaolsState
         SecondLandslideBait = overrides?.SecondLandslideBait ?? rolledSecondBait;
     }
 
+    // A peer's shadow: only what the Ai reads.
+    private UwuP3TitanGaolsState(float firstJumpBearing, int safeSide, IReadOnlyList<PartyRole> gaolTargets)
+    {
+        FirstJumpBearing = firstJumpBearing;
+        SafeSide = safeSide;
+        GaolTargets = gaolTargets;
+    }
+
+    // Null unless the host's roll is one this fight can deal.
+    public static UwuP3TitanGaolsState? FromNetworkReplay(int firstJumpEighths, int safeSide, PartyRole[] gaolTargets)
+    {
+        if (firstJumpEighths is < 0 or >= 8 || safeSide is not (1 or -1)) return null;
+        if (gaolTargets.Length != 3 || gaolTargets.Distinct().Count() != 3 || !gaolTargets.All(Enum.IsDefined)) return null;
+        return new UwuP3TitanGaolsState(firstJumpEighths * 45f, safeSide, gaolTargets.OrderBy(r => (int)r).ToList());
+    }
+
     public IReadOnlyList<Vector3> UpheavalBombs =>
     [
         FromJumpFrame(new Vector3(-11f, 0f, 11f)),

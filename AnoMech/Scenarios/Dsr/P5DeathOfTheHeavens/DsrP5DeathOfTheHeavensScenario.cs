@@ -4,10 +4,12 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
+using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Dsr.DsrConstants;
 using Actions = AnoMech.Scenarios.Dsr.DsrActions;
 
@@ -17,10 +19,11 @@ namespace AnoMech.Scenarios.Dsr.P5DeathOfTheHeavens;
 // rings walking out from Guerrique while Lightning Storm spreads everyone around the dives, the
 // cleansing puddles Wings of Salvation leaves where the non-Dooms stood, then the markers' Burning
 // Chains broken by Faith Unmoving's knockback under the two gazes, and Heavensflame's spreads.
-public sealed class DsrP5DeathOfTheHeavensScenario : IScenario<DsrP5DeathOfTheHeavensRolls>
+public sealed class DsrP5DeathOfTheHeavensScenario : IScenario<DsrP5DeathOfTheHeavensRolls>, IMultiplayerReplayable
 {
     public string Name => "Death of the Heavens";
     public IPhase Phase => DsrZone.P5;
+    public bool SupportsMultiplayer => true;
     public float BgmSecondsAtStart => 84.4f;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new DsrP5DeathOfTheHeavensAi()];
@@ -35,6 +38,7 @@ public sealed class DsrP5DeathOfTheHeavensScenario : IScenario<DsrP5DeathOfTheHe
 
     private SimWorld world = null!;
     private Rolls<DsrP5DeathOfTheHeavensRolls> rolls = null!;
+    private Rolls<DsrP5DeathOfTheHeavensRolls>? lastRolls;
     private SimEnemy? thordan, grinnaux, charibert, noudenet, guerrique, zephirin, vedrfolnir, vidofnir, darkscale;
     private readonly List<SimEnemy> meteorCircles = new();
     private readonly List<SimEventObject> livePuddles = new();
@@ -44,6 +48,7 @@ public sealed class DsrP5DeathOfTheHeavensScenario : IScenario<DsrP5DeathOfTheHe
     {
         world = worldParam;
         rolls = rollsParam;
+        lastRolls = rolls;
         meteorCircles.Clear();
         livePuddles.Clear();
         twisters = new Twisters(world, EObjId.Twister, DirectorEventId, TwisterSpec.ShowsAfterSnapshot, TwisterSpec.Reach, TwisterSpec.AvoidRadius);
@@ -328,5 +333,44 @@ public sealed class DsrP5DeathOfTheHeavensScenario : IScenario<DsrP5DeathOfTheHe
                     Engaged: false,
                     LayoutId: LayoutId.MeteorCircle)) is { } meteor)
                 meteorCircles.Add(meteor);
+    }
+
+    public MpMessage? BuildReplayStateMessage()
+        => lastRolls is { } r
+            ? new DsrP5DeathOfTheHeavensAiReplayStateMessage(r.Darkscale.Index(), r.GuerriqueSide.WithDarkscale, r.Thordan.Index(),
+                r.EyeOffset.EighthsClockwise, RolledAssignment.Of(DsrP5DeathOfTheHeavensRolls.Doom, r.Doom),
+                RolledAssignment.Of(DsrP5DeathOfTheHeavensRolls.NonDoomMarkers, r.NonDoomMarkers))
+            : null;
+
+    public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
+    {
+        if (message is not DsrP5DeathOfTheHeavensAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
+        if (msg.Darkscale is < 0 or >= 8 || msg.Thordan is < 0 or >= 8) return null;
+        if (Roll.AnyOf<EyeLanding>().Values.FirstOrDefault(e => e.EighthsClockwise == msg.EyeEighthsClockwise) is not { } eye) return null;
+        var pins = new RollPins();
+        try
+        {
+            pins.Pin(DsrP5DeathOfTheHeavensRolls.Darkscale, Direction.All[msg.Darkscale]);
+            pins.Pin(DsrP5DeathOfTheHeavensRolls.GuerriqueSide, msg.GuerriqueWithDarkscale ? GuerriqueLanding.DarkscalesSide : GuerriqueLanding.FarSide);
+            pins.Pin(DsrP5DeathOfTheHeavensRolls.Thordan, Direction.All[msg.Thordan]);
+            pins.Pin(DsrP5DeathOfTheHeavensRolls.EyeOffset, eye);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+        if (!msg.Doom.TryPin(pins, DsrP5DeathOfTheHeavensRolls.Doom) || !msg.NonDoomMarkers.TryPin(pins, DsrP5DeathOfTheHeavensRolls.NonDoomMarkers))
+            return null;
+        if (RolledAssignments.Draw<DsrP5DeathOfTheHeavensRolls>(pins, myRole) is not { } shadow) return null;
+        ((IScenarioAi<Rolls<DsrP5DeathOfTheHeavensRolls>>)AiStrats[aiIndex]).Run(shadow, replayWorld);
+        return shadow;
+    }
+
+    // Each twister a peer is shown, until it's gone.
+    public void RebuildPeerObstacles(ObstacleField obstacles, IReadOnlyDictionary<int, SimEnemy> peerEnemies,
+        IReadOnlyDictionary<int, SimEventObject> peerEventObjects, SimCharacter? localPlayer)
+    {
+        foreach (var twister in peerEventObjects.Values.Where(o => o.EObjRowId == EObjId.Twister))
+            obstacles.Add(new CircleObstacle(new Vector2(twister.Position.X, twister.Position.Z), TwisterSpec.AvoidRadius));
     }
 }

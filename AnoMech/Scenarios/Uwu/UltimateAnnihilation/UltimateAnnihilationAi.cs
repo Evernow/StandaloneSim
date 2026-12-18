@@ -63,7 +63,7 @@ public class UltimateAnnihilationAi : IScenarioAi<UltimateAnnihilationState>
         ai.Move(17.6f, () => Plan(Dodging(17.6f, Everyone(WestStack), InsideTheEye)));
         ai.Move(20.6f, () => ClearOfTheFirstMesohigh(20.6f,
             BothHealersWest(Group(NorthWestOfStack, MainTankOrb, OffTankOrb, searingWind: HealersWest, firstMesohigh: new(-1f, 6.5f)))));
-        foreach (var at in new[] { 21.8f, 22.3f, 22.8f })
+        foreach (var at in new[] { 22.1f, 22.6f, 23.1f })
             ai.Move(at, () => TanksBaitFeatherRainOnceTheOrbIsPopped(at));
         ai.Move(23f, () => Plan(Dodging(23f, Only(state.FirstMesohighTaker, new(12.5f, 1f)))));
         foreach (var at in new[] { 23.1f, 23.6f, 24.1f, 24.6f, 25.1f, 25.6f })

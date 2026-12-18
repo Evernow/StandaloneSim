@@ -57,6 +57,26 @@ public sealed class DsrP6WrothFlamesState
         AkhMornTargets = [rng.NextRole(), rng.NextRole(), rng.NextRole(), rng.NextRole()];
     }
 
+    // A peer's shadow: only what the Ai reads, the rest left at defaults.
+    private DsrP6WrothFlamesState(IReadOnlyDictionary<PartyRole, WrothFlame> flame, Direction secondWave, bool hotWing, int cauterizeLane)
+    {
+        Flame = flame;
+        SecondWave = secondWave;
+        HotWing = hotWing;
+        CauterizeLane = cauterizeLane;
+        AkhMornTargets = [];
+        orbPatterns = [0, 0, 0];
+    }
+
+    // Null unless the host's roll is one this fight can deal.
+    public static DsrP6WrothFlamesState? FromNetworkReplay(WrothFlame[] flames, int secondWave, bool hotWing, int cauterizeLane)
+    {
+        if (flames.Length != Flames.Length || !flames.Order().SequenceEqual(Flames.Order())) return null;
+        if (secondWave is < 0 or >= 8 || !Direction.Intercardinal.Contains(Direction.All[secondWave]) || cauterizeLane is < -1 or > 1) return null;
+        var dealt = Enum.GetValues<PartyRole>().ToDictionary(r => r, r => flames[(int)r]);
+        return new DsrP6WrothFlamesState(dealt, Direction.All[secondWave], hotWing, cauterizeLane);
+    }
+
     private static IReadOnlyDictionary<PartyRole, WrothFlame> DealFlames(Rng rng, IReadOnlyList<(PartyRole Role, WrothFlame Flame)> forced)
     {
         var pool = Flames.ToList();

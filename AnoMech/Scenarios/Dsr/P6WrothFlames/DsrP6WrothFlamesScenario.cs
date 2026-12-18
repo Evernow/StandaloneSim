@@ -7,6 +7,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Dsr.DsrConstants;
 using Actions = AnoMech.Scenarios.Dsr.DsrActions;
 
@@ -16,10 +17,11 @@ namespace AnoMech.Scenarios.Dsr.P6WrothFlames;
 // handed out, Akh Morn's four stacks walked through three waves of Scarlet Price crosses while
 // Hraesvelgr's Cauterize takes the east half, Hot Tail or Hot Wing, the flames going off, then the
 // MT's Mortal Vow running out onto whoever stands nearest.
-public sealed class DsrP6WrothFlamesScenario : IScenario
+public sealed class DsrP6WrothFlamesScenario : IMultiplayerReplayable
 {
     public string Name => "Wroth Flames";
     public IPhase Phase => DsrZone.P6;
+    public bool SupportsMultiplayer => true;
     public float BgmSecondsAtStart => 61.05f;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new DsrP6WrothFlamesAi()];
@@ -41,6 +43,7 @@ public sealed class DsrP6WrothFlamesScenario : IScenario
 
     private SimWorld world = null!;
     private DsrP6WrothFlamesState state = null!;
+    private DsrP6WrothFlamesState? lastState;
     private SimEnemy? nidhogg, hraesvelgr;
     private readonly List<Vector3> burningFires = new();
 
@@ -48,6 +51,7 @@ public sealed class DsrP6WrothFlamesScenario : IScenario
     {
         world = worldParam;
         state = new DsrP6WrothFlamesState(world.Rng, world.Party.PlayerRole, settingsWindow.Overrides);
+        lastState = state;
         burningFires.Clear();
         if (selectedAi is { } idx && idx < AiStrats.Count)
             ((IScenarioAi<DsrP6WrothFlamesState>)AiStrats[idx]).Run(state, world);
@@ -261,5 +265,18 @@ public sealed class DsrP6WrothFlamesScenario : IScenario
         }
         else if (resolved.Hits.Count > 1)
             world.Fail($"Mortal Vow caught {resolved.Hits.Count} players; the others got Suppuration");
+    }
+
+    public MpMessage? BuildReplayStateMessage()
+        => lastState is { } s
+            ? new DsrP6WrothFlamesAiReplayStateMessage(Enum.GetValues<PartyRole>().Select(r => s.Flame[r]).ToArray(), s.SecondWave.Index(), s.HotWing, s.CauterizeLane)
+            : null;
+
+    public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
+    {
+        if (message is not DsrP6WrothFlamesAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
+        if (DsrP6WrothFlamesState.FromNetworkReplay(msg.Flames, msg.SecondWave, msg.HotWing, msg.CauterizeLane) is not { } shadow) return null;
+        ((IScenarioAi<DsrP6WrothFlamesState>)AiStrats[aiIndex]).Run(shadow, replayWorld);
+        return shadow;
     }
 }

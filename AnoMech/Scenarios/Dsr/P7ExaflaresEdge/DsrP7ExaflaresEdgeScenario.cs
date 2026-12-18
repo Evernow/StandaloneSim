@@ -4,8 +4,10 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Multiplayer;
 using static AnoMech.Scenarios.Dsr.DsrConstants;
 using Actions = AnoMech.Scenarios.Dsr.DsrActions;
 
@@ -13,11 +15,12 @@ namespace AnoMech.Scenarios.Dsr.P7ExaflaresEdge;
 
 // DSR P7's first Exaflare's Edge: three exaflares erupt where they start, Flames or Ice of Ascalon
 // goes off around Thordan, then the exaflares roll out across the arena. Trinity's autos are left out.
-public sealed class DsrP7ExaflaresEdgeScenario : IScenario
+public sealed class DsrP7ExaflaresEdgeScenario : IMultiplayerReplayable
 {
     public string Name => "Exaflare's Edge";
     public IPhase Phase => DsrZone.P7;
     public bool SupportsSolo => true;
+    public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new DsrP7ExaflaresEdgeAi()];
 
@@ -27,12 +30,14 @@ public sealed class DsrP7ExaflaresEdgeScenario : IScenario
 
     private SimWorld world = null!;
     private DsrP7ExaflaresEdgeState state = null!;
+    private DsrP7ExaflaresEdgeState? lastState;
     private SimEnemy? thordan;
 
     public void Run(SimWorld worldParam, int? selectedAi)
     {
         world = worldParam;
         state = new DsrP7ExaflaresEdgeState(world.Rng, settingsWindow.Overrides);
+        lastState = state;
         if (selectedAi is { } idx && idx < AiStrats.Count)
             ((IScenarioAi<DsrP7ExaflaresEdgeState>)AiStrats[idx]).Run(state, world);
 
@@ -74,5 +79,16 @@ public sealed class DsrP7ExaflaresEdgeScenario : IScenario
     {
         foreach (var line in state.Exaflares.SelectMany(e => e.Lines).Where(l => l.Steps.Count >= step))
             thordan?.CastFromHelper(Actions.ExaflaresEdgeFollowUp, at: new Placement(line.Steps[step - 1], line.Rotation));
+    }
+
+    public MpMessage? BuildReplayStateMessage()
+        => lastState is { } s ? new DsrP7ExaflaresEdgeAiReplayStateMessage(s.FlamesOfAscalon, s.Layout) : null;
+
+    public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
+    {
+        if (message is not DsrP7ExaflaresEdgeAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
+        if (DsrP7ExaflaresEdgeState.FromNetworkReplay(msg.FlamesOfAscalon, msg.Layout) is not { } shadow) return null;
+        ((IScenarioAi<DsrP7ExaflaresEdgeState>)AiStrats[aiIndex]).Run(shadow, replayWorld);
+        return shadow;
     }
 }

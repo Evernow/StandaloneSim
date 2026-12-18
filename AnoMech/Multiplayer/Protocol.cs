@@ -9,6 +9,7 @@ using AnoMech.Scenarios.Tea.P4PerfectAlexander;
 using AnoMech.Scenarios.Fru.P3UltimateRelativity;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Dsr.P3Nidhogg;
+using AnoMech.Scenarios.Dsr.P6WrothFlames;
 using AnoMech.Scenarios.Top;
 using AnoMech.Scenarios.Top.P4BlueScreen;
 using AnoMech.Scenarios.Top.P6AlphaOmega;
@@ -92,6 +93,13 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(TopP4BlueScreenStackTargetsUpdateMessage), "topP4BlueScreenStackTargetsUpdate")]
 [JsonDerivedType(typeof(DsrP3NidhoggAiReplayStateMessage), "dsrP3NidhoggAiReplayState")]
 [JsonDerivedType(typeof(DsrP3NidhoggDiveTowersUpdateMessage), "dsrP3NidhoggDiveTowersUpdate")]
+[JsonDerivedType(typeof(DsrP5WrathOfTheHeavensAiReplayStateMessage), "dsrP5WrathOfTheHeavensAiReplayState")]
+[JsonDerivedType(typeof(DsrP5DeathOfTheHeavensAiReplayStateMessage), "dsrP5DeathOfTheHeavensAiReplayState")]
+[JsonDerivedType(typeof(DsrP6WrothFlamesAiReplayStateMessage), "dsrP6WrothFlamesAiReplayState")]
+[JsonDerivedType(typeof(DsrP7ExaflaresEdgeAiReplayStateMessage), "dsrP7ExaflaresEdgeAiReplayState")]
+[JsonDerivedType(typeof(UwuP3TitanGaolsAiReplayStateMessage), "uwuP3TitanGaolsAiReplayState")]
+[JsonDerivedType(typeof(UltimateAnnihilationAiReplayStateMessage), "ultimateAnnihilationAiReplayState")]
+[JsonDerivedType(typeof(UltimateAnnihilationHazardsUpdateMessage), "ultimateAnnihilationHazardsUpdate")]
 [JsonDerivedType(typeof(PeerAppliedEnemyStatusMessage), "peerAppliedEnemyStatus")]
 [JsonDerivedType(typeof(PeerAppliedRoleStatusMessage), "peerAppliedRoleStatus")]
 [JsonDerivedType(typeof(PeerDispelledMessage), "peerDispelled")]
@@ -519,3 +527,29 @@ public sealed record DsrP3NidhoggAiReplayStateMessage(
 // Dive from Grace towers by order, as x,y,z triples, once each round's jumps land: they go where the
 // jumpers stood, which only the host knows.
 public sealed record DsrP3NidhoggDiveTowersUpdateMessage(Dictionary<int, float[]> Towers) : MpMessage, IScenarioMidRunUpdateMessage;
+
+// Directions travel as their Direction.All index.
+public sealed record DsrP5WrathOfTheHeavensAiReplayStateMessage(
+    int Vedrfolnir, bool GrinnauxWithVedrfolnir, RolledAssignment Main, RolledAssignment Drops, RolledAssignment AltarFlare) : MpMessage, IScenarioReplayStateMessage;
+
+// Directions travel as their Direction.All index, the eye as its eighths clockwise. The circles go
+// to the Dooms the peer's own screen shows farthest apart, as the host's do.
+public sealed record DsrP5DeathOfTheHeavensAiReplayStateMessage(
+    int Darkscale, bool GuerriqueWithDarkscale, int Thordan, int EyeEighthsClockwise, RolledAssignment Doom, RolledAssignment NonDoomMarkers)
+    : MpMessage, IScenarioReplayStateMessage;
+
+// The subset DsrP6WrothFlamesAi reads; Flames is indexed by PartyRole, SecondWave a Direction.All index.
+public sealed record DsrP6WrothFlamesAiReplayStateMessage(WrothFlame[] Flames, int SecondWave, bool HotWing, int CauterizeLane)
+    : MpMessage, IScenarioReplayStateMessage;
+
+public sealed record DsrP7ExaflaresEdgeAiReplayStateMessage(bool FlamesOfAscalon, int Layout) : MpMessage, IScenarioReplayStateMessage;
+
+// The subset UwuP3TitanGaolsAi reads; the jump in eighths clockwise from north.
+public sealed record UwuP3TitanGaolsAiReplayStateMessage(int FirstJumpEighths, int SafeSide, PartyRole[] GaolTargets)
+    : MpMessage, IScenarioReplayStateMessage;
+
+public sealed record UltimateAnnihilationAiReplayStateMessage(PartyRole SearingWindTarget, bool IfritSouthWest) : MpMessage, IScenarioReplayStateMessage;
+
+// Every puddle so far as x, z, radius, landing time, and the orbs still up: the puddles drop where
+// the host's random picks stood.
+public sealed record UltimateAnnihilationHazardsUpdateMessage(float[] Puddles, int UnpoppedOrbs) : MpMessage, IScenarioMidRunUpdateMessage;
