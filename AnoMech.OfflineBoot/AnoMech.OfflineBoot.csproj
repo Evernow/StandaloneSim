@@ -11,5 +11,6 @@
 
   <ItemGroup>
     <Compile Include="..\AnoMech\Offline\LoadingProgress.cs" Link="LoadingProgress.cs" />
+    <None Include="Native\SDL3.dll" Link="SDL3.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -27,8 +27,11 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
     private readonly DlssSkip? dlss;
     private readonly TitleMusicMute? titleMusic;
     private readonly StartupDialogHide? startupDialog;
+    private readonly WineHidBus? wineHidBus;
+    private readonly SdlControllers? controllers;
+    private readonly VirtualGamepad? gamepad;
 
-    public Plugin(IGameInteropProvider interop, IPluginLog log)
+    public Plugin(IDalamudPluginInterface plugin, IGameInteropProvider interop, ISigScanner scanner, IPluginLog log)
     {
         this.log = log;
         using (var progress = AnoMech.Offline.LoadingProgress.Open()) progress?.Reach(AnoMech.Offline.LoadingStep.StartingGame);
@@ -38,6 +41,7 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             startupDialog = new StartupDialogHide(log);
             dlss = new DlssSkip(interop, log, userFolder);
             titleMusic = new TitleMusicMute(interop);
+            (wineHidBus, controllers, gamepad) = StartControllers(plugin, interop, scanner);
         }
         NativeLibrary.Load("hid.dll");
         hook = interop.HookFromSymbol<GetProductStringDelegate>("hid.dll", "HidD_GetProductString", Detour);
@@ -46,15 +50,49 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
 
     public void Dispose()
     {
+        gamepad?.Dispose();
+        controllers?.Dispose();
+        wineHidBus?.Dispose();
         startupDialog?.Dispose();
         dlss?.Dispose();
         titleMusic?.Dispose();
         hook.Dispose();
     }
 
+    // Steam starting the game gives it Steam Input's own pad, which a second reader would double.
+    private (WineHidBus?, SdlControllers?, VirtualGamepad?) StartControllers(IDalamudPluginInterface plugin, IGameInteropProvider interop, ISigScanner scanner)
+    {
+        if (Environment.GetEnvironmentVariable("ANOMECH_PAD_NATIVE") == "1")
+        {
+            log.Information("[Pad] Falling back to the game's own controller handling: ANOMECH_PAD_NATIVE is set.");
+            return (null, null, null);
+        }
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SteamGameId")))
+        {
+            log.Information("[Pad] Falling back to the game's own controller handling: Steam started the game, so Steam Input reads the controllers.");
+            return (null, null, null);
+        }
+        if (System.Diagnostics.Process.GetProcessesByName("steam").Length > 0)
+            log.Warning("[Pad] Steam is running: its desktop layout keeps turning a Steam Controller's input into mouse and keyboard as well.");
+        var wine = new WineHidBus(interop, log);
+        var sdl = new SdlControllers(log, System.IO.Path.Combine(plugin.AssemblyLocation.DirectoryName!, "SDL3.dll"));
+        try
+        {
+            return (wine, sdl, new VirtualGamepad(interop, scanner, log, sdl));
+        }
+        catch (Exception e)
+        {
+            // An open Steam Controller loses its own mouse and keyboard mode, so SDL lets go of it.
+            log.Error(e, "[Pad] Falling back to the game's own controller handling: SDL's pad couldn't be added to the game.");
+            sdl.Dispose();
+            wine.Dispose();
+            return (null, null, null);
+        }
+    }
+
     private byte Detour(nint device, byte* buffer, uint length)
     {
-        if (buffer == null || length == 0) return hook.Original(device, buffer, length);
+        if (buffer == null || length == 0) return hook.OriginalDisposeSafe(device, buffer, length);
         // Answered by Windows itself, without asking the device.
         var attributes = new Attributes { Size = sizeof(Attributes) };
         var known = HidD_GetAttributes(device, &attributes) != 0;
@@ -66,14 +104,14 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
         }
         // A second open: a request left waiting on the caller's own would block its next one.
         var second = ReOpenFile(device, 0, ShareReadWrite, 0);
-        if (second == -1) return hook.Original(device, buffer, length);
+        if (second == -1) return hook.OriginalDisposeSafe(device, buffer, length);
 
         var answer = new byte[length];
         byte answered = 0;
         var done = new ManualResetEventSlim();
         new Thread(() =>
         {
-            fixed (byte* own = answer) answered = hook.Original(second, own, length);
+            fixed (byte* own = answer) answered = hook.OriginalDisposeSafe(second, own, length);
             CloseHandle(second);
             done.Set();
         }) { IsBackground = true }.Start();
