@@ -31,6 +31,7 @@ internal static class Dialogs
             Console.Error.WriteLine($"{title}: {text} ({e.Message})");
             return -1;
         }
+        Splash.Close();
         var box = new MessageBox(kind, title, text, details?.Invoke(), labels);
         Gui.Run(box);
         return box.Chosen;

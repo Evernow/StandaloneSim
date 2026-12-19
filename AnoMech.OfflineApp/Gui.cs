@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Themes.Fluent;
@@ -10,12 +11,46 @@ namespace AnoMech.OfflineApp;
 internal static class Gui
 {
     private static bool started;
+    // Avalonia sets up once: a second try only says it was already called.
+    private static ExceptionDispatchInfo? failed;
 
     public static void Start()
     {
         if (started) return;
-        AppBuilder.Configure<GuiApp>().UsePlatformDetect().SetupWithoutStarting();
+        failed?.Throw();
+        try
+        {
+            AppBuilder.Configure<GuiApp>().UsePlatformDetect().SetupWithoutStarting();
+        }
+        catch (Exception e)
+        {
+            failed = ExceptionDispatchInfo.Capture(e);
+            throw;
+        }
         started = true;
+    }
+
+    // Until the window has drawn once, so it's on screen before whatever comes next.
+    public static void ShowNow(Window window)
+    {
+        // Not disposed: whichever of the frame and the time limit comes second still cancels it.
+        var drawn = new CancellationTokenSource();
+        void Done() => Dispatcher.UIThread.Post(drawn.Cancel, DispatcherPriority.Background);
+        window.Opened += (_, _) => window.RequestAnimationFrame(_ => Done());
+        using var limit = DispatcherTimer.RunOnce(Done, TimeSpan.FromSeconds(1));
+        window.Show();
+        Dispatcher.UIThread.MainLoop(drawn.Token);
+    }
+
+    // Work off the UI thread, with windows already up kept drawing until it's done.
+    public static T Wait<T>(Func<T> work)
+    {
+        var task = Task.Run(work);
+        if (!started) return task.GetAwaiter().GetResult();
+        using var done = new CancellationTokenSource();
+        task.ContinueWith(_ => Dispatcher.UIThread.Post(done.Cancel), TaskScheduler.Default);
+        Dispatcher.UIThread.MainLoop(done.Token);
+        return task.GetAwaiter().GetResult();
     }
 
     public static void Run(Window window)

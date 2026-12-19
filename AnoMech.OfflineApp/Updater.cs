@@ -37,7 +37,7 @@ internal static class Updater
         RemoveReplaced(justUpdated);
         if (Current == Unreleased) return false;
 
-        var offer = Lookup();
+        var offer = Gui.Wait(Lookup);
         if (offer == null) return false;
         var release = offer.Newest;
         var asset = release.Asset!;

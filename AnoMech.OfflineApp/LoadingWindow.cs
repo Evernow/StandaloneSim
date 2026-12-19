@@ -10,8 +10,8 @@ using Avalonia.Threading;
 namespace AnoMech.OfflineApp;
 
 // The app's only loading screen: once the game's window is up it covers the game's picture until
-// the character stands in the inn, so the game's logos and title are never seen. A click closes it
-// early. Over exclusive fullscreen it's never shown: a window over the game knocks it out of
+// the character stands in the inn, so the game's logos and title are never seen. A click on it hands
+// the keyboard and mouse back to the game. Over exclusive fullscreen it's never shown: a window over the game knocks it out of
 // fullscreen, so the game draws the loading screen itself once AnoMech is in. On Linux the game's
 // window opens late, so a small window shows from the start and moves over the game's once it opens.
 internal sealed class LoadingWindow : Window, IDisposable
@@ -54,7 +54,9 @@ internal sealed class LoadingWindow : Window, IDisposable
         WindowDecorations = WindowDecorations.None;
         CanResize = false;
         ShowInTaskbar = false;
-        ShowActivated = false;
+        // On Linux it opens before the game, in the start-up window's place, and like it takes focus so
+        // it isn't left under the window the app was started from; the game takes focus once it's up.
+        ShowActivated = !OperatingSystem.IsWindows();
         Background = Back;
         if (!OperatingSystem.IsWindows())
         {
@@ -64,7 +66,7 @@ internal sealed class LoadingWindow : Window, IDisposable
         }
         screen = new Screen(display);
         Content = screen;
-        PointerReleased += (_, _) => Hide();
+        PointerReleased += (_, _) => GiveGameInput();
         Closed += (_, _) => finished.Cancel();
         // Hidden or not, this keeps running until the launch has finished, so a failure is reported.
         timer.Tick += (_, _) => Check();
@@ -75,7 +77,11 @@ internal sealed class LoadingWindow : Window, IDisposable
     {
         launch = Task.Run(start);
         timer.Start();
-        if (!OperatingSystem.IsWindows()) Show();
+        if (!OperatingSystem.IsWindows())
+        {
+            Show();
+            Splash.Close();
+        }
         Dispatcher.UIThread.MainLoop(finished.Token);
         timer.Stop();
     }
@@ -116,11 +122,7 @@ internal sealed class LoadingWindow : Window, IDisposable
         if (step >= LoadingStep.Done || game is { HasExited: true } || elapsed.Elapsed > GiveUp)
         {
             // A click on this screen made it the active window; the game takes its keyboard and mouse back.
-            if (game is { HasExited: false })
-            {
-                if (OperatingSystem.IsWindows() && game.MainWindowHandle != 0) SetForegroundWindow(game.MainWindowHandle);
-                else if (gameWindow != 0) x11?.Activate();
-            }
+            if (game is { HasExited: false }) GiveGameInput();
             Finish();
             return;
         }
@@ -136,9 +138,14 @@ internal sealed class LoadingWindow : Window, IDisposable
         progress.Reach(LoadingStep.LoadingGraphics);
         // A game that isn't the active window loads its title screen a step at a time, minutes long.
         SetForegroundWindow(gameWindow);
-        if (overExclusive) return;
+        if (overExclusive)
+        {
+            Splash.Close();
+            return;
+        }
         FollowGame();
         Show();
+        Splash.Close();
         // Owned by the game: just above it, under every other window, and minimized with it. Avalonia
         // sets its own owner when showing, so this comes after, and an owner set on a window already
         // showing doesn't move it above the game by itself.
@@ -146,6 +153,16 @@ internal sealed class LoadingWindow : Window, IDisposable
         SetWindowLongPtr(handle, OwnerIndex, gameWindow);
         var above = GetWindow(gameWindow, PreviousWindow);
         SetWindowPos(handle, above == handle ? 0 : above, 0, 0, 0, 0, NoMove | NoSize | NoActivate);
+    }
+
+    private void GiveGameInput()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var window = gameWindow != 0 ? gameWindow : game?.MainWindowHandle ?? 0;
+            if (window != 0) SetForegroundWindow(window);
+        }
+        else if (gameWindow != 0) x11?.Activate();
     }
 
     // Without an X11 window to find, under a Wayland-only Wine, the small window stays where it is.

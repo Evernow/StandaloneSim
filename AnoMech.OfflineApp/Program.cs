@@ -16,6 +16,9 @@ internal static class Program
     // Dalamud's PluginLoadState: 0 once drawing is up, 1 from the first framework tick, 2 any time.
     private const int FrameworkTick = 1;
     private static readonly TimeSpan InjectorTimeout = TimeSpan.FromMinutes(3);
+    private const string LauncherLockFile = "launcher.lock";
+    // An updated launcher starts while the one that installed it is still closing.
+    private static readonly TimeSpan UpdatedHandover = TimeSpan.FromSeconds(10);
 
     [STAThread]
     private static int Main(string[] args)
@@ -39,19 +42,27 @@ internal static class Program
     private static void Run(bool check, bool justUpdated)
     {
         var data = Directory.CreateDirectory(AppFolder.Root).FullName;
+        using var launcher = ClaimLauncher(data, justUpdated) ?? throw new LaunchException($"{Title} is already starting.");
         var pidFile = Path.Combine(data, "game.pid");
         if (StillRunning(pidFile)) throw new LaunchException($"{Title} is already running.");
-        if (!check && Updater.Offer(Title, justUpdated)) return;
+        try
+        {
+            if (!check) Splash.Show();
+            if (!check && Updater.Offer(Title, justUpdated)) return;
+            // Back after an update dialog the player said no to.
+            if (!check) Splash.Show();
+            Launch(check, data, pidFile);
+        }
+        finally
+        {
+            Splash.Close();
+        }
+    }
 
-        var install = XivLauncherInstall.Find();
-        var gameData = Directory.CreateDirectory(install.GameData).FullName;
-
-        var plugin = Path.Combine(AppFolder.Plugins(gameData, "plugin"), "AnoMech.dll");
-        if (!File.Exists(plugin)) throw new LaunchException("This build has no AnoMech plugin inside it.");
-        LoadOnFirstTick(Path.ChangeExtension(plugin, ".json"));
-
-        var bootPlugin = Path.Combine(AppFolder.Plugins(gameData, "boot"), "AnoMechOfflineBoot.dll");
-        if (!File.Exists(bootPlugin)) throw new LaunchException("This build has no startup plugin inside it.");
+    private static void Launch(bool check, string data, string pidFile)
+    {
+        // Off the UI thread, so the start-up window keeps moving while the plugins are written out.
+        var (install, gameData, plugin, bootPlugin) = Gui.Wait(Unpack);
 
         var progressFile = Path.Combine(gameData, $"progress-{Environment.ProcessId}");
         if (check)
@@ -71,6 +82,20 @@ internal static class Program
         });
         window.Run();
         if (window.Failure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
+    }
+
+    private static (XivLauncherInstall Install, string GameData, string Plugin, string BootPlugin) Unpack()
+    {
+        var install = XivLauncherInstall.Find();
+        var gameData = Directory.CreateDirectory(install.GameData).FullName;
+
+        var plugin = Path.Combine(AppFolder.Plugins(gameData, "plugin"), "AnoMech.dll");
+        if (!File.Exists(plugin)) throw new LaunchException("This build has no AnoMech plugin inside it.");
+        LoadOnFirstTick(Path.ChangeExtension(plugin, ".json"));
+
+        var bootPlugin = Path.Combine(AppFolder.Plugins(gameData, "boot"), "AnoMechOfflineBoot.dll");
+        if (!File.Exists(bootPlugin)) throw new LaunchException("This build has no startup plugin inside it.");
+        return (install, gameData, plugin, bootPlugin);
     }
 
     private static ProcessStartInfo Prepare(XivLauncherInstall install, string data, string plugin, string bootPlugin, string progressFile, out string logs)
@@ -198,6 +223,28 @@ internal static class Program
             if (json.RootElement.TryGetProperty("pid", out var pid)) return pid.GetInt32();
         }
         return null;
+    }
+
+    // A second launcher, opened while the first is still loading, would rewrite the folders it uses.
+    private static FileStream? ClaimLauncher(string data, bool justUpdated)
+    {
+        var path = Path.Combine(data, LauncherLockFile);
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (justUpdated && waited.Elapsed < UpdatedHandover)
+            {
+                Thread.Sleep(100);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
     }
 
     // The launcher rewrites the folders a running game of its own is using.
