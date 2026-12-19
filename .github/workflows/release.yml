@@ -11,6 +11,11 @@ on:
         description: Optional line shown first in the release's notes, above the commit titles since the last release.
         required: false
         type: string
+      publish:
+        description: Publish the release. Untick to only build and sign, then download the signed exe from the run's page.
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -85,6 +90,50 @@ jobs:
           out/linux/BakaStandaloneSim
         if-no-files-found: error
 
+  # The signing secrets live in the code-signing environment, which lets only this job read them, on main, once approved.
+  sign:
+    needs: build
+    runs-on: windows-2022
+    # Jsign 7.7 has no timeout on Certum's API calls.
+    timeout-minutes: 15
+    environment: code-signing
+    permissions:
+      contents: read
+    steps:
+    - name: Get the builds
+      uses: actions/download-artifact@v4
+      with:
+        name: builds
+        path: out
+
+    - name: Download Jsign
+      run: |
+        Invoke-WebRequest -Uri https://github.com/ebourg/jsign/releases/download/7.7/jsign-7.7.jar -OutFile jsign.jar
+        if ((Get-FileHash jsign.jar -Algorithm SHA256).Hash -ne '61045bff112a523422fc0a8aa90b45c3606666608ad07b180809adc25dea4db1') { throw "jsign.jar isn't the 7.7 release." }
+
+    # With no --alias Jsign uses the account's only valid certificate. While a renewal leaves two, add --alias with the new one's thumbprint.
+    # Never add --debug: it prints Certum's access token, which GitHub can't mask and which can sign for 30 minutes.
+    - name: Sign BakaStandaloneSim.exe
+      env:
+        CERTUM_STOREPASS: "${{ secrets.CERTUM_EMAIL }}|${{ secrets.CERTUM_OTP_SEED }}"
+      run: |
+        & "$env:JAVA_HOME_21_X64\bin\java.exe" -jar jsign.jar --storetype CERTUMCLOUD --storepass env:CERTUM_STOREPASS --tsaurl 'http://time.certum.pl,http://timestamp.digicert.com' --tsmode RFC3161 out/windows/BakaStandaloneSim.exe
+        if ($LASTEXITCODE -ne 0) { throw 'Jsign could not sign BakaStandaloneSim.exe.' }
+
+    - name: Check the signature
+      run: |
+        $signature = Get-AuthenticodeSignature out/windows/BakaStandaloneSim.exe
+        if ($signature.Status -ne 'Valid') { throw "The signature isn't valid: $($signature.StatusMessage)" }
+        if (-not $signature.TimeStamperCertificate) { throw 'The signature has no timestamp.' }
+        "Signed by $($signature.SignerCertificate.Subject)"
+
+    - name: Keep the signed exe
+      uses: actions/upload-artifact@v4
+      with:
+        name: windows-signed
+        path: out/windows/BakaStandaloneSim.exe
+        if-no-files-found: error
+
   appimage:
     needs: build
     runs-on: ubuntu-latest
@@ -119,7 +168,8 @@ jobs:
 
   # Each app's update downloads its asset by name.
   release:
-    needs: [build, appimage]
+    needs: [build, sign, appimage]
+    if: inputs.publish
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -129,11 +179,18 @@ jobs:
       with:
         fetch-depth: 0
 
-    - name: Get the builds
+    # By name, since the builds artifact still holds the unsigned exe.
+    - name: Get the signed exe
       uses: actions/download-artifact@v4
       with:
+        name: windows-signed
+        path: out/windows
+
+    - name: Get the AppImage
+      uses: actions/download-artifact@v4
+      with:
+        name: appimage
         path: out
-        merge-multiple: true
 
     # The update prompt shows these: the optional line, then each commit title since the last release.
     - name: Write the notes
