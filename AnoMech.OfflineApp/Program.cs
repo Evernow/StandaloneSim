@@ -42,24 +42,29 @@ internal static class Program
     private static void Run(bool check, bool justUpdated)
     {
         var data = Directory.CreateDirectory(AppFolder.Root).FullName;
-        using var launcher = ClaimLauncher(data, justUpdated) ?? throw new LaunchException($"{Title} is already starting.");
-        var pidFile = Path.Combine(data, "game.pid");
-        if (StillRunning(pidFile)) throw new LaunchException($"{Title} is already running.");
-        try
+        SteamInputWatch? steamInput;
+        using (var launcher = ClaimLauncher(data, justUpdated) ?? throw new LaunchException($"{Title} is already starting."))
         {
-            if (!check) Splash.Show();
-            if (!check && Updater.Offer(Title, justUpdated)) return;
-            // Back after an update dialog the player said no to.
-            if (!check) Splash.Show();
-            Launch(check, data, pidFile);
+            var pidFile = Path.Combine(data, "game.pid");
+            if (StillRunning(pidFile)) throw new LaunchException($"{Title} is already running.");
+            try
+            {
+                if (!check) Splash.Show();
+                if (!check && Updater.Offer(Title, justUpdated)) return;
+                // Back after an update dialog the player said no to.
+                if (!check) Splash.Show();
+                steamInput = Launch(check, data, pidFile);
+            }
+            finally
+            {
+                Splash.Close();
+            }
         }
-        finally
-        {
-            Splash.Close();
-        }
+        // Past the loading screen, until the game closes; a second launch meanwhile is told the game is running.
+        steamInput?.WaitForGame();
     }
 
-    private static void Launch(bool check, string data, string pidFile)
+    private static SteamInputWatch? Launch(bool check, string data, string pidFile)
     {
         // Off the UI thread, so the start-up window keeps moving while the plugins are written out.
         var (install, gameData, plugin, bootPlugin) = Gui.Wait(Unpack);
@@ -69,19 +74,27 @@ internal static class Program
         {
             var planned = Prepare(install, gameData, plugin, bootPlugin, progressFile, out _);
             File.WriteAllLines(Path.Combine(data, "launch-check.txt"), planned.ArgumentList.Prepend(planned.FileName));
-            return;
+            return null;
         }
 
         using var progress = LoadingProgress.Create(progressFile);
         Gui.Start();
+        SteamInputWatch? steamInput = null;
         using var window = new LoadingWindow(progress, install.UserFolder, () =>
         {
             var start = Prepare(install, gameData, plugin, bootPlugin, progressFile, out var logs);
             progress.Reach(LoadingStep.StartingDalamud);
-            return Start(start, install, progressFile, pidFile, logs);
+            var game = Start(start, install, progressFile, pidFile, logs);
+            if (game is { } pid) steamInput = SteamInputWatch.Start(pid, logs);
+            return game;
         });
         window.Run();
-        if (window.Failure is { } failure) ExceptionDispatchInfo.Capture(failure).Throw();
+        if (window.Failure is { } failure)
+        {
+            steamInput?.Dispose();
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+        return steamInput;
     }
 
     private static (XivLauncherInstall Install, string GameData, string Plugin, string BootPlugin) Unpack()

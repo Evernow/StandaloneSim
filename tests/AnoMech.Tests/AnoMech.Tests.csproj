@@ -12,9 +12,12 @@
     <ProjectReference Include="../../AnoMech/AnoMech.csproj" />
   </ItemGroup>
 
-  <!-- The launcher's release-feed reading has no GUI or game in it, so it's tested from here. -->
+  <!-- The launcher's release-feed reading and Steam Input layout choice, and the startup plugin's
+       marking of Wine's XInput paths, have no GUI or game in them, so they're tested from here. -->
   <ItemGroup>
     <Compile Include="../../AnoMech.OfflineApp/ReleaseFeed.cs" Link="OfflineApp/ReleaseFeed.cs" />
+    <Compile Include="../../AnoMech.OfflineApp/SteamInputLayout.cs" Link="OfflineApp/SteamInputLayout.cs" />
+    <Compile Include="../../AnoMech.OfflineBoot/WineXInputPaths.cs" Link="OfflineBoot/WineXInputPaths.cs" />
   </ItemGroup>
 
   <!-- The plugin references these with Private=false because Dalamud supplies them in game; the

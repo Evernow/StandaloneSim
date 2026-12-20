@@ -80,6 +80,10 @@ internal sealed class X11Game : IDisposable
 
     public bool Minimized => Property(Window, windowState).Contains(hidden);
 
+    // Any of the game's windows, its dialogs included.
+    public bool InFront => Property(root, activeWindow) is [var active, ..] && active != 0
+                           && Property(active, windowPid) is [var pid, ..] && pids.Contains((long)pid);
+
     // Kept above the game, and only the game, by the window manager.
     public void Cover(nint window)
     {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 using Dalamud.Hooking;
@@ -11,8 +12,14 @@ namespace AnoMech.OfflineBoot;
 // Valve device comes back as interface -1, and SDL turns the 2015 Steam Controller and the 2026 dongles
 // away. The HID device stands in as its own parent and is answered from its device id, which already
 // carries the interface; only for Valve devices, and only where Wine has no answer of its own.
+// SDL's own list of HID devices also gets Wine's XInput stand-ins for Valve controllers marked the way
+// SDL looks for (WineXInputPaths).
 internal sealed unsafe partial class WineHidBus : IDisposable
 {
+    // Set on SDL's thread: the game's and Wine's own device lists are left as Wine gives them.
+    [ThreadStatic] public static bool SdlThread;
+    private static readonly Guid HidInterface = new("4d1e55b2-f16f-11cf-88cb-001111000030");
+
     private const uint Success = 0;
     private const uint BufferSmall = 0x1A;
     private const uint TypeString = 0x12;
@@ -32,14 +39,25 @@ internal sealed unsafe partial class WineHidBus : IDisposable
 
     private delegate uint GetPropertyDelegate(uint node, PropertyKey* key, uint* type, byte* buffer, uint* length, uint flags);
     private delegate uint GetParentDelegate(uint* parent, uint node, uint flags);
+    private delegate uint GetInterfaceListDelegate(Guid* interfaceClass, char* device, char* buffer, uint length, uint flags);
 
     private readonly Hook<GetPropertyDelegate>? hook;
     private readonly Hook<GetParentDelegate>? parentHook;
+    private readonly Hook<GetInterfaceListDelegate>? listHook;
+    private readonly IPluginLog log = null!;
+    private readonly HashSet<string> marked = new(StringComparer.OrdinalIgnoreCase);
 
     public WineHidBus(IGameInteropProvider interop, IPluginLog log)
     {
         if (!WineCheck.Running) return;
+        this.log = log;
         var cfgmgr = NativeLibrary.Load("cfgmgr32.dll");
+        if (NativeLibrary.TryGetExport(cfgmgr, "CM_Get_Device_Interface_ListW", out var list))
+        {
+            listHook = interop.HookFromAddress<GetInterfaceListDelegate>(list, ListDetour);
+            listHook.Enable();
+            log.Information("[Pad] Leaving Wine's XInput stand-ins for Valve controllers to SDL's XInput reader.");
+        }
         if (!NativeLibrary.TryGetExport(cfgmgr, "CM_Get_DevNode_PropertyW", out var property)) return;
         if (!NativeLibrary.TryGetExport(cfgmgr, "CM_Get_Parent", out var parent)) return;
         hook = interop.HookFromAddress<GetPropertyDelegate>(property, Detour);
@@ -51,8 +69,21 @@ internal sealed unsafe partial class WineHidBus : IDisposable
 
     public void Dispose()
     {
+        listHook?.Dispose();
         parentHook?.Dispose();
         hook?.Dispose();
+    }
+
+    private uint ListDetour(Guid* interfaceClass, char* device, char* buffer, uint length, uint flags)
+    {
+        var result = listHook!.OriginalDisposeSafe(interfaceClass, device, buffer, length, flags);
+        if (result != Success || !SdlThread || buffer == null || interfaceClass == null || *interfaceClass != HidInterface) return result;
+        WineXInputPaths.Mark(new Span<char>(buffer, (int)length), path =>
+        {
+            lock (marked)
+                if (marked.Add(path)) log.Information($"[Pad] {path} is Wine's XInput stand-in for a Valve controller; SDL reads it through XInput.");
+        });
+        return result;
     }
 
     private uint ParentDetour(uint* parent, uint node, uint flags)

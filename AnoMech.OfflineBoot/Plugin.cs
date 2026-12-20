@@ -72,8 +72,6 @@ public sealed unsafe partial class Plugin : IDalamudPlugin
             log.Information("[Pad] Falling back to the game's own controller handling: Steam started the game, so Steam Input reads the controllers.");
             return (null, null, null);
         }
-        if (System.Diagnostics.Process.GetProcessesByName("steam").Length > 0)
-            log.Warning("[Pad] Steam is running: its desktop layout keeps turning a Steam Controller's input into mouse and keyboard as well.");
         var wine = new WineHidBus(interop, log);
         var sdl = new SdlControllers(log, System.IO.Path.Combine(plugin.AssemblyLocation.DirectoryName!, "SDL3.dll"));
         try

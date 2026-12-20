@@ -107,6 +107,7 @@ internal sealed unsafe class SdlControllers : IDisposable
 
     private void Run()
     {
+        WineHidBus.SdlThread = true;
         try
         {
             if (!Load()) return;
