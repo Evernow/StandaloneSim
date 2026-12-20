@@ -45,6 +45,8 @@ internal static class SettingsGrid
 
     public static string RoleLabel(PartyRole role) => Labels[SeatIndex(role)];
 
+    public static string AutoLabel(uint job) => $"Auto ({RoleLabel(PartyPresets.SkipRoleForJob(job))})";
+
     // A divider inside the grid: the rows below it are a different kind of setting. Used to
     // split a panel's fight-wide rolls from its per-player ones.
     public static void Section(string label, string? tooltip = null)

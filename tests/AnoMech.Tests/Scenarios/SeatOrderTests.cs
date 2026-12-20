@@ -1,4 +1,5 @@
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
 using AnoMech.Windows.ScenarioSettings;
 
@@ -29,6 +30,22 @@ public class SeatOrderTests
     {
         SettingsGrid.Zone = null;
         PerRole.ForceSeats = false;
+    }
+
+    // Auto in the role picker names the seat a run on Auto gives the player's job, as each fight names it.
+    [Test]
+    public void AutoNamesTheSeatItGives()
+    {
+        foreach (var zone in ScenarioCatalog.Create().Zones)
+        {
+            SettingsGrid.Zone = zone;
+            foreach (var job in Enum.GetValues<JobId>())
+            {
+                var roster = LightParty.Fit(new LocalPartyProvider().Roster((uint)job), zone.SeatOrder);
+                var seat = (PartyRole)roster.ToList().FindIndex(slot => slot is PlayerSlot);
+                Assert.That(SettingsGrid.AutoLabel((uint)job), Is.EqualTo($"Auto ({SettingsGrid.RoleLabel(seat)})"), $"{zone.Name} {job}");
+            }
+        }
     }
 
     // Or, for a four-player duty, a tank, a healer, a melee and a ranged seat.

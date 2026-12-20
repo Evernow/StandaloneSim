@@ -1,3 +1,4 @@
+using System;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 
@@ -9,11 +10,14 @@ public sealed class PracticeLoop
     private readonly Game game;
     private RunScenarioParams? lastRun;
     private IScenario? lastScenario;
+    private RunScenarioParams? picksAtStart;
 
     public bool AutoRestart { get; set; }
     // Off: a failed run restarts like a clean one instead of turning AutoRestart off.
     public bool AutoDisableAutoRestart { get; set; } = true;
     public int Streak { get; private set; }
+    // The main window's picks as a start, null when they can't start one.
+    public Func<RunScenarioParams?>? Picks { get; set; }
 
     public PracticeLoop(Game game)
     {
@@ -33,6 +37,7 @@ public sealed class PracticeLoop
         lastScenario = p.Scenario;
         // A host rerunning on its own would desync the session.
         lastRun = local ? p : null;
+        picksAtStart = Picks?.Invoke();
     }
 
     private void OnRunFinished(bool clean)
@@ -43,8 +48,11 @@ public sealed class PracticeLoop
 
     private void RestartIfStillOn()
     {
-        if (AutoRestart && lastRun is { } p)
-            game.StartScenario(p);
+        if (!AutoRestart || lastRun is not { } p) return;
+        // Only picks changed since the run started apply, so a loop started by command (/ano start solo) keeps its own.
+        if (Picks?.Invoke() is { } picks && picks != picksAtStart && picks.Scenario == p.Scenario)
+            p = picks;
+        game.StartScenario(p);
     }
 
     private void OnPartyMemberKilled(PartyRole role, string cause, uint? actionId, ushort? statusId) => EndStreak();

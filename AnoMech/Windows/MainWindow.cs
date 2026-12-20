@@ -928,6 +928,8 @@ public unsafe class MainWindow : Window, IDisposable
 
     private bool SoloSelected => _selectedScenario is { SupportsSolo: true } && _soloMode;
 
+    internal AnoMech.Core.Game.RunScenarioParams? Picks => Selection is { } selection ? RunController.Params(selection, SoloSelected) : null;
+
     // A start replaces whatever run is standing, so it needs no Stop first.
     private void DrawStartButton(AnoMech.Core.Game.Game game, Vector2 size)
     {
@@ -1042,8 +1044,8 @@ public unsafe class MainWindow : Window, IDisposable
             ImGui.SetTooltip(mpActive
                 ? MpDisabledReason
                 : practice.AutoDisableAutoRestart
-                    ? "Restart the same scenario immediately after a successful run. A failed run turns this back off."
-                    : "Restart the same scenario after every run, failed or not (Settings: Disable auto-restart on failure is off).");
+                    ? "Restart the same scenario immediately after a successful run, using setup changes made during the run. A failed run turns this back off."
+                    : "Restart the same scenario after every run, failed or not, using setup changes made during the run (Settings: Disable auto-restart on failure is off).");
         ImGui.SameLine();
         ImGui.TextDisabled($"Streak: {practice.Streak}");
     }
@@ -1078,8 +1080,12 @@ public unsafe class MainWindow : Window, IDisposable
         ImGui.SetNextItemWidth(SetupDropdownWidth * ImGuiHelpers.GlobalScale);
         // Index 0 = Auto (null override); the rest are SettingsGrid.Seats.
         string[] labels = ["Auto", .. SettingsGrid.Seats.Select(SettingsGrid.RoleLabel)];
+        if (Core.Native.Interfaces.Natives.BattleCharas.LocalPlayer is { Exists: true } player)
+            labels[0] = SettingsGrid.AutoLabel(player.ClassJob);
         if (ImGui.Combo("##role", ref idx, labels, labels.Length))
             _roleOverride = idx == 0 ? null : SettingsGrid.Seats[idx - 1];
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Auto seats you by your job. A change applies from the next run, auto-restarts included.");
     }
 
     // Only meaningful when a scenario offers more than one strat; hidden otherwise.

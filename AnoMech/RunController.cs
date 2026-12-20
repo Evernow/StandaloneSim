@@ -80,8 +80,7 @@ internal sealed class RunController
             Switch(selection, solo);
             return;
         }
-        var party = new LocalPartyProvider { RoleOverride = selection!.RoleOverride, Solo = solo };
-        var p = new RunScenarioParams(selection.Scenario, party, solo ? null : selection.Strat, selection.Waymark, selection.Seed);
+        var p = Params(selection!, solo)!;
         ZoneControl.EndSpeedBuffs();
         if (ZoneControl.StartBlockedReason(out var settling) != null && settling != null)
         {
@@ -91,6 +90,12 @@ internal sealed class RunController
         }
         game.EnterAndStart(p, SessionMode.Local);
     }
+
+    // Null when the picks can't start a run.
+    internal static RunScenarioParams? Params(ScenarioSelection selection, bool solo)
+        => (solo ? !selection.Scenario.SupportsSolo : selection.Strat is null) ? null
+            : new RunScenarioParams(selection.Scenario, new LocalPartyProvider { RoleOverride = selection.RoleOverride, Solo = solo },
+                solo ? null : selection.Strat, selection.Waymark, selection.Seed);
 
     private void Switch(ScenarioSelection selection, bool solo)
     {

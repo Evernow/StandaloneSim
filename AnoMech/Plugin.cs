@@ -90,6 +90,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             if (Config.EnableUserActions) Natives.UserActions.Enable();
             ConfigWindow = new ConfigWindow(this);
             MainWindow = new MainWindow(this);
+            Practice.Picks = () => MainWindow.Picks;
 
             windowSystem.AddWindow(ConfigWindow);
             windowSystem.AddWindow(MainWindow);
