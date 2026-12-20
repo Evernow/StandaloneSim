@@ -19,6 +19,8 @@ internal sealed class FakeCharacter(uint entityId, string name)
     public uint OwnerId { get; set; } = 0xE0000000;
     public byte SubKind { get; set; }
     public uint ObjectType { get; set; }
+    public uint BaseId { get; set; }
+    public uint ModelCharaId { get; set; }
     // Its weapons, gear and customize: a spawn's own, or a test's for a player.
     public AnoMech.Core.SimObjects.NpcAppearance? Appearance { get; set; }
     // The local player's in-combat flag, as ActorControl 0x04 sets it.

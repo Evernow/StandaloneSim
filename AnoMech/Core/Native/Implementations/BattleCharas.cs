@@ -51,8 +51,8 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         packet.Common.SpawnIndex = (byte)idx;
         packet.Common.Position = placement.Position;
         packet.Common.Rotation = MathUtil.QuantizeRotation(MathUtil.NormalizeRotation(placement.Rotation));
-        // The capture's owner reference names an actor that doesn't exist here.
-        if (packet.Common.ObjectType is >= 0x40000000 and < 0xE0000000) packet.Common.ObjectType = 0xE0000000;
+        // The capture's owner reference names an actor that doesn't exist here; a part's names its whole.
+        if (config.Part is null && packet.Common.ObjectType is >= 0x40000000 and < 0xE0000000) packet.Common.ObjectType = 0xE0000000;
 
         var displayName = BNpcName(config.NameId) ?? $"BNpc {config.BNpcBaseId:X}";
         var nameBytes = System.Text.Encoding.UTF8.GetBytes(displayName);
@@ -128,7 +128,18 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         if (config.Appearance is { } appearance) WriteAppearance(&packet.Common, appearance);
         if (config.Statuses is { } statuses) WriteStatuses(&packet.Common, statuses);
         if (config.Pet is { } pet) WritePet(ref packet, pet);
+        if (config.Part is { } part) WritePart(ref packet, part);
         return packet;
+    }
+
+    // BattleNpcPart.
+    private const byte PartSubKind = 1;
+
+    private static void WritePart(ref SpawnNpcPacket packet, PartSpawn part)
+    {
+        packet.CharacterDataFlags = part.CharacterDataFlags;
+        packet.Common.SubKind = PartSubKind;
+        packet.Common.ObjectType = part.WholeEntityId;
     }
 
     // Every retail pet spawn's (12 pet types, levels 70-100).

@@ -139,8 +139,10 @@ internal sealed class FakeBattleCharas : IBattleCharas
             MaxHealth = config.Pet?.MaxHealth ?? EnemyMaxHealth,
             Health = config.Pet?.Health ?? EnemyMaxHealth,
             OwnerId = config.Pet?.OwnerId ?? 0xE0000000,
-            SubKind = config.Pet is null ? (byte)5 : (byte)2,
-            ObjectType = config.Pet?.ObjectType ?? 0,
+            SubKind = config.Pet is not null ? (byte)2 : config.Part is not null ? (byte)1 : (byte)5,
+            ObjectType = config.Pet?.ObjectType ?? config.Part?.WholeEntityId ?? 0,
+            BaseId = config.BNpcBaseId,
+            ModelCharaId = modelChara.Id,
             Appearance = config.Appearance,
             HasDrawObject = true,
             // A pet is drawn as its DisplayFlags say: 0x20 keeps it hidden until PopIn or FadeIn.

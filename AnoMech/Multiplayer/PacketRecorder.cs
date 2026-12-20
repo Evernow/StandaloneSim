@@ -307,7 +307,8 @@ internal sealed class PacketRecorder
                 config.Visibility, config.ModelCharaId, config.InitialModeAttributeFlags, config.DisplayFlags, config.Engaged, config.LayoutId,
                 config.IsHostile, placement.Position.X, placement.Position.Y, placement.Position.Z, placement.Rotation,
                 config.ModelState, config.ModelScale, config.Appearance, config.Statuses?.ToList(), config.AnimationState,
-                config.Pet is { } pet ? new PetSpawnPacket(ActorOf(pet.OwnerId), pet.ObjectType, pet.Behavior) : null));
+                config.Pet is { } pet ? new PetSpawnPacket(ActorOf(pet.OwnerId), pet.ObjectType, pet.Behavior) : null,
+                config.Part is { } part ? new PartSpawnPacket(ActorOf(part.WholeEntityId), part.CharacterDataFlags) : null));
         }
         return new RecordingBattleChara(chara, this, entityId);
     }

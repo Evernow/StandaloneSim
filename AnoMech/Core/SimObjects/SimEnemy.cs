@@ -80,7 +80,9 @@ public record struct EnemySpawnConfig(
     // What SetAnimationState sets, already in place at spawn: 4 bits per slot.
     byte AnimationState = 0,
     // Set only for a job's pet (SimPet): the spawn retail sends for one, everything else unchanged.
-    PetSpawn? Pet = null);
+    PetSpawn? Pet = null,
+    // Set only for an actor retail spawns as a part of another (PartSpawn).
+    PartSpawn? Part = null);
 
 public readonly record struct SpawnStatus(ushort StatusId, ushort StatusParam = 0);
 
@@ -88,6 +90,12 @@ public readonly record struct SpawnStatus(ushort StatusId, ushort StatusParam = 
 // ObjectType = the Pet row | mirage << 8 (which the client matches against 260's row), the owner's
 // HP, CharacterDataFlags 1, and a Behavior value whose meaning is UNVERIFIED.
 public sealed record PetSpawn(uint OwnerId, uint ObjectType, uint Health, uint MaxHealth, ushort Behavior);
+
+// What retail's spawn of a part carries that an enemy's doesn't: SubKind 1 (BattleNpcPart),
+// ObjectType = the actor it is a part of, and its own CharacterDataFlags (FRU's Great Wyrm 0, TEA's
+// Plasma Shield 1). Their ModelCharas have no body: spawned as a combatant, the client drew a bare
+// human in its place.
+public sealed record PartSpawn(uint WholeEntityId, byte CharacterDataFlags);
 
 // The weapons, gear and customize bytes retail's spawn packet carries. The client builds human and
 // demihuman models from these parts; a demihuman spawned without them draws nothing.

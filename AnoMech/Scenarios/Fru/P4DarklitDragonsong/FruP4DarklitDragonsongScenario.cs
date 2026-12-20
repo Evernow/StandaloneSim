@@ -186,12 +186,16 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
         Statuses: [new(StatusId.Levitation, 200)],
         ModelState: modelState));
 
+    // Retail's, on every spawn of the Great Wyrm.
+    private const byte GreatWyrmCharacterDataFlags = 0;
+
     private void SpawnGreatWyrm() => wyrm = world.SpawnEnemy(new EnemySpawnConfig(
         BNpcBaseId: BNpcBaseId.GreatWyrm,
         NameId: BNpcNameId.GreatWyrm,
         Level: Level,
         EnemyList: EnemyListMode.Never,
-        Placement: new Placement(Vector3.Zero, MathF.PI)));
+        Placement: new Placement(Vector3.Zero, MathF.PI),
+        Part: usurper is null ? null : new PartSpawn(usurper.EntityId, GreatWyrmCharacterDataFlags)));
 
 
     private void BattleTalk(SimEnemy? speaker, uint line, uint nameId)

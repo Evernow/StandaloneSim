@@ -323,12 +323,15 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         var placement = new Placement(position, NetGuard.Rotation(p.Rotation));
         var owner = p.Pet is { } petPacket ? SeatCharacter(petPacket.Owner) : null;
         if (p.Pet is not null && owner is null) return;
+        var whole = p.Part is { } partPacket ? EntityOf(partPacket.Whole) : NoTarget;
+        if (p.Part is not null && whole == NoTarget) return;
         var config = new EnemySpawnConfig(p.BNpcBaseId, p.NameId, p.Level, p.Targetable, p.EnemyList, p.Visibility,
             world.Coordinates.ToLocal(placement), p.ModelCharaId, p.InitialModeAttributeFlags, p.DisplayFlags, p.Engaged, p.LayoutId, p.IsHostile,
             p.Appearance, p.Statuses is { } statuses ? NetGuard.Cap(statuses, SpawnStatuses).ToList() : null, p.ModelState, p.ModelScale, p.AnimationState,
             p.Pet is { } pet && owner is not null
                 ? new PetSpawn(owner.EntityId, pet.ObjectType & PetObjectTypeMask, owner.Proxy?.Health ?? 0, owner.Proxy?.MaxHealth ?? 0, pet.Behavior)
-                : null);
+                : null,
+            p.Part is { } part ? new PartSpawn(whole, part.CharacterDataFlags) : null);
         if (natives.RealCharas.SpawnBattleNpcFromPacket(config, placement, out var entityId) is not { } chara)
         {
             DiagnosticLog.Warn($"[Multiplayer] Peer: the host's BNpcBase {p.BNpcBaseId} (0x{p.Actor:X}) didn't spawn here -- its packets will be dropped.");

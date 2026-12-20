@@ -110,6 +110,9 @@ public class PacketFieldsTests
         // A pet's owner is an actor and its HP its owner's on each client; an enemy has no pet part.
         if (type == typeof(PetSpawn))
             return value is PetSpawn pet ? pet with { ObjectType = pet.ObjectType + 1, Behavior = (ushort)(pet.Behavior + 1) } : null!;
+        // A part's whole is an actor; an enemy is no part.
+        if (type == typeof(PartSpawn))
+            return value is PartSpawn part ? part with { CharacterDataFlags = (byte)(part.CharacterDataFlags + 1) } : null!;
         if (type == typeof(IReadOnlyList<SpawnStatus>))
             return (value as IReadOnlyList<SpawnStatus> ?? [new SpawnStatus(UmadConstants.StatusId.FirstInLine)])
                 .Select(s => s with { StatusParam = (ushort)(s.StatusParam + 1) }).ToList();

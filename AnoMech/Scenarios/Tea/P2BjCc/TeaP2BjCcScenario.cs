@@ -841,13 +841,17 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
         cruiseChaser!.Follow(null);
     }
 
+    // Retail's, on its spawn as a part of Cruise Chaser.
+    private const byte ShieldCharacterDataFlags = 1;
+
     private void SpawnPlasmaShield()
     {
         if (!Up(Robot.CruiseChaser)) return;
         var shield = world.SpawnEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.PlasmaShield, NameId: BNpcNameId.PlasmaShield, Level: Level,
             Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, DisplayFlags: 0x40003,
-            Placement: cruiseChaser!.Placement().MoveForward(ShieldAhead)));
+            Placement: cruiseChaser!.Placement().MoveForward(ShieldAhead),
+            Part: new PartSpawn(cruiseChaser.EntityId, ShieldCharacterDataFlags)));
         state.Objects.PlasmaShield = shield;
         shieldHp = 1f;
         world.Events.Add(ShieldLife, () =>
