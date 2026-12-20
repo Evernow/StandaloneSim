@@ -1,5 +1,9 @@
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.SimObjects;
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Umad.P3BlackHole;
+using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace AnoMech.Tests;
 
@@ -84,4 +88,40 @@ public class MultiplayerPetTests
 
     // Retail's FadeIn after the zone-in, and a frame or two of the client building the spawn.
     private const double WalkInFadeIn = 1.2;
+
+    private const uint LivingShadow = 16472, EsteemBase = 10489;
+
+    // A peer Dark Knight's Living Shadow is drawn on every client in its own looks, never the bare
+    // default body a client builds a human model as without them.
+    [Test]
+    public void APeerDarkKnightsShadowIsDrawnInItsLooksOnEveryClient()
+    {
+        var seen = new Dictionary<string, (bool Drawn, List<string> DefaultBodies)>();
+        Action<TestClient> Look = client =>
+        {
+            var fake = client.Fake.BattleCharas;
+            seen[client.Name] = (fake.LiveNpcs.Any(n => n.BaseId == EsteemBase && n.IsDrawObjectVisible),
+                DefaultBody.Drawn(fake).Select(n => $"{n.Name} (ModelChara {n.ModelCharaId})").ToList());
+        };
+        var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, new PlayerSeat(PartyRole.MeleeDpsA),
+            [new PlayerSeat(PartyRole.OffTank), new PlayerSeat(PartyRole.CasterDps)], immortal: true, timeout: 8,
+            configure: client => { if (client.Seat == PartyRole.OffTank) client.Fake.BattleCharas.Player.ClassJob = (byte)JobId.DarkKnight; },
+            inputs: [(3, 1, PressLivingShadow), (6, 0, Look), (6, 1, Look), (6, 2, Look)]);
+        Assert.That(run.Failure, Is.Null.Or.Contains("the fight to end"));
+        Assert.That(run.InputsLeft, Is.Zero, "the inputs the fight ended before");
+        Assert.Multiple(() =>
+        {
+            foreach (var (name, (drawn, defaultBodies)) in seen)
+            {
+                Assert.That(drawn, $"{name} draws the shadow");
+                Assert.That(defaultBodies, Is.Empty, $"{name} draws these in the default body");
+            }
+        });
+    }
+
+    private static void PressLivingShadow(TestClient client)
+    {
+        var boss = client.Game.World.Children.OfType<SimEnemy>().First(e => e.IsActive);
+        client.Fake.UserActions.Act(new PlayerAction(PlayerActionStep.Resolved, ActionType.Action, LivingShadow, (ulong)boss.GameObjectId));
+    }
 }

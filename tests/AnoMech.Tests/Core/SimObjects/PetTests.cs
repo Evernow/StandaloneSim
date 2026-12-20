@@ -148,6 +148,44 @@ public class PetTests
         Assert.That(rig.PetBuddy?.IsDrawObjectVisible, Is.True);
     }
 
+    // Every pet a player has out, walked in or called, has a body of its own: none is a human model
+    // sent without the looks the client builds one from.
+    [TestCase(JobId.Scholar, (byte)100, 0u, 0u)]
+    [TestCase(JobId.Summoner, (byte)100, 0u, 0u)]
+    [TestCase(JobId.Scholar, (byte)90, 0u, SummonSeraph)]
+    [TestCase(JobId.Summoner, (byte)70, 0u, SummonBahamut)]
+    [TestCase(JobId.Summoner, (byte)90, 0u, SummonPhoenix)]
+    [TestCase(JobId.Summoner, (byte)100, 0u, SummonSolarBahamut)]
+    [TestCase(JobId.Summoner, (byte)90, 0u, SummonIfritII)]
+    [TestCase(JobId.Machinist, (byte)70, 2872u, RookAutoturret)]
+    [TestCase(JobId.Machinist, (byte)100, 16500u, AutomatonQueen)]
+    [TestCase(JobId.DarkKnight, (byte)100, 0u, LivingShadow)]
+    [TestCase(JobId.Ninja, (byte)100, 0u, Bunshin)]
+    public void NoPetIsDrawnInTheDefaultBody(JobId job, byte level, uint battery, uint summon)
+    {
+        using var rig = Rig(job, level);
+        // Bunshin's shadow wears the player's own looks.
+        rig.Fake.BattleCharas.Player.Appearance = new NpcAppearance(MainHand: 0x10001007A, Equipment: [0x1010E, 0x2010E],
+            Customize: Enumerable.Range(1, 26).Select(i => (byte)i).ToArray());
+        for (var i = 0; battery != 0 && i < 3; i++) rig.Press(battery, after: 0.1f);
+        if (summon != 0) rig.Press(summon, after: 2f);
+        else rig.Wait(2f);
+        var pets = rig.Fake.BattleCharas.LiveNpcs.Where(n => n.OwnerId == rig.PlayerEntityId).ToList();
+        Assert.That(pets, Is.Not.Empty);
+        Assert.That(pets.Where(DefaultBody.Shows).Select(p => $"{p.Name} (ModelChara {p.ModelCharaId})"), Is.Empty);
+    }
+
+    // Living Shadow's Esteem is a human model in the same looks for every owner, as retail's spawn
+    // carries them.
+    [Test]
+    public void LivingShadowsEsteemWearsRetailsLooks()
+    {
+        using var rig = Rig(JobId.DarkKnight, 100);
+        rig.Press(LivingShadow, after: 2f);
+        Assert.That(LastSpawn(rig, EsteemBase)?["detail"],
+            Does.Contain(" appearance=mh:0x10001063F/eq1:0x123D6/cust:0100013201066C01FF291F000000002902050180A93200000000 "));
+    }
+
     // A Summon Eos the client lets through while the sim holds a fairy means the client isn't
     // showing one: it gets a fresh fairy it can see, not nothing.
     [Test]

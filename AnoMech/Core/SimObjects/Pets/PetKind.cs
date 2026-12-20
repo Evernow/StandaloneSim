@@ -27,14 +27,20 @@ public enum PetKind
 // BNpcBase, BNpcName, ModelChara and the spawn's Behavior. Fairy orders: Eos, Seraph and Carbuncle
 // carry stance Guard (5) and sic 7 in 260, every other pet 0 and 0. PopsIn: spawned 0x4002B, else
 // 0x40028 (Seraph, Rook); both stay hidden (0x20) until PopIn, or a walk-in's FadeIn. Bunshin's
-// shadow is drawn from its owner's looks (ModelChara 0) and shown only for its attacks.
-public sealed record PetIdentity(PetKind Kind, byte Row, uint BNpcBase, uint NameId, uint ModelChara, ushort Behavior, bool FairyOrders, bool PopsIn);
+// shadow is drawn from its owner's looks (ModelChara 0) and shown only for its attacks. Look: the
+// spawn's looks for a human model, which the client otherwise draws as a bare default body.
+public sealed record PetIdentity(PetKind Kind, byte Row, uint BNpcBase, uint NameId, uint ModelChara, ushort Behavior, bool FairyOrders, bool PopsIn,
+    NpcAppearance? Look = null);
 
 public static class PetIdentities
 {
     // A peer spawns only ids its allowlist knows; SimAssets harvests these by their field names.
     public static readonly uint[] PetBNpcBaseIds = Enum.GetValues<PetKind>().Select(k => Of(k).BNpcBase).ToArray();
     public static readonly uint[] PetModelCharaIds = Enum.GetValues<PetKind>().Select(k => Of(k).ModelChara).ToArray();
+
+    // The same for every owner.
+    private static readonly NpcAppearance EsteemLook = new(MainHand: 0x10001063F, Equipment: [0x0, 0x123D6],
+        Customize: [0x01, 0x00, 0x01, 0x32, 0x01, 0x06, 0x6C, 0x01, 0xFF, 0x29, 0x1F, 0x00, 0x00, 0x00, 0x00, 0x29, 0x02, 0x05, 0x01, 0x80, 0xA9, 0x32]);
 
     public static PetIdentity Of(PetKind kind) => kind switch
     {
@@ -52,7 +58,7 @@ public static class PetIdentities
         PetKind.EmeraldGaruda => new(kind, 32, 13506, 10263, 3123, 0, false, true),
         PetKind.Rook => new(kind, 8, 3256, 3666, 1027, 1433, false, false),
         PetKind.Queen => new(kind, 18, 10490, 8230, 2618, 629, false, true),
-        PetKind.Esteem => new(kind, 17, 10489, 8229, 2621, 0, false, true),
+        PetKind.Esteem => new(kind, 17, 10489, 8229, 2621, 0, false, true, EsteemLook),
         _ => new(kind, 19, 10897, 8313, 0, 0, false, true),
     };
 

@@ -50,7 +50,7 @@ public sealed class SimPet : SimNpc
         var maxHealth = owner.Proxy?.MaxHealth ?? 0;
         var config = new EnemySpawnConfig(identity.BNpcBase, identity.NameId, level, Targetable: false, EnemyList: EnemyListMode.Never,
             Visibility: SpawnVisibility.HiddenUntilPopIn, Placement: placement, ModelCharaId: identity.ModelChara,
-            DisplayFlags: popsIn ? (uint)SpawnVisibility.HiddenUntilPopIn : PresentDisplayFlags, IsHostile: false, Appearance: appearance,
+            DisplayFlags: popsIn ? (uint)SpawnVisibility.HiddenUntilPopIn : PresentDisplayFlags, IsHostile: false, Appearance: appearance ?? identity.Look,
             Pet: new PetSpawn(owner.EntityId, identity.Row, health, maxHealth, identity.Behavior));
         if (Natives.BattleCharas.SpawnBattleNpcFromPacket(config, world.Coordinates.ToGlobal(placement), out var entityId) is not { } chara) return null;
         var pet = new SimPet(chara, world.Coordinates, identity, owner);

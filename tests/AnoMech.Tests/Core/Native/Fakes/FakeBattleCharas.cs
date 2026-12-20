@@ -43,7 +43,13 @@ internal sealed class FakeBattleCharas : IBattleCharas
     // Dalamud's PetBuddy.GameObject: the object table's actor for the own pet's entity.
     public FakeCharacter? PetBuddyObject => Buddy.HasPetBuddy ? Find(Buddy.PetEntityId) : null;
 
-    public FakeCharacter Player { get; } = new(0x10000001u, "Player") { MaxHealth = 100_000, Health = 100_000, HitboxRadius = 0.5f, HasDrawObject = true, IsDrawObjectVisible = true };
+    // A doppel's looks as BattleCharas.SpawnDoppel writes them (an adult Plainsfolk Lalafell); the
+    // player has looks of their own, which any will stand in for.
+    private static readonly NpcAppearance DoppelLooks =
+        new(Customize: [3, 1, 1, 50, 5, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 50, 1, 50, 0, 1]);
+
+    public FakeCharacter Player { get; } = new(0x10000001u, "Player")
+        { MaxHealth = 100_000, Health = 100_000, HitboxRadius = 0.5f, HasDrawObject = true, IsDrawObjectVisible = true, Appearance = DoppelLooks };
 
     public IBattleCharaProxy LocalPlayer { get; }
 
@@ -101,6 +107,9 @@ internal sealed class FakeBattleCharas : IBattleCharas
     internal int Live => slots.Count(s => s != null);
 
     internal IEnumerable<uint> LiveEntityIds => slots.OfType<FakeCharacter>().Select(s => s.EntityId);
+
+    // The NPCs spawned from a packet, drawn from their ModelChara: no doppel.
+    internal IEnumerable<FakeCharacter> LiveNpcs => slots.OfType<FakeCharacter>().Where(s => s.EntityId >= PacketSpawnEntityIdBase);
 
     internal void Free(int slot)
     {
@@ -199,6 +208,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
         Place(slot, new FakeCharacter(entityId, preset.Name)
         {
             ClassJob = preset.ClassJob,
+            Appearance = DoppelLooks,
             Position = placement.Position,
             Rotation = placement.Rotation,
             HitboxRadius = DoppelHitboxRadius,
