@@ -16,6 +16,13 @@ lockout, so it always holds the zone-in.
 
 Usage:
     python tools/replay_export_duty_init.py <replay.dat> [<replay2.dat> ...] [--rs <replay.dat> ...] <output.cs>
+        [--encounter <N> --spawn <x,y,z>]
+
+A dungeon holds several encounters, each pulling its own helper pool. --encounter N (from 1) takes the
+Nth one: a run of pulls with the same helper count. Its arena has no wall the server closes at the
+pull, so the barrier is the first EObj the director changes once that encounter has begun (its exit),
+spawned as it stands during the fight (its event state and targetable byte too) and sent nothing at commence. The replays only hold the
+dungeon's zone-in, so --spawn gives the encounter's player spawn (global coordinates).
 
 The class name comes from the output filename stem and the namespace from its path (the AnoMech
 project dir down to the file's folder); override with --class <Name> / --namespace <A.B.C>.
@@ -106,15 +113,18 @@ def segments_by_op(path):
     return by_op
 
 
-def parse_replay(path, rsv, rsf):
+def parse_replay(path, rsv, rsf, encounter=None):
     by_op = segments_by_op(path)
     add_rs(by_op, rsv, rsf)
     ac, spawn, npc = actor_control_op(by_op), object_spawn_op(by_op), npc_spawn_op(by_op)
     if ac is None or spawn is None or npc is None:
         missing = 'ActorControl' if ac is None else 'ObjectSpawn' if spawn is None else 'NpcSpawn'
         sys.exit(f"{path}: no {missing} packet found")
-    return (barrier(path, by_op, ac, spawn), helper_pool(path, by_op[npc]), snapshot(by_op, ac),
-            player_spawns(path, by_op))
+    if encounter is None:
+        return (barrier(path, by_op, ac, spawn), helper_pool(path, by_op[npc]), snapshot(by_op, ac),
+                player_spawns(path, by_op))
+    base, count, begun = encounter_pool(path, by_op[npc], encounter)
+    return (encounter_exit(path, by_op, ac, spawn, begun), (base, count), snapshot(by_op, ac), [])
 
 
 def add_rs(by_op, rsv, rsf):
@@ -137,6 +147,40 @@ def barrier(path, by_op, ac, spawn):
             rotation = u16(b, 0x22) / 65535 * 2 * math.pi - math.pi
             return u32(b, 4), u32(b, 0xC), u32(b, 0x18), (x, y, z), rotation
     sys.exit(f"{path}: no spawned EObj is opened with ActorControl 0x{AC_DIRECTOR_EOBJ_MOD:X} p1={BARRIER_OPEN}")
+
+
+def encounter_exit(path, by_op, ac, spawn, begun):
+    spawned = {a: b for _, a, b in by_op[spawn]}
+    for ms, a, b in sorted(by_op[ac], key=lambda seg: seg[0]):
+        if ms >= begun and u16(b, 0) == AC_DIRECTOR_EOBJ_MOD and a in spawned:
+            e = spawned[a]
+            x, y, z = struct.unpack_from("<fff", e, 0x34)
+            rotation = u16(e, 0x22) / 65535 * 2 * math.pi - math.pi
+            return u32(e, 4), u32(e, 0xC), u32(e, 0x18), (x, y, z), rotation, None, e[0x26], e[2]
+    sys.exit(f"{path}: the director changes no spawned EObj after the encounter begins at {begun} ms")
+
+
+def encounter_pool(path, spawns, encounter):
+    bases = collections.Counter(u32(b, 0x40) for _, _, b in spawns if u16(b, 0x70) == HELPER_MODEL)
+    if not bases:
+        sys.exit(f"{path}: no helper pool")
+    base = bases.most_common(1)[0][0]
+    pulls = []
+    for ms in sorted(ms for ms, _, b in spawns if u32(b, 0x40) == base):
+        if pulls and ms - pulls[-1][-1] < PULL_GAP_MS:
+            pulls[-1].append(ms)
+        else:
+            pulls.append([ms])
+    encounters = []
+    for pull in pulls:
+        if encounters and len(encounters[-1][-1]) == len(pull):
+            encounters[-1].append(pull)
+        else:
+            encounters.append([pull])
+    if encounter > len(encounters):
+        sys.exit(f"{path}: {len(encounters)} encounters, not {encounter}: {[len(e[0]) for e in encounters]}")
+    chosen = encounters[encounter - 1]
+    return base, len(chosen[0]), chosen[0][0]
 
 
 def player_spawns(path, by_op):
@@ -203,7 +247,12 @@ def emit(barrier_, spawn, pool, states, rsv, rsf, out_path, class_name, namespac
     rsv_rows = [(base64.b64encode(rsv[key]).decode("ascii"), preview_comment(rsv[key][4 + 0x30:]))
                 for key in sorted(rsv, key=rsv_sort_key)]
     rsf_rows = [(base64.b64encode(rec).decode("ascii"), preview_comment(rec)) for rec in rsf]
-    eobj, eobj_layout, wall_layout, (x, y, z), rotation = barrier_
+    eobj, eobj_layout, wall_layout, (x, y, z), rotation, *encounter = barrier_
+    commence_arg = ""
+    if encounter:
+        commence_arg = ", CommenceState: null"
+        if encounter[1]: commence_arg += f", SpawnEventState: {encounter[1]}"
+        if encounter[2] != 5: commence_arg += f", TargetableStatus: {encounter[2]}"
 
     L = []
     w = L.append
@@ -242,7 +291,7 @@ def emit(barrier_, spawn, pool, states, rsv, rsf, out_path, class_name, namespac
         w("    // After the records: static fields initialize in textual order.")
     w("    public static readonly DutyInitData DutyInitData = new(")
     w(f"        new EntranceBarrier({eobj}, 0x{eobj_layout:X}, 0x{wall_layout:X}, "
-      f"new Vector3({flt(x)}, {flt(y)}, {flt(z)}), {flt(rotation)}),")
+      f"new Vector3({flt(x)}, {flt(y)}, {flt(z)}), {flt(rotation)}{commence_arg}),")
     w(f"        new Vector3({flt(spawn[0])}, {flt(spawn[1])}, {flt(spawn[2])}),")
     w(f"        new HelperPool({pool[0]}, {pool[1]}),")
     w(f"        [{', '.join(map(str, states))}],")
@@ -281,20 +330,23 @@ def derive_namespace(out_path):
 
 def main(argv):
     paths, rs_paths, out_path, ns_override, cls_override = [], [], None, None, None
+    encounter, spawn_override = None, None
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--out", "--namespace", "--class", "--rs"):
+        if a in ("--out", "--namespace", "--class", "--rs", "--encounter", "--spawn"):
             val = argv[i + 1]; i += 2
             if a == "--out": out_path = val
             elif a == "--rs": rs_paths.append(val)
             elif a == "--namespace": ns_override = val
+            elif a == "--encounter": encounter = int(val)
+            elif a == "--spawn": spawn_override = tuple(float(c) for c in val.split(","))
             else: cls_override = val
         elif a.lower().endswith(".cs"):
             out_path = a; i += 1
         else:
             paths.append(a); i += 1
-    if not paths or out_path is None:
+    if not paths or out_path is None or (encounter is None) != (spawn_override is None):
         print(__doc__); return 1
 
     namespace = ns_override or derive_namespace(out_path)
@@ -305,7 +357,7 @@ def main(argv):
 
     rsv, rsf, found = {}, {}, []
     for p in paths:
-        found.append((p, *parse_replay(p, rsv, rsf)))
+        found.append((p, *parse_replay(p, rsv, rsf, encounter)))
     for p in rs_paths:
         add_rs(segments_by_op(p), rsv, rsf)
     _, barrier_, pool, states, _ = found[0]
@@ -315,7 +367,7 @@ def main(argv):
                   f"  barrier {b} vs {barrier_}\n  helper pool {h} vs {pool}\n  snapshot {s} vs {states}")
             return 3
     positions = [pos for *_, spawns in found for pos in spawns]
-    spawn = tuple(sum(c) / len(positions) for c in zip(*positions))
+    spawn = spawn_override or tuple(sum(c) / len(positions) for c in zip(*positions))
     emit(barrier_, spawn, pool, states, rsv, list(rsf.keys()), out_path, class_name, namespace)
     print(f"class {class_name} in namespace {namespace}")
     return 0

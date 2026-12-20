@@ -49,6 +49,7 @@ public sealed record AreaSpec
     // The one dimension the sheet lacks.
     // Cone: half-angle in radians (default 30°).
     // Donut: inner safe radius (default 0).
+    // Rectangle: how far the line also runs behind the caster (default 0).
     // Ignored for other shapes.
     public float? Size { get; init; }
 

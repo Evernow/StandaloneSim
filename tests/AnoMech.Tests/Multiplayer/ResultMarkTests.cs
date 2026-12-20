@@ -50,9 +50,10 @@ public class ResultMarkTests
     private static void Verify(MultiplayerRun run, uint mark, int perPlayer)
     {
         var wrong = new List<string>();
-        foreach (var client in run.Peers.Prepend(run.Host))
+        var clients = run.Peers.Prepend(run.Host).ToList();
+        foreach (var client in clients)
         {
-            foreach (var seat in Seats.Select(s => s.Role))
+            foreach (var seat in clients.Select(c => c.Seat))
                 if (Marks(client, seat, mark) is var count && count != perPlayer)
                     wrong.Add($"{client.Name} showed {count} of mark {mark} on {seat}, not {perPlayer}");
             if (MarkRows(client, mark).Count(row => row.GetValueOrDefault("actor") == row["target"]) is var self and > 0)

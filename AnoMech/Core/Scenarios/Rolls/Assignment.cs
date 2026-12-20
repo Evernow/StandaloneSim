@@ -112,13 +112,13 @@ public sealed class Assignment<TCard> : Roll<Assigned<TCard>>, IAssignment, IPer
         // A card nobody can take means the assignment's relations are wrong, not bad luck.
         foreach (var entry in left.ToList())
         {
-            var candidates = Enum.GetValues<PartyRole>().Where(role => !dealt.ContainsKey(role) && Allowed(role, entry)).ToList();
+            var candidates = context.Seats.Where(role => !dealt.ContainsKey(role) && Allowed(role, entry)).ToList();
             if (candidates.Count == 0)
                 throw new InvalidOperationException($"{name}: nobody left can take {entry.Card}.");
             Deal(candidates[context.Rng.Next(candidates.Count)], entry);
         }
 
-        var order = context.Rng.Shuffle(Enum.GetValues<PartyRole>()).ToList();
+        var order = context.Rng.Shuffle(context.Seats).ToList();
         PlacePinnedCopies(order, dealt, context.Pins.Copies(this), name);
         return new Assigned<TCard>(order, dealt.Where(d => d.Value != RollPins.NoCard).ToDictionary(d => d.Key, d => (TCard)d.Value));
     }

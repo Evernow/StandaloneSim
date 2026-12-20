@@ -44,6 +44,9 @@ public unsafe class MainWindow : Window, IDisposable
     private readonly Plugin plugin;
     private readonly TitleBarButton compactButton;
     private IZone? _openZone;
+    private DutyKind? _openKind;
+    // Set when a scenario is selected from outside its tab, so that tab opens on the next frame.
+    private DutyKind? _pendingKind;
     internal ScenarioPanelWindow ScenarioPanel { get; }
     internal PartyPanelWindow PartyPanel { get; }
     private readonly MultiplayerUi multiplayerUi;
@@ -87,10 +90,6 @@ public unsafe class MainWindow : Window, IDisposable
 
     // The last region picked per grouped scenario, restored on a switch back to it.
     private readonly Dictionary<IScenario, string> _stratGroupMemory = new();
-
-    // Index 0 = Auto (null override); indices 1..8 are SettingsGrid.Seats.
-    private static readonly string[] RoleLabels =
-        ["Auto", "MT", "OT", "H1", "H2", "M1", "M2", "R1", "R2"];
 
 #if DEBUG
     private readonly DebugMenu debugMenu;
@@ -359,8 +358,11 @@ public unsafe class MainWindow : Window, IDisposable
         {
             widest = Math.Max(widest, ImGui.CalcTextSize(zone.Name).X + style.IndentSpacing);
             foreach (var phase in Plugin.Game.Catalog.PhasesOf(zone))
+            {
+                if (phase.Title is { } title) widest = Math.Max(widest, ImGui.CalcTextSize(title).X + style.IndentSpacing);
                 foreach (var scenario in Plugin.Game.Catalog.ScenariosOf(phase))
-                    widest = Math.Max(widest, ImGui.CalcTextSize(scenario.DisplayName()).X + style.IndentSpacing);
+                    widest = Math.Max(widest, ImGui.CalcTextSize(ScenarioButtonLabel(scenario)).X + style.IndentSpacing);
+            }
         }
         var measured = widest
             + style.FramePadding.X * 2
@@ -384,7 +386,22 @@ public unsafe class MainWindow : Window, IDisposable
             DrawZoneScenarios(lockedZone, right);
             return;
         }
-        foreach (var zone in Plugin.Game.Catalog.Zones)
+        var kinds = Plugin.Game.Catalog.Zones.Select(zone => zone.Kind).Distinct().Order().ToList();
+        var shownKind = _openKind ?? kinds.FirstOrDefault();
+        if (kinds.Count > 1 && ImGui.BeginTabBar("scenario-kinds"))
+        {
+            foreach (var kind in kinds)
+            {
+                var flags = _pendingKind == kind ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                if (!ImGui.BeginTabItem($"{KindLabel(kind)}###scenario-kind-{kind}", flags)) continue;
+                if (_pendingKind is null || _pendingKind == kind) shownKind = kind;
+                ImGui.EndTabItem();
+            }
+            ImGui.EndTabBar();
+        }
+        _pendingKind = null;
+        _openKind = shownKind;
+        foreach (var zone in Plugin.Game.Catalog.Zones.Where(zone => zone.Kind == shownKind))
         {
             var shouldOpen = _openZone == zone;
             ImGui.SetNextItemOpen(shouldOpen, ImGuiCond.Always);
@@ -418,9 +435,20 @@ public unsafe class MainWindow : Window, IDisposable
         ["The Omega Protocol"] = "TOP",
         ["Futures Rewritten"] = "FRU",
         ["Dancing Mad"] = "UMAD",
+        ["Another Sil'dihn Subterrane"] = "ASS",
     };
 
     private static string ShortName(IZone zone) => ShortNames.GetValueOrDefault(zone.Name, zone.Name);
+
+    private static string KindLabel(DutyKind kind) => kind switch
+    {
+        DutyKind.Criterion => "Criterion",
+        _ => "Ultimate",
+    };
+
+    // A boss's scenarios sit under its label, so their buttons drop the phase.
+    private static string ScenarioButtonLabel(IScenario scenario)
+        => scenario.Phase.Title is null ? scenario.DisplayName() : scenario.Name;
 
     private void DrawZoneScenarios(IZone zone, float sectionRight)
     {
@@ -433,6 +461,8 @@ public unsafe class MainWindow : Window, IDisposable
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, buttonPadding);
         ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2(0f, 0.5f));
         foreach (var phase in Plugin.Game.Catalog.PhasesOf(zone))
+        {
+            if (phase.Title is { } title) ImGui.TextDisabled(title);
             foreach (var scenario in Plugin.Game.Catalog.ScenariosOf(phase))
             {
                 var selected = _selectedScenario == scenario;
@@ -445,7 +475,7 @@ public unsafe class MainWindow : Window, IDisposable
                 ImGui.PushID(scenario.FullName());
                 var buttonWidth = sectionRight - ImGui.GetCursorScreenPos().X;
                 ImGui.BeginDisabled(mpUnsupported || guest);
-                var clicked = ImGui.Button(scenario.DisplayName(), new Vector2(buttonWidth, 0));
+                var clicked = ImGui.Button(ScenarioButtonLabel(scenario), new Vector2(buttonWidth, 0));
                 ImGui.EndDisabled();
                 if ((mpUnsupported || guest) && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                     ImGui.SetTooltip(guest ? "The host picks the scenario." : "This scenario doesn't support multiplayer.");
@@ -463,6 +493,7 @@ public unsafe class MainWindow : Window, IDisposable
                 ImGui.PopID();
                 if (clicked) SelectScenario(scenario);
             }
+        }
         ImGui.PopStyleVar(2);
     }
 
@@ -489,6 +520,11 @@ public unsafe class MainWindow : Window, IDisposable
 
         _selectedScenario = scenario;
         _openZone = scenario.Phase.Zone;
+        if (_openKind != scenario.Phase.Zone.Kind)
+        {
+            _openKind = scenario.Phase.Zone.Kind;
+            _pendingKind = _openKind;
+        }
         SettingsGrid.Zone = scenario.Phase.Zone;
         _soloMode = false;
         _selectedStrat = 0;
@@ -1040,7 +1076,9 @@ public unsafe class MainWindow : Window, IDisposable
         var idx = _roleOverride is { } role ? SettingsGrid.SeatIndex(role) + 1 : 0;
         SettingsGrid.Row("Role:");
         ImGui.SetNextItemWidth(SetupDropdownWidth * ImGuiHelpers.GlobalScale);
-        if (ImGui.Combo("##role", ref idx, RoleLabels, RoleLabels.Length))
+        // Index 0 = Auto (null override); the rest are SettingsGrid.Seats.
+        string[] labels = ["Auto", .. SettingsGrid.Seats.Select(SettingsGrid.RoleLabel)];
+        if (ImGui.Combo("##role", ref idx, labels, labels.Length))
             _roleOverride = idx == 0 ? null : SettingsGrid.Seats[idx - 1];
     }
 

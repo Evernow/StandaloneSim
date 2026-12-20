@@ -513,6 +513,7 @@ public sealed unsafe partial class ZoneControl
         lastHeartbeatAt = guardArmedAt;
         pendingLift = null;
         liftHoldLoggedReason = null;
+        revivePromptsBlocked = 0;
         partyResyncDue = true;
         stayId++;
         guardArmed = true;

@@ -127,8 +127,14 @@ public sealed class ScenarioSession
         var player = Natives.BattleCharas.LocalPlayer;
         if (!player.Exists) return "no local player";
 
-        roster = run.Party.Roster(player.ClassJob);
-        if (instance.Mode != SessionMode.Peer && roster.Any(slot => slot is null))
+        var seats = scenario.Phase.Zone.SeatOrder;
+        var claimed = run.Party.Roster(player.ClassJob);
+        // The host's roster alone tells a claimed seat from a free one: a peer mirrors the host's bots as puppets.
+        if (instance.Mode == SessionMode.Host && LightParty.ClaimOutside(claimed, seats) is { } outside)
+            return $"someone sits in the {outside} seat, which this four-player fight leaves empty";
+        roster = LightParty.Fit(claimed, seats);
+        var filled = roster;
+        if (instance.Mode != SessionMode.Peer && seats.Any(seat => filled[(int)seat] is null))
         {
             if (!scenario.SupportsSolo) return $"{scenario.Name} does not support Solo mode";
             if (run.SelectedAi is not null) return "a strat needs a full party";
@@ -180,7 +186,7 @@ public sealed class ScenarioSession
         instance.PlacePlayer();
         Natives.UserActions.OnScenarioStart();
         StartMusic();
-        Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Starting: {Scenario.FullName()}{(Mode != SessionMode.Peer && roster.Any(slot => slot is null) ? " (Solo)" : "")}" });
+        Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Starting: {Scenario.FullName()}{(Mode != SessionMode.Peer && zone.SeatOrder.Any(seat => roster[(int)seat] is null) ? " (Solo)" : "")}" });
     }
 
     public void Tick(float deltaSeconds)

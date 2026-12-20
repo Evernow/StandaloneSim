@@ -105,7 +105,7 @@ public sealed class Game : IDisposable
         instance?.ApplyPhase(p.Scenario.Phase);
         var player = Natives.BattleCharas.LocalPlayer;
         if (!player.Exists) return;
-        World.SeatParty(p.Party.Roster(player.ClassJob));
+        World.SeatParty(LightParty.Fit(p.Party.Roster(player.ClassJob), p.Scenario.Phase.Zone.SeatOrder));
     }
 
     public void Reset() => Plugin.Framework.Run(() =>

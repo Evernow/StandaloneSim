@@ -1,6 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Scenarios;
+using AnoMech.Scenarios.Ass.Banishment;
+using AnoMech.Scenarios.Ass.CrypticFlames;
+using AnoMech.Scenarios.Ass.CrypticPortal;
+using AnoMech.Scenarios.Ass.FinalBrand;
+using AnoMech.Scenarios.Ass.MirrorPortals;
 using AnoMech.Scenarios.Dsr.P3Nidhogg;
 using AnoMech.Scenarios.Dsr.P5DeathOfTheHeavens;
 using AnoMech.Scenarios.Dsr.P5WrathOfTheHeavens;
@@ -133,5 +138,10 @@ public sealed class ScenarioCatalog
         new UltimateAnnihilationScenario(),
         new UltimateSuppressionScenario(),
         new UcobP5ExaflaresScenario(),
+        new AssCrypticPortalScenario(),
+        new AssCrypticFlamesScenario(),
+        new AssBanishmentScenario(),
+        new AssMirrorPortalsScenario(),
+        new AssFinalBrandScenario(),
     ]);
 }

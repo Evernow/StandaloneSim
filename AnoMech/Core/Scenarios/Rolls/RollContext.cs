@@ -6,9 +6,14 @@ using AnoMech.Core.Game.Party;
 namespace AnoMech.Core.Scenarios.Rolls;
 
 // What one roll can see while a run's rolls are drawn, in declaration order.
-internal sealed class RollContext(Rng rng, RollPins pins, PartyRole player, IReadOnlyList<Roll> all, IReadOnlyDictionary<Roll, object> drawn)
+internal sealed class RollContext(Rng rng, RollPins pins, PartyRole player, IReadOnlyList<Roll> all, IReadOnlyDictionary<Roll, object> drawn,
+                                  IReadOnlyCollection<PartyRole>? seats = null)
 {
     public Rng Rng => rng;
+
+    // The fight's seats, in PartyRole order: every seat but a light party's empty ones.
+    public IReadOnlyList<PartyRole> Seats { get; } =
+        Enum.GetValues<PartyRole>().Where(role => seats?.Contains(role) ?? true).ToList();
     public RollPins Pins => pins;
     public PartyRole Player => player;
 

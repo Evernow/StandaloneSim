@@ -14,11 +14,11 @@ public sealed class InstanceSession
 {
     private const float EntranceBarrierOpenTime = 2f;
     private const uint DirectorEObjModCategory = 0x6A;
-    private const uint EntranceBarrierOpenState = 7;
 
     private readonly SimWorld world;
     private readonly Vector3 playerSpawnLocal;
     private IEventObjectProxy? entranceBarrier;
+    private uint? entranceBarrierOpenState;
     private float entranceBarrierOpenIn = -1f;
     private bool phaseApplied;
     private bool playerPlaced;
@@ -142,7 +142,7 @@ public sealed class InstanceSession
     {
         if (fallCloseIn >= 0f && (fallCloseIn -= deltaSeconds) < 0f) CloseFall();
         if (entranceBarrierOpenIn < 0 || (entranceBarrierOpenIn -= deltaSeconds) >= 0) return;
-        entranceBarrier?.ActorControl(DirectorEObjModCategory, EntranceBarrierOpenState);
+        if (entranceBarrierOpenState is { } state) entranceBarrier?.ActorControl(DirectorEObjModCategory, state);
     }
 
     // Back to the inn.
@@ -199,9 +199,11 @@ public sealed class InstanceSession
             EObjId = entrance.EObjId,
             LayoutId = entrance.EObjLayoutId,
             GimmickId = entrance.WallLayoutId,
-            TargetableStatus = 5,
+            TargetableStatus = entrance.TargetableStatus,
+            EventState = entrance.SpawnEventState,
         };
         entranceBarrier = Natives.EventObjects.Spawn(config, new Placement(entrance.Position, entrance.Rotation));
+        entranceBarrierOpenState = entrance.CommenceState;
         entranceBarrierOpenIn = EntranceBarrierOpenTime;
     }
 

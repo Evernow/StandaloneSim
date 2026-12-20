@@ -23,6 +23,9 @@ internal static class SettingsGrid
     public static void ItemWidth(float width) => ImGui.SetNextItemWidth(width * WidthScale * ImGuiHelpers.GlobalScale);
 
     private static readonly string[] RoleLabels = ["MT", "OT", "H1", "H2", "M1", "M2", "R1", "R2"];
+    private static readonly string[] LightPartyLabels = ["T", "H", "D1", "D2"];
+
+    private static string[] Labels => LightParty.IsLight(Seats) ? LightPartyLabels : RoleLabels;
 
     // The selected fight's zone, set by the main window: its strats decide which ranged seat is R1.
     public static IZone? Zone { get; set; }
@@ -30,15 +33,17 @@ internal static class SettingsGrid
     // The seats in label order.
     public static IReadOnlyList<PartyRole> Seats => Zone?.SeatOrder ?? PerRole.All;
 
+    // A light party names a seat it leaves empty after its own seat of that kind.
     public static int SeatIndex(PartyRole role)
     {
         var seats = Seats;
+        var seat = LightParty.SeatFor(role, seats);
         for (var i = 0; i < seats.Count; i++)
-            if (seats[i] == role) return i;
+            if (seats[i] == seat) return i;
         return (int)role;
     }
 
-    public static string RoleLabel(PartyRole role) => RoleLabels[SeatIndex(role)];
+    public static string RoleLabel(PartyRole role) => Labels[SeatIndex(role)];
 
     // A divider inside the grid: the rows below it are a different kind of setting. Used to
     // split a panel's fight-wide rolls from its per-player ones.
@@ -77,7 +82,7 @@ internal static class SettingsGrid
             var seat = mp.Session.ClaimedBy.TryGetValue(seats[i], out var peerId)
                 ? peerId == mp.MyPeerId ? "you" : mp.Session.NameOf(peerId)
                 : "bot";
-            labels[i] = $"{RoleLabels[i]} — {seat}";
+            labels[i] = $"{Labels[i]} — {seat}";
         }
         var idx = SeatIndex(current);
         ItemWidth(220);

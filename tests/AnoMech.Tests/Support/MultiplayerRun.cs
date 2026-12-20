@@ -1,6 +1,7 @@
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Multiplayer;
+using AnoMech.Scenarios;
 
 namespace AnoMech.Tests;
 
@@ -86,6 +87,7 @@ internal sealed class MultiplayerRun
         Action<ISessionNetwork>? network = null)
     {
         using var outside = new PluginServicesState();
+        (host, peers) = InSeats(host, peers, ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType).Phase.Zone.SeatOrder);
         var run = new MultiplayerRun(seed, host, peers, hostLink ?? TestRelay.Perfect, peerLink ?? TestRelay.Perfect, liveConnection);
         if (interrupt != null) interrupt(run.Relay);
         network?.Invoke(run.Network);
@@ -112,6 +114,23 @@ internal sealed class MultiplayerRun
             (run.Network as IDisposable)?.Dispose();
         }
         return run;
+    }
+
+    // A four-player duty seats only its own four: each client takes the seat of its kind, or the next
+    // free one, and any client past the fourth stays out.
+    private static (PlayerSeat Host, IReadOnlyList<PlayerSeat> Peers) InSeats(PlayerSeat host, IReadOnlyList<PlayerSeat> peers, IReadOnlyList<PartyRole> seats)
+    {
+        if (!LightParty.IsLight(seats)) return (host, peers);
+        var taken = new List<PartyRole>();
+        PlayerSeat Seat(PlayerSeat wanted)
+        {
+            var seat = LightParty.SeatFor(wanted.Role, seats);
+            if (taken.Contains(seat)) seat = seats.First(s => !taken.Contains(s));
+            taken.Add(seat);
+            return wanted with { Role = seat };
+        }
+        var seatedHost = Seat(host);
+        return (seatedHost, peers.Take(seats.Count - 1).Select(Seat).ToList());
     }
 
     private void Lobby(PlayerSeat host, IReadOnlyList<PlayerSeat> peers)

@@ -109,6 +109,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
             receiveAddr, ReceivePacketDetour);
 
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "Social", OnSocialPostSetup);
+        InitRevivePromptBlock();
 
         lastActionSequence = LastActionSequence();
         Current = this;
@@ -840,6 +841,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
     public void Dispose()
     {
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "Social", OnSocialPostSetup);
+        DisposeRevivePromptBlock();
 
         // Game exit: no frames are left to revert or lift in, and the server still has the
         // character in the inn. UNVERIFIED that what the closing client sends unfiltered is harmless.

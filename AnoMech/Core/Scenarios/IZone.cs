@@ -9,12 +9,20 @@ using AnoMech.Scenarios;
 
 namespace AnoMech.Core.Scenarios;
 
+// The kind of duty a zone is: the scenario menu has a tab for each.
+public enum DutyKind
+{
+    Ultimate,
+    Criterion,
+}
+
 // A raid territory: the identity every scenario inside it shares. Authored bottom-up —
 // scenarios point at their IPhase, phases point here — and ScenarioCatalog derives the downward
 // zone -> phase -> scenario view for the menu.
 public interface IZone
 {
     string Name { get; }
+    DutyKind Kind => DutyKind.Ultimate;
     uint TerritoryId { get; }
     Vector3 Origin { get; }
 

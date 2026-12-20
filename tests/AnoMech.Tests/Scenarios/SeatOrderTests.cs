@@ -31,12 +31,36 @@ public class SeatOrderTests
         PerRole.ForceSeats = false;
     }
 
+    // Or, for a four-player duty, a tank, a healer, a melee and a ranged seat.
     [Test]
     public void EveryZoneNamesEachSeatOnce()
     {
+        PartyRole[][] lightPartyKinds =
+        [
+            [PartyRole.MainTank, PartyRole.OffTank], [PartyRole.RegenHealer, PartyRole.ShieldHealer],
+            [PartyRole.MeleeDpsA, PartyRole.MeleeDpsB], [PartyRole.PhysRangedDps, PartyRole.CasterDps],
+        ];
         foreach (var zone in ScenarioCatalog.Create().Zones)
-            Assert.That(zone.SeatOrder, Is.EquivalentTo(Enum.GetValues<PartyRole>()), zone.Name);
+        {
+            if (zone.SeatOrder.Count == 4)
+                Assert.That(lightPartyKinds.Select(kind => zone.SeatOrder.Count(kind.Contains)), Is.All.EqualTo(1), zone.Name);
+            else
+                Assert.That(zone.SeatOrder, Is.EquivalentTo(Enum.GetValues<PartyRole>()), zone.Name);
+        }
     }
+
+    [Test]
+    public void ALightPartyNamesItsSeatsTankHealerAndTwoDps()
+    {
+        SettingsGrid.Zone = LightPartyZone;
+        Assert.That(SettingsGrid.Seats.Select(SettingsGrid.RoleLabel), Is.EqualTo(new[] { "T", "H", "D1", "D2" }));
+        Assert.That(Labels(), Is.EqualTo("T T H H D1 D1 D2 D2"));
+    }
+
+    private static readonly FakeZone LightPartyZone = new()
+    {
+        SeatOrder = [PartyRole.MainTank, PartyRole.RegenHealer, PartyRole.MeleeDpsA, PartyRole.PhysRangedDps],
+    };
 
     [Test]
     public void AFightWithoutItsOwnOrderKeepsR1OnThePhysicalRanged()

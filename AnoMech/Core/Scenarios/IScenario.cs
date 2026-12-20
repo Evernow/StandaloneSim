@@ -78,7 +78,7 @@ public interface IScenario<TDefinition> : IScenario where TDefinition : RollsDef
     void Run(SimWorld world, Rolls<TDefinition> rolls, int? selectedAi);
 
     void IScenario.Run(SimWorld world, int? selectedAi)
-        => Run(world, RollsDefinition<TDefinition>.Draw(world.Rng, ScenarioPins.Of(this), world.Party.PlayerRole), selectedAi);
+        => Run(world, RollsDefinition<TDefinition>.Draw(world.Rng, ScenarioPins.Of(this), world.Party.PlayerRole, Phase.Zone.SeatOrder), selectedAi);
 
     IReadOnlyList<Roll>? IScenario.Rolls => RollsDefinition<TDefinition>.All;
     RollPins? IScenario.Pins => ScenarioPins.Of(this);

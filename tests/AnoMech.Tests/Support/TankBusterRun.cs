@@ -27,6 +27,13 @@ internal sealed record TankLayout(string Name, PartyRole HostSeat, IReadOnlyList
         new("host M1 + peer H1", MeleeDpsA, [RegenHealer]),
     ];
 
+    // A four-player duty's one tank, on the host or a peer, beside its healer.
+    public static readonly TankLayout[] Light =
+    [
+        new("host MT + peer H1", MainTank, [RegenHealer]),
+        new("host H1 + peer MT", RegenHealer, [MainTank]),
+    ];
+
     public static readonly PartyRole[] Tanks = [MainTank, OffTank];
 
     public IEnumerable<PartyRole> Seats => PeerSeats.Prepend(HostSeat);

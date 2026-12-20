@@ -18,5 +18,6 @@ public abstract class RollsDefinition<TSelf> where TSelf : RollsDefinition<TSelf
                      .Select(f => (Roll)f.GetValue(null)!)
                      .ToList();
 
-    public static Rolls<TSelf> Draw(Rng rng, RollPins pins, PartyRole player) => new(Roll.DrawAll(All, rng, pins, player));
+    public static Rolls<TSelf> Draw(Rng rng, RollPins pins, PartyRole player, IReadOnlyCollection<PartyRole>? seats = null)
+        => new(Roll.DrawAll(All, rng, pins, player, seats));
 }

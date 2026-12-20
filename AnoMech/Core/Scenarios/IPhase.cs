@@ -10,6 +10,8 @@ namespace AnoMech.Core.Scenarios;
 public interface IPhase
 {
     string Name { get; }
+    // One boss of a dungeon: the menu lists its scenarios under this label, by their own names.
+    string? Title => null;
     IZone Zone { get; }
     byte? Weather => null;
     ushort Bgm => 0;
@@ -29,10 +31,11 @@ public sealed class Phase : IPhase
     private readonly Action<SimWorld>? init;
 
     public Phase(IZone zone, string name, byte? weather, ushort bgm, Action<SimWorld>? init = null,
-        IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null)
+        IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null, string? title = null)
     {
         Zone = zone;
         Name = name;
+        Title = title;
         Weather = weather;
         Bgm = bgm;
         ArenaMapEffectOverrides = arenaMapEffectOverrides ?? ImmutableDictionary<byte, ushort>.Empty;
@@ -41,6 +44,7 @@ public sealed class Phase : IPhase
 
     public IZone Zone { get; }
     public string Name { get; }
+    public string? Title { get; }
     public byte? Weather { get; }
     public ushort Bgm { get; }
     public IReadOnlyDictionary<byte, ushort> ArenaMapEffectOverrides { get; }

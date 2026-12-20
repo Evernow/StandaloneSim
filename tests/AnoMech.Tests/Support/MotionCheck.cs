@@ -43,6 +43,9 @@ internal static class MotionCheck
     // fine until it has had time to reach the viewer.
     private const float FastSpeed = 10f;
     private const double FastMoveWindow = 2.5;
+    // A teleport the host orders moves its own copy at once and reaches every client a trip later,
+    // the player's own one included, which may be the slower: any copy can show it first.
+    private const double TeleportLead = 1.0;
     // A player who has walked this long at this speed should be shown walking.
     private const float WalkSpeed = 3f;
     private const double WalkWindow = 0.6;
@@ -242,7 +245,7 @@ internal static class MotionCheck
 
     private static bool Explained(double at, List<double> fast)
     {
-        var i = fast.BinarySearch(at + 0.1);
+        var i = fast.BinarySearch(at + TeleportLead);
         if (i < 0) i = ~i;
         return i > 0 && fast[i - 1] >= at - FastMoveWindow;
     }

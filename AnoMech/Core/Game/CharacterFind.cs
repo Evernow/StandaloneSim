@@ -238,6 +238,7 @@ public sealed class CharacterFind<T> where T : IPositioned
     // cones -> halfAngleRad default PI/6
     // charge -> charge length default 100
     // donut -> inner safe radius default 0
+    // rectangle -> how far it also reaches behind its origin, default 0
     // castTypeOverride replaces the sheet's, for an action whose sheet shape is CastType.Custom.
     // casterHitboxRadius extends the *2 cast types; pass it only when target is the caster's own spot.
     public IReadOnlyList<T> InsideActionAoe(uint actionId, Placement target, float omenRotate = 0f, float? size = null,
@@ -262,7 +263,7 @@ public sealed class CharacterFind<T> where T : IPositioned
             CastType.Charge // from caster (target) to destination (just pass distance as size)
                   => InsideRect(forward, halfWidth, size ?? 100),
             CastType.Rectangle2 or CastType.Rectangle
-                  => InsideRect(forward, halfWidth, range),
+                  => InsideRect(forward.MoveForward(-(size ?? 0f)), halfWidth, range + (size ?? 0f)),
             CastType.Donut
                   => InsideRing(target.Position, size ?? 0f, range),
             CastType.Cross
@@ -385,7 +386,7 @@ public readonly struct AoeQuery(uint actionId, Placement source,
             CastType.Circle or CastType.Circle2 or CastType.Custom => dist - range,
             CastType.Cone2 or CastType.Cone => ConeDistance(fwd, side, dist, Size ?? MathF.PI / 6f, range),
             CastType.Charge => BoxDistance(fwd - (Size ?? 100f) / 2f, side, (Size ?? 100f) / 2f, halfWidth),
-            CastType.Rectangle2 or CastType.Rectangle => BoxDistance(fwd - range / 2f, side, range / 2f, halfWidth),
+            CastType.Rectangle2 or CastType.Rectangle => BoxDistance(fwd - (range - (Size ?? 0f)) / 2f, side, (range + (Size ?? 0f)) / 2f, halfWidth),
             CastType.Donut => MathF.Max(dist - range, (Size ?? 0f) - dist),
             CastType.Cross => MathF.Min(BoxDistance(fwd, side, range, halfWidth), BoxDistance(fwd, side, halfWidth, range)),
             _ => null,

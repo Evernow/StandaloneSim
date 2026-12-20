@@ -24,10 +24,11 @@ public abstract class Roll
     // Whether a pin may force `value`.
     internal virtual bool Accepts(object value) => Options.Contains(value);
 
-    internal static IReadOnlyDictionary<Roll, object> DrawAll(IReadOnlyList<Roll> all, Rng rng, RollPins pins, PartyRole player)
+    internal static IReadOnlyDictionary<Roll, object> DrawAll(IReadOnlyList<Roll> all, Rng rng, RollPins pins, PartyRole player,
+                                                              IReadOnlyCollection<PartyRole>? seats = null)
     {
         var drawn = new Dictionary<Roll, object>();
-        var context = new RollContext(rng, pins, player, all, drawn);
+        var context = new RollContext(rng, pins, player, all, drawn, seats);
         foreach (var roll in all) drawn[roll] = roll.Draw(context);
         return drawn;
     }

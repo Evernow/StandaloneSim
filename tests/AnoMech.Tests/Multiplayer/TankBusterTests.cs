@@ -77,19 +77,22 @@ public class TankBusterTests
             return reference;
         }
 
-        var first = Reference(TankLayout.HostMtPeerOt);
+        var seats = scenario.Phase.Zone.SeatOrder;
+        var tankLayouts = LightParty.IsLight(seats) ? TankLayout.Light : TankLayout.All;
+        var bystanderLayouts = LightParty.IsLight(seats) ? TankLayout.Light : TankLayout.WithBystanders;
+        var first = Reference(tankLayouts[0]);
         var anyBusters = Busters(first, TankLayout.Tanks).Count > 0;
         var partyBusters = Busters(first, Enum.GetValues<PartyRole>().Except(TankLayout.Tanks)).Count > 0;
         if (anyBusters)
-            foreach (var layout in TankLayout.All) Reference(layout);
+            foreach (var layout in tankLayouts) Reference(layout);
         if (partyBusters)
-            foreach (var layout in TankLayout.WithBystanders) Reference(layout);
+            foreach (var layout in bystanderLayouts) Reference(layout);
         if (problems.Count > 0) Assert.Fail(string.Join(Environment.NewLine, problems));
 
         var limitBreakStatuses = TankKit.Jobs.SelectMany(job => TankKit.Of(job, level)).Where(b => b.IsLimitBreak)
             .SelectMany(b => b.Grants.Concat(b.PartyGrants)).Select(g => g.StatusId).ToHashSet();
         var seatSets = new HashSet<string>();
-        foreach (var @case in Cases(anyBusters, partyBusters, pairs))
+        foreach (var @case in LightParty.IsLight(seats) ? LightCases(anyBusters, partyBusters) : Cases(anyBusters, partyBusters, pairs))
             Play(scenarioType, strat, level, scenario.Phase.Zone.TankLimitBreakLanding, @case, Reference(@case.Layout), limitBreakStatuses, seatSets, problems);
 
         TestContext.Out.WriteLine($"{scenario.FullName()} [{scenario.AiStrats[strat].Name}]: {clock.Elapsed.TotalSeconds:F1}s");
@@ -128,6 +131,16 @@ public class TankBusterTests
             foreach (var (mt, ot) in pairs)
                 yield return new Case(layout, new Dictionary<PartyRole, JobId> { [MainTank] = mt, [OffTank] = ot }, bystanders);
         }
+    }
+
+    // One tank: each job on the host and on a peer; the healer beside them, pressing nothing, where the
+    // party's mitigation has to cover them.
+    private static IEnumerable<Case> LightCases(bool anyBusters, bool partyBusters)
+    {
+        foreach (var layout in TankLayout.Light)
+        foreach (var job in TankKit.Jobs)
+            if (anyBusters || partyBusters || job == JobId.Paladin)
+                yield return new Case(layout, new Dictionary<PartyRole, JobId> { [MainTank] = job }, partyBusters ? layout.NonTankSeats.ToList() : []);
     }
 
     // seatSets: the layouts and seats already played once. A seat set with no busters has nothing
