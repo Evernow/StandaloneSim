@@ -6,6 +6,7 @@ using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Scenarios;
 using AnoMech.Multiplayer;
 using AnoMech.Network;
+using AnoMech.Offline;
 using AnoMech.Scenarios;
 using AnoMech.Windows.ScenarioSettings;
 using Dalamud.Bindings.ImGui;
@@ -27,12 +28,22 @@ internal sealed class MultiplayerUi
     private static bool ShowEmbeddedServer => false;
     private const string LockedWhileRunning = "Locked while the fight is running -- changes apply to the next start.";
 
+    private static readonly Vector4 HintColor = new(0.75f, 0.75f, 0.75f, 1f);
+
+    private enum Attempt { None, Join, Host }
+
     private readonly Plugin plugin;
     private readonly MultiplayerManager mp;
     private string joinCode = "";
     private string? embeddedError;
     // Shown until the code is edited.
-    private (string Code, string Message)? codeError;
+    private (string Typed, string Message)? codeError;
+    // Connection errors and session-end reasons go under whichever of Join or Host was used last.
+    private Attempt lastAttempt;
+    private Attempt blockedByServer;
+    private string? partyOpenedFor;
+    private string nameText = "";
+    private bool nameBoxActive;
 
     internal MultiplayerUi(Plugin plugin)
     {
@@ -40,12 +51,15 @@ internal sealed class MultiplayerUi
         mp = Plugin.Multiplayer;
     }
 
-    // ObjectTable.LocalPlayer is main-thread-only, so the name is read at Host/Join time.
-    private void UseCharacterName()
-    {
-        if (Plugin.ObjectTable.LocalPlayer?.Name.TextValue is { Length: > 0 } name)
-            mp.DisplayName = name;
-    }
+    // ObjectTable.LocalPlayer is main-thread-only, so it's read while drawing, never from a send.
+    private static string? CharacterName() => Plugin.ObjectTable.LocalPlayer?.Name.TextValue;
+
+    private OfflineSession? OfflineWorld => plugin.Offline is { Phase: OfflinePhase.InWorld, Loadout: not null } offline ? offline : null;
+
+    private string ChosenName(OfflineSession? offline)
+        => PlayerNameInput.Effective(Plugin.Config.MultiplayerName, offline?.Loadout!.Name ?? CharacterName(), mp.DisplayName, offline != null);
+
+    private void UseChosenName() => mp.DisplayName = ChosenName(OfflineWorld);
 
     // ---- Setup screen ---------------------------------------------------------------------
 
@@ -61,7 +75,7 @@ internal sealed class MultiplayerUi
         {
             if (ImGui.Button("Run embedded server"))
             {
-                UseCharacterName();
+                UseChosenName();
                 embeddedError = mp.HostEmbeddedSession(Plugin.Config.EmbeddedRelayPort);
             }
             if (ImGui.IsItemHovered())
@@ -71,65 +85,150 @@ internal sealed class MultiplayerUi
             ImGui.Spacing();
             ImGui.Separator();
         }
-        var serverProblem = DrawServer();
-        var canConnect = serverProblem == null;
-        var relayUrl = Plugin.Config.ActiveRelayUrl();
-        var group = RelayGroups.Current;
-        ImGui.Spacing();
-
-        const string hostLabel = "Host";
-        const string joinLabel = "Join";
+        var server = ReadServer();
         var buttonWidth = MathF.Max(80f * scale,
-            MathF.Max(ImGui.CalcTextSize(hostLabel).X, ImGui.CalcTextSize(joinLabel).X) + ImGui.GetStyle().FramePadding.X * 2);
-        ImGui.BeginDisabled(!canConnect);
-        if (ImGui.Button(hostLabel, new Vector2(buttonWidth, 0)))
-        {
-            UseCharacterName();
-            embeddedError = null;
-            codeError = null;
-            mp.HostSession(group is null
-                ? [relayUrl]
-                : RelayGroups.HostOrder(group, Plugin.Config.HostRelayUrl, RelayPings.Of).Select(m => RelayGroups.DialUrl(group, m, relayUrl)).ToList());
-        }
-        if (serverProblem != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(serverProblem);
-        // The code only matters for joining: a hosted session gets one from the server.
-        var code = joinCode.Trim().ToUpperInvariant();
-        var codeProblem = code.Length == 0 ? "Type the session code first."
-            : RelayWire.IsValidCode(code) ? null
-            : code.Length != RelayWire.CodeLength ? $"A session code is {RelayWire.CodeLength} characters."
-            : "Session codes never contain 0, O, 1 or I. Check it for typos.";
-        ImGui.BeginDisabled(codeProblem != null);
-        var join = ImGui.Button(joinLabel, new Vector2(buttonWidth, 0));
-        ImGui.EndDisabled();
-        if ((serverProblem ?? codeProblem) is { } joinBlocked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(joinBlocked);
+            MathF.Max(ImGui.CalcTextSize("Host").X, ImGui.CalcTextSize("Join").X) + ImGui.GetStyle().FramePadding.X * 2);
+
+        DrawName(scale);
+        ImGui.Spacing();
+        ImGui.Separator();
+        DrawJoin(server, buttonWidth, scale);
+        ImGui.Spacing();
+        ImGui.Separator();
+        DrawHost(server, buttonWidth);
+        ImGui.Spacing();
+        ImGui.Separator();
+        DrawServer(server);
+    }
+
+    // Holds the name in use as real text, since a hint reads as disabled. Saved on every keystroke:
+    // ImGui reports no deactivation for a box that stops being drawn (Back, window closed).
+    // Cleared, it goes back to the character's once the box is left; offline, to the default name.
+    private void DrawName(float scale)
+    {
+        var config = Plugin.Config;
+        var offline = OfflineWorld;
+        var character = CharacterName();
+        if (!nameBoxActive) nameText = ChosenName(offline);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Your name");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f * scale);
-        join |= ImGui.InputTextWithHint("##joincode", "Session code", ref joinCode, 16,
-            ImGuiInputTextFlags.CharsUppercase | ImGuiInputTextFlags.EnterReturnsTrue);
-        ImGui.EndDisabled();
-        if (join && canConnect)
+        ImGui.SetNextItemWidth(180f * scale);
+        PushFieldStyle();
+        var hint = offline != null ? OfflineLoadouts.DefaultName : character ?? "";
+        var maxBytes = offline != null ? OfflineLoadouts.MaxNameLength : PlayerNameInput.MaxBytes;
+        if (ImGui.InputTextWithHint("##playername", hint, ref nameText, maxBytes))
         {
-            // The server has listed every member of its group, so a code naming none of them is mistyped.
-            var problem = codeProblem ?? (group is not null && RelayGroups.Confirmed && group.Member(RelayWire.CodeServer(code)) is null
-                ? $"No server has a session {code}. Check the code for typos."
-                : null);
-            codeError = problem is null ? null : (code, problem);
-            if (problem is null)
+            if (offline != null) offline.Rename(nameText);
+            else
             {
-                UseCharacterName();
-                embeddedError = null;
-                mp.JoinSession(RelayGroups.JoinUrl(group, code, relayUrl), code);
+                config.MultiplayerName = PlayerNameInput.ToSave(nameText, character);
+                config.Save();
             }
         }
+        nameBoxActive = ImGui.IsItemActive();
+        PopFieldStyle();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(offline != null
+                ? "Your character's name, over your head and for the others."
+                : "What the others see. Clear it to use your character's name.");
+    }
 
-        if (codeError is { } shown && shown.Code == code)
-            ImGui.TextColored(BadColor, shown.Message);
-        else if (mp.ConnectionError is { } err)
-            ImGui.TextColored(BadColor, $"Connection failed: {err}");
-        else if (mp.SessionEndReason is { } endReason)
-            ImGui.TextColored(WarnColor, endReason);
+    // ImGui draws a hint in TextDisabled, which makes an empty box look disabled.
+    private static void PushFieldStyle()
+    {
+        ImGui.PushStyleColor(ImGuiCol.TextDisabled, HintColor);
+        ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+    }
+
+    private static void PopFieldStyle()
+    {
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor();
+    }
+
+    // Never disabled, and Join works as soon as anything is typed: a box and button that only
+    // wake up on a valid code read as switched off. What's wrong shows under them on press.
+    private void DrawJoin(ServerView server, float buttonWidth, float scale)
+    {
+        ImGui.TextUnformatted("Join a session");
+        ImGui.TextDisabled("Type the code the host sent you.");
+        ImGui.SetNextItemWidth(130f * scale);
+        PushFieldStyle();
+        var enter = ImGui.InputTextWithHint("##joincode", "6-character code", ref joinCode, 128,
+            ImGuiInputTextFlags.CharsUppercase | ImGuiInputTextFlags.EnterReturnsTrue);
+        var tidy = ImGui.IsItemDeactivatedAfterEdit();
+        PopFieldStyle();
+        if (tidy && SessionCodeInput.Read(joinCode).Code is { } code) joinCode = code;
+
+        ImGui.SameLine();
+        var canPress = SessionCodeInput.CanPressJoin(joinCode);
+        ImGui.BeginDisabled(!canPress);
+        var join = ImGui.Button("Join", new Vector2(buttonWidth, 0));
+        ImGui.EndDisabled();
+        if (!canPress && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(SessionCodeInput.Empty);
+        if (join || enter) PressJoin(server);
+
+        if (blockedByServer == Attempt.Join && server.Problem is { } serverProblem) Wrapped(BadColor, serverProblem);
+        else if (codeError is { } shown && shown.Typed == joinCode) Wrapped(BadColor, shown.Message);
+        else if (lastAttempt != Attempt.Host) DrawLastOutcome();
+    }
+
+    private void PressJoin(ServerView server)
+    {
+        lastAttempt = Attempt.Join;
+        blockedByServer = Attempt.None;
+        if (SessionCodeInput.Read(joinCode).Code is { } tidied) joinCode = tidied;
+        var group = server.Group;
+        // The server has listed every member of its group, so a code naming none of them is mistyped.
+        var press = SessionCodeInput.OnJoin(joinCode, server.Problem == null,
+            code => group is null || !RelayGroups.Confirmed || group.Member(RelayWire.CodeServer(code)) is not null);
+        codeError = press.Problem is { } problem ? (joinCode, problem) : null;
+        if (press.BlockedByServer) blockedByServer = Attempt.Join;
+        if (press.Code is not { } joining) return;
+        UseChosenName();
+        embeddedError = null;
+        mp.JoinSession(RelayGroups.JoinUrl(group, joining, server.Url), joining);
+    }
+
+    private void DrawHost(ServerView server, float buttonWidth)
+    {
+        ImGui.TextUnformatted("Host a session");
+        ImGui.TextDisabled("You get a code to send to the others.");
+        if (ImGui.Button("Host", new Vector2(buttonWidth, 0))) PressHost(server);
+
+        if (blockedByServer == Attempt.Host && server.Problem is { } serverProblem) Wrapped(BadColor, serverProblem);
+        else if (lastAttempt == Attempt.Host) DrawLastOutcome();
+    }
+
+    private void PressHost(ServerView server)
+    {
+        lastAttempt = Attempt.Host;
+        codeError = null;
+        blockedByServer = server.Problem != null ? Attempt.Host : Attempt.None;
+        if (server.Problem != null) return;
+        UseChosenName();
+        embeddedError = null;
+        var group = server.Group;
+        mp.HostSession(group is null
+            ? [server.Url]
+            : RelayGroups.HostOrder(group, Plugin.Config.HostRelayUrl, RelayPings.Of).Select(m => RelayGroups.DialUrl(group, m, server.Url)).ToList());
+    }
+
+    // How the last Host or Join ended: it failed to connect, or the session it made ended.
+    private void DrawLastOutcome()
+    {
+        if (mp.ConnectionError is { } err) Wrapped(BadColor, $"Connection failed: {err}");
+        else if (mp.SessionEndReason is { } endReason) Wrapped(WarnColor, endReason);
+    }
+
+    // Wraps at the window's width, so a long message doesn't widen the auto-sized window.
+    private static void Wrapped(Vector4 color, string text)
+    {
+        ImGui.PushTextWrapPos(0f);
+        ImGui.TextColored(color, text);
+        ImGui.PopTextWrapPos();
     }
 
     internal const string RelayReadmeUrl = "https://github.com/anomek/AnoMech/blob/master/AnoMech.Relay.Host/README.md";
@@ -147,8 +246,10 @@ internal sealed class MultiplayerUi
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) Util.OpenLink(url);
     }
 
-    // The server Host and Join use, as picked in Settings. Returns why it can't be used yet.
-    private string? DrawServer()
+    // The server Host and Join use, as picked in Settings, and why it can't be used yet.
+    private readonly record struct ServerView(string Url, bool Valid, RelayServerStatus.Reachability State, RelayGroupInfo? Group, string? Problem);
+
+    private static ServerView ReadServer()
     {
         var config = Plugin.Config;
         var url = config.ActiveRelayUrl();
@@ -156,30 +257,34 @@ internal sealed class MultiplayerUi
         var (state, needsPassword) = valid ? RelayServerStatus.Of(url) : default;
         var group = valid ? RelayGroups.Current : null;
         if (group is not null) RelayPings.Measure(url, group);
+        var problem = !valid ? "Enter your server's address in Settings first."
+            : needsPassword && config.TokenForRelay(url).Length == 0 ? "This server needs a password. Enter it in Settings."
+            : null;
+        return new ServerView(url, valid, state, group, problem);
+    }
 
+    // Last and quiet: most players never change it.
+    private void DrawServer(ServerView server)
+    {
+        var config = Plugin.Config;
         ImGui.AlignTextToFramePadding();
         ImGui.TextDisabled("Server");
         ImGui.SameLine();
         var detailX = ImGui.GetCursorPosX();
-        if (valid)
+        if (server.Valid)
         {
-            ImGui.TextUnformatted(config.UseCustomRelay ? url : "Default server");
+            ImGui.TextDisabled(config.UseCustomRelay ? server.Url : "Default server");
             ImGui.SameLine();
-            DrawServerStatus(state);
+            DrawServerStatus(server.State);
         }
         else ImGui.TextColored(WarnColor, "No address set");
         ImGui.SameLine();
         if (ImGui.Button("Change...")) plugin.OpenSettings();
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("Choose the server in Settings.");
         ImGui.SetCursorPosX(detailX);
-        if (group is not null) DrawHostTarget(group);
+        if (server.Group is not null) DrawHostTarget(server.Group);
         else ImGui.TextDisabled(config.UseCustomRelay ? "Custom server" : DefaultRelay.Location);
-
-        if (!valid) return "Enter your server's address in Settings first.";
-        if (!needsPassword || config.TokenForRelay(url).Length != 0) return null;
-        const string passwordMissing = "This server needs a password. Enter it in Settings.";
-        ImGui.TextColored(WarnColor, passwordMissing);
-        return passwordMissing;
+        if (server.Valid && server.Problem is { } problem) Wrapped(WarnColor, problem);
     }
 
     // Where a session hosted now would run.
@@ -244,13 +349,20 @@ internal sealed class MultiplayerUi
             return;
         }
 
+        // Once per session, for whoever still has to take a seat there, even if they hid it last time.
+        if (mp.MyClaimedRole == null && partyOpenedFor != mp.SessionCode)
+        {
+            partyOpenedFor = mp.SessionCode;
+            partyPanel.RequestOpen();
+        }
+
         if (mp.IsHost)
         {
             ImGui.TextUnformatted("Hosting");
             ImGui.SameLine();
             ImGui.TextColored(CodeColor, mp.SessionCode);
             ImGui.SameLine();
-            if (StripButton("Copy")) ImGui.SetClipboardText(mp.SessionCode);
+            if (StripButton("Copy code")) ImGui.SetClipboardText(mp.SessionCode);
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(Plugin.Config.UseCustomRelay
                     ? "Copy the session code. Others join with it and your server's address."
@@ -388,6 +500,8 @@ internal sealed class MultiplayerUi
 
         if (mp.IsHost)
         {
+            if (mp.Session.Names.Count <= 1 && !mp.Session.Started)
+                ImGui.TextDisabled($"Send the code {mp.SessionCode} to the others so they can join.");
             if (mp.IsStartCheckPending)
                 ImGui.TextColored(CodeColor, "Checking everyone's ready...");
             else if (mp.StartWaitingOn is { } waitingOn)
@@ -400,6 +514,10 @@ internal sealed class MultiplayerUi
                 ImGui.TextColored(WarnColor, own);
             else if (mp.RunEndReason is { } runEnd)
                 ImGui.TextColored(WarnColor, $"Last run ended: {runEnd}");
+        }
+        else if (mp.IsConnected && !mp.Session.Started && mp.MyClaimedRole == null && !mp.IsVersionMismatched(mp.Session.HostId))
+        {
+            ImGui.TextColored(WarnColor, "⚠ Take a seat in the Party panel to play.");
         }
         else if (OwnStartRefusal() is { } own)
         {

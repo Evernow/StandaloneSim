@@ -44,6 +44,9 @@ public class Configuration : IPluginConfiguration
 
     public int EmbeddedRelayPort { get; set; } = 7890;
 
+    // The name others see in a multiplayer session; empty uses the character's own.
+    public string MultiplayerName { get; set; } = "";
+
     public string TokenForRelay(string url)
     {
         // A password saved before it was tied to a relay belongs to the one saved alongside it.

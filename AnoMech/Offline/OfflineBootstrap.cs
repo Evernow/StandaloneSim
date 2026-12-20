@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using AnoMech.Core;
 using Dalamud.Game.Config;
 using Dalamud.Game.ClientState.Conditions;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -596,6 +597,26 @@ internal sealed unsafe class OfflineBootstrap : IDisposable
         WriteString(common.Name, loadout.Name);
         loadout.Customize.CopyTo(common.CustomizeData.Data);
         return packet;
+    }
+
+    // A rename after entering, in the two places Player and the spawn put the name, and in the copy the
+    // game took for the nameplate when the character appeared: a redraw shows that copy, not the
+    // object's name.
+    internal static void Rename(string name)
+    {
+        WriteString(CSPlayerState.Instance()->CharacterName, name);
+        if (Plugin.ObjectTable.LocalPlayer is { } self) WriteString(((GameObject*)self.Address)->Name, name);
+        var plates = 0;
+        var module = RaptureAtkModule.Instance();
+        if (module != null)
+            foreach (ref var info in module->NamePlateInfoEntries)
+            {
+                if (info.ObjectId.ObjectId != LocalEntityId) continue;
+                info.Name.SetString(name);
+                info.IsDirty = true;
+                plates++;
+            }
+        DiagnosticLog.Info($"[Offline] Renamed the character to {name}; nameplate copies updated: {plates}.");
     }
 
     private static void WriteString(Span<byte> target, string value)

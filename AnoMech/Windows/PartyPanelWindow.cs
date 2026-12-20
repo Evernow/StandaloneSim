@@ -45,6 +45,7 @@ internal sealed unsafe class PartyPanelWindow : Window
     }
 
     internal void ToggleRequested() => RequestedOpen = !RequestedOpen;
+    internal void RequestOpen() => RequestedOpen = true;
 
     public override void PreOpenCheck()
     {

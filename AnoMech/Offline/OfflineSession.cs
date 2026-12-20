@@ -290,6 +290,20 @@ internal sealed unsafe class OfflineSession : IDisposable
         return title != null && title->IsVisible;
     }
 
+    // From the Multiplayer screen: the character in the inn takes the name now, and keeps it next time.
+    public void Rename(string typed)
+    {
+        if (Phase != OfflinePhase.InWorld || Loadout is not { } loadout) return;
+        var choice = Store.ChoiceFor(loadout.Character);
+        choice.Name = typed;
+        Store.Save();
+        var name = OfflineLoadouts.ChosenName(choice);
+        if (name == loadout.Name) return;
+        Loadout = loadout with { Name = name };
+        OfflineBootstrap.Rename(name);
+        Plugin.NamePlateGui.RequestRedraw();
+    }
+
     public void SelectionChanged()
     {
         lastRefusal = null;
