@@ -222,6 +222,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
     private static IEnumerable<uint> Named(GamePacket packet) => packet switch
     {
         SpawnNpcPacket { Pet: { } pet } => [pet.Owner],
+        SpawnNpcPacket { Part: { } part } => [part.Whole],
         CastPacket p => [p.Target, p.Ballista],
         EffectPacket p => [p.AnimationTarget, p.Ballista, .. NetGuard.Cap(p.Targets, MaxEffectTargets).Select(t => t?.Target ?? PacketActor.None)],
         ControlPacket p => [p.ArgActor],
