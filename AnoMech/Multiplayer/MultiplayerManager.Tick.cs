@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 
@@ -153,6 +154,8 @@ public sealed partial class MultiplayerManager
         sincePacketSend += deltaSeconds;
         StampEventClock();
         SubscribeGameEventsOnce();
+        // Where Game.Tick would have moved them, ahead of this frame's poses.
+        if (Plugin.Game.Paused) FollowRemoteSeats(deltaSeconds);
         DrainPendingMessages();
         TickReconnect();
 
@@ -249,7 +252,11 @@ public sealed partial class MultiplayerManager
     // link is back (SessionStream).
     private void TickRun(float deltaSeconds)
     {
-        if (!running) return;
+        if (!running)
+        {
+            TickStayPoses(deltaSeconds);
+            return;
+        }
         TrackOwnVelocity(deltaSeconds);
 
         if (IsHost)
@@ -267,6 +274,7 @@ public sealed partial class MultiplayerManager
             {
                 // The stage's walk-in pets, which peers show with their own seating.
                 FlushPackets();
+                if (hostEntryInStay && HostInStay) BroadcastRoles();
                 return;
             }
             else
@@ -302,5 +310,22 @@ public sealed partial class MultiplayerManager
             CatchUpClockToHost();
             SendSelfPose();
         }
+    }
+
+    // Between runs the players still walk the zone, so their poses go on as in a run.
+    private void TickStayPoses(float deltaSeconds)
+    {
+        if (!(IsHost ? HostInStay : PeerInStay)) return;
+        TrackOwnVelocity(deltaSeconds);
+        if (IsHost) BroadcastRoles();
+        else SendSelfPose();
+    }
+
+    // A frozen run stops this client's sim, not the other clients: they still walk their seats.
+    private static void FollowRemoteSeats(float deltaSeconds)
+    {
+        var party = Plugin.Game.World.Party;
+        foreach (var role in Enum.GetValues<PartyRole>())
+            if (party.Get(role) is SimNetworkPuppet puppet) puppet.FollowPose(deltaSeconds);
     }
 }

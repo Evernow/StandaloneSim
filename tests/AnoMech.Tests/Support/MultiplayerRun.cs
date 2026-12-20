@@ -78,13 +78,15 @@ internal sealed class MultiplayerRun
     // then the peers), before anyone connects. inputs: what a client's player does, by client and
     // seconds into the host's fight. configure: each client's own settings, before anyone connects.
     // beforeFrame: what a client's player does at the start of each of that client's frames.
-    // liveConnection: over the real relay on this machine's loopback, in real time, the links'
-    // own limits left out. network: the session's network, either kind, before anyone connects.
+    // between: how long the stay goes on after a run ends, before the host's Reset and again
+    // before the next start. liveConnection: over the real relay on this machine's loopback, in
+    // real time, the links' own limits left out. network: the session's network, either kind,
+    // before anyone connects.
     public static MultiplayerRun Play(Type scenarioType, int strat, int seed, PlayerSeat host, IReadOnlyList<PlayerSeat> peers,
         ConnectionProfile? hostLink = null, ConnectionProfile? peerLink = null, double timeout = 600, bool immortal = false, int runs = 1,
         Action<TestRelay>? interrupt = null, IEnumerable<(double At, int Client, Action<TestClient> Input)>? inputs = null,
         Action<TestClient>? configure = null, Action<TestClient>? beforeFrame = null, bool liveConnection = false,
-        Action<ISessionNetwork>? network = null)
+        Action<ISessionNetwork>? network = null, double between = 0)
     {
         using var outside = new PluginServicesState();
         (host, peers) = InSeats(host, peers, ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType).Phase.Zone.SeatOrder);
@@ -101,7 +103,12 @@ internal sealed class MultiplayerRun
             run.Lobby(host, peers);
             for (var i = 0; i < runs; i++)
             {
-                if (i > 0) run.Reset();
+                if (i > 0)
+                {
+                    run.Stay(between);
+                    run.Reset();
+                    run.Stay(between);
+                }
                 run.Fight(scenarioType, strat, seed, timeout);
             }
         }
@@ -179,6 +186,12 @@ internal sealed class MultiplayerRun
                         if (entry.LatencyMs != null && told.ContainsKey(peerId)) told[peerId]++;
             return told.Values.All(count => count >= MultiplayerManager.LeadRoundTrips);
         };
+    }
+
+    private void Stay(double seconds)
+    {
+        var until = Network.Now + seconds;
+        RunUntil(() => Network.Now >= until, seconds + 1, "the stay between runs");
     }
 
     // The host's Reset button: every client's run ends, and the stay goes on.
