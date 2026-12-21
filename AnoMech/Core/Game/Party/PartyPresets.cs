@@ -45,14 +45,15 @@ public static class PartyPresets
     ];
 }
 
-// A seat a real player holds over the network; both override the role preset's, and ClassJob 0
-// leaves the preset's job.
-public sealed record NetworkSeat(string Name, byte ClassJob)
+// A seat a real player holds over the network; each overrides the role preset's, and ClassJob 0
+// or no Look leaves the preset's.
+public sealed record NetworkSeat(string Name, byte ClassJob, PlayerLook? Look = null)
 {
     public PartyMemberPreset Dress(PartyMemberPreset preset) => preset with
     {
         Name = Name.Length > 0 ? Name : preset.Name,
         ClassJob = ClassJob != 0 ? ClassJob : preset.ClassJob,
+        Look = Look ?? preset.Look,
     };
 }
 
@@ -63,4 +64,6 @@ public sealed record PartyMemberPreset(
     uint Body,
     uint Hands,
     uint Legs,
-    uint Feet);
+    uint Feet,
+    // A real player's own look, worn in place of the gear above.
+    PlayerLook? Look = null);

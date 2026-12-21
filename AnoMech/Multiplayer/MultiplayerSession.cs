@@ -17,6 +17,8 @@ public sealed class MultiplayerSession
     public Dictionary<Guid, byte> Jobs { get; private set; } = new();
     // The players whose own debug bot plays their seat.
     public HashSet<Guid> DebugBots { get; private set; } = new();
+    // Each player's character, checked (PlayerLook.Checked); their puppet wears it.
+    public Dictionary<Guid, PlayerLook> Looks { get; private set; } = new();
     public bool Started { get; set; }
 
     // Indices into Game.Catalog.Scenarios and that scenario's AiStrats/WaymarkPresets; -1 = the host
@@ -49,6 +51,7 @@ public sealed class MultiplayerSession
             kv => new PeerBuildInfo(NetGuard.Clean(kv.Value.Version), NetGuard.Clean(kv.Value.Checksum)));
         Jobs = msg.Jobs.Take(NetGuard.MaxSessionPeers).ToDictionary(kv => kv.Key, kv => NetGuard.ClassJob(kv.Value));
         DebugBots = NetGuard.Cap(msg.DebugBots, NetGuard.MaxSessionPeers).ToHashSet();
+        Looks = NetGuard.Looks(msg.Looks, NameOf);
         Started = msg.Started;
         ScenarioIndex = msg.ScenarioIndex;
         SelectedAi = msg.SelectedAi;
@@ -62,13 +65,17 @@ public sealed class MultiplayerSession
     public LobbyStateMessage ToMessage() => new(
         HostId, new Dictionary<PartyRole, Guid>(ClaimedBy), new Dictionary<Guid, string>(Names),
         new Dictionary<Guid, PeerBuildInfo>(Builds), new Dictionary<Guid, byte>(Jobs), Started, ScenarioIndex, SelectedAi, SelectedWaymark,
-        new List<string>(ScenarioSettings), ScenarioSettingsJson, ResolveOwnActions: ResolveOwnActions, RequireTankMitigation: RequireTankMitigation, DebugBots: DebugBots.ToList());
+        new List<string>(ScenarioSettings), ScenarioSettingsJson, ResolveOwnActions: ResolveOwnActions, RequireTankMitigation: RequireTankMitigation, DebugBots: DebugBots.ToList(),
+        Looks: new Dictionary<Guid, PlayerLook>(Looks));
 
     public PartyRole? RoleOf(Guid peerId) =>
         ClaimedBy.Where(kv => kv.Value == peerId).Select(kv => (PartyRole?)kv.Key).FirstOrDefault();
 
     // 0 = unknown, leaving the seat preset's job.
     public byte JobOf(Guid peerId) => Jobs.GetValueOrDefault(peerId);
+
+    // Null = unknown, leaving the seat preset's look.
+    public PlayerLook? LookOf(Guid peerId) => Looks.GetValueOrDefault(peerId);
 
     public string NameOf(Guid peerId) => Names.GetValueOrDefault(peerId, "Player") is { Length: > 0 } name ? name : "Player";
 }

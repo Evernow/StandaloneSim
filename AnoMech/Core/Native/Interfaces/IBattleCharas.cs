@@ -15,9 +15,12 @@ public interface IBattleCharas
     // slot stays reserved until ReleaseSlot. Null when a sheet row is missing or no slot is free.
     IBattleCharaProxy? SpawnBattleNpcFromPacket(EnemySpawnConfig config, Placement placement, out uint entityId);
 
-    // A Lalafell party doppel wearing the preset's gear, built by the engine's own PlayerSpawn
-    // handler; arrives and reserves its slot like SpawnBattleNpcFromPacket.
+    // A party doppel built by the engine's own PlayerSpawn handler, in the preset's Look or else a
+    // Lalafell wearing its gear; arrives and reserves its slot like SpawnBattleNpcFromPacket.
     IBattleCharaProxy? SpawnDoppel(PartyMemberPreset preset, byte level, Placement placement, out uint entityId);
+
+    // The local player as drawn now; null without one.
+    PlayerLook? LocalPlayerLook { get; }
 
     bool IsInCharacterManager(uint entityId);
 

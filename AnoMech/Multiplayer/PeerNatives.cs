@@ -42,6 +42,7 @@ internal sealed class PeerNatives
     public IHaterList RealHaters { get; }
     public IZoneControl RealZone { get; }
     public IPlayerConditions RealConditions { get; }
+    public WatchedWaymarks Waymarks { get; }
 
     public PeerProxy LocalPlayer { get; }
 
@@ -61,6 +62,7 @@ internal sealed class PeerNatives
         RealHaters = Natives.HaterList;
         RealZone = Natives.Zone;
         RealConditions = Natives.PlayerConditions;
+        Waymarks = new WatchedWaymarks(Natives.Waymarks);
         LocalPlayer = new PeerProxy(RealCharas.LocalPlayer, PeerSeat.LocalPlayer);
     }
 
@@ -74,6 +76,7 @@ internal sealed class PeerNatives
         Natives.HaterList = new PeerHaterList(natives);
         Natives.Zone = new PeerZone(natives);
         Natives.PlayerConditions = new PeerPlayerConditions(natives);
+        Natives.Waymarks = natives.Waymarks;
         return natives;
     }
 
@@ -86,6 +89,7 @@ internal sealed class PeerNatives
         Natives.HaterList = RealHaters;
         Natives.Zone = RealZone;
         Natives.PlayerConditions = RealConditions;
+        Natives.Waymarks = Waymarks.Real;
     }
 
     // A mirror's spawn through the sim's own path, onto the actor the replay already spawned.
@@ -130,6 +134,8 @@ internal sealed class PeerNatives
 
         public IBattleCharaProxy? SpawnDoppel(PartyMemberPreset preset, byte level, Placement placement, out uint entityId)
             => natives.RealCharas.SpawnDoppel(preset, level, placement, out entityId) is { } chara ? new PeerProxy(chara, PeerSeat.Bot) : null;
+
+        public PlayerLook? LocalPlayerLook => natives.RealCharas.LocalPlayerLook;
 
         public bool IsInCharacterManager(uint entityId) => natives.RealCharas.IsInCharacterManager(entityId);
 

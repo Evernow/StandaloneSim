@@ -20,6 +20,7 @@ namespace AnoMech.Multiplayer;
 internal sealed class PacketRecorder
 {
     private const uint NoTarget = 0xE0000000;
+    private const uint MarkingCategory = 0x1F6;
 
     private readonly IBattleCharas realCharas;
     private readonly IEventObjects realObjects;
@@ -42,6 +43,8 @@ internal sealed class PacketRecorder
 
     public bool Recording { get; set; }
     public bool HasPending => pending.Count > 0;
+    public WatchedWaymarks Waymarks { get; }
+    private bool signed;
 
     private PacketRecorder()
     {
@@ -51,6 +54,7 @@ internal sealed class PacketRecorder
         realDirector = Natives.Director;
         realHaters = Natives.HaterList;
         realZone = Natives.Zone;
+        Waymarks = new WatchedWaymarks(Natives.Waymarks);
         localPlayer = new RecordingBattleChara(realCharas.LocalPlayer, this, 0);
     }
 
@@ -63,6 +67,7 @@ internal sealed class PacketRecorder
         Natives.Director = new RecordingDirector(recorder);
         Natives.HaterList = new RecordingHaterList(recorder);
         Natives.Zone = new RecordingZone(recorder);
+        Natives.Waymarks = recorder.Waymarks;
         return recorder;
     }
 
@@ -74,6 +79,17 @@ internal sealed class PacketRecorder
         Natives.Director = realDirector;
         Natives.HaterList = realHaters;
         Natives.Zone = realZone;
+        Natives.Waymarks = Waymarks.Real;
+    }
+
+    // Whether this client wrote a sign or the field markers itself since the last call: the
+    // peers' own sims and the run's packets show those without being told.
+    public bool TakeSimMarked()
+    {
+        var marked = signed || Waymarks.Written;
+        signed = false;
+        Waymarks.Written = false;
+        return marked;
     }
 
     public List<GamePacket> Drain()
@@ -369,6 +385,8 @@ internal sealed class PacketRecorder
         public IBattleCharaProxy? SpawnDoppel(PartyMemberPreset preset, byte level, Placement placement, out uint entityId)
             => recorder.SpawnDoppel(preset, level, placement, out entityId);
 
+        public PlayerLook? LocalPlayerLook => recorder.realCharas.LocalPlayerLook;
+
         public bool IsInCharacterManager(uint entityId) => recorder.realCharas.IsInCharacterManager(entityId);
 
         public void ReleaseSlot(int slot) => recorder.realCharas.ReleaseSlot(slot);
@@ -459,6 +477,7 @@ internal sealed class PacketRecorder
         public void ActorControlTarget(uint category, GameObjectId target, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0)
         {
             recorder.RecordControlTarget(this, category, target, [arg1, arg2, arg3, arg4]);
+            if (category == MarkingCategory) recorder.signed = true;
             inner.ActorControlTarget(category, target, arg1, arg2, arg3, arg4);
         }
 

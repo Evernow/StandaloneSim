@@ -149,6 +149,14 @@ public sealed partial class MultiplayerManager
 
     public void Tick(float deltaSeconds)
     {
+        ShareOwnSocial();
+        ShareOwnChat();
+        TickSession(deltaSeconds);
+        AfterSocialTick();
+    }
+
+    private void TickSession(float deltaSeconds)
+    {
         if (deltaSeconds is > 0f and < MaxFrameSampleSeconds)
             averageFrameSeconds += (deltaSeconds - averageFrameSeconds) * FrameSmoothing;
         sincePacketSend += deltaSeconds;
@@ -190,6 +198,7 @@ public sealed partial class MultiplayerManager
     private bool TickLink(float deltaSeconds)
     {
         AnnounceOwnJobIfChanged();
+        AnnounceOwnLookIfChanged(deltaSeconds);
         ResendHelloUntilAcknowledged(deltaSeconds);
 
         if (IsHost)

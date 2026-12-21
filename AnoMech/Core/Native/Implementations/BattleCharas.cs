@@ -226,8 +226,12 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         common.ClassJobId = preset.ClassJob;
         common.Position = placement.Position;
         common.Rotation = MathUtil.QuantizeRotation(MathUtil.NormalizeRotation(placement.Rotation));
-        WriteCustomize(ref common.CustomizeData);
-        WriteEquipment(&packet, preset, Plugin.DataManager.GetExcelSheet<Item>());
+        if (preset.Look is { } look) WriteLook(ref common, look);
+        else
+        {
+            WriteCustomize(ref common.CustomizeData);
+            WriteEquipment(&packet, preset, Plugin.DataManager.GetExcelSheet<Item>());
+        }
         // SpawnPlayerPacket.Common (+0x20) . _name (+0x232, 32 bytes)
         GameObjectHelper.WriteName((byte*)&packet + 0x20 + 0x232, 32, preset.Name);
 
@@ -245,6 +249,44 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         CharacterManagerHelper.Reserve(idx);
         entityId = id;
         return BattleCharaProxy.ForSlot(idx);
+    }
+
+    // OfflineBootstrap's spawn of the player sets the same bits.
+    private const uint DisplayHatHidden = 0x40, DisplayWeaponHidden = 0x80, DisplayVisor = 0x800;
+
+    public PlayerLook? LocalPlayerLook
+    {
+        get
+        {
+            var chara = BattleCharaProxy.PtrAt(-1);
+            if (chara == null) return null;
+            ref var draw = ref chara->DrawData;
+            var equipment = new ulong[PlayerLook.EquipmentSlots];
+            // EquipmentModelId fills 5 of its 8 bytes.
+            for (var i = 0; i < equipment.Length; i++) equipment[i] = draw.EquipmentModelIds[i].Value & 0xFF_FFFF_FFFFUL;
+            return new PlayerLook(
+                new ReadOnlySpan<byte>(&chara->DrawData.CustomizeData, PlayerLook.CustomizeBytes).ToArray(),
+                draw.WeaponData[0].ModelId.Value, draw.WeaponData[1].ModelId.Value, equipment,
+                [draw.GlassesIds[0], draw.GlassesIds[1]],
+                draw.IsHatHidden, draw.IsWeaponHidden, draw.IsVisorToggled);
+        }
+    }
+
+    // A real player's look, as the server spawns another player.
+    private static void WriteLook(ref CommonSpawnData common, PlayerLook look)
+    {
+        common.MainhandWeaponModel = new WeaponModelId { Value = look.MainHand };
+        common.OffhandWeaponModel = new WeaponModelId { Value = look.OffHand };
+        common.DisplayFlags |= (look.HatHidden ? DisplayHatHidden : 0) | (look.WeaponHidden ? DisplayWeaponHidden : 0) | (look.VisorToggled ? DisplayVisor : 0);
+        for (var slot = 0; slot < PlayerLook.EquipmentSlots; slot++)
+        {
+            var model = look.Equipment[slot];
+            common.EquipmentModelIds[slot] = new LegacyEquipmentModelId { Id = (ushort)model, Variant = (byte)(model >> 16), Stain = (byte)(model >> 24) };
+            common.ModelStain2Ids[slot] = (byte)(model >> 32);
+        }
+        common.GlassesIds[0] = look.Glasses[0];
+        common.GlassesIds[1] = look.Glasses[1];
+        look.Customize.CopyTo(common.CustomizeData.Data);
     }
 
     private static void WriteCustomize(ref CustomizeData c)

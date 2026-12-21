@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.SimObjects;
+using AnoMech.Offline;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.Game.Group;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 using GroupPartyMember = FFXIVClientStructs.FFXIV.Client.Game.Group.PartyMember;
@@ -29,6 +31,8 @@ internal sealed unsafe class PartyHud : IPartyHud
     private readonly List<(uint EntityId, byte ClassJob, byte Level)> roster = new();
     private bool ownsRoster;
     private UpdatePartyPacket realParty;
+    private readonly List<LobbyMember> sentLobby = new();
+    private bool showingLobby;
 
     public void Refresh(SimParty party)
     {
@@ -55,13 +59,49 @@ internal sealed unsafe class PartyHud : IPartyHud
             SendRoster(members, realParty, party);
             sentRoster.Clear();
             sentRoster.AddRange(roster);
+            showingLobby = false;
         }
+    }
+
+    public void ShowLobby(IReadOnlyList<LobbyMember> others)
+    {
+        if (!OfflineProcessState.InWorld) return;
+        if (showingLobby && others.SequenceEqual(sentLobby)) return;
+        var gm = GroupManager.Instance();
+        var player = Control.GetLocalPlayer();
+        if (gm == null || player == null) return;
+        if (!ownsRoster)
+        {
+            realParty = SnapshotPacket(ref gm->MainGroup);
+            ownsRoster = true;
+        }
+        var packet = new UpdatePartyPacket();
+        var entries = (UpdatePartyPacketMember*)&packet;
+        WriteEntry(&entries[0], player, NoEntity);
+        var count = Math.Min(others.Count + 1, UpdatePartyPacket.Capacity);
+        for (var i = 1; i < count; i++)
+            WriteLobbyEntry(&entries[i], others[i - 1], (uint)i, player);
+        packet.MemberCount = (byte)count;
+        packet.LeaderIndex = 0;
+        packet.PartyId = packet.PartyId_2 = SimPartyId;
+        PacketDispatcherPointers.HandleUpdatePartyPacket(0, &packet, 0);
+        sentLobby.Clear();
+        sentLobby.AddRange(others);
+        sentRoster.Clear();
+        showingLobby = true;
+    }
+
+    public void HideLobby()
+    {
+        if (showingLobby) Clear();
     }
 
     public void Clear()
     {
         if (!ownsRoster) return;
         ownsRoster = false;
+        showingLobby = false;
+        sentLobby.Clear();
         sentRoster.Clear();
         var packet = realParty;
         PacketDispatcherPointers.HandleUpdatePartyPacket(0, &packet, 0);
@@ -86,7 +126,10 @@ internal sealed unsafe class PartyHud : IPartyHud
         var entries = (UpdatePartyPacketMember*)&packet;
         var count = Math.Min(members.Count, UpdatePartyPacket.Capacity);
         for (var i = 0; i < count; i++)
-            WriteEntry(&entries[i], (BattleChara*)members[i], party);
+        {
+            var bc = (BattleChara*)members[i];
+            WriteEntry(&entries[i], bc, party.Pets.PetEntityIdOf(((GameObject*)bc)->EntityId));
+        }
         packet.MemberCount = (byte)count;
         packet.LeaderIndex = 0;
         packet.PartyId = real.PartyId != 0 ? real.PartyId : SimPartyId;
@@ -94,7 +137,7 @@ internal sealed unsafe class PartyHud : IPartyHud
         PacketDispatcherPointers.HandleUpdatePartyPacket(0, &packet, 0);
     }
 
-    private static void WriteEntry(UpdatePartyPacketMember* entry, BattleChara* bc, SimParty party)
+    private static void WriteEntry(UpdatePartyPacketMember* entry, BattleChara* bc, uint petEntityId)
     {
         var obj = (GameObject*)bc;
         // The local player keeps its real ids: AgentReadyCheck and other party lookups match on them.
@@ -102,7 +145,7 @@ internal sealed unsafe class PartyHud : IPartyHud
         entry->AccountId = bc->AccountId != 0 ? bc->AccountId : DoppelContentIdTag | obj->EntityId;
         entry->EntityId = obj->EntityId;
         // What 257 set for the member (PartyMember.PetEntityId), which this packet would otherwise wipe.
-        entry->PetEntityId = party.Pets.PetEntityIdOf(obj->EntityId);
+        entry->PetEntityId = petEntityId;
         entry->CompanionEntityId = 0xE0000000;
         entry->CurrentHP = bc->Health;
         entry->MaxHP = bc->MaxHealth;
@@ -121,6 +164,31 @@ internal sealed unsafe class PartyHud : IPartyHud
             if (b == 0) break;
         }
     }
+
+    private const uint NoEntity = 0xE0000000;
+
+    // A player with no character here, as the server lists one elsewhere: in this zone, at the local
+    // player's level, under an id no real character has. UNVERIFIED how the addon draws one in game.
+    private static void WriteLobbyEntry(UpdatePartyPacketMember* entry, LobbyMember member, uint index, BattleChara* player)
+    {
+        entry->ContentId = entry->AccountId = DoppelContentIdTag | LobbyIdTag | index;
+        entry->EntityId = entry->PetEntityId = entry->CompanionEntityId = NoEntity;
+        entry->CurrentHP = entry->MaxHP = 1;
+        entry->HomeWorld = player->HomeWorld;
+        entry->TerritoryType = (ushort)Plugin.ClientState.TerritoryType;
+        entry->Valid = 1;
+        entry->ClassJob = member.ClassJob;
+        entry->Level = player->Level;
+        var name = System.Text.Encoding.UTF8.GetBytes(member.Name);
+        var length = Math.Min(name.Length, UpdatePartyPacketMember.NameLength - 1);
+        // Never half a character.
+        while (length < name.Length && length > 0 && (name[length] & 0xC0) == 0x80) length--;
+        for (var i = 0; i < length; i++) entry->Name[i] = name[i];
+        entry->Name[length] = 0;
+    }
+
+    // Beside a doppel's tag: a lobby entry's, by its slot.
+    private const ulong LobbyIdTag = 0x00FF000000000000UL;
 
     // The packet the server would send for the party as it stands; all zero when solo, which is
     // what the server sends on leaving a party.

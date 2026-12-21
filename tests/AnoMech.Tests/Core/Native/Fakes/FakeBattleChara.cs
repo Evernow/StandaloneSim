@@ -202,7 +202,11 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
 
     // Only the categories whose result sim code reads back.
     public void ActorControlTarget(uint category, GameObjectId target, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0)
-        => Record("ac_target", $"0x{category:X}", target: Id(target), p: SimTimeline.Params(arg1, arg2, arg3, arg4));
+    {
+        Record("ac_target", $"0x{category:X}", target: Id(target), p: SimTimeline.Params(arg1, arg2, arg3, arg4));
+        // Marking: the client's own table, whatever actor it arrives on.
+        if (category == 0x1F6 && arg1 < 17) owner.Markings?.SetSign((AnoMech.Core.Native.Interfaces.Sign)arg1, target.ObjectId);
+    }
 
     public void ActorControl(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0, uint arg7 = 0, uint arg8 = 0)
     {

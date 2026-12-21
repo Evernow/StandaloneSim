@@ -301,6 +301,7 @@ public sealed partial class MultiplayerManager : IDisposable
         OpenStream(host: true);
         Session.Names[MyPeerId] = DisplayName;
         Session.Jobs[MyPeerId] = LocalClassJob;
+        if (Natives.BattleCharas.LocalPlayerLook is { } look) Session.Looks[MyPeerId] = announcedLook = look;
         Session.Builds[MyPeerId] = new PeerBuildInfo(PluginBuildInfo.Version, PluginBuildInfo.Checksum);
         // Toggled while an earlier server was tried (hostFallbacks).
         SetDebugBot(MyPeerId, debugBotControlled);
@@ -417,6 +418,9 @@ public sealed partial class MultiplayerManager : IDisposable
         hostFallbacks.Clear();
         joinRedirected = false;
         if (IsHost) Plugin.Game.PartyMemberKilled -= OnPartyMemberKilledHost;
+        if (listingLobby) Natives.PartyHud.HideLobby();
+        listingLobby = false;
+        chatClaimed = Natives.Chat.Claim(false);
 
         // Dispose only after the SessionEnded send completes, or it usually aborts before
         // reaching the wire. notifyOthers is false when reacting to someone else's
@@ -859,6 +863,7 @@ public sealed partial class MultiplayerManager : IDisposable
         stream?.Forget(peerId);
         Session.Builds.Remove(peerId);
         Session.DebugBots.Remove(peerId);
+        Session.Looks.Remove(peerId);
         peerConnectionIds.Remove(peerId);
         peerLastSeenMs.Remove(peerId);
         peerLastHelloMs.Remove(peerId);
@@ -895,6 +900,27 @@ public sealed partial class MultiplayerManager : IDisposable
             return;
         }
         Transmit(NewHello(job));
+    }
+
+    // Glamour, gear and dyes change in the inn; re-read this often, re-announced like a job.
+    private const float LookCheckSeconds = 1f;
+    private float lookCheckTimer;
+    private PlayerLook? announcedLook;
+
+    private void AnnounceOwnLookIfChanged(float deltaSeconds)
+    {
+        lookCheckTimer += deltaSeconds;
+        if (lookCheckTimer < LookCheckSeconds) return;
+        lookCheckTimer = 0f;
+        if (Natives.BattleCharas.LocalPlayerLook is not { } look || look.Equals(announcedLook)) return;
+        announcedLook = look;
+        if (IsHost)
+        {
+            Session.Looks[MyPeerId] = look;
+            BroadcastLobbyState();
+            return;
+        }
+        Transmit(NewHello(LocalClassJob));
     }
 
     // A Hello is the peer's only way into the roster and can be lost; retried until a lobby
@@ -1261,7 +1287,7 @@ public sealed partial class MultiplayerManager : IDisposable
     // peer's side.
     internal Dictionary<PartyRole, NetworkSeat> ClaimedRoleSeats() =>
         Session.ClaimedBy.Where(kv => kv.Value != MyPeerId)
-            .ToDictionary(kv => kv.Key, kv => new NetworkSeat(Session.NameOf(kv.Value), Session.JobOf(kv.Value)));
+            .ToDictionary(kv => kv.Key, kv => new NetworkSeat(Session.NameOf(kv.Value), Session.JobOf(kv.Value), Session.LookOf(kv.Value)));
 
     // After every seating and roster change. A seat nobody claimed is the host's bot.
     private void TagBotSeats()

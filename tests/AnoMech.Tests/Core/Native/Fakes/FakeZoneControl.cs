@@ -3,15 +3,20 @@ using AnoMech.Core.Native.Interfaces;
 
 namespace AnoMech.Tests;
 
-// Starts in the inn; Enter loads at once and puts the player at the spawn, Revert puts them back.
+// Starts in the inn; Enter puts the player at the spawn and loads in LoadSeconds, at once by
+// default; Revert puts them back.
 internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline) : IZoneControl
 {
     private Vector3 innPosition;
     private float innRotation;
 
+    private float readyAt;
+
     public bool IsActive { get; private set; }
 
-    public bool IsReady(bool mapEffects) => IsActive;
+    public float LoadSeconds { get; set; }
+
+    public bool IsReady(bool mapEffects) => IsActive && timeline.Clock() >= readyAt;
 
     public bool IsInInn() => !IsActive;
 
@@ -29,6 +34,7 @@ internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline
         innRotation = player.Rotation;
         player.Position = playerSpawn;
         IsActive = true;
+        readyAt = timeline.Clock() + LoadSeconds;
         return true;
     }
 

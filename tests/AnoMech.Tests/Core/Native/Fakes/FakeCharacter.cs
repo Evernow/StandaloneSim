@@ -23,6 +23,11 @@ internal sealed class FakeCharacter(uint entityId, string name)
     public uint ModelCharaId { get; set; }
     // Its weapons, gear and customize: a spawn's own, or a test's for a player.
     public AnoMech.Core.SimObjects.NpcAppearance? Appearance { get; set; }
+    // A doppel's: the real player's look it was spawned in.
+    public AnoMech.Core.Game.Party.PlayerLook? Look { get; set; }
+
+    // Its CharacterModes and ModeParam, as AC 0x02 left them: a held emote loop.
+    public (byte Mode, byte Param) Loop { get; set; } = (1, 0);
     // The local player's in-combat flag, as ActorControl 0x04 sets it.
     public bool InCombat { get; set; }
 

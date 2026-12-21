@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
+using AnoMech.Core.Game.Party;
 
 namespace AnoMech.Multiplayer;
 
@@ -85,6 +87,26 @@ internal static class NetGuard
         value != 0 && Core.Native.Interfaces.Natives.Data.ClassJob(value) != null ? value : (byte)0;
 
     public static bool InRange(int index, int count) => index >= 0 && index < count;
+
+    // A look written onto a copy; a malformed one is dropped, logged, and the copy keeps its
+    // stand-in look.
+    public static PlayerLook? Look(PlayerLook? look, string who)
+    {
+        var checkedLook = PlayerLook.Checked(look, out var problem);
+        if (problem != null) Core.DiagnosticLog.Warn($"[Multiplayer] Dropped {who}'s look: {problem}.");
+        return checkedLook;
+    }
+
+    public static Dictionary<Guid, PlayerLook> Looks(Dictionary<Guid, PlayerLook>? looks, Func<Guid, string> nameOf)
+    {
+        var kept = new Dictionary<Guid, PlayerLook>();
+        if (looks == null) return kept;
+        if (looks.Count > MaxSessionPeers)
+            Core.DiagnosticLog.Warn($"[Multiplayer] The host sent {looks.Count} looks -- keeping the first {MaxSessionPeers}.");
+        foreach (var (peerId, look) in looks.Take(MaxSessionPeers))
+            if (Look(look, nameOf(peerId)) is { } clean) kept[peerId] = clean;
+        return kept;
+    }
 
     public static bool IsReplayableDirectorCategory(uint category) => PacketRules.DirectorCategories.Contains(category);
 

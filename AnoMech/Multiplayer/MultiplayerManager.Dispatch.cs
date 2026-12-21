@@ -198,6 +198,8 @@ public sealed partial class MultiplayerManager
                 Session.Names[hello.PeerId] = NetGuard.Clean(hello.DisplayName);
                 Session.Builds[hello.PeerId] = build;
                 Session.Jobs[hello.PeerId] = NetGuard.ClassJob(hello.ClassJob);
+                if (NetGuard.Look(hello.Look, Session.NameOf(hello.PeerId)) is { } look) Session.Looks[hello.PeerId] = look;
+                else Session.Looks.Remove(hello.PeerId);
                 SetDebugBot(hello.PeerId, hello.DebugBot);
                 DiagnosticLog.Info($"[Multiplayer] Hello from {hello.PeerId} ({Session.NameOf(hello.PeerId)}), build {build.Version} ({build.ShortChecksum}), mismatch={IsVersionMismatched(hello.PeerId)}, debug bot={hello.DebugBot}.");
                 // Before the lobby state, which a fresh join takes as its first message.
@@ -380,6 +382,7 @@ public sealed partial class MultiplayerManager
             case EnteredMessage entered when IsHost:
                 if (pendingEntered?.Remove(entered.PeerId) == true)
                     DiagnosticLog.Info($"[Multiplayer] {Session.NameOf(entered.PeerId)} is in the zone ({pendingEntered.Count} to go).");
+                if (HostInStay) ResendSocialState();
                 break;
             case StartMessage start when !IsHost:
                 OnStartReceived(start.Clock, start.ArenaRadius);
@@ -506,6 +509,30 @@ public sealed partial class MultiplayerManager
                     Plugin.Game.Leave();
                 // Unconditional, or the requester's own Leave button waits forever.
                 BroadcastRunEnded(returnedToInn: true);
+                break;
+            case EmotedMessage emoted when IsHost:
+                OnPeerEmoted(emoted);
+                break;
+            case EmoteLoopMessage loop when IsHost:
+                OnPeerEmoteLoop(loop);
+                break;
+            case PlayerEmotedMessage emoted when !IsHost && PeerInStay:
+                ShowEmote(emoted.Role, emoted.EmoteId, emoted.Target, emoted.Silent);
+                break;
+            case PlayerEmoteLoopMessage loop when !IsHost && PeerInStay:
+                HoldLoop(loop.Role, loop.Mode, loop.Param);
+                break;
+            case MarkingEditMessage edit when IsHost:
+                OnPeerMarkingEdit(edit);
+                break;
+            case MarkingStateMessage marking when !IsHost:
+                ApplyMarkingState(marking);
+                break;
+            case PartyChatMessage chat when IsHost:
+                OnPeerChat(chat);
+                break;
+            case PartyChatLineMessage line when !IsHost:
+                ShowChatLine(line.PeerId, line.Text);
                 break;
             case AnnouncementMessage announcement when PeerInRun:
                 Plugin.Game.World.Announce(NetGuard.Clean(announcement.Text));

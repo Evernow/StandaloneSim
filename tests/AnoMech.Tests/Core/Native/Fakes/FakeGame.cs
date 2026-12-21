@@ -16,13 +16,16 @@ internal sealed class FakeGame
     public FakeLocalPlayerInput PlayerInput { get; }
     public FakePlayerConditions PlayerConditions { get; }
     public FakePlayerActionState PlayerActionState { get; }
+    public FakePartyHud PartyHud { get; }
+    public FakeMarkings Markings { get; }
+    public FakeChat Chat { get; }
+    public FakeEmotes Emotes { get; }
 
     private readonly FakeRsvFunctions rsv;
     private readonly DataminingGameData data;
     private readonly FakeLayoutFunctions layout = new();
     private readonly FakeInstanceContentDirector director;
     private readonly FakeRsfFunctions rsf;
-    private readonly FakePartyHud partyHud = new();
     private readonly FakeHaterList haterList;
     private readonly FakeLimitBreakController limitBreak;
     private readonly FakeWaymarks waymarks;
@@ -32,9 +35,13 @@ internal sealed class FakeGame
     {
         rsv = new FakeRsvFunctions(Timeline);
         rsf = new FakeRsfFunctions(Timeline);
-        waymarks = new FakeWaymarks(Timeline);
+        Markings = new FakeMarkings(Timeline);
+        waymarks = new FakeWaymarks(Timeline, Markings);
         data = new DataminingGameData(rsv);
-        BattleCharas = new FakeBattleCharas(Timeline);
+        BattleCharas = new FakeBattleCharas(Timeline) { Markings = Markings };
+        Emotes = new FakeEmotes(BattleCharas, Timeline);
+        PartyHud = new FakePartyHud(BattleCharas);
+        Chat = new FakeChat(Timeline);
         PlayerActionState = new FakePlayerActionState(BattleCharas);
         EventObjects = new FakeEventObjects(Timeline);
         MapEffects = new FakeMapEffects(Timeline);
@@ -70,12 +77,15 @@ internal sealed class FakeGame
         Natives.Director = director;
         Natives.Rsv = rsv;
         Natives.Rsf = rsf;
-        Natives.PartyHud = partyHud;
+        Natives.PartyHud = PartyHud;
         Natives.HaterList = haterList;
         Natives.PlayerConditions = PlayerConditions;
         Natives.LimitBreak = limitBreak;
         Natives.PlayerActionState = PlayerActionState;
         Natives.Waymarks = waymarks;
+        Natives.Markings = Markings;
+        Natives.Emotes = Emotes;
+        Natives.Chat = Chat;
         Natives.Bgm = bgm;
         DalamudServices.Install(nameof(Plugin.Framework), Framework);
     }

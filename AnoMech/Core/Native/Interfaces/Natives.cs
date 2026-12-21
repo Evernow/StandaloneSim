@@ -27,6 +27,9 @@ public static class Natives
     public static ILimitBreakController LimitBreak { get; internal set; } = null!;
     public static IPlayerActionState PlayerActionState { get; internal set; } = null!;
     public static IWaymarks Waymarks { get; internal set; } = null!;
+    public static IMarkings Markings { get; internal set; } = null!;
+    public static IEmotes Emotes { get; internal set; } = null!;
+    public static IChat Chat { get; internal set; } = null!;
     public static IBgm Bgm { get; internal set; } = null!;
 
     // Only the services that must run every frame whether or not a sim is; the sim ticks the
@@ -45,6 +48,8 @@ public static class Natives
     public static void Dispose()
     {
         Bgm?.Dispose();
+        (Emotes as IDisposable)?.Dispose();
+        (Chat as IDisposable)?.Dispose();
         MapEffects?.Dispose();
         Zone?.Dispose();
         // Before PlayerInput: it unsubscribes from the hooks' event.

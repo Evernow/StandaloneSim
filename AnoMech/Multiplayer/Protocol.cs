@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -117,6 +118,14 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(StreamStateMessage), "streamState")]
 [JsonDerivedType(typeof(StreamGapMessage), "streamGap")]
 [JsonDerivedType(typeof(StreamLostMessage), "streamLost")]
+[JsonDerivedType(typeof(EmotedMessage), "emoted")]
+[JsonDerivedType(typeof(EmoteLoopMessage), "emoteLoop")]
+[JsonDerivedType(typeof(PlayerEmotedMessage), "playerEmoted")]
+[JsonDerivedType(typeof(PlayerEmoteLoopMessage), "playerEmoteLoop")]
+[JsonDerivedType(typeof(MarkingEditMessage), "markingEdit")]
+[JsonDerivedType(typeof(MarkingStateMessage), "markingState")]
+[JsonDerivedType(typeof(PartyChatMessage), "partyChat")]
+[JsonDerivedType(typeof(PartyChatLineMessage), "partyChatLine")]
 public abstract record MpMessage
 {
     // Its place in the sender's stream (SessionStream); 0 outside it.
@@ -167,8 +176,9 @@ internal interface IScenarioMidRunUpdateMessage : IHostOnlyMessage;
 // Peer -> host on connect. Version/Checksum catch a build mismatch before it desyncs. Stream*: the
 // peer's stream (a new epoch for each join) and how far it has taken the host's, -1 if not yet.
 // DebugBot: the peer's own debug bot plays its seat.
+// Look: the player's character as their client draws it, for their copy on everyone else's.
 public sealed record HelloMessage(Guid PeerId, string DisplayName, string Version, string Checksum, byte ClassJob = 0,
-    long StreamEpoch = 0, long StreamSent = 0, long StreamReceived = -1, bool DebugBot = false) : MpMessage, IPeerMessage, IUnsequencedMessage;
+    long StreamEpoch = 0, long StreamSent = 0, long StreamReceived = -1, bool DebugBot = false, PlayerLook? Look = null) : MpMessage, IPeerMessage, IUnsequencedMessage;
 
 public sealed record PeerBuildInfo(string Version, string Checksum)
 {
@@ -181,7 +191,8 @@ public sealed record PeerBuildInfo(string Version, string Checksum)
 // and RequireTankMitigation are the host's, which every peer follows; on when absent, so a peer
 // keeps resolving and reporting its own presses. ArenaRadius, with Clock: the ring the host's run
 // fences, which a peer only measures its own player against: its own copy is lowered at once.
-// DebugBots: the players, the host included, whose own debug bot plays their seat.
+// DebugBots: the players, the host included, whose own debug bot plays their seat. Looks: each
+// player's character, which their copy wears.
 public sealed record LobbyStateMessage(
     Guid HostId,
     Dictionary<PartyRole, Guid> ClaimedBy,
@@ -198,7 +209,8 @@ public sealed record LobbyStateMessage(
     bool ResolveOwnActions = true,
     bool RequireTankMitigation = true,
     float? ArenaRadius = null,
-    List<Guid>? DebugBots = null) : MpMessage, IHostOnlyMessage;
+    List<Guid>? DebugBots = null,
+    Dictionary<Guid, PlayerLook>? Looks = null) : MpMessage, IHostOnlyMessage;
 
 // The host's event clock when the message left. A peer starts its run from it instead of from
 // zero, which would leave it behind by the host's load time plus the travel time. FrameSeconds is
@@ -240,6 +252,40 @@ public sealed record SelfPoseMessage(Guid PeerId, float X, float Y, float Z, flo
 public sealed record RoleState(PartyRole Role, float X, float Y, float Z, float Rotation, float VX, float VZ, bool Jumping);
 
 public sealed record RolesSnapshotMessage(List<RoleState> Roles) : MpMessage, IHostOnlyMessage, IUnsequencedMessage;
+
+// Peer -> host: an emote the player's own client played. The host shows it on its copy of them and
+// passes it on as a PlayerEmotedMessage. Target: the seat it was aimed at. Silent: without its
+// chat line.
+public sealed record EmotedMessage(Guid PeerId, ushort EmoteId, PartyRole? Target = null, bool Silent = false) : MpMessage, IPeerMessage;
+
+// Peer -> host: the emote loop the player's own client holds them in (CharacterModes EmoteLoop or
+// InPositionLoop and its ModeParam), or Normal once it ends.
+public sealed record EmoteLoopMessage(Guid PeerId, byte Mode, byte Param) : MpMessage, IPeerMessage;
+
+// Host -> everyone: Role's player emoted, or holds this loop. The host's own, and each peer's.
+public sealed record PlayerEmotedMessage(PartyRole Role, ushort EmoteId, PartyRole? Target = null, bool Silent = false) : MpMessage, IHostOnlyMessage;
+
+public sealed record PlayerEmoteLoopMessage(PartyRole Role, byte Mode, byte Param) : MpMessage, IHostOnlyMessage;
+
+// Where a waymark stands, world space.
+public sealed record WaymarkSpot(float X, float Y, float Z);
+
+// A sign put on Target (a PacketActor: a seat, or an actor the host spawned; None takes it off).
+public sealed record SignEdit(Sign Sign, uint Target);
+
+// Spot null takes the waymark away.
+public sealed record WaymarkEdit(WaymarkSlot Slot, WaymarkSpot? Spot);
+
+// Peer -> host: the signs and waymarks the player changed on their own client since its last frame.
+public sealed record MarkingEditMessage(Guid PeerId, List<SignEdit>? Signs = null, List<WaymarkEdit>? Waymarks = null) : MpMessage, IPeerMessage;
+
+// Host -> everyone, whenever its client's change: every sign (by Sign, each on a PacketActor) and
+// every waymark (by WaymarkSlot, null where none stands), player-placed and the sim's alike.
+public sealed record MarkingStateMessage(List<uint> Signs, List<WaymarkSpot?> Waymarks) : MpMessage, IHostOnlyMessage;
+
+// A line a peer typed in Multiplayer chat; the host shows it and passes it to everyone as a line.
+public sealed record PartyChatMessage(Guid PeerId, string Text) : MpMessage, IPeerMessage;
+public sealed record PartyChatLineMessage(Guid PeerId, string Text) : MpMessage, IHostOnlyMessage;
 
 // One per Game.PartyMemberKilled; the recipient kills whatever holds that role locally.
 public sealed record RoleKilledMessage(PartyRole Role, string Cause) : MpMessage, IHostOnlyMessage;

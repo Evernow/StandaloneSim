@@ -37,6 +37,9 @@ internal sealed class FakeBattleCharas : IBattleCharas
     // by default.
     public (int Min, int Max) PacketSpawnFrames { get; set; }
 
+    // The client's own MarkingController, which 0x1F6 on the player writes.
+    public FakeMarkings? Markings { get; init; }
+
     // The client's own UIState.Buddy, which 257 and 260 write.
     public FakeBuddy Buddy { get; } = new();
 
@@ -52,6 +55,9 @@ internal sealed class FakeBattleCharas : IBattleCharas
         { MaxHealth = 100_000, Health = 100_000, HitboxRadius = 0.5f, HasDrawObject = true, IsDrawObjectVisible = true, Appearance = DoppelLooks };
 
     public IBattleCharaProxy LocalPlayer { get; }
+
+    // What the player's own character wears; none by default, as a client with no character.
+    public PlayerLook? LocalPlayerLook { get; set; }
 
     public SimTimeline Timeline { get; }
 
@@ -204,11 +210,12 @@ internal sealed class FakeBattleCharas : IBattleCharas
         if (slot < 0) return null;
         entityId = DoppelEntityIdBase + (uint)slot;
         Timeline.Add("spawn_doppel", entityId, preset.Name, preset.ClassJob.ToString(), "ClassJob", position: placement.Position,
-            rotation: placement.Rotation);
+            rotation: placement.Rotation, detail: preset.Look is { } look ? $"look={Convert.ToHexString(look.Customize)}" : "");
         Place(slot, new FakeCharacter(entityId, preset.Name)
         {
             ClassJob = preset.ClassJob,
             Appearance = DoppelLooks,
+            Look = preset.Look,
             Position = placement.Position,
             Rotation = placement.Rotation,
             HitboxRadius = DoppelHitboxRadius,

@@ -25,6 +25,9 @@ internal static class GameNatives
         Natives.LimitBreak = new LimitBreakController();
         Natives.PlayerActionState = new PlayerActionState();
         Natives.Waymarks = new Waymarks();
+        Natives.Markings = new Markings();
+        Natives.Emotes = new Emotes();
+        Natives.Chat = new Chat();
         Natives.Bgm = new Bgm();
     }
 }
