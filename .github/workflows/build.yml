@@ -22,10 +22,6 @@ jobs:
             job: tests
           - name: Multiplayer tests
             job: multiplayer
-          - name: Real connections 1
-            job: real-1
-          - name: Real connections 2
-            job: real-2
 
     steps:
     - name: Checkout
@@ -52,6 +48,75 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: test-results-${{ matrix.job }}
+        path: TestResults
+
+  # The real-connection fights, a few to a runner, one at a time (see .github/run-tests.ps1); the
+  # parts come from the build, so a new fight gets played without touching this file.
+  real-connection-list:
+    name: Real connections
+    runs-on: windows-2022
+    outputs:
+      parts: ${{ steps.list.outputs.parts }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+
+    - name: Install .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Download Dalamud
+      run: |
+        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+    - name: Build the plugin, relay and tests
+      run: dotnet build AnoMech.sln -c Release -p:Platform=x64
+
+    - name: List the fights
+      id: list
+      run: .github/run-tests.ps1 -Job real-list
+
+  real-connection:
+    name: "Real connections: ${{ matrix.part.name }}"
+    needs: real-connection-list
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.real-connection-list.outputs.parts) }}
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v5
+
+    - name: Install .NET
+      uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Download Dalamud
+      run: |
+        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+    - name: Build the plugin, relay and tests
+      run: dotnet build AnoMech.sln -c Release -p:Platform=x64
+
+    # Through the environment: a fight's name can hold quotes.
+    - name: Play the fights
+      run: .github/run-tests.ps1 -Job real
+      env:
+        REAL_CONNECTION_PART: ${{ matrix.part.name }}
+        REAL_CONNECTION_TESTS: ${{ toJSON(matrix.part.tests) }}
+
+    - name: Keep the results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: test-results-real-${{ strategy.job-index }}
         path: TestResults
 
   apps:

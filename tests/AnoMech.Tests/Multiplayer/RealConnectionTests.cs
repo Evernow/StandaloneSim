@@ -13,8 +13,9 @@ namespace AnoMech.Tests;
 // real socket, with the real client's own drop, backoff and redial doing the work. And a player
 // leaving mid-fight has to be gone for everyone at once, no client keeping anything of the host's.
 //
-// The test run parameter RealConnectionShard, "i/n", runs every n-th of these cases from the i-th,
-// so CI can run them side by side as processes of their own.
+// CI plays these one at a time, a few to a runner (.github/run-tests.ps1, jobs real-list and real):
+// a fight starting beside another stalls its frames, and a stalled frame leaves the bots off their
+// spots.
 public class RealConnectionTests
 {
     private static readonly PlayerSeat Host = new(PartyRole.MeleeDpsA);
@@ -30,7 +31,7 @@ public class RealConnectionTests
     // ── Every scenario, a full party ────────────────────────────────────────
 
     private static IEnumerable<TestCaseData> EachScenario() =>
-        Shard(Scenarios().Select(s => new TestCaseData(s.GetType()).SetArgDisplayNames(s.FullName())), before: 0);
+        Scenarios().Select(s => new TestCaseData(s.GetType()).SetArgDisplayNames(s.FullName()));
 
     [Category("RealConnection")]
     [TestCaseSource(nameof(EachScenario))]
@@ -70,7 +71,7 @@ public class RealConnectionTests
     ];
 
     private static IEnumerable<TestCaseData> EachFailure() =>
-        Shard(Failures.Select((f, i) => new TestCaseData(i).SetArgDisplayNames(f.Name)), before: Scenarios().Count);
+        Failures.Select((f, i) => new TestCaseData(i).SetArgDisplayNames(f.Name));
 
     [Category("RealConnection")]
     [TestCaseSource(nameof(EachFailure))]
@@ -97,7 +98,7 @@ public class RealConnectionTests
     }
 
     private static IEnumerable<TestCaseData> EachLeaver() =>
-        Shard(Enum.GetValues<Leaver>().Select(l => new TestCaseData(l)), before: Scenarios().Count + Failures.Length);
+        Enum.GetValues<Leaver>().Select(l => new TestCaseData(l).SetArgDisplayNames(l == Leaver.TheHost ? "the host leaves" : "a peer leaves"));
 
     // Mid-fight, through the real client's own leave: the others learn at once, the run is over
     // for everyone (a seat gone usually dooms the mechanic, so the host calls it off), and no
@@ -153,15 +154,5 @@ public class RealConnectionTests
         TestContext.Out.WriteLine($"Parity within {ClientParity.Slack(run):F2}s (worst delivery {run.Network.MaxHostDelay:F2}s, worst stream delay {run.MaxStreamDelay():F2}s)");
         foreach (var problem in problems.Take(60)) TestContext.Out.WriteLine(problem);
         Assert.That(problems, Is.Empty, $"{problems.Count} problems");
-    }
-
-    // RealConnectionShard "i/n": the i-th of every n of this fixture's cases, counting the `before`
-    // cases of the sources ahead of this one.
-    private static IEnumerable<TestCaseData> Shard(IEnumerable<TestCaseData> cases, int before)
-    {
-        if (TestContext.Parameters.Get("RealConnectionShard")?.Split('/') is not [var i, var n]
-            || !int.TryParse(i, out var index) || !int.TryParse(n, out var count) || count < 1)
-            return cases;
-        return cases.Where((_, k) => (before + k) % count == index);
     }
 }

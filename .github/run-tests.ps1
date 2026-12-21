@@ -21,10 +21,43 @@ function In($classes) { '(' + (($classes | ForEach-Object { "FullyQualifiedName~
 function NotIn($classes) { ($classes | ForEach-Object { "FullyQualifiedName!~AnoMech.Tests.$_." }) -join '&' }
 $notReal = 'TestCategory!=RealConnection'
 
-# The real-connection fights play in real time and barely use the CPU, so they run six to a
-# runner, a shard (RealConnectionShard) each.
-$realShards = 12
-function Real($from, $to) { $from..$to | ForEach-Object { @{ Name = "real $_ of $realShards"; Project = $tests; Filter = 'TestCategory=RealConnection'; Shard = "$_/$realShards" } } }
+# The real-connection fights play in real time, one at a time: a fight starting beside another
+# stalls its frames, and a stalled frame leaves the bots off their spots. real-list splits them into
+# parts of at most $realPerRunner, a family's fights together, one runner each, a new fight
+# included; real plays the part in REAL_CONNECTION_TESTS, one fight after another.
+$realPerRunner = 5
+if ($Job -eq 'real-list') {
+  $dll = Get-ChildItem tests/AnoMech.Tests/bin -Recurse -Filter AnoMech.Tests.dll | Where-Object { $_.FullName -match "[\\/]$Configuration[\\/]" } | Select-Object -First 1
+  if (-not $dll) { throw "No $Configuration build of AnoMech.Tests." }
+  # dotnet test --list-tests ignores --filter; vstest's own listing takes it.
+  $vstest = Join-Path (Split-Path (Get-Command dotnet).Source) "sdk/$(dotnet --version)/vstest.console.dll"
+  dotnet $vstest $dll.FullName --ListFullyQualifiedTests "--ListTestsTargetPath:$out/real.txt" '--TestCaseFilter:TestCategory=RealConnection' | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Listing the real-connection fights failed ($LASTEXITCODE)." }
+  $listed = @(Get-Content "$out/real.txt" -Encoding utf8 | Where-Object { $_ } | ForEach-Object { [string]$_ })
+  if ($listed.Count -eq 0) { throw 'No real-connection fights listed.' }
+  # A scenario's case is named "<family> — <fight>"; the session cases share one family.
+  $families = [ordered]@{}
+  foreach ($test in $listed) {
+    $family = if ($test -match '\((.+?) \u2014 ') { $Matches[1] } else { 'Sessions' }
+    if (-not $families.Contains($family)) { $families[$family] = @() }
+    $families[$family] += $test
+  }
+  $parts = @(foreach ($family in $families.Keys) {
+    $all = @($families[$family])
+    $count = [int][Math]::Ceiling($all.Count / $realPerRunner)
+    for ($p = 0; $p -lt $count; $p++) {
+      $from = [int][Math]::Floor($p * $all.Count / $count)
+      $to = [int][Math]::Floor(($p + 1) * $all.Count / $count)
+      @{ name = $(if ($count -gt 1) { "$family $($p + 1) of $count" } else { $family }); tests = @($all[$from..($to - 1)]) }
+    }
+  })
+  $json = [regex]::Replace((ConvertTo-Json -InputObject $parts -Compress -Depth 4), '[^\x00-\x7F]', { param($c) '\u{0:x4}' -f [int][char]$c.Value })
+  if ($env:GITHUB_OUTPUT) { Add-Content -Path $env:GITHUB_OUTPUT -Value "parts=$json" } else { $json }
+  Write-Output "$($listed.Count) real-connection fights in $($parts.Count) parts"
+  exit 0
+}
+# A vstest filter takes \ ( ) & | = ! ~ only escaped.
+function Exactly($test) { 'FullyQualifiedName=' + ($test -replace '([\\()&|=!~])', '\$1') }
 
 $groups = switch ($Job) {
   'multiplayer' {
@@ -39,19 +72,19 @@ $groups = switch ($Job) {
     @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog))&$notReal" }
     @{ Name = 'relay'; Project = $relay; Filter = $null }
   }
-  'real-1' { Real 0 ($realShards / 2 - 1) }
-  'real-2' { Real ($realShards / 2) ($realShards - 1) }
+  'real' {
+    $part = @(ConvertFrom-Json $env:REAL_CONNECTION_TESTS | ForEach-Object { $_ })
+    if ($part.Count -eq 0) { throw 'REAL_CONNECTION_TESTS names no fight.' }
+    @{ Name = "real connections $env:REAL_CONNECTION_PART"; Project = $tests; Filter = ($part | ForEach-Object { Exactly $_ }) -join '|' }
+  }
   default { throw "Unknown job '$Job'" }
 }
 
 $runs = foreach ($group in $groups) {
-  $id = ($group.Name -replace '\W+', '-')
+  $id = ($group.Name -replace '\W+', '-').Trim('-')
   $arguments = @('test', $group.Project, '-c', $Configuration, '--no-build', '--logger', 'GitHubActions', '--logger', "trx;LogFileName=$id.trx", '--results-directory', $out)
-  if ($group.Filter) { $arguments += @('--filter', $group.Filter) }
-  if ($group.Shard) {
-    Set-Content "$out/$id.runsettings" "<RunSettings><TestRunParameters><Parameter name=""RealConnectionShard"" value=""$($group.Shard)"" /></TestRunParameters></RunSettings>"
-    $arguments += @('--settings', "$out/$id.runsettings")
-  }
+  # Quoted: Start-Process joins its arguments with spaces, and a fight's name has them.
+  if ($group.Filter) { $arguments += @('--filter', "`"$($group.Filter)`"") }
   $run = Start-Process dotnet -PassThru -NoNewWindow -RedirectStandardOutput "$out/$id.log" -RedirectStandardError "$out/$id.err" -ArgumentList $arguments
   # ExitCode stays readable only if the handle was taken while the process ran.
   $null = $run.Handle
