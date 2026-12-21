@@ -26,6 +26,9 @@ internal sealed class PeerConn(WebSocket socket, uint id, IPAddress ip, Guid pee
     public int PeakMessagesPerSecond;
     public long PeakBytesPerSecond;
     public bool NearLimitWarned;
+    // For the line logged when it leaves.
+    public DateTime LastMessageUtc = joinedUtc ?? DateTime.UtcNow;
+    public string? EndedBy;
 }
 
 internal enum JoinOutcome { Joined, NotFound, Full, Banned, Moved }

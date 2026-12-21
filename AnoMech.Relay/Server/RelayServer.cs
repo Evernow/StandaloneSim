@@ -737,7 +737,11 @@ public sealed class RelayServer : IAsyncDisposable
                     await CloseQuietlyAsync(socket, WebSocketCloseStatus.PolicyViolation, reason);
                     return;
                 }
-                join.Replaced?.Socket.Abort();
+                if (join.Replaced is { } replaced)
+                {
+                    replaced.EndedBy ??= $"replaced by #{peer.Id}";
+                    replaced.Socket.Abort();
+                }
             }
 
             try
@@ -749,7 +753,8 @@ public sealed class RelayServer : IAsyncDisposable
                 rooms.Leave(sessionCode, peer);
                 log.Info($"[{sessionCode}] peer #{peer.Id} left ({rooms.CountPeers(sessionCode)} connected, " +
                          $"{peer.MessagesIn} msgs / {peer.BytesIn / 1024} KB in, peak {peer.PeakMessagesPerSecond} msg/s " +
-                         $"/ {peer.PeakBytesPerSecond / 1024} KB/s)");
+                         $"/ {peer.PeakBytesPerSecond / 1024} KB/s; {peer.EndedBy ?? "aborted"}, " +
+                         $"last message {(UtcNow - peer.LastMessageUtc).TotalSeconds:F1}s before)");
             }
         }
         finally
@@ -795,6 +800,7 @@ public sealed class RelayServer : IAsyncDisposable
                         if (fragmentCount == 0) messageCts.CancelAfter(MessageAssemblyTimeout);
                         if (result.MessageType == WebSocketMessageType.Close)
                         {
+                            peer.EndedBy ??= $"closed by the client ({result.CloseStatus})";
                             await ClosePeerAsync(peer, WebSocketCloseStatus.NormalClosure, null, linger: false);
                             return;
                         }
@@ -843,6 +849,7 @@ public sealed class RelayServer : IAsyncDisposable
 
                 peer.MessagesIn++;
                 peer.BytesIn += messageBytes.Length;
+                peer.LastMessageUtc = now;
                 if (recentMessageTimes.Count > peer.PeakMessagesPerSecond) peer.PeakMessagesPerSecond = recentMessageTimes.Count;
                 if (recentByteSum > peer.PeakBytesPerSecond) peer.PeakBytesPerSecond = recentByteSum;
                 RecordMax(ref peakMessagesPerSecond, recentMessageTimes.Count);
@@ -874,9 +881,10 @@ public sealed class RelayServer : IAsyncDisposable
                 await BroadcastAsync(sessionCode, peer, messageBytes, result.MessageType);
             }
         }
-        catch (WebSocketException)
+        catch (WebSocketException e)
         {
             // Peer dropped without a clean close handshake -- caller's finally runs Leave.
+            peer.EndedBy ??= $"dropped ({e.WebSocketErrorCode})";
         }
         catch (OperationCanceledException)
         {
@@ -1348,6 +1356,7 @@ public sealed class RelayServer : IAsyncDisposable
         catch (OperationCanceledException)
         {
             log.Warn($"[Relay] Send to #{target.Id} timed out after {SendTimeout.TotalSeconds:F0}s -- aborting that connection.");
+            target.EndedBy ??= "send timed out";
             target.Socket.Abort();
         }
         catch (WebSocketException)
