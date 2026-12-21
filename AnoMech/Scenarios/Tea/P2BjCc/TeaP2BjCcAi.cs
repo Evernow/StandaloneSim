@@ -2559,12 +2559,35 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank) : IScenarioAi<TeaP
             path.Add(puddleExit);
             at = puddleExit;
         }
+        else if (StepStraightOutOfAThreatsReach(from, obstacles) is { } stepOut)
+        {
+            path.Add(stepOut);
+            at = stepOut;
+        }
         foreach (var stop in stops)
         {
             path.AddRange(PlanLeg(at, stop, obstacles));
             at = stop;
         }
         return path;
+    }
+
+    private static Vector2? StepStraightOutOfAThreatsReach(Vector2 from, IReadOnlyList<Obstacle> obstacles)
+    {
+        if (obstacles.Where(o => !o.Puddle && Vector2.Distance(from, o.At) < ContactMargin).MinBy(o => Vector2.Distance(from, o.At)) is not { } near)
+            return null;
+        var noCloserToAnyOther = obstacles.Where(o => !o.Puddle && !ReferenceEquals(o, near))
+            .Select(o => o with { Radius = MathF.Min(o.Radius, Vector2.Distance(from, o.At)) }).ToList();
+        var away = from - near.At;
+        var way = away.Length() > 0.01f ? Vector2.Normalize(away) : Vector2.UnitX;
+        foreach (var turn in new[] { 0f, 20f, -20f })
+        {
+            var exit = near.At + Rotate(way, turn) * (ContactMargin + 0.2f);
+            if (exit.Length() <= ArenaEdge - 0.6f && obstacles.All(p => !p.Puddle || Vector2.Distance(exit, p.At) >= p.Radius)
+                && SegmentClear(from, exit, noCloserToAnyOther))
+                return exit;
+        }
+        return null;
     }
 
     private List<Obstacle> Puddles()

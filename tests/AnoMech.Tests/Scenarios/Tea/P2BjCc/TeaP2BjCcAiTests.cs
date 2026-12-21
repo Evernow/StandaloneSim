@@ -325,6 +325,7 @@ public class TeaP2BjCcAiTests
     [TestCase(0, 17057079)]
     [TestCase(1, 479940889)]
     [TestCase(1, 2005578551)]
+    [TestCase(1, 1451094759)]
     public void OnceFailingRollsClear(int strat, int seed)
     {
         var run = ScenarioRun.Execute(typeof(TeaP2BjCcScenario), strat, seed);
