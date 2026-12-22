@@ -59,8 +59,11 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool l
         var order = state.LineupOrder.ToArray();
         var free = order[4..];
         var dps = LpduFreeDpsNorthFirst.Where(free.Contains).ToArray();
-        return [.. order[..4], free.Single(role => !role.IsTank() && !role.IsDps()), dps[0], dps[1], free.Single(role => role.IsTank())];
+        return [.. SouthTowerTankOnTheWestSide(order[..4]), free.Single(role => !role.IsTank() && !role.IsDps()), dps[0], dps[1], free.Single(role => role.IsTank())];
     }
+
+    private static PartyRole[] SouthTowerTankOnTheWestSide(PartyRole[] chained)
+        => chained[2].IsTank() ? [chained[0], chained[1], chained[3], chained[2]] : chained;
 
     private PartyRole[] SwapFreeWaterToItsGroup()
     {
@@ -157,10 +160,18 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool l
     {
         var index = Index(role);
         if (index < 4) return Quadrant(index, 19, 17.2f);
-        if (lpdu) return FromSim(0, index switch { 4 => -38, 7 => -19, 5 => 0, _ => 19 });
+        if (lpdu) return FromSim(0, role.IsTank() ? -19 : !role.IsDps() ? -38 : FreeDpsTakesTheBoss(role) ? 0 : 19);
         var west = index is 4 or 7;
         return FromSim(0, west ? ((int)role < 4 ? -38 : -19) : ((int)role < 4 ? 19 : 0));
     }
+
+    private bool FreeDpsTakesTheBoss(PartyRole role)
+    {
+        var otherFreeDps = swapped[4..].Single(r => r.IsDps() && r != role);
+        return IsMelee(role) == IsMelee(otherFreeDps) ? North(role) : IsMelee(role);
+    }
+
+    private static bool IsMelee(PartyRole role) => role is PartyRole.MeleeDpsA or PartyRole.MeleeDpsB;
 
     private Vector3? WaterStack(PartyRole role)
         => FromSim(North(role) ? 17.3f : -17.3f, state.EastWing ? -15.5f : 15.5f) + Middle(role)!.Value * 0.3f;
