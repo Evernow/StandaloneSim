@@ -1,7 +1,12 @@
 using System.Numerics;
+using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Fru.P3UltimateRelativity;
+using AnoMech.Windows;
 using static AnoMech.Core.Game.Party.PartyRole;
 
 namespace AnoMech.Tests;
@@ -57,6 +62,59 @@ public class FruP3UltimateRelativityJpAiTests
             "across seeds, D1 should sometimes mark first (NW) and sometimes second (NE)");
     }
 
+    // M1 presses the attack macro first or last: the hourglass of the number they got is theirs, and
+    // the other short DPS goes to the other one.
+    [Test]
+    public void ThePlayersOwnNumberTellsWhoTakesWhichHourglass([Values(Sign.Attack1, Sign.Attack2)] Sign pressed, [Range(1, 4)] int seed)
+    {
+        var fire = Capture(FruP3UltimateRelativityState.FireAt(0) - 0.05f, seed, MeleeDpsA, pressed: (pressed == Sign.Attack1 ? 12.1f : 18.9f, pressed));
+        Assert.Multiple(() =>
+        {
+            ExpectToward(fire, MeleeDpsA, pressed == Sign.Attack1 ? 3 : 5);
+            ExpectToward(fire, MeleeDpsB, pressed == Sign.Attack1 ? 5 : 3);
+        });
+    }
+
+    // C holds a number of the short DPS by mistake: those two still go to one hourglass each.
+    [Test]
+    public void AWrongSignOnThePlayerDoesntSendTwoToOneHourglass([Values(Sign.Attack1, Sign.Attack2)] Sign wrong, [Range(1, 4)] int seed)
+    {
+        var fire = Capture(FruP3UltimateRelativityState.FireAt(0) - 0.05f, seed, CasterDps, pressed: (12.1f, wrong));
+        ExpectPairSplit(fire, MeleeDpsA, MeleeDpsB, 3, 5);
+    }
+
+    // The card for each seat: its own macro while its debuff counts down, then the hourglass it goes to,
+    // counted from the lone yellow tether. The panel's map puts each sign on that same hourglass.
+    [Test]
+    public void TheCardAndTheMapNameTheHourglassEachSeatTakes([Values] PartyRole seat, [Values] bool dpsIce)
+    {
+        string[] compass = ["North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west"];
+        var cards = new Dictionary<float, SelfMarkPrompt?>();
+        SelfMarkMacro? macro = null;
+        var positions = Capture(HourglassAt(Debuffs[seat]), 1, seat, dpsIce, probe: p =>
+        {
+            macro = ((ISelfMarkingStrat)p.Game.ActiveStrat!).SelfMarks;
+            foreach (var at in new[] { 11.5f, 12.7f, 21f, 55f })
+                if (p.Crossed(at)) cards[at] = SelfMarkCard.Current();
+        });
+        var sign = cards[21f]!.Mark!.Sign;
+        var fromLoneYellow = (Clock(positions[seat]) + 4) % 8;
+        Assert.Multiple(() =>
+        {
+            Assert.That(cards[11.5f], Is.Null, "before the debuffs");
+            Assert.That(cards[12.7f]?.Press?.Marks.Select(m => m.Sign), Does.Contain(sign), "the macro told is the one pressed");
+            Assert.That(cards[12.7f]?.Debuff?.StatusId, Is.EqualTo(HasBlizzard(seat, dpsIce) ? FruConstants.StatusId.DarkBlizzardWaiting : FruConstants.StatusId.DarkFireWaiting));
+            Assert.That(cards[21f]!.Job!.What, Is.EqualTo($"{compass[fromLoneYellow]} hourglass"));
+            Assert.That(((SelfMarkSpots)macro!.Picture).Clocks[sign], Is.EqualTo(fromLoneYellow));
+            Assert.That(cards[55f], Is.Null, "once the hourglasses are done");
+        });
+    }
+
+    private static bool HasBlizzard(PartyRole seat, bool dpsIce) => seat == (dpsIce ? CasterDps : ShieldHealer);
+
+    // Out at its own hourglass: as its fire goes off.
+    private static float HourglassAt(RelativityDebuff debuff) => FruP3UltimateRelativityState.FireAt(FruP3UltimateRelativityState.FireWave(debuff)) - 0.05f;
+
     private static void ExpectPairSplit(Dictionary<PartyRole, Vector3> positions, PartyRole a, PartyRole b, int clockA, int clockB)
     {
         var clocks = new[] { Clock(positions[a]), Clock(positions[b]) }.OrderBy(c => c).ToArray();
@@ -65,21 +123,27 @@ public class FruP3UltimateRelativityJpAiTests
 
     private static int Clock(Vector3 p) => ((int)MathF.Round(MathF.Atan2(p.X, -p.Z) / (MathF.PI / 4)) % 8 + 8) % 8;
 
-    private static Dictionary<PartyRole, Vector3> Capture(float at, int seed = 1)
+    private static Dictionary<PartyRole, Vector3> Capture(float at, int seed = 1, PartyRole player = ShieldHealer, bool dpsIce = true,
+        (float At, Sign Sign)? pressed = null, Action<ScenarioProbe>? probe = null)
     {
         var positions = new Dictionary<PartyRole, Vector3>();
         var options = new ScenarioRunOptions
         {
-            PlayerRole = ShieldHealer,
+            PlayerRole = player,
+            Takeovers = pressed is null ? [] : [new Takeover(12f, null)],
+            WriteArtifactsOnFailure = pressed is null,
             Overrides = o =>
             {
                 var overrides = (FruP3UltimateRelativityStateOverrides)o;
                 overrides.Debuffs = Debuffs;
-                overrides.DpsIce = true;
+                overrides.DpsIce = dpsIce;
                 overrides.North = 0;
             },
             Probe = p =>
             {
+                probe?.Invoke(p);
+                if (pressed is { } press && p.Crossed(press.At)) PlayerMacro.Press(p.Member(player)!, press.Sign);
+                if (pressed is not null && p.Crossed(19.1f)) DebugBotControl.Enabled = true;
                 if (!p.Crossed(at)) return;
                 foreach (var role in PerRole.All)
                     if (p.Member(role) is { } member)
@@ -87,7 +151,7 @@ public class FruP3UltimateRelativityJpAiTests
             },
         };
         var run = ScenarioRun.Execute(typeof(FruP3UltimateRelativityScenario), Mana, seed, options);
-        Assert.That(run.Passed, Is.True, run.ToString);
+        if (pressed is null) Assert.That(run.Passed, Is.True, run.ToString);
         return positions;
     }
 

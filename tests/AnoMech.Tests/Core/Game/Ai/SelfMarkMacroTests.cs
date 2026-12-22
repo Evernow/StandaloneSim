@@ -7,6 +7,7 @@ using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Umad;
 using AnoMech.Scenarios.Umad.P3BlackHole;
+using AnoMech.Windows;
 using static AnoMech.Core.Game.Party.PartyRole;
 
 namespace AnoMech.Tests;
@@ -88,51 +89,105 @@ public class SelfMarkMacroTests
         Assert.That(signs[AfterLastCall], Does.Not.ContainKey(Sign.Ignore1).And.ContainKey(Sign.Ignore2));
     }
 
-    // The panel's line for each number is what its holder does: every set they hold a tether in, which
-    // one clockwise from Kefka, and for which hits.
+    // Every tether shot is a sign in the panel's table where the table counts it, and the card tells its
+    // holder about it: the set, which one from where, that hit, and who takes the tether over after.
     [Test]
-    public void ThePanelTellsWhatEachNumberTakes([Range(1, 3)] int seed)
+    public void ThePanelAndTheCardTellEveryTetherShot([Range(1, 3)] int seed)
     {
         (float At, int Set, int Hit)[] shots = [(32.2f, 1, 1), (39.25f, 1, 2), (62.75f, 2, 1), (67.85f, 2, 2), (72.95f, 2, 3), (97.05f, 3, 1), (102.15f, 3, 2), (107.25f, 3, 3), (130.52f, 4, 1), (137.58f, 4, 2)];
-        var played = new List<(Sign Sign, int Set, int Hit, int Clockwise)>();
-        UmadP3BlackHoleScenario? scenario = null;
+        var played = new List<(int Set, int Hit, int Clockwise, Sign Sign, SelfMarkJob? Job)>();
+        Direction? firstHole = null;
+        SelfMarkMacro? macro = null;
         var run = ScenarioRun.Execute(typeof(UmadP3BlackHoleScenario), Jp, seed, new ScenarioRunOptions
         {
             Probe = p =>
             {
-                scenario ??= p.Game.Catalog.Scenarios.OfType<UmadP3BlackHoleScenario>().Single();
+                macro ??= ((ISelfMarkingStrat)p.Game.ActiveStrat!).SelfMarks!;
+                var state = ((UmadP3BlackHoleScenario)p.Game.ActiveScenario!).LastState!;
                 foreach (var (at, set, hit) in shots.Where(s => p.Crossed(s.At)))
                 {
-                    var kefka = scenario.LastState!.KefkaPosition[set - 1];
-                    var held = p.World.Children.OfType<SimTether>().Where(t => t is { IsActive: true, TetherId: UmadConstants.TetherId.GrabbyTether, A: not null, B: not null })
-                        .OrderBy(t => kefka.ClockwiseSteps(Direction.Snap(t.A!.Position))).ToList();
+                    var tethers = p.World.Children.OfType<SimTether>().Where(t => t is { IsActive: true, TetherId: UmadConstants.TetherId.GrabbyTether, A: not null, B: not null }).ToList();
+                    firstHole ??= Direction.Snap(tethers.Single().A!.Position);
+                    var from = set == 1 ? firstHole : state.KefkaPosition[set - 1];
+                    var held = tethers.OrderBy(t => from.ClockwiseSteps(Direction.Snap(t.A!.Position))).ToList();
                     for (var i = 0; i < held.Count; i++)
-                        if (p.World.Party.SignOn(held[i].B!) is { } sign) played.Add((sign, set, hit, i + 1));
+                    {
+                        var holder = (SimCharacter)held[i].B!;
+                        var sign = p.World.Party.SignOn(holder)!.Value;
+                        var clockwise = set == 1 ? from.ClockwiseSteps(Direction.Snap(held[i].A!.Position)) : i + 1;
+                        played.Add((set, hit, clockwise, sign, macro.PromptFor(holder, ((ISimPartyMember)holder).Role, sign, at)?.Job));
+                    }
                 }
             },
         });
         Assert.That(run.Passed, Is.True, run.ToString);
 
-        var macro = ((ISelfMarkingStrat)scenario!.AiStrats[Jp]).SelfMarks!;
-        var marks = macro.Families.SelectMany(f => f.Marks).ToList();
-        Assert.That(marks.Select(m => m.Sign), Is.EquivalentTo(played.Select(p => p.Sign).Distinct()));
+        var table = (SelfMarkHits)macro!.Picture;
+        var shown = table.Sets.SelectMany((set, s) => set.Tethers.SelectMany((tether, t) => tether.Select((sign, h) => (Set: s + 2, Hit: h + 1, Clockwise: t + 1, Sign: sign)))).ToList();
+        // The last set's own last tether comes alone: the table's third row, its second hit.
+        var counted = played.Where(p => p.Set > 1).Select(p => p is { Set: 4, Hit: 2 } ? (p.Set, Hit: 1, Clockwise: 3, p.Sign) : (p.Set, p.Hit, p.Clockwise, p.Sign));
         Assert.Multiple(() =>
         {
-            foreach (var mark in marks)
+            Assert.That(shown, Is.EquivalentTo(counted), "the table");
+            Assert.That(table.Sets[^1].LastNote, Is.EqualTo("last"));
+            Assert.That(played.Where(p => p.Set == 1).Select(p => (p.Hit, p.Clockwise, p.Sign)),
+                Is.EquivalentTo(new[] { (1, 0, Sign.Attack1), (2, 6, Sign.Attack1), (2, 4, Sign.Attack2) }), "first, then the next counter-clockwise; opposite the first");
+            foreach (var shot in played)
             {
-                var mine = played.Where(p => p.Sign == mark.Sign).ToList();
-                var told = mark.Takes.Select(line => Regex.Match(line, @"^Set (\d): (?:(\d)(?:st|nd|rd) clockwise from Kefka(?:, hits? (\d)(?:-(\d))?)?)?")).ToList();
-                Assert.That(told.Select(m => int.Parse(m.Groups[1].Value)).Distinct(), Is.EquivalentTo(mine.Select(p => p.Set).Distinct()), $"{mark.Sign}'s sets");
-                foreach (var line in told.Where(m => m.Groups[3].Success))
-                {
-                    var set = mine.Where(p => p.Set == int.Parse(line.Groups[1].Value)).ToList();
-                    var first = int.Parse(line.Groups[3].Value);
-                    var last = line.Groups[4].Success ? int.Parse(line.Groups[4].Value) : first;
-                    Assert.That(set.Select(p => p.Hit), Is.EqualTo(Enumerable.Range(first, last - first + 1)), $"{mark.Sign}: {line.Value}");
-                    Assert.That(set.Select(p => p.Clockwise).Distinct(), Is.EqualTo(new[] { int.Parse(line.Groups[2].Value) }), $"{mark.Sign}: {line.Value}");
-                }
+                var told = $"set {shot.Set} hit {shot.Hit}, {shot.Sign}: {shot.Job}";
+                Assert.That(shot.Job, Is.Not.Null, told);
+                Assert.That(shot.Job!.What, Does.StartWith($"Set {shot.Set}: "), told);
+                if (shot is { Set: 1 }) Assert.That(shot.Job.What, Does.EndWith(shot.Clockwise switch { 0 => "the first tether", 6 => "the next one counter-clockwise", _ => "opposite the first tether" }), told);
+                else if (shot is { Set: 4, Hit: 2 }) Assert.That(shot.Job.What, Does.EndWith("the last tether"), told);
+                else Assert.That(shot.Job.What, Does.EndWith($"{shot.Clockwise}{(shot.Clockwise switch { 1 => "st", 2 => "nd", _ => "rd" })} clockwise from Kefka"), told);
+                if (shot.Set is not (2 or 3)) continue;
+                var hits = shot.Job.How == "all 3 hits" ? [1, 2, 3] : Regex.Matches(shot.Job.How!, @"\d").Select(m => int.Parse(m.Value)).ToArray();
+                Assert.That(hits, Is.EqualTo(played.Where(p => p.Set == shot.Set && p.Clockwise == shot.Clockwise && p.Sign == shot.Sign).Select(p => p.Hit)), told);
+                var after = played.FirstOrDefault(p => p.Set == shot.Set && p.Clockwise == shot.Clockwise && p.Hit == hits[^1] + 1);
+                Assert.That(shot.Job.GivesTo, Is.EqualTo(after == default ? (Sign?)null : after.Sign), told);
             }
         });
+    }
+
+    // From the player's own card: nothing before the debuff, their macro until they press it, their
+    // sign's jobs in turn, and nothing once the last is done.
+    [Test]
+    public void TheCardFollowsThePlayerThroughTheirJobs()
+    {
+        var card = new Dictionary<float, SelfMarkPrompt?>();
+        Play(1, [(BeforeAnyBot + 0.4f, me => PlayerMacro.Press(me, Sign.Attack1))], probe: p =>
+        {
+            foreach (var at in new[] { 8.2f, 8.9f, 9.2f, 33f, 45f, 64f })
+                if (p.Crossed(at)) card[at] = SelfMarkCard.Current();
+        });
+        Assert.Multiple(() =>
+        {
+            Assert.That(card[8.2f], Is.Null, "before the debuff");
+            Assert.That(card[8.9f]?.Press?.Word, Is.EqualTo("attack"));
+            Assert.That(card[9.2f]?.Mark?.Sign, Is.EqualTo(Sign.Attack1));
+            Assert.That(card[9.2f]?.Job?.What, Is.EqualTo("Set 1: the first tether"));
+            Assert.That(card[33f]?.Job?.What, Is.EqualTo("Set 1: the next one counter-clockwise"));
+            Assert.That(card[45f]?.Job?.What, Is.EqualTo("Set 2: 1st clockwise from Kefka"));
+            Assert.That(card[64f], Is.Null, "after Attack 1's last hit");
+        });
+    }
+
+    // Turned off, or on a strat that marks nobody, there is no card.
+    [Test]
+    public void TheCardStaysAwayWhenTurnedOffAndOnAStratWithoutSelfMarks([Values] bool selfMarkingStrat)
+    {
+        var shown = new List<SelfMarkPrompt?>();
+        ScenarioRun.Execute(typeof(UmadP3BlackHoleScenario), selfMarkingStrat ? Jp : 0, 1, new ScenarioRunOptions
+        {
+            StopAt = 30f,
+            WriteArtifactsOnFailure = false,
+            Probe = p =>
+            {
+                Plugin.Config.ShowSelfMarkCard = !selfMarkingStrat;
+                if (p.Time > 8.5f) shown.Add(SelfMarkCard.Current());
+            },
+        });
+        Assert.That(shown, Is.Not.Empty.And.All.Null);
     }
 
     private static void AssertEveryLineIsNumbered(IReadOnlyDictionary<Sign, PartyRole> signs)
@@ -149,7 +204,9 @@ public class SelfMarkMacroTests
 
     // The player is a person from the debuffs to the last call, walking with M2, then plays on as a
     // bot reading the same signs, through the second set.
-    private static (ScenarioRun Run, Dictionary<float, Dictionary<Sign, PartyRole>> Signs) Play(int seed, params (float At, Action<SimCharacter> Press)[] presses)
+    private static (ScenarioRun Run, Dictionary<float, Dictionary<Sign, PartyRole>> Signs) Play(int seed, params (float At, Action<SimCharacter> Press)[] presses) => Play(seed, presses, null);
+
+    private static (ScenarioRun Run, Dictionary<float, Dictionary<Sign, PartyRole>> Signs) Play(int seed, (float At, Action<SimCharacter> Press)[] presses, Action<ScenarioProbe>? probe)
     {
         var signs = new Dictionary<float, Dictionary<Sign, PartyRole>>();
         var run = ScenarioRun.Execute(typeof(UmadP3BlackHoleScenario), Jp, seed, new ScenarioRunOptions
@@ -169,6 +226,7 @@ public class SelfMarkMacroTests
                     if (p.Crossed(at))
                         signs[at] = Enum.GetValues<Sign>().Where(s => Holder(s) is not null).ToDictionary(s => s, s => Holder(s)!.Value);
                 if (p.Crossed(AfterLastCall)) DebugBotControl.Enabled = true;
+                probe?.Invoke(p);
             },
         });
         return (run, signs);

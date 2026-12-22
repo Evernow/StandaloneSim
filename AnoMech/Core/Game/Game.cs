@@ -1,4 +1,5 @@
 using System;
+using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -22,6 +23,8 @@ public sealed class Game : IDisposable
     public IZone? Zone => instance?.Zone;
     public SessionMode? Mode => instance?.Mode;
     public IScenario? ActiveScenario => run?.Scenario;
+    // The strat the run plays by; null on a guest, whose strat is the host's.
+    public IScenarioAi? ActiveStrat => run?.Strat;
     public bool Paused => run?.Paused ?? false;
     public SessionStatus Status => run?.Status ?? (instance is null ? SessionStatus.Offline : SessionStatus.InZone);
     // The current run, else the one that ended last, so its result outlives a Stop.

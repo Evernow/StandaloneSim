@@ -1,11 +1,14 @@
 using System.Numerics;
+using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P3UltimateRelativity;
 using AnoMech.Scenarios.Umad;
 using AnoMech.Scenarios.Umad.P3BlackHole;
+using AnoMech.Windows;
 
 namespace AnoMech.Tests;
 
@@ -82,6 +85,41 @@ public class SelfMarkTests
         var edits = run.Network.Sends.Where(s => s.Message is MarkingEditMessage { Signs: not null }).Select(s => s.From).ToList();
         Assert.That(edits, Is.EquivalentTo(new[] { 1, 2 }), "each guest who pressed told the host once");
         Assert.That(run.Network.Sends.Count(s => s.From == 0 && s.Message is MarkingStateMessage), Is.LessThanOrEqualTo(pressed.Count), "the host's tables sent");
+    }
+
+    // Everyone's own card, the guests' too, on whom the sim's own statuses never land: their macro by
+    // the debuff they got, then what the sign everyone shows on them does.
+    [TestCase(typeof(UmadP3BlackHoleScenario), Jp, 8.9f, 25f)]
+    [TestCase(typeof(FruP3UltimateRelativityScenario), -1, 12.6f, 20f)]
+    public void EveryPersonsCardTellsTheirOwnMacroAndSign(Type scenarioType, int strat, float debuffed, float marked)
+    {
+        if (strat < 0) strat = new FruP3UltimateRelativityScenario().AiStrats.ToList().FindIndex(s => s is FruP3UltimateRelativityJpAi);
+        var before = new Dictionary<PartyRole, SelfMarkPrompt?>();
+        var after = new Dictionary<PartyRole, SelfMarkPrompt?>();
+        var signs = new Dictionary<PartyRole, Sign?>();
+        var run = MultiplayerRun.Play(scenarioType, strat, 1, Host, Peers, peerLink: LongLine, immortal: true, beforeFrame: client =>
+        {
+            if (client.Game.ActiveScenario == null) return;
+            var elapsed = client.Game.Events.Elapsed;
+            if (IsPerson(client.Seat) && elapsed >= debuffed) before.TryAdd(client.Seat, SelfMarkCard.Current());
+            if (IsPerson(client.Seat) && elapsed >= marked && !after.ContainsKey(client.Seat))
+            {
+                after[client.Seat] = SelfMarkCard.Current();
+                signs[client.Seat] = client.Game.World.Party.SignOn(client.Game.World.Party.Get(client.Seat)!);
+            }
+            if (client.IsHost && elapsed >= marked + 2f) client.Game.Reset();
+        });
+        Assert.That(run.Failure, Is.Null);
+        Assert.Multiple(() =>
+        {
+            foreach (var seat in new[] { Host.Role }.Concat(Peers.Where(p => !p.BotControlled).Select(p => p.Role)))
+            {
+                Assert.That(before[seat]?.Press, Is.Not.Null, $"{seat} is told a macro");
+                Assert.That(signs[seat], Is.Not.Null, $"{seat} was given a sign");
+                Assert.That(before[seat]?.Press?.Marks.Select(m => m.Sign), Does.Contain(signs[seat]!.Value), $"{seat}'s macro is their debuff's");
+                Assert.That(after[seat]?.Mark?.Sign, Is.EqualTo(signs[seat]), $"{seat}'s job is their sign's");
+            }
+        });
     }
 
     // The host's player places a sign in the very frame one of the bots does.

@@ -418,7 +418,9 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // What this client shows on the character, for a bot reading its own screen: on a peer the
     // sim's own list holds none of the host's statuses, which reach only its client. A status shows
     // one flush after AddStatus, and a hidden or sim-only one never does.
-    public bool ShowsStatus(ushort statusId) => Proxy is { Exists: true } chara && chara.FindStatus(statusId) is not null;
+    public bool ShowsStatus(ushort statusId) => ShownStatus(statusId) is not null;
+
+    public StatusSlot? ShownStatus(ushort statusId) => Proxy is { Exists: true } chara ? chara.FindStatus(statusId) : null;
     private readonly HashSet<Designation> designations = [];
 
     public void Designate(Designation designation) => designations.Add(designation);

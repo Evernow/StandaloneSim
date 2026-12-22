@@ -17,6 +17,7 @@ public class Configuration : IPluginConfiguration
     public bool SuppressBgm { get; set; } = false;
     public bool EnableMechanicResultMarks { get; set; } = false;
     public bool CompactWhileRunning { get; set; } = true;
+    public bool ShowSelfMarkCard { get; set; } = true;
     public bool AutoDisableAutoRestart { get; set; } = true;
     public string LastSelectedScenario { get; set; } = "";
 

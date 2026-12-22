@@ -11,24 +11,48 @@ using static AnoMech.Scenarios.Fru.P3UltimateRelativity.FruP3UltimateRelativityS
 
 namespace AnoMech.Scenarios.Fru.P3UltimateRelativity;
 
-public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelativityState>
+public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelativityState>, ISelfMarkingStrat
 {
     public string Name => "JP · Mana";
     public string Group => "JP";
 
     private const float S = 1f / 2.358f;
-    private const float FirstPressEarliest = 1f;
-    private const float FirstPressLatest = 2f;
-    private const float GapBetweenPressesShortest = 0.3f;
-    private const float GapBetweenPressesLongest = 1f;
+    private const float WhoeverIsUnmarkedGetsASignAt = 19f;
+
+    private static readonly string[] Compass = ["North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west"];
+    private static readonly Vector3 Yellow = new(0.95f, 0.8f, 0.3f);
+    private static readonly Vector3 Purple = new(0.7f, 0.45f, 0.95f);
+    private static readonly SelfMarkSpots Hourglasses = new("the yellow tether away from the other two",
+        new Dictionary<Sign, int>
+        {
+            [Sign.Bind3] = 0, [Sign.Attack2] = 1, [Sign.Ignore2] = 2, [Sign.Bind2] = 3,
+            [Sign.Attack3] = 4, [Sign.Bind1] = 5, [Sign.Ignore1] = 6, [Sign.Attack1] = 7,
+        },
+        [
+            new([Sign.Bind1, Sign.Bind2, Sign.Bind3], "yellow tether, 1st lasers", Yellow),
+            new([Sign.Attack1, Sign.Attack2, Sign.Attack3], "no tether, 2nd lasers"),
+            new([Sign.Ignore1, Sign.Ignore2], "purple tether, 3rd lasers", Purple),
+        ]);
+    private static readonly SelfMarkFamily ShortDps = Family("attack", RelativityDebuff.ShortDps, Sign.Attack1, Sign.Attack2);
+    private static readonly SelfMarkFamily ShortSupport = Family("attack3", RelativityDebuff.ShortSupport, Sign.Attack3);
+    private static readonly SelfMarkFamily MediumDps = Family("ignore2", RelativityDebuff.MediumDps, Sign.Ignore2);
+    private static readonly SelfMarkFamily MediumSupport = Family("ignore1", RelativityDebuff.MediumSupport, Sign.Ignore1);
+    private static readonly SelfMarkFamily LongDps = Family("bind3", RelativityDebuff.LongDps, Sign.Bind3);
+    private static readonly SelfMarkFamily LongSupport = Family("bind", RelativityDebuff.LongSupport, Sign.Bind1, Sign.Bind2);
+    private static readonly SelfMarkMacro HourglassMarks =
+        new(AssignAt, WhoeverIsUnmarkedGetsASignAt, Hourglasses, ShortDps, ShortSupport, MediumDps, MediumSupport, LongDps, LongSupport);
+
+    public SelfMarkMacro SelfMarks => HourglassMarks;
 
     private FruP3UltimateRelativityState state = null!;
+    private SimWorld world = null!;
     private readonly Dictionary<PartyRole, Sign> selfMarks = new();
 
-    public void Run(FruP3UltimateRelativityState stateParam, SimWorld world)
+    public void Run(FruP3UltimateRelativityState stateParam, SimWorld worldParam)
     {
         state = stateParam;
-        SelfMarkInTheOrderEveryonePressesTheirMacro(world);
+        world = worldParam;
+        SelfMarkInTheOrderEveryonePressesTheirMacro();
         var ai = new AiManager(world);
         ai.Move(1f, () => ByRole(CenterSpot));
         ai.Move(19.2f, () => ByRole(role => FireSpot(role, 0)), arrivalTime: FireAt(0));
@@ -44,38 +68,51 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
         world.Events.Add(StunEndAt + 1f, world.Party.ClearMarks);
     }
 
-    private void SelfMarkInTheOrderEveryonePressesTheirMacro(SimWorld world)
+    private void SelfMarkInTheOrderEveryonePressesTheirMacro()
     {
         selfMarks.Clear();
-        var reactions = world.Stream("relativity-self-marks");
-        var pressedAfter = Between(reactions, FirstPressEarliest, FirstPressLatest);
-        var order = reactions.Shuffle(Enum.GetValues<PartyRole>());
-        foreach (var role in state.PressOrder ??= order)
-        {
-            var sign = MacroMark(role);
-            selfMarks[role] = sign;
-            world.Events.Add(AssignAt + pressedAfter, () =>
-            {
-                if (world.Party.Get(role) is { } member && member.IsAlive() && world.Party.IsBotDriven(member))
-                    world.Party.Mark(sign, member);
-            });
-            pressedAfter += Between(reactions, GapBetweenPressesShortest, GapBetweenPressesLongest);
-        }
+        state.PressOrder = HourglassMarks.PressAll(world, FamilyOf, "relativity-self-marks", state.PressOrder);
+        foreach (var role in state.PressOrder)
+            selfMarks[role] = FamilyOf(role).Marks.Select(m => m.Sign).First(sign => !selfMarks.ContainsValue(sign));
     }
 
-    private static float Between(Rng rng, float shortest, float longest) => shortest + rng.NextSingle() * (longest - shortest);
-
-    private Sign MacroMark(PartyRole role) => state.Debuff(role) switch
+    private SelfMarkFamily FamilyOf(PartyRole role) => state.Debuff(role) switch
     {
-        RelativityDebuff.ShortDps => NextFree(Sign.Attack1, Sign.Attack2),
-        RelativityDebuff.ShortSupport => Sign.Attack3,
-        RelativityDebuff.MediumSupport => Sign.Ignore1,
-        RelativityDebuff.MediumDps => Sign.Ignore2,
-        RelativityDebuff.LongSupport => NextFree(Sign.Bind1, Sign.Bind2),
-        _ => Sign.Bind3,
+        RelativityDebuff.ShortDps => ShortDps,
+        RelativityDebuff.ShortSupport => ShortSupport,
+        RelativityDebuff.MediumSupport => MediumSupport,
+        RelativityDebuff.MediumDps => MediumDps,
+        RelativityDebuff.LongSupport => LongSupport,
+        _ => LongDps,
     };
 
-    private Sign NextFree(params Sign[] numbered) => numbered.First(sign => !selfMarks.ContainsValue(sign));
+    private Sign SignOf(PartyRole role)
+    {
+        foreach (var marked in Enum.GetValues<PartyRole>())
+            if (world.Party.Get(marked) is { } member && world.Party.SignOn(member) is { } shown && FamilyOf(marked).Marks.Any(m => m.Sign == shown))
+                TradeForTheSignShown(marked, shown);
+        return selfMarks[role];
+    }
+
+    private void TradeForTheSignShown(PartyRole role, Sign shown)
+    {
+        var planned = selfMarks.Single(mark => mark.Value == shown).Key;
+        (selfMarks[planned], selfMarks[role]) = (selfMarks[role], shown);
+    }
+
+    private static SelfMarkFamily Family(string word, RelativityDebuff debuff, params Sign[] signs)
+    {
+        var dps = debuff is RelativityDebuff.ShortDps or RelativityDebuff.MediumDps or RelativityDebuff.LongDps;
+        var wave = FruP3UltimateRelativityState.FireWave(debuff);
+        var fire = new SelfMarkDebuff(FruConstants.StatusId.DarkFireWaiting, FireAt(wave) - AssignAt);
+        SelfMarkDebuff[] debuffs = debuff is RelativityDebuff.ShortSupport or RelativityDebuff.LongDps
+            ? [fire, new SelfMarkDebuff(FruConstants.StatusId.DarkBlizzardWaiting)]
+            : [fire];
+        return new SelfMarkFamily(dps ? "DPS" : "Tank / healer", word, debuffs, signs.Select(sign => new SelfMark(sign, [HourglassJob(sign)])).ToArray(), dps);
+    }
+
+    private static SelfMarkJob HourglassJob(Sign sign)
+        => new($"{Compass[Hourglasses.Clocks[sign]]} hourglass", StunAt, $"{Hourglasses.Notes.Single(note => note.Signs.Contains(sign)).Text}; the lone yellow is north");
 
     private void LeaveLaserNowOthersArriveBy(AiManager ai, float time, int laserWave, Func<PartyRole, Vector3?> at, float arrivalTime)
     {
@@ -97,15 +134,7 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
 
     private static int HourglassClockFromSingleYellowTetherNorth(int manaClock) => (manaClock + 4) % 8;
 
-    private int HourglassClock(PartyRole role) => HourglassClockFromSingleYellowTetherNorth(state.Debuff(role) switch
-    {
-        RelativityDebuff.LongDps => 0,
-        RelativityDebuff.ShortDps => selfMarks[role] == Sign.Attack1 ? 7 : 1,
-        RelativityDebuff.MediumDps => 2,
-        RelativityDebuff.LongSupport => selfMarks[role] == Sign.Bind1 ? 5 : 3,
-        RelativityDebuff.ShortSupport => 4,
-        _ => 6,
-    });
+    private int HourglassClock(PartyRole role) => HourglassClockFromSingleYellowTetherNorth(Hourglasses.Clocks[SignOf(role)]);
 
     private Vector3 Direction(PartyRole role) => state.Direction(HourglassClock(role));
     private Vector3 At(PartyRole role, float radius) => Direction(role) * radius;

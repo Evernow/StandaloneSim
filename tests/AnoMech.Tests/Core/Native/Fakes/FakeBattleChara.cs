@@ -323,7 +323,14 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     }
 
     public StatusSlot? FindStatus(ushort statusId)
-        => Actor?.Statuses.Where(s => s.Key.StatusId == statusId).Select(s => (StatusSlot?)s.Value).FirstOrDefault();
+    {
+        if (Actor is not { } a || statusId == 0) return null;
+        var slot = Array.FindIndex(a.StatusSlots, s => s.StatusId == statusId);
+        if (slot < 0) return null;
+        var held = a.StatusSlots[slot];
+        return held.RemainingTime > 0f ? held with { RemainingTime = MathF.Max(0.01f, held.RemainingTime - a.StatusAges[slot]) } : held;
+    }
+
     // status_gain / status_lose for what the client's statuses gain and lose, from either packet; for
     // a list outside the party, also a status_list row (+id / -id) per slot it changes, as
     // replay_timeline.py writes retail's.
@@ -335,6 +342,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
             if (slot >= a.StatusSlots.Length) continue;
             var old = a.StatusSlots[slot];
             a.StatusSlots[slot] = status;
+            a.StatusAges[slot] = 0f;
             if (!recordList || old.StatusId == status.StatusId) continue;
             if (old.StatusId != 0) Record("status_list", $"-{old.StatusId}");
             if (status.StatusId != 0) Record("status_list", $"+{status.StatusId}", "", Id(status.SourceEntityId));

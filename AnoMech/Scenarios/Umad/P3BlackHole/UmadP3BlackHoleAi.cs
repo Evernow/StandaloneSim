@@ -33,24 +33,61 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
 
     public IReadOnlyList<PartyRole> ChaosSide => selfMarks ? JpChaosSide : StandardChaosSide;
 
-    private static readonly SelfMarkFamily FirstInLine = new("First in Line", "/mk attack <me>",
+    private static readonly SelfMarkFamily FirstInLine = new("First in Line", "attack", [new(StatusId.FirstInLine)],
     [
-        new(Sign.Attack1, ["Set 1: the first tether, held on its counter-clockwise side", "Set 1: then the one counter-clockwise of the first", "Set 2: 1st clockwise from Kefka, hit 1"]),
-        new(Sign.Attack2, ["Set 1: the one opposite the first", "Set 2: 2nd clockwise from Kefka, hits 1-2"]),
-        new(Sign.Attack3, ["Set 2: 3rd clockwise from Kefka, hits 1-3"]),
+        new(Sign.Attack1,
+        [
+            new("Set 1: the first tether", 32.3f, "stand on its counter-clockwise side"),
+            new("Set 1: the next one counter-clockwise", 39.4f),
+            new("Set 2: 1st clockwise from Kefka", 62.9f, "hit 1", GivesTo: Sign.Bind1),
+        ]),
+        new(Sign.Attack2,
+        [
+            new("Set 1: opposite the first tether", 39.4f),
+            new("Set 2: 2nd clockwise from Kefka", 68f, "hits 1 and 2", GivesTo: Sign.Bind2),
+        ]),
+        new(Sign.Attack3, [new("Set 2: 3rd clockwise from Kefka", 73.1f, "all 3 hits")]),
     ]);
-    private static readonly SelfMarkFamily SecondInLine = new("Second in Line", "/mk bind <me>",
+    private static readonly SelfMarkFamily SecondInLine = new("Second in Line", "bind", [new(StatusId.SecondInLine)],
     [
-        new(Sign.Bind1, ["Set 2: 1st clockwise from Kefka, hits 2-3 (after Attack 1)", "Set 3: 1st clockwise from Kefka, hit 1"]),
-        new(Sign.Bind2, ["Set 2: 2nd clockwise from Kefka, hit 3 (after Attack 2)", "Set 3: 2nd clockwise from Kefka, hits 1-2"]),
-        new(Sign.Bind3, ["Set 3: 3rd clockwise from Kefka, hits 1-3"]),
+        new(Sign.Bind1,
+        [
+            new("Set 2: 1st clockwise from Kefka", 73.1f, "hits 2 and 3"),
+            new("Set 3: 1st clockwise from Kefka", 97.2f, "hit 1", GivesTo: Sign.Ignore1),
+        ]),
+        new(Sign.Bind2,
+        [
+            new("Set 2: 2nd clockwise from Kefka", 73.1f, "hit 3"),
+            new("Set 3: 2nd clockwise from Kefka", 102.3f, "hits 1 and 2", GivesTo: Sign.Ignore2),
+        ]),
+        new(Sign.Bind3, [new("Set 3: 3rd clockwise from Kefka", 107.4f, "all 3 hits")]),
     ]);
-    private static readonly SelfMarkFamily ThirdInLine = new("Third in Line", "/mk ignore <me>",
+    private static readonly SelfMarkFamily ThirdInLine = new("Third in Line", "ignore", [new(StatusId.ThirdInLine)],
     [
-        new(Sign.Ignore1, ["Set 3: 1st clockwise from Kefka, hits 2-3 (after Bind 1)", "Set 4: 1st clockwise from Kefka"]),
-        new(Sign.Ignore2, ["Set 3: 2nd clockwise from Kefka, hit 3 (after Bind 2)", "Set 4: 2nd clockwise from Kefka", "Set 4: then the last tether"]),
+        new(Sign.Ignore1,
+        [
+            new("Set 3: 1st clockwise from Kefka", 107.4f, "hits 2 and 3"),
+            new("Set 4: 1st clockwise from Kefka", 130.7f),
+        ]),
+        new(Sign.Ignore2,
+        [
+            new("Set 3: 2nd clockwise from Kefka", 107.4f, "hit 3"),
+            new("Set 4: 2nd clockwise from Kefka", 130.7f),
+            new("Set 4: the last tether", 137.8f),
+        ]),
     ]);
-    private static readonly SelfMarkMacro JpSelfMarks = new(FirstInLine, SecondInLine, ThirdInLine);
+    private static readonly SelfMarkHits TetherHolders = new("Clockwise from Kefka", "Set 1",
+        [
+            new([Sign.Attack1], "first tether, then the next one counter-clockwise"),
+            new([Sign.Attack2], "opposite the first"),
+        ],
+        [
+            new("Set 2", [[Sign.Attack1, Sign.Bind1, Sign.Bind1], [Sign.Attack2, Sign.Attack2, Sign.Bind2], [Sign.Attack3, Sign.Attack3, Sign.Attack3]]),
+            new("Set 3", [[Sign.Bind1, Sign.Ignore1, Sign.Ignore1], [Sign.Bind2, Sign.Bind2, Sign.Ignore2], [Sign.Bind3, Sign.Bind3, Sign.Bind3]]),
+            new("Set 4", [[Sign.Ignore1], [Sign.Ignore2], [Sign.Ignore2]], LastNote: "last"),
+        ]);
+    private static readonly SelfMarkMacro JpSelfMarks =
+        new(LineDebuffsShowAt, WhoeverIsUnmarkedGetsASignAt, TetherHolders, FirstInLine, SecondInLine, ThirdInLine);
 
     public SelfMarkMacro? SelfMarks => selfMarks ? JpSelfMarks : null;
 
@@ -98,7 +135,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         var ai = new AiManager(world);
         if (selfMarks)
         {
-            JpSelfMarks.PressAll(world, LineDebuffsShowAt, WhoeverIsUnmarkedGetsASignAt, FamilyShownOn, "black-hole-self-marks");
+            JpSelfMarks.PressAll(world, FamilyShownOn, "black-hole-self-marks");
             world.Events.Add(30f, CountTheSecondPairFromTheHoleCounterClockwiseOfTheFirst);
         }
 

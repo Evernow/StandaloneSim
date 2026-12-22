@@ -52,6 +52,8 @@ internal sealed class FakeCharacter(uint entityId, string name)
 
     // The StatusManager's slots, as status lists and EffectResults write them.
     public AnoMech.Core.Native.Interfaces.StatusSlot[] StatusSlots { get; } = new AnoMech.Core.Native.Interfaces.StatusSlot[60];
+    // How long ago each slot was written: the client counts a timer down by itself between packets.
+    public float[] StatusAges { get; } = new float[60];
 
     public bool IsCasting { get; set; }
     public uint CastActionId { get; set; }
@@ -179,6 +181,7 @@ internal sealed class FakeCharacter(uint entityId, string name)
     // The engine's own per-frame update, which runs after the plugin's.
     public void Tick(float deltaSeconds)
     {
+        for (var slot = 0; slot < StatusAges.Length; slot++) StatusAges[slot] += deltaSeconds;
         WalkForcedFollow(deltaSeconds);
         WalkMarch(deltaSeconds);
         if (glideRemaining > 0f)

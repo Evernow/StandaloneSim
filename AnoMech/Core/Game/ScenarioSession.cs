@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Scenarios;
 using Dalamud.Game.Text;
+using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -62,6 +63,7 @@ public sealed class ScenarioSession
     private SimEnemy? markHelper;
 
     public IScenario Scenario => run.Scenario;
+    public IScenarioAi? Strat => run.SelectedAi is { } picked ? run.Scenario.AiStrats[picked] : null;
     public SessionMode Mode { get; }
 
     // Set once the post-first-death freeze timer fires; Game stops ticking the sim while true.

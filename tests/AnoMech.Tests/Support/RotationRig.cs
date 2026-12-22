@@ -82,7 +82,8 @@ internal sealed class RotationRig : IDisposable
     public StatusSlot? Status(ushort statusId) => Fake.BattleCharas.LocalPlayer.FindStatus(statusId);
     public bool Has(ushort statusId) => Status(statusId) is not null;
     public int Stacks(ushort statusId) => Status(statusId)?.Param ?? 0;
-    public float Remaining(ushort statusId) => Status(statusId)?.RemainingTime ?? 0f;
+    // As the status was last granted, not counted down since.
+    public float Remaining(ushort statusId) => Array.Find(Fake.BattleCharas.Player.StatusSlots, s => s.StatusId == statusId).RemainingTime;
 
     // What the client shows on the dummy, with who it is told applied each status.
     public StatusSlot? DummyStatus(ushort statusId) => Dummy.Proxy?.FindStatus(statusId);
