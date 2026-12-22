@@ -9,10 +9,12 @@ using static AnoMech.Scenarios.Tea.TeaConstants;
 
 namespace AnoMech.Scenarios.Tea.I2TemporalStasis;
 
-public sealed class TeaI2TemporalStasisAi(bool lpdu = false, bool jpElemental = false) : IScenarioAi<TeaI2TemporalStasisState>
+public sealed class TeaI2TemporalStasisAi(bool lpdu = false, bool jpElemental = false, bool jpManaGaia = false) : IScenarioAi<TeaI2TemporalStasisState>
 {
-    public string Name => jpElemental ? "JP Elemental · House Arrest west, nothing east" : lpdu ? "LPDU" : "NAUR";
-    public string Group => jpElemental ? "JP" : lpdu ? "EU" : "NA";
+    public string Name => jpManaGaia ? "JP Mana / Gaia · House Arrest east, nothing west"
+        : jpElemental ? "JP Elemental · House Arrest west, nothing east"
+        : lpdu ? "LPDU" : "NAUR";
+    public string Group => jpElemental || jpManaGaia ? "JP" : lpdu ? "EU" : "NA";
 
     private const float RobotX = 6f;
     private const float NorthOfRobot = -1.4f;
@@ -63,7 +65,7 @@ public sealed class TeaI2TemporalStasisAi(bool lpdu = false, bool jpElemental = 
     private float HouseArrestRobotSide => jpElemental ? -1f : 1f;
 
     private bool TakesWestRestrainingOrderByStrat(PartyRole role)
-        => jpElemental ? !role.IsDps() : lpdu ? role.IsDps() : TakesWestRestrainingOrder(role);
+        => jpElemental || jpManaGaia ? !role.IsDps() : lpdu ? role.IsDps() : TakesWestRestrainingOrder(role);
 
     private static Vector2 RestrainingOrderSpot(float side, float bruteJusticeSide)
         => side == bruteJusticeSide ? new(side * RestrainingWallX, 0f) : new(side * WaymarkX, 0f);

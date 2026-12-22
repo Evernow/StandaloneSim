@@ -450,14 +450,70 @@ public class TeaI2TemporalStasisScenarioTests
         });
     }
 
+    private static int StratNamed(string name) => new TeaI2TemporalStasisScenario().AiStrats
+        .Select((ai, index) => (ai, index))
+        .Single(s => s.ai.Name.StartsWith(name) && s.ai.Group == "JP")
+        .index;
+
+    // Mana / Gaia sends House Arrest east and no debuff west, Elemental the other way round, whichever robot
+    // comes back there, supports north of it and DPS south. Both send the Restraining Order's support west and
+    // its DPS east, out at Brute Justice's wall but in at the waymark on Cruise Chaser's side, and Aggravated
+    // Assault to Brute Justice's wall. Every support and every DPS gets each debuff.
+    [Test]
+    public void JpStratsHoldTheirSidesForEveryDebuff([Values("JP Mana / Gaia", "JP Elemental")] string strat, [Values] bool bruteJusticeEast,
+        [Values(0, 1, 2, 3)] int supportsTurn, [Values(0, 1, 2, 3)] int dpsTurn)
+    {
+        var dealt = Enum.GetValues<StasisDebuff>();
+        var debuffs = TeaI2TemporalStasisState.Supports.Select((role, i) => (role, debuff: dealt[(i + supportsTurn) % 4]))
+            .Concat(TeaI2TemporalStasisState.Dps.Select((role, i) => (role, debuff: dealt[(i + dpsTurn) % 4])))
+            .ToDictionary(d => d.role, d => d.debuff);
+        var held = new Dictionary<PartyRole, Vector2>();
+        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), StratNamed(strat), 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            Overrides = o =>
+            {
+                var pins = (TeaI2TemporalStasisStateOverrides)o;
+                pins.BruteJusticeEast = bruteJusticeEast;
+                foreach (var (role, debuff) in debuffs) pins.Debuff[role] = debuff;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(16.6f)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) held[role] = new Vector2(member.Position.X, member.Position.Z);
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        var bruteJusticeSide = bruteJusticeEast ? 1 : -1;
+        var houseArrestSide = strat == "JP Elemental" ? -1 : 1;
+        Assert.Multiple(() =>
+        {
+            foreach (var (role, debuff) in debuffs)
+            {
+                var side = debuff switch
+                {
+                    StasisDebuff.HouseArrest => houseArrestSide,
+                    StasisDebuff.None => -houseArrestSide,
+                    StasisDebuff.RestrainingOrder => role.IsDps() ? 1 : -1,
+                    _ => bruteJusticeSide,
+                };
+                var outward = held[role].X * side;
+                var atARobot = debuff is StasisDebuff.HouseArrest or StasisDebuff.None;
+                var (from, to) = atARobot ? (4f, 8f) : side == bruteJusticeSide ? (17f, 20f) : (12.5f, 15f);
+                Assert.That(outward, Is.InRange(from, to), $"{role}'s {debuff} at {held[role]}");
+                if (atARobot) Assert.That(held[role].Y * (role.IsDps() ? 1f : -1f), Is.GreaterThan(1f), $"{role}'s {debuff} at {held[role]}");
+            }
+        });
+    }
+
     // JP Elemental: House Arrest at the west robot, nothing at the east, the Restraining Order's
     // support west and its DPS east, even when the DPS starts out west of the support.
     [Test]
     public void JpElementalHouseArrestWestAndRestrainingSupportWest()
     {
-        const int jpElemental = 2;
         var held = new Dictionary<PartyRole, Vector2>();
-        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), jpElemental, 1, new ScenarioRunOptions
+        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), StratNamed("JP Elemental"), 1, new ScenarioRunOptions
         {
             PlayerRole = RegenHealer,
             Overrides = o =>

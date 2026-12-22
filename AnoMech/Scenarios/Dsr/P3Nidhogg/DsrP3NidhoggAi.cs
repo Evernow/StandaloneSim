@@ -20,7 +20,7 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing, bool 
     {
         (ArrowFacing.West, false) => "Westhogg (NAUR): stack N; circle S, up E, down W, face west; towers H1-M1 NW, MT-R1 NE, OT-R2 SW, H2-M2 SE",
         (_, false) => "Easthogg (LPDU): stack N; circle S, up W, down E, face east; towers H1-M1 NW, MT-R1 NE, OT-R2 SW, H2-M2 SE",
-        (ArrowFacing.West, true) => "JP Game8 / Mana: stack N; circle S, up E, down W, face west; towers MT-R1 NW, OT-R2 NE, H1-M1 SW, H2-M2 SE",
+        (ArrowFacing.West, true) => "JP Mana: stack N; circle S, up E, down W, face west; towers MT-R1 NW, OT-R2 NE, H1-M1 SW, H2-M2 SE",
         _ => "JP Elemental: stack N; circle S, up W, down E, face east; towers MT-R1 NW, OT-R2 NE, H1-M1 SW, H2-M2 SE",
     };
     public string Group => jp ? "JP" : arrowFacing == ArrowFacing.West ? "NA" : "EU";

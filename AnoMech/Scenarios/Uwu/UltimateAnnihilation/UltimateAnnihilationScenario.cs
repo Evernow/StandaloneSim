@@ -24,7 +24,8 @@ public sealed class UltimateAnnihilationScenario : IMultiplayerReplayable
     [
         new UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks.Naur),
         new UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks.Lpdu),
-        new UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks.Jp),
+        new UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks.JpMana),
+        new UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks.JpElemental),
     ];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;

@@ -17,8 +17,9 @@ public class UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks soaks) : ISc
         public static readonly OrbSoaks Lpdu = new("LPDU · 3-3-1-1 orbs", "EU",
             [[PartyRole.MainTank, PartyRole.OffTank, PartyRole.MeleeDpsA], [PartyRole.MainTank, PartyRole.OffTank, PartyRole.MeleeDpsA], [PartyRole.MainTank], [PartyRole.MainTank]],
             UwuConstants.LpduWaymarks.Name);
-        public static readonly OrbSoaks Jp = new("JP · 3-1-1-1 orbs", "JP",
+        public static readonly OrbSoaks JpMana = new("JP Mana · 3-1-1-1 orbs", "JP",
             [[PartyRole.MainTank, PartyRole.OffTank, PartyRole.MeleeDpsA], [PartyRole.MainTank], [PartyRole.MainTank], [PartyRole.MainTank]]);
+        public static readonly OrbSoaks JpElemental = new("JP Elemental · 2-2-1-1 orbs", "JP", Naur.Soakers);
     }
 
     public string Name => soaks.Name;

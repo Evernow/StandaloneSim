@@ -28,7 +28,8 @@ public class UltimateAnnihilationScenarioTests
 {
     private const int Naur = 0;
     private const int Lpdu = 1;
-    private const int Jp = 2;
+    private const int JpMana = 2;
+    private const int JpElemental = 3;
 
     private static NegativeRun<UltimateAnnihilationScenario> Annihilation(PartyRole player, Action<UltimateAnnihilationStateOverrides>? tweak = null, int strat = Naur)
         => Negative<UltimateAnnihilationScenario>(player, strat)
@@ -117,18 +118,20 @@ public class UltimateAnnihilationScenarioTests
             .FreezeAt(42f)
             .ShouldKill(ActionId.FeatherRain, MeleeDpsA);
 
-    [TestCase(20.7f)]
-    [TestCase(26.7f)]
-    public void OrbPoppedByOneTankFails(float at)
-        => Annihilation(OffTank)
+    [TestCase(Naur, 20.7f)]
+    [TestCase(Naur, 26.7f)]
+    [TestCase(JpElemental, 20.7f)]
+    [TestCase(JpElemental, 26.7f)]
+    public void OrbPoppedByOneTankFails(int strat, float at)
+        => Annihilation(OffTank, strat: strat)
             .TeleportAt(at, to: new(8, -8))
             .ShouldFail();
 
-    // LPDU sends M1 into the first two orbs with both tanks, JP into the first only. Stopped
+    // LPDU sends M1 into the first two orbs with both tanks, Mana into the first only. Stopped
     // before the next orb, so the failure is this one's.
     [TestCase(Lpdu, 20.7f, -6.5f, -12.5f)]
     [TestCase(Lpdu, 26.7f, -0.8f, -17.5f)]
-    [TestCase(Jp, 20.7f, -6.5f, -12.5f)]
+    [TestCase(JpMana, 20.7f, -6.5f, -12.5f)]
     public void OrbWithoutItsMeleeSoakerFails(int strat, float at, float x, float z)
     {
         var run = AnnihilationUntil(strat, MeleeDpsA, new Takeover(at, new Vector2(x, z)), stopAt: at + 3f);
@@ -139,10 +142,52 @@ public class UltimateAnnihilationScenarioTests
     [TestCase(1)]
     [TestCase(2)]
     [TestCase(3)]
-    public void JpSecondOrbIsTheMainTanksAlone(int seed)
+    public void ManaSecondOrbIsTheMainTanksAlone(int seed)
     {
-        var run = AnnihilationUntil(Jp, OffTank, new Takeover(26.7f, new Vector2(-0.8f, -17.5f)), stopAt: 29f, seed);
+        var run = AnnihilationUntil(JpMana, OffTank, new Takeover(26.7f, new Vector2(-0.8f, -17.5f)), stopAt: 29f, seed);
         Assert.That(run.Passed, Is.True, run.ToString);
+    }
+
+    private static readonly PartyRole[] BothTanks = [MainTank, OffTank];
+    private static readonly PartyRole[] BothTanksAndM1 = [MainTank, OffTank, MeleeDpsA];
+    private static readonly PartyRole[] MainTankAlone = [MainTank];
+
+    private static readonly Dictionary<int, PartyRole[][]> OrbSoakers = new()
+    {
+        [Naur] = [BothTanks, BothTanks, MainTankAlone, MainTankAlone],
+        [Lpdu] = [BothTanksAndM1, BothTanksAndM1, MainTankAlone, MainTankAlone],
+        [JpMana] = [BothTanksAndM1, MainTankAlone, MainTankAlone, MainTankAlone],
+        [JpElemental] = [BothTanks, BothTanks, MainTankAlone, MainTankAlone],
+    };
+
+    [Test]
+    public void EachOrbHitsItsStratsSoakersAlone(
+        [Values(Naur, Lpdu, JpMana, JpElemental)] int strat, [Values(IfritCorner.SouthEast, IfritCorner.SouthWest)] IfritCorner corner,
+        [Values(RegenHealer, ShieldHealer)] PartyRole searingWindHealer)
+    {
+        var roleOf = new Dictionary<string, PartyRole>();
+        List<PartyRole[]> hits = [];
+        var run = ScenarioRun.Execute(typeof(UltimateAnnihilationScenario), strat, 1, new ScenarioRunOptions
+        {
+            PlayerRole = searingWindHealer,
+            Overrides = o =>
+            {
+                var overrides = (UltimateAnnihilationStateOverrides)o;
+                overrides.IfritCorner = corner;
+                overrides.SearingWindOnPlayer = true;
+            },
+            Probe = p =>
+            {
+                if (roleOf.Count > 0) return;
+                foreach (var role in Enum.GetValues<PartyRole>())
+                    if (p.Member(role) is { } member) roleOf[member.EntityId.ToString("X8")] = role;
+            },
+            Finished = fake => hits.AddRange(fake.Timeline.Rows
+                .Where(r => r["kind"] == "ability" && r["id"] == ActionId.Aetheroplasm.ToString())
+                .Select(r => r["targets"].Split(' ').Select(id => roleOf[id]).Order().ToArray())),
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.That(hits, Is.EqualTo(OrbSoakers[strat]));
     }
 
     private static ScenarioRun AnnihilationUntil(int strat, PartyRole player, Takeover takeover, float stopAt, int seed = 1)
