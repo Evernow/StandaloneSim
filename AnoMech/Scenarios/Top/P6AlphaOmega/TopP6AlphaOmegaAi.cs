@@ -18,6 +18,7 @@ public sealed class TopP6AlphaOmegaAi(bool lpdu = false) : IScenarioAi<TopP6Alph
 {
     public string Name => lpdu ? "LPDU" : "NAUR";
     public string Group => lpdu ? "EU" : "NA";
+    public IReadOnlyList<PartyRole>? SeatOrder => lpdu ? TopZone.PhysRangedIsR1 : null;
 
     private const int FirstPuddleGather = 0;
     private const int SecondPuddleGather = 1;

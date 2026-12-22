@@ -14,6 +14,7 @@ public sealed class TopP3IntermissionAi(bool automarkers, bool lpdu = false) : I
 {
     public string Name => lpdu ? "LPDU · RMTHHTMR, stacks north" : automarkers ? "NA (automarkers)" : "NA";
     public string Group => lpdu ? "EU" : "NA";
+    public IReadOnlyList<PartyRole>? SeatOrder => lpdu ? TopZone.PhysRangedIsR1 : null;
 
     private const float MovePrompt = 0.3f;
 

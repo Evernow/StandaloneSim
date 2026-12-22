@@ -13,6 +13,7 @@ public sealed class TopP3MonitorsAi(bool automarkers, bool lpdu = false) : IScen
 {
     public string Name => lpdu ? "LPDU · Light PF monitors, RMTHHTMR" : automarkers ? "NA (automarkers)" : "NA";
     public string Group => lpdu ? "EU" : "NA";
+    public IReadOnlyList<PartyRole>? SeatOrder => lpdu ? TopZone.PhysRangedIsR1 : null;
 
     private static readonly PartyRole[] NaConga =
     [

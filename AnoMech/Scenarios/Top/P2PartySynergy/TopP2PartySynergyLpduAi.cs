@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
@@ -9,6 +10,7 @@ public class TopP2PartySynergyLpduAi : IScenarioAi<TopP2PartySynergyState>
 {
     public string Name => "LPDU";
     public string Group => "EU";
+    public IReadOnlyList<PartyRole>? SeatOrder => TopZone.PhysRangedIsR1;
 
     private TopP2PartySynergyState state = null!;
 

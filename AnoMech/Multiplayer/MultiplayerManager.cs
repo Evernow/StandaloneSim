@@ -843,14 +843,28 @@ public sealed partial class MultiplayerManager : IDisposable
         else Natives.UserActions.Disable();
     }
 
-    // Mirrors the main-window selection pre-start so the lobby can name it.
-    public void PublishSelectedScenario(IScenario? scenario)
+    // Mirrors the main-window selection pre-start: the lobby names it, and its strat names the seats
+    // and tells the players what it expects of them. -1 for a region without a strat. A start being
+    // checked keeps the strat it was asked with.
+    public void PublishSelectedScenario(IScenario? scenario, int? strat)
     {
         if (!IsHost || Session.Started || scenario == null) return;
         var index = Plugin.Game.Catalog.Scenarios.ToList().IndexOf(scenario);
-        if (index < 0 || index == Session.ScenarioIndex) return;
+        if (index < 0) return;
+        var selectedAi = IsStartCheckPending ? Session.SelectedAi : strat ?? -1;
+        if (index == Session.ScenarioIndex && selectedAi == Session.SelectedAi) return;
         Session.ScenarioIndex = index;
+        Session.SelectedAi = selectedAi;
         BroadcastLobbyState();
+    }
+
+    // The strat that names the seats: our own pick, or in someone else's session the host's.
+    internal IScenarioAi? SeatNamingStrat(ScenarioSelection? own)
+    {
+        if (SessionCode == null || IsHost) return own?.StratAi;
+        return TryResolveScenario() is { } scenario && NetGuard.InRange(Session.SelectedAi, scenario.AiStrats.Count)
+            ? scenario.AiStrats[Session.SelectedAi]
+            : null;
     }
 
     // Drops the peer from the roster entirely, unlike ApplyRelease.

@@ -229,12 +229,16 @@ public unsafe class MainWindow : Window, IDisposable
         if (_selectedScenario != hostScenario) SelectScenario(hostScenario, persist: false);
     }
 
+    private void NameSeatsAsTheStratDoes()
+        => SettingsGrid.NamingStrat = Plugin.Multiplayer.SeatNamingStrat(Selection);
+
     // The window is collapsible while a scenario runs, and expands again when the run ends.
     // Outside a run, fake-zone sessions keep it expanded so the next action is visible.
     public override void PreOpenCheck()
     {
         TrackSessionEnd();
         FollowHostScenario();
+        NameSeatsAsTheStratDoes();
         if (_clearCollapsedRequest)
         {
             Collapsed = null;
@@ -536,6 +540,7 @@ public unsafe class MainWindow : Window, IDisposable
         // Restore the last region picked for this scenario; ReconcileStrat snaps null to its first region.
         _selectedStratGroup = _stratGroupMemory.GetValueOrDefault(scenario);
         ReconcileStrat();
+        NameSeatsAsTheStratDoes();
 
         if (persist)
         {

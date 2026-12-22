@@ -13,6 +13,7 @@ public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
 {
     public virtual string Name => "Standard";
     public virtual string Group => "NA";
+    public virtual IReadOnlyList<PartyRole>? SeatOrder => null;
 
     protected TopP5DeltaState state = null!;
 

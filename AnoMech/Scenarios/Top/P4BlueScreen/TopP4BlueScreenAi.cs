@@ -15,6 +15,7 @@ public sealed class TopP4BlueScreenAi(bool lpdu = false, bool jpElemental = fals
 {
     public string Name => jpElemental ? "JP Elemental · TRHM per side, D3 west" : lpdu ? "LPDU · TRHM MHRT, R1 west" : "NAUR";
     public string Group => jpElemental ? "JP" : lpdu ? "EU" : "NA";
+    public IReadOnlyList<PartyRole>? SeatOrder => lpdu || jpElemental ? TopZone.PhysRangedIsR1 : null;
     public bool PhysRangedWest => lpdu || jpElemental;
 
     private const float MovePrompt = 0.3f;

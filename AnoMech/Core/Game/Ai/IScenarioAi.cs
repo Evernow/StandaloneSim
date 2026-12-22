@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.Game.Ai;
@@ -23,6 +25,10 @@ public interface IScenarioAi
     // WaymarkPresets). A run of the strat places it in place of the player's own pick. Null = the
     // player's pick.
     string? Waymarks => null;
+
+    // The seats in the order this strat's party names them MT OT H1 H2 M1 M2 R1 R2, where that
+    // isn't the zone's order. Letters only: who sits where and what they roll stay the zone's.
+    IReadOnlyList<PartyRole>? SeatOrder => null;
 }
 
 public interface IScenarioAi<TState> : IScenarioAi

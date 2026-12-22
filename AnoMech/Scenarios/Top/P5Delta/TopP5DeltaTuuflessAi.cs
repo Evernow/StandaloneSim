@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Party;
 
 namespace AnoMech.Scenarios.Top.P5Delta;
 
@@ -7,6 +9,7 @@ public sealed class TopP5DeltaTuuflessAi : TopP5DeltaAi
 {
     public override string Name => "Tuufless (Elemental)";
     public override string Group => "JP";
+    public override IReadOnlyList<PartyRole>? SeatOrder => TopZone.PhysRangedIsR1;
 
     private int SafeSideSlot => state.SwivelCannonSide.Mul > 0 ? 5 : 4;
 

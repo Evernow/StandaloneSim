@@ -13,6 +13,7 @@ public class TopP5SigmaAi : IScenarioAi<TopP5SigmaState>
 {
     public virtual string Name => "Standard";
     public virtual string Group => "NA";
+    public virtual IReadOnlyList<PartyRole>? SeatOrder => null;
 
     protected TopP5SigmaState state = null!;
     protected RoleList markingsOrder = null!;

@@ -13,6 +13,7 @@ public class TopP5OmegaAi(bool jpElemental = false) : IScenarioAi<TopP5OmegaStat
 {
     public string Name => jpElemental ? "Tuufless (Elemental)" : "Standard";
     public string Group => jpElemental ? "JP" : "NA";
+    public IReadOnlyList<PartyRole>? SeatOrder => jpElemental ? TopZone.PhysRangedIsR1 : null;
 
     private TopP5OmegaState state = null!;
 

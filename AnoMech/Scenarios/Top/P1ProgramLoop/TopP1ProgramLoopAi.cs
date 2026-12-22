@@ -15,6 +15,7 @@ public sealed class TopP1ProgramLoopAi(bool automarkers, bool lpdu = false) : IS
 {
     public string Name => lpdu ? "LPDU" : automarkers ? "NA (automarkers)" : "NA";
     public string Group => lpdu ? "EU" : "NA";
+    public IReadOnlyList<PartyRole>? SeatOrder => lpdu ? TopZone.PhysRangedIsR1 : null;
 
     private static readonly PartyRole[] LpduClockwisePriority =
     [

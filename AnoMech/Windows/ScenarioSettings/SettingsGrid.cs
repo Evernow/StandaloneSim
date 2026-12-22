@@ -28,15 +28,20 @@ internal static class SettingsGrid
 
     private static string[] Labels => LightParty.IsLight(Seats) ? LightPartyLabels : RoleLabels;
 
-    // The selected fight's zone, set by the main window: its strats decide which ranged seat is R1.
+    // The selected fight's zone, set by the main window: it decides which ranged seat is R1, unless
+    // the strat says otherwise.
     public static IZone? Zone { get; set; }
 
     // The strat picked in Setup, set by the main window; null for a multiplayer guest. A row that
     // only means something to one strat shows with it alone.
     public static IScenarioAi? Strat { get; set; }
 
+    // The strat whose party names the seats, set by the main window: the picked one, for a
+    // multiplayer guest the host's.
+    public static IScenarioAi? NamingStrat { get; set; }
+
     // The seats in label order.
-    public static IReadOnlyList<PartyRole> Seats => Zone?.SeatOrder ?? PerRole.All;
+    public static IReadOnlyList<PartyRole> Seats => NamingStrat?.SeatOrder ?? Zone?.SeatOrder ?? PerRole.All;
 
     // A light party names a seat it leaves empty after its own seat of that kind.
     public static int SeatIndex(PartyRole role)

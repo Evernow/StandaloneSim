@@ -40,12 +40,14 @@ public sealed class TopZone : IZone
 
     public DutyInitData DutyInitData => TopReplayData.DutyInitData;
 
-    // TOP's strats call the caster R1 and the physical ranged R2.
+    // TOP's NA strats call the caster R1 and the physical ranged R2; the EU and JP ones say the opposite.
     public IReadOnlyList<PartyRole> SeatOrder { get; } =
     [
         PartyRole.MainTank, PartyRole.OffTank, PartyRole.RegenHealer, PartyRole.ShieldHealer,
         PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.CasterDps, PartyRole.PhysRangedDps,
     ];
+
+    public static readonly IReadOnlyList<PartyRole> PhysRangedIsR1 = PerRole.All;
 
     public StatusLanding? TankLimitBreakLanding => new StatusLanding(1.34f, 0.1335f, Shuffled: true);
 

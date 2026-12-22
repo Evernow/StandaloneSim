@@ -22,6 +22,7 @@ public sealed class TopP5SigmaTuuflessAi : TopP5SigmaAi
 
     public override string Name => "Tuufless (Elemental)";
     public override string Group => "JP";
+    public override IReadOnlyList<PartyRole>? SeatOrder => TopZone.PhysRangedIsR1;
 
     private IReadOnlyList<PartyRole> omegaFGroup = [];
 
