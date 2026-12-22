@@ -544,13 +544,16 @@ public unsafe class MainWindow : Window, IDisposable
 
     private const string MpDisabledReason = "Disabled in a multiplayer session.";
 
-    // Distinct, ordered region labels from the strats' IScenarioAi.Group; empty = ungrouped.
+    private static readonly string[] RegionOrder = ["NA", "EU", "JP"];
+
+    // Distinct region labels from the strats' IScenarioAi.Group, the same order in every fight
+    // (NA, EU, JP, then any other); empty = ungrouped.
     private static IReadOnlyList<string> StratGroups(IScenario scenario)
     {
         var groups = new List<string>();
         foreach (var ai in scenario.AiStrats)
             if (ai.Group is { } g && !groups.Contains(g)) groups.Add(g);
-        return groups;
+        return groups.OrderBy(g => Array.IndexOf(RegionOrder, g) is var i and >= 0 ? i : RegionOrder.Length).ToList();
     }
 
     private void DrawMainContent()
