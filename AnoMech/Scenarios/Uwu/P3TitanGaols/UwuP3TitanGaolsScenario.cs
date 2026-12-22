@@ -24,7 +24,12 @@ public sealed class UwuP3TitanGaolsScenario : IMultiplayerReplayable
     public IPhase Phase => UwuZone.Titan;
     public bool SupportsMultiplayer => true;
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new UwuP3TitanGaolsAi(), new UwuP3TitanGaolsAi(jpElementalOrder: true), new UwuP3TitanGaolsAi(lpdu: true)];
+    public IReadOnlyList<IScenarioAi> AiStrats =>
+    [
+        new UwuP3TitanGaolsAi(),
+        new UwuP3TitanGaolsAi("JP Elemental · D1>D2>ST>D3>D4>H1>H2", "JP"),
+        new UwuP3TitanGaolsAi("LPDU", "EU", UwuConstants.LpduWaymarks.Name),
+    ];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
 

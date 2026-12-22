@@ -9,21 +9,20 @@ using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Uwu.P3TitanGaols;
 
-public sealed class UwuP3TitanGaolsAi(bool jpElementalOrder = false, bool lpdu = false) : IScenarioAi<UwuP3TitanGaolsState>
+public sealed class UwuP3TitanGaolsAi(string name = "Zeal / The Balance", string group = "NA", string? waymarks = null) : IScenarioAi<UwuP3TitanGaolsState>
 {
-    public string Name => jpElementalOrder ? "JP Elemental · D1>D2>ST>D3>D4>H1>H2" : lpdu ? "LPDU" : "Zeal / The Balance";
-    public string Group => jpElementalOrder ? "JP" : lpdu ? "EU" : "NA";
-    public string? Waymarks => lpdu ? UwuConstants.LpduWaymarks.Name : null;
+    public string Name => name;
+    public string Group => group;
+    public string? Waymarks => waymarks;
 
-    private static readonly PartyRole[] JpElementalPriority =
+    private static readonly PartyRole[] NearestTitanFirst =
     [
         PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.OffTank, PartyRole.PhysRangedDps,
         PartyRole.CasterDps, PartyRole.RegenHealer, PartyRole.ShieldHealer, PartyRole.MainTank,
     ];
 
-    private IReadOnlyList<PartyRole> GaolOrder => jpElementalOrder
-        ? state.GaolTargets.OrderBy(role => Array.IndexOf(JpElementalPriority, role)).ToList()
-        : state.GaolTargets;
+    private IReadOnlyList<PartyRole> GaolOrder =>
+        state.GaolTargets.OrderBy(role => Array.IndexOf(NearestTitanFirst, role)).ToList();
 
     private const float GroupSpread = 0.5f;
     private const float UpheavalStandOff = 3.8f;
