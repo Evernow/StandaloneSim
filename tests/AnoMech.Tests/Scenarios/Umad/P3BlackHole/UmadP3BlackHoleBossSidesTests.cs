@@ -135,6 +135,34 @@ public class UmadP3BlackHoleBossSidesTests
         float Away(ScenarioProbe p, PartyRole role) => Vector3.Distance(p.Member(role)!.Position with { Y = 0f }, spot);
     }
 
+    // Third in Line holds the last tethers before Implosion, and still goes to park Chaos after them.
+    [Test]
+    public void JpsChaosTankParksItWhicheverLineTheyHad([Values(1, 2, 3)] int line)
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var seed in Enumerable.Range(1, 12))
+            {
+                UmadP3BlackHoleState? state = null;
+                Vector3 tank = default;
+                var run = ScenarioRun.Execute(typeof(UmadP3BlackHoleScenario), Jp, seed, new ScenarioRunOptions
+                {
+                    StopAt = 122f,
+                    Overrides = o => ((UmadP3BlackHoleStateOverrides)o).LineNumber[OffTank] = line,
+                    Probe = p =>
+                    {
+                        if (!p.Crossed(113.3f)) return;
+                        state = p.Game.Catalog.Scenarios.OfType<UmadP3BlackHoleScenario>().Single().LastState;
+                        tank = p.Member(OffTank)!.Position with { Y = 0f };
+                    },
+                });
+                Assert.That(run.Passed, Is.True, run.ToString);
+                var spot = state!.KefkaPosition[3].Rotate(1).Apply(new Vector3(0f, 0f, -5f));
+                Assert.That(Vector3.Distance(tank, spot), Is.LessThan(1f), $"seed {seed}: the tank from the parking spot");
+            }
+        });
+    }
+
     private static PartyRole?[] Wearers(ShownRun shown, ushort status)
         => shown.Of("status_gain", status).Select(r => shown.SeatOf(r["actor"])).Distinct().ToArray();
 

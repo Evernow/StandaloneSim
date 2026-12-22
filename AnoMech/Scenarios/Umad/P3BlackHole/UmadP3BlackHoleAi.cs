@@ -174,8 +174,8 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         // a still-tethered hole's next Nothingness would follow them into the stack. Recalled
         // with lead time before Implosion.
         world.Events.Add(109.5f, () => ReturnToMiddle(playerIndex: 7));
-        world.Events.Add(110.5f, () => ReturnToMiddle(playerIndex: 6));
-        world.Events.Add(111.5f, () => ReturnToMiddle(playerIndex: 2));
+        world.Events.Add(110.5f, () => ReturnToMiddleUnlessParkingChaos(playerIndex: 6));
+        world.Events.Add(111.5f, () => ReturnToMiddleUnlessParkingChaos(playerIndex: 2));
         world.Events.Add(110f, () => ParkChaosForImplosion(kefkaIndex: 3));
         // arrivalTime = each hit's actual resolve time, so a role that needs more than RunSpeed
         // sprints instead of arriving late.
@@ -551,6 +551,12 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
 
     private void ReturnToMiddle(int playerIndex) =>
         TetherTakerMember(playerIndex)?.MoveTo(new Vector3(0f, 0f, 0f));
+
+    private void ReturnToMiddleUnlessParkingChaos(int playerIndex)
+    {
+        if (selfMarks && TetherTaker(playerIndex) == ChaosTank) return;
+        ReturnToMiddle(playerIndex);
+    }
 
     // Look Upon (rect along the KefkaPosition[lookKefkaIndex] axis through centre, 16y
     // wide) split. The tether holder rides the last black hole's tether out to the arena
