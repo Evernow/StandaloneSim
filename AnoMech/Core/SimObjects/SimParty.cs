@@ -264,11 +264,38 @@ public sealed class SimParty : ISimObject
         foreach (var member in AllMembers()) member.ActorControl.SetInCombat(inCombat);
     }
 
-    public void Mark(Sign sign, SimCharacter target) => Player?.ActorControl.Mark(sign, target.GameObjectId);
+    // The signs as the party list shows them, from the marks this sim placed. A character holds one
+    // sign at most: a new one replaces it, as in game.
+    private readonly Dictionary<Sign, SimCharacter> signs = new();
 
-    public void ClearMark(Sign sign) => Player?.ActorControl.ClearMark(sign);
+    public void Mark(Sign sign, SimCharacter target)
+    {
+        foreach (var held in signs.Where(s => ReferenceEquals(s.Value, target)).Select(s => s.Key).ToList())
+            signs.Remove(held);
+        signs[sign] = target;
+        Player?.ActorControl.Mark(sign, target.GameObjectId);
+    }
 
-    public void ClearMarks() => Player?.ActorControl.ClearMarks();
+    public void ClearMark(Sign sign)
+    {
+        signs.Remove(sign);
+        Player?.ActorControl.ClearMark(sign);
+    }
+
+    public void ClearMarks()
+    {
+        signs.Clear();
+        Player?.ActorControl.ClearMarks();
+    }
+
+    public SimCharacter? MarkedWith(Sign sign) => signs.GetValueOrDefault(sign);
+
+    public Sign? SignOn(SimCharacter member)
+    {
+        foreach (var (sign, holder) in signs)
+            if (ReferenceEquals(holder, member)) return sign;
+        return null;
+    }
 
     // Between runs of one zone stay: the members stay spawned, what the run left on them goes.
     internal void EndRun()

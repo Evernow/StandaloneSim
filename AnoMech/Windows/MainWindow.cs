@@ -719,6 +719,7 @@ public unsafe class MainWindow : Window, IDisposable
                 RollsPanel.Draw(scenario, _roleOverride);
                 scenario.DrawMultiplayerSettings();
             }
+            if (SettingsGrid.Strat is ISelfMarkingStrat { SelfMarks: { } selfMarks }) SelfMarkPanel.Draw(selfMarks);
             ImGui.TreePop();
         }
 

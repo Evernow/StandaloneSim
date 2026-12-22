@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Umad.P3BlackHole;
@@ -212,6 +213,61 @@ public class UmadP3BlackHoleScenarioTests
             .TeleportAt(151.7f, to: new(10f, 1.5f))
             .TeleportAt(153.4f, to: new(0f, 0f))
             .ShouldKill(ActionId.StompAMole, MeleeDpsA);
+
+    // JP: everyone marks themselves once the line debuffs show, First in Line taking Attack 1-3, Second
+    // Bind 1-3, Third Ignore 1-2, each number in pressing order; a line's tethers go in that number order
+    // (Attack 1 the first, Attack 1 and 2 the two at 32.27, Attack 3 joining at the second set).
+    // Slot i holds PartyRole i: MT SH M1 first, OT M2 C second, RH R third.
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    public void JpSelfMarksTakeEachLinesTethersInMarkOrder(int seed)
+    {
+        const int jp = 3;
+        var shown = ShownRun.Execute(typeof(UmadP3BlackHoleScenario), jp, seed, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 99f,
+            Overrides = o => Pin((UmadP3BlackHoleStateOverrides)o),
+        });
+        var marks = shown.Rows.Where(r => r["kind"] == "ac_target" && r["id"] == "0x1F6" && ShownRun.Time(r) < 25f && r["target"] != "")
+            .GroupBy(r => r["p"].Split(',')[0]).ToDictionary(g => g.Key, g => shown.SeatOf(g.Last()["target"]));
+        PartyRole? Holder(Sign sign) => marks.GetValueOrDefault($"0x{(uint)sign:X}");
+        var tethers = shown.Rows.Where(r => r["kind"] is "ac" or "ac_self" && r["id"] == "0x23" && r["p"].Split(',')[1] == "0x54").ToList();
+        PartyRole?[] HoldersAt(float time) => tethers.Where(r => ShownRun.Time(r) < time).GroupBy(r => r["actor"]).Select(g => g.Last())
+            .Select(r => shown.SeatOf(r["p"].Split(',')[2][2..])).Where(role => role != null).ToArray();
+
+        Assert.That(shown.Run.Passed, Is.True, shown.Run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(new[] { Holder(Sign.Attack1), Holder(Sign.Attack2), Holder(Sign.Attack3) }, Is.EquivalentTo(new PartyRole?[] { MainTank, ShieldHealer, MeleeDpsA }));
+            Assert.That(new[] { Holder(Sign.Bind1), Holder(Sign.Bind2), Holder(Sign.Bind3) }, Is.EquivalentTo(new PartyRole?[] { OffTank, MeleeDpsB, CasterDps }));
+            Assert.That(new[] { Holder(Sign.Ignore1), Holder(Sign.Ignore2) }, Is.EquivalentTo(new PartyRole?[] { RegenHealer, PhysRangedDps }));
+            Assert.That(HoldersAt(28.3f), Is.EquivalentTo(new[] { Holder(Sign.Attack1) }), "Attack 1 takes the first tether");
+            Assert.That(HoldersAt(39.3f), Is.EquivalentTo(new[] { Holder(Sign.Attack1), Holder(Sign.Attack1), Holder(Sign.Attack2) }), "Attack 1 and 2 take the two 32.27 tethers by their shot");
+            Assert.That(HoldersAt(62.8f), Does.Contain(Holder(Sign.Attack3)), "Attack 3 takes the second set's third tether");
+            Assert.That(HoldersAt(68.5f), Does.Contain(Holder(Sign.Bind1)).And.Not.Contain(Holder(Sign.Attack1)), "Bind 1 takes over from Attack 1");
+        });
+    }
+
+    // Across those seeds Attack 1 is not always the D>S>A order's first DPS, so the order above is the marks'.
+    [Test]
+    public void JpSelfMarksAreNotTheRoleOrder()
+    {
+        var firsts = Enumerable.Range(1, 4).Select(seed =>
+        {
+            var shown = ShownRun.Execute(typeof(UmadP3BlackHoleScenario), 3, seed, new ScenarioRunOptions
+            {
+                PlayerRole = MainTank,
+                StopAt = 20f,
+                Overrides = o => Pin((UmadP3BlackHoleStateOverrides)o),
+            });
+            return shown.Rows.Where(r => r["kind"] == "ac_target" && r["id"] == "0x1F6" && r["p"].Split(',')[0] == "0x0" && r["target"] != "")
+                .Select(r => shown.SeatOf(r["target"])).LastOrDefault();
+        }).ToList();
+        Assert.That(firsts.Distinct().Count(), Is.GreaterThan(1), string.Join(", ", firsts));
+    }
 
     [Test]
     public void StayingOnTowerThroughSwapDies()

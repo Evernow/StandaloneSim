@@ -4,24 +4,36 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using static AnoMech.Scenarios.Umad.UmadConstants;
 
 namespace AnoMech.Scenarios.Umad.P3BlackHole;
 
-public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder, bool rolePairStomps = false) : IScenarioAi<UmadP3BlackHoleState>
+public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder, bool rolePairStomps = false, bool selfMarks = false)
+    : IScenarioAi<UmadP3BlackHoleState>, ISelfMarkingStrat
 {
     public enum TetherOrder { DpsSupportAccretion, SupportDpsAccretion }
 
     public string Name => tetherOrder switch
     {
+        _ when selfMarks => "Black Hole: JP self-marks (attack / bind / ignore)",
         _ when rolePairStomps => "Black Hole: LPDU (D>S>A, role-pair towers)",
         TetherOrder.SupportDpsAccretion => "Black Hole: S>D>A",
         _ => "Black Hole: D>S>A",
     };
 
-    public string Group => rolePairStomps ? "EU" : "NA";
+    public string Group => selfMarks ? "JP" : rolePairStomps ? "EU" : "NA";
+
+    private static readonly SelfMarkFamily FirstInLine = new("First in Line", [Sign.Attack1, Sign.Attack2, Sign.Attack3]);
+    private static readonly SelfMarkFamily SecondInLine = new("Second in Line", [Sign.Bind1, Sign.Bind2, Sign.Bind3]);
+    private static readonly SelfMarkFamily ThirdInLine = new("Third in Line", [Sign.Ignore1, Sign.Ignore2]);
+    private static readonly SelfMarkMacro JpSelfMarks = new(FirstInLine, SecondInLine, ThirdInLine);
+
+    public SelfMarkMacro? SelfMarks => selfMarks ? JpSelfMarks : null;
+
+    private const float LineDebuffsShowAt = 8.37f;
 
     // The timeline below is written in D>S>A seats. S>D>A is the same choreography with the
     // three support seats and the three DPS seats trading places, line position kept; the two
@@ -29,7 +41,24 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     private static readonly int[] SupportsBeforeDps = [4, 5, 6, 3, 0, 1, 2, 7];
 
     private int TetherSeat(int seat) =>
-        tetherOrder == TetherOrder.SupportDpsAccretion ? SupportsBeforeDps[seat] : seat;
+        selfMarks ? SeatMarkedFor(seat) ?? seat
+        : tetherOrder == TetherOrder.SupportDpsAccretion ? SupportsBeforeDps[seat] : seat;
+
+    private static readonly int[] SeatLine = [1, 2, 3, 1, 1, 2, 3, 2];
+    private static readonly int[] TurnInLine = [2, 2, 2, 3, 1, 1, 1, 3];
+
+    private static SelfMarkFamily LineFamily(int line) => line switch { 1 => FirstInLine, 2 => SecondInLine, _ => ThirdInLine };
+
+    private SelfMarkFamily FamilyShownOn(PartyRole role) => LineFamily(SeatLine[Array.IndexOf(state.Roles.List, role)]);
+
+    private int? SeatMarkedFor(int seat)
+    {
+        var family = LineFamily(SeatLine[seat]);
+        for (var holder = 0; holder < 8; holder++)
+            if (SeatLine[holder] == SeatLine[seat] && SelfMarkMacro.Number(world, state.Roles[holder], family) == TurnInLine[seat])
+                return holder;
+        return null;
+    }
 
     private UmadP3BlackHoleState state = null!;
     private SimWorld world = null!;
@@ -43,6 +72,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         implosionChaos = null;
         implosionSpots = null;
         var ai = new AiManager(world);
+        if (selfMarks) state.PressOrder = JpSelfMarks.PressAll(world, LineDebuffsShowAt, FamilyShownOn, "black-hole-self-marks", state.PressOrder);
 
         // Kept here so a peer's debug-bot replay gets it from the same Run.
         world.Events.Add(25.17f, () => state.ScenarioObjects.TetherSortFrom = state.KefkaPosition[0]);
