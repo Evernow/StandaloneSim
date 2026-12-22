@@ -7,6 +7,7 @@ namespace AnoMech.Tests;
 public class ReleaseFeedTests
 {
     private const string Asset = "BakaStandaloneSim.exe";
+    private const string LinuxAsset = "BakaStandaloneSim-x86_64.AppImage";
 
     private static string Release(string tag, string? body, bool asset = true, bool prerelease = false, bool draft = false) =>
         JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -18,7 +19,8 @@ public class ReleaseFeedTests
             ["assets"] = asset
                 ? new object[]
                 {
-                    new Dictionary<string, object?> { ["name"] = "BakaStandaloneSim-x86_64.AppImage", ["browser_download_url"] = $"https://example.com/{tag}/app", ["size"] = 2 },
+                    new Dictionary<string, object?> { ["name"] = LinuxAsset + ".zsync", ["browser_download_url"] = $"https://example.com/{tag}/zsync", ["size"] = 3 },
+                    new Dictionary<string, object?> { ["name"] = LinuxAsset, ["browser_download_url"] = $"https://example.com/{tag}/app", ["size"] = 2 },
                     new Dictionary<string, object?> { ["name"] = Asset, ["browser_download_url"] = $"https://example.com/{tag}/exe", ["size"] = 1, ["digest"] = "sha256:ab" },
                 }
                 : Array.Empty<object>(),
@@ -101,6 +103,15 @@ public class ReleaseFeedTests
         Assert.That(Offer("0.0.5.0", Release("v0.0.4", "- Fourth"), Release("v0.0.3", "- Third")), Is.Null);
         Assert.That(Offer("0.0.3.0", Release("v0.0.4", "- Fourth", asset: false)), Is.Null);
         Assert.That(Offer("0.0.3.0", "[]"), Is.Null);
+    }
+
+    // The .zsync is for AppImageUpdate; the app itself downloads the whole AppImage.
+    [Test]
+    public void TheLinuxUpdateIsTheAppImageNotItsZsync()
+    {
+        using var doc = JsonDocument.Parse(Release("v0.0.4", "- Fourth"));
+        var release = ReleaseFeed.Read(doc.RootElement, LinuxAsset).Single();
+        Assert.That(release.Asset!.Download.ToString(), Is.EqualTo("https://example.com/v0.0.4/app"));
     }
 
     // A test feed may serve one release rather than the list.

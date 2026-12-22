@@ -148,6 +148,7 @@ jobs:
         path: out
 
     # The AppImage runtime appimagetool adds needs no FUSE 2 library, which newer distributions drop.
+    # -u embeds where AppImageUpdate finds a newer version, and makes appimagetool write the .zsync file it reads there.
     - name: Build the AppImage
       run: |
         mkdir -p AppDir/usr/bin
@@ -157,13 +158,15 @@ jobs:
         cp images/icon.png AppDir/bakastandalonesim.png
         curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
         chmod +x appimagetool
-        ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool AppDir BakaStandaloneSim-x86_64.AppImage
+        ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 ./appimagetool -u 'gh-releases-zsync|Evernow|StandaloneSim|latest|BakaStandaloneSim-x86_64.AppImage.zsync' AppDir BakaStandaloneSim-x86_64.AppImage
 
     - name: Keep the AppImage
       uses: actions/upload-artifact@v4
       with:
         name: appimage
-        path: BakaStandaloneSim-x86_64.AppImage
+        path: |
+          BakaStandaloneSim-x86_64.AppImage
+          BakaStandaloneSim-x86_64.AppImage.zsync
         if-no-files-found: error
 
   # Each app's update downloads its asset by name.
@@ -209,5 +212,6 @@ jobs:
       run: |
         test -f out/windows/BakaStandaloneSim.exe || { echo 'The build has no BakaStandaloneSim.exe.'; exit 1; }
         test -f out/BakaStandaloneSim-x86_64.AppImage || { echo 'The build has no AppImage.'; exit 1; }
-        gh release create "v${{ needs.build.outputs.version }}" out/windows/BakaStandaloneSim.exe out/BakaStandaloneSim-x86_64.AppImage \
+        test -f out/BakaStandaloneSim-x86_64.AppImage.zsync || { echo 'The build has no .zsync file.'; exit 1; }
+        gh release create "v${{ needs.build.outputs.version }}" out/windows/BakaStandaloneSim.exe out/BakaStandaloneSim-x86_64.AppImage out/BakaStandaloneSim-x86_64.AppImage.zsync \
           --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "BakaStandaloneSim ${{ needs.build.outputs.version }}" --notes-file notes.md
