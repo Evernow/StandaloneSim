@@ -14,6 +14,7 @@ internal sealed class FakeGame
     public FakeMapEffects MapEffects { get; }
     public FakeUserActions UserActions { get; } = new();
     public FakeLocalPlayerInput PlayerInput { get; }
+    public FakeReadyCheck ReadyCheck { get; } = new();
     public FakePlayerConditions PlayerConditions { get; }
     public FakePlayerActionState PlayerActionState { get; }
     public FakePartyHud PartyHud { get; }
@@ -46,7 +47,8 @@ internal sealed class FakeGame
         EventObjects = new FakeEventObjects(Timeline);
         MapEffects = new FakeMapEffects(Timeline);
         Zone = new FakeZoneControl(BattleCharas.Player, Timeline);
-        PlayerInput = new FakeLocalPlayerInput(BattleCharas.Player, UserActions);
+        PlayerInput = new FakeLocalPlayerInput(BattleCharas.Player, UserActions) { Pressed = Zone.NoteBusy };
+        Zone.Airborne = () => PlayerInput.IsJumping;
         limitBreak = new FakeLimitBreakController(BattleCharas.Player);
         PlayerConditions = new FakePlayerConditions(Timeline);
         director = new FakeInstanceContentDirector(Zone, Timeline);
@@ -87,6 +89,7 @@ internal sealed class FakeGame
         Natives.Emotes = Emotes;
         Natives.Chat = Chat;
         Natives.Bgm = bgm;
+        Natives.ReadyCheck = ReadyCheck;
         DalamudServices.Install(nameof(Plugin.Framework), Framework);
     }
 
@@ -100,12 +103,13 @@ internal sealed class FakeGame
         update(deltaSeconds);
         WalkSteeredPlayer(deltaSeconds);
         PlayerInput.Fly(deltaSeconds);
+        if (BattleCharas.Player.IsCasting) Zone.NoteBusy();
         BattleCharas.Tick(deltaSeconds);
     }
 
     private void WalkSteeredPlayer(float deltaSeconds)
     {
-        if (PlayerInput.SteerDirection is not { } dir) return;
+        if (PlayerInput.InputHeld || PlayerInput.SteerDirection is not { } dir) return;
         var player = BattleCharas.Player;
         if (player.Statuses.Values.Any(s => s.StatusId == ThinIce))
         {

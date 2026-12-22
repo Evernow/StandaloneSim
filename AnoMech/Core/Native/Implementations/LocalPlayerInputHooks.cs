@@ -243,10 +243,21 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 
     public void Steer(Vector2? direction, float speed)
         => steerDirection = direction is { } d && d.LengthSquared() > 0f ? Vector2.Normalize(d) : null;
+
+    public bool InputHeld { get; set; }
+
     private void RMIWalkDetour(void* self, float* sumLeft, float* sumForward, float* sumTurnLeft, byte* haveBackwardOrStrafe, byte* a6, byte bAdditiveUnk)
     {
         rmiWalkHook.Original(self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk);
         // self is a MoveControllerSubMemberForMine*; the sums are its move vector.
+        if (InputHeld)
+        {
+            *sumLeft = 0;
+            *sumForward = 0;
+            *haveBackwardOrStrafe = 0;
+            MovementInputActive = false;
+            return;
+        }
         MovementInputActive = *sumLeft != 0 || *sumForward != 0;
         // bAdditiveUnk != 0 is the game's second, additive sample; bossmod only steers the first.
         if (steerDirection is { } dir && bAdditiveUnk == 0 && SteerReference() is { } reference)
@@ -281,6 +292,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 
     private bool UseActionDetour(ActionManager* self, ActionType actionType, uint actionId, ulong targetId, uint extraParam, ActionManager.UseActionMode mode, uint comboRouteId, bool* outOptAreaTargeted)
     {
+        if (InputHeld) return false;
         RecordRecentAction(actionId, actionType);
         // The hotbar presses the button's own id; what runs is what the button is adjusted to, which
         // the action itself can change (enchanted melee spending the mana its swap depends on).
@@ -305,6 +317,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     // comes here alone, from the client's targeting mode, once its ground point is placed.
     private bool UseActionLocationDetour(ActionManager* self, ActionType actionType, uint actionId, ulong targetId, Vector3* location, uint extraParam, byte a7)
     {
+        if (InputHeld) return false;
         var ran = actionType == ActionType.Action ? self->GetAdjustedActionId(actionId) : actionId;
         var result = useActionLocationHook.Original(self, actionType, actionId, targetId, location, extraParam, a7);
         if (result)

@@ -201,6 +201,7 @@ internal sealed class RotationRig : IDisposable
         public bool PollCancelCast() => false;
         public IReadOnlyCollection<(uint ActionId, ActionType Type)> RecentActions => [];
         public void Steer(Vector2? direction, float speed) { }
+        public bool InputHeld { get; set; }
         public Func<uint, uint?>? AdjustActionId { get; set; }
         public Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
         public Func<ActionType, uint, bool, uint, uint?>? AdjustActionStatus { get; set; }

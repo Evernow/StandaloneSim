@@ -99,6 +99,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(MainWindow.PartyPanel);
             FailureBanner = new FailureBanner();
             windowSystem.AddWindow(FailureBanner);
+            windowSystem.AddWindow(new StartHoldNotice(Multiplayer));
+            windowSystem.AddWindow(new InnReadyCheckWindow(Multiplayer));
 #if DEBUG
             DamageDebugWindow = new DamageDebugWindow(this);
             windowSystem.AddWindow(DamageDebugWindow);

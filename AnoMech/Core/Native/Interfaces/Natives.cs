@@ -31,6 +31,7 @@ public static class Natives
     public static IEmotes Emotes { get; internal set; } = null!;
     public static IChat Chat { get; internal set; } = null!;
     public static IBgm Bgm { get; internal set; } = null!;
+    public static IReadyCheck ReadyCheck { get; internal set; } = null!;
 
     // Only the services that must run every frame whether or not a sim is; the sim ticks the
     // ones it drives (Bgm, weather) itself, so they stop with it. Each tick is isolated: the
@@ -55,5 +56,6 @@ public static class Natives
         // Before PlayerInput: it unsubscribes from the hooks' event.
         UserActions?.Dispose();
         PlayerInput?.Dispose();
+        (ReadyCheck as IDisposable)?.Dispose();
     }
 }

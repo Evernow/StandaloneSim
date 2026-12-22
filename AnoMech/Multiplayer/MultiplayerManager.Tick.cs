@@ -19,6 +19,8 @@ public sealed partial class MultiplayerManager
         hostRunParams = null;
         pendingEntered = null;
         hostStageSetFor = null;
+        heldEntry = null;
+        EndStartHold("the run ended");
         DebugBotControl.Enabled = false;
         Plugin.Game.PartyMemberKilled -= OnPartyMemberKilledHost;
         Session.Started = false; // or the Start button stays disabled
@@ -75,8 +77,10 @@ public sealed partial class MultiplayerManager
         if (gameEventsSubscribed) return;
         gameEventsSubscribed = true;
         Plugin.Game.InstanceExited += OnInstanceExited;
+        Plugin.Game.RunStarted += (_, _) => EndStartHold("the run is up");
         Natives.UserActions.Acted += OnActed;
         Natives.PlayerInput.StatusOffRequested += OnStatusOffRequested;
+        SubscribeReadyCheck();
         Plugin.Game.World.Announced += text =>
         {
             if (!IsHost || stream == null) return;
@@ -162,6 +166,9 @@ public sealed partial class MultiplayerManager
         sincePacketSend += deltaSeconds;
         StampEventClock(deltaSeconds);
         SubscribeGameEventsOnce();
+        TickStartHold(deltaSeconds);
+        TickHeldEntry(deltaSeconds);
+        TickReadyCheck(deltaSeconds);
         // Where Game.Tick would have moved them, ahead of this frame's poses.
         if (Plugin.Game.Paused) FollowRemoteSeats(deltaSeconds);
         DrainPendingMessages();
@@ -217,7 +224,7 @@ public sealed partial class MultiplayerManager
                 if (startCheckTimer >= StartCheckTimeoutSeconds)
                 {
                     DiagnosticLog.Info($"[Multiplayer] StartCheck timed out waiting on: {string.Join(", ", pending.Select(Session.NameOf))}.");
-                    foreach (var peerId in pending)
+                    foreach (var peerId in pending.Where(id => id != MyPeerId))
                         startCheckFailures[peerId] = "no response";
                     FinishStartCheck();
                 }
@@ -257,6 +264,7 @@ public sealed partial class MultiplayerManager
         if (IsHost)
         {
             if (startWait.Tick()) LobbyChanged?.Invoke();
+            AnswerOwnStartCheck();
         }
         else AnswerStartCheck(deltaSeconds);
         return true;

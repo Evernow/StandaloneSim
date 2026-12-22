@@ -127,6 +127,8 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(MarkingStateMessage), "markingState")]
 [JsonDerivedType(typeof(PartyChatMessage), "partyChat")]
 [JsonDerivedType(typeof(PartyChatLineMessage), "partyChatLine")]
+[JsonDerivedType(typeof(ReadyCheckRequestMessage), "readyCheckRequest")]
+[JsonDerivedType(typeof(ReadyCheckMessage), "readyCheck")]
 public abstract record MpMessage
 {
     // Its place in the sender's stream (SessionStream); 0 outside it.
@@ -632,3 +634,10 @@ public sealed record UltimateAnnihilationAiReplayStateMessage(PartyRole SearingW
 // Every puddle so far as x, z, radius, landing time, and the orbs still up: the puddles drop where
 // the host's random picks stood.
 public sealed record UltimateAnnihilationHazardsUpdateMessage(float[] Puddles, int UnpoppedOrbs) : MpMessage, IScenarioMidRunUpdateMessage;
+
+// Peer -> host: the peer's player began a ready check (Ready null) or answered one.
+public sealed record ReadyCheckRequestMessage(Guid PeerId, bool? Ready) : MpMessage, IPeerMessage;
+
+// Host -> peers, as the server tells a party: Member began a ready check (Ready null) asking
+// Members, or answered it.
+public sealed record ReadyCheckMessage(PartyRole Member, bool? Ready, PartyRole[]? Members = null) : MpMessage, IHostOnlyMessage;

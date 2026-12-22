@@ -394,16 +394,20 @@ public sealed partial class MultiplayerManager
             case GamePacketsMessage packets when !IsHost:
                 OnGamePacketsReceived(packets);
                 break;
+            case ReadyCheckRequestMessage request when IsHost:
+                OnReadyCheckRequest(request);
+                break;
+            case ReadyCheckMessage check when !IsHost:
+                ShowReadyCheck(check);
+                break;
             case StartCheckMessage when !IsHost:
+                BeginStartHold();
                 startCheckReplyWaited = 0f;
                 AnswerStartCheck(0f);
                 break;
             case StartCheckResponseMessage resp when IsHost:
                 DiagnosticLog.Info($"[Multiplayer] StartCheck reply from {Session.NameOf(resp.PeerId)}: ready={resp.Ready}{(resp.Reason is { } r ? $" ({NetGuard.Clean(r)})" : "")}.");
-                // A duplicate/stale reply, or the timeout already gave up on this peer.
-                if (pendingStartResponses == null || !pendingStartResponses.Remove(resp.PeerId)) break;
-                if (!resp.Ready) startCheckFailures[resp.PeerId] = NetGuard.Clean(resp.Reason) is { Length: > 0 } cleaned ? cleaned : "not ready";
-                if (pendingStartResponses.Count == 0) FinishStartCheck();
+                OnStartCheckAnswer(resp.PeerId, resp.Ready ? null : NetGuard.Clean(resp.Reason) is { Length: > 0 } cleaned ? cleaned : "not ready");
                 break;
             // Ending the run beats simulating around a player who never entered.
             case StartAbortMessage abort when IsHost:

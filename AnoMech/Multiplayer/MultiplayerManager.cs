@@ -481,6 +481,9 @@ public sealed partial class MultiplayerManager : IDisposable
         startWait.Cancel();
         startCheckReplyWaited = null;
         startCheckTimer = 0f;
+        heldEntry = null;
+        EndStartHold("left the session");
+        EndReadyCheck();
         debugBotControlled = false;
         aiReplayStateSent = false;
         endSentReturnedToInn = false;
@@ -1021,6 +1024,8 @@ public sealed partial class MultiplayerManager : IDisposable
 
     private void AbortStart(string reason)
     {
+        heldEntry = null;
+        EndStartHold("the start was refused");
         DiagnosticLog.Warn($"[Multiplayer] Refusing the host's start: {reason}.");
         _ = Send(new StartAbortMessage(MyPeerId, reason));
         AnnounceRunEnded($"you couldn't start: {reason}");
@@ -1029,11 +1034,14 @@ public sealed partial class MultiplayerManager : IDisposable
     // The preconditions Game.ZoneIn/StartScenario enforce, checked up front so a failure is reported
     // instead of a silent no-op. A claimed tank role must be on a tank job: bot mitigation picks
     // ability ids off the seat's job.
-    private string? CheckOwnStartReadiness() => CheckOwnStartReadiness(out _);
-
     private string? CheckOwnStartReadiness(out string? settling)
     {
-        if (Natives.Zone.StartBlockedReason(out settling) is { } blocked) return blocked;
+        if (Natives.Zone.StartBlockedReason(out settling) is { } blocked)
+        {
+            // Held, whatever it is gets the time to pass.
+            if (IsOfflineMode()) settling ??= blocked;
+            return blocked;
+        }
         if (MyClaimedRole is { } role && role.IsTank())
         {
             var jobId = Natives.BattleCharas.LocalPlayer.ClassJob;
@@ -1091,8 +1099,10 @@ public sealed partial class MultiplayerManager : IDisposable
         }
         if (IsStartCheckPending) return;
 
+        BeginStartHold();
         Natives.Zone.EndSpeedBuffs();
-        if (CheckOwnStartReadiness(out var settling) is { } ownReason)
+        var held = IsOfflineMode();
+        if (CheckOwnStartReadiness(out var settling) is { } ownReason && !(held && settling != null))
         {
             if (settling != null)
             {
@@ -1103,6 +1113,7 @@ public sealed partial class MultiplayerManager : IDisposable
                 return;
             }
             startWait.Cancel();
+            EndStartHold("the start was refused");
             StartCheckFailureReason = $"You cannot start: {ownReason}.";
             DiagnosticLog.Info($"[Multiplayer] Cannot start: {ownReason}.");
             LobbyChanged?.Invoke();
@@ -1122,10 +1133,21 @@ public sealed partial class MultiplayerManager : IDisposable
             startCheckFailures[peerId] = "disconnected";
             pendingStartResponses.Remove(peerId);
         }
+        // Held along with everyone else, so that everyone's clears at once.
+        if (held) pendingStartResponses.Add(MyPeerId);
         DiagnosticLog.Info($"[Multiplayer] Start requested -- waiting on readiness from: {string.Join(", ", pendingStartResponses.Select(Session.NameOf))}.");
         _ = Send(new StartCheckMessage());
         LobbyChanged?.Invoke();
 
+        if (pendingStartResponses.Count == 0) FinishStartCheck();
+        else AnswerOwnStartCheck();
+    }
+
+    private void OnStartCheckAnswer(Guid peerId, string? reason)
+    {
+        // A duplicate/stale reply, or the timeout already gave up on this peer.
+        if (pendingStartResponses == null || !pendingStartResponses.Remove(peerId)) return;
+        if (reason != null) startCheckFailures[peerId] = reason;
         if (pendingStartResponses.Count == 0) FinishStartCheck();
     }
 
@@ -1143,6 +1165,7 @@ public sealed partial class MultiplayerManager : IDisposable
         }
         startCheckReplyWaited = null;
         _ = Send(new StartCheckResponseMessage(MyPeerId, reason == null, reason));
+        if (reason != null) EndStartHold("this client can't start");
     }
 
     private void FinishStartCheck()
@@ -1153,6 +1176,7 @@ public sealed partial class MultiplayerManager : IDisposable
             var summary = string.Join(", ", startCheckFailures.Select(kv => $"{Session.NameOf(kv.Key)} ({kv.Value})"));
             StartCheckFailureReason = $"{startCheckFailures.Count} player(s) cannot start: {summary}.";
             DiagnosticLog.Info($"[Multiplayer] Start check failed: {StartCheckFailureReason}");
+            EndStartHold("the start check failed");
             LobbyChanged?.Invoke();
             return;
         }

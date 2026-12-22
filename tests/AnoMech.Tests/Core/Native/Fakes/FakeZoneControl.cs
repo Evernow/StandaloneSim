@@ -1,4 +1,5 @@
 using System.Numerics;
+using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 
 namespace AnoMech.Tests;
@@ -20,16 +21,34 @@ internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline
 
     public bool IsInInn() => !IsActive;
 
+    // With GatesOnInput, the real gate's refusals a player's own doing brings on, out of a stay: a cast,
+    // a jump or a pose refuses outright, and what they did last settles for SettleSeconds. Off, nothing
+    // refuses, as the tests written before it expect.
+    public bool GatesOnInput { get; set; }
+    public float SettleSeconds { get; set; } = (float)ZoneControl.SettleSeconds;
+    public bool Posing { get; set; }
+    public Func<bool> Airborne { get; set; } = () => false;
+    private float? lastBusyAt;
+
+    public void NoteBusy() => lastBusyAt = timeline.Clock();
+
     public string? StartBlockedReason(out string? settling)
     {
         settling = null;
-        return null;
+        if (!GatesOnInput || IsActive) return null;
+        if (player.IsCasting) return $"casting {player.CastActionId}";
+        if (Airborne()) return "busy";
+        if (Posing) return "seated, dozing or in an emote";
+        if (lastBusyAt is not { } at || timeline.Clock() - at >= SettleSeconds) return null;
+        settling = "the last action";
+        return "the last action is still settling";
     }
 
     public void EndSpeedBuffs() { }
 
     public bool Enter(uint territoryId, Vector3 playerSpawn)
     {
+        if (StartBlockedReason(out _) != null) return false;
         innPosition = player.Position;
         innRotation = player.Rotation;
         player.Position = playerSpawn;

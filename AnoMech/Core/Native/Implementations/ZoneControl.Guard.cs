@@ -35,7 +35,11 @@ public sealed unsafe partial class ZoneControl
     private const float InterruptedBelowProgress = 0.9f;
     // The server may still be acting on whatever the player was just doing (an event's zone
     // change lands after the event ends), and a zone just entered is still being synced.
-    private const double SettleSeconds = 3;
+    internal const double SettleSeconds = 3;
+    // Offline the sim answers the player's actions itself, so none is still on its way; long enough to
+    // outlast the frame that last saw one.
+    internal const double OfflineSettleSeconds = 0.5;
+    private static double ActionSettleSeconds => Offline.OfflineSession.InWorld ? OfflineSettleSeconds : SettleSeconds;
 
     private static long? zoneChangePressedAt;
     private static uint zoneChangeActionId;
@@ -269,8 +273,8 @@ public sealed unsafe partial class ZoneControl
         if (ThresholdUp()) return "Reaper's Threshold is up (the Hell's Ingress/Egress portal); start once it has ended";
         // Nothing the character did during the hold reached the server.
         if (Current is { sendHoldActive: true }) return Settling("the debug send hold", out settling);
-        if (SecondsSince(lastBusyAt) < SettleSeconds || ActionInFlight()) return Settling("the last action", out settling);
-        if (SecondsSince(lastSpeedBuffAt) < SettleSeconds) return Settling(SpeedBuffSettling, out settling);
+        if (SecondsSince(lastBusyAt) < ActionSettleSeconds || ActionInFlight()) return Settling("the last action", out settling);
+        if (SecondsSince(lastSpeedBuffAt) < ActionSettleSeconds) return Settling(SpeedBuffSettling, out settling);
         return null;
     }
 

@@ -376,6 +376,16 @@ internal sealed class MultiplayerUi
         ImGui.SameLine();
         if (StripButton($"Party {mp.Session.Names.Count}/8###partyToggle")) partyPanel.ToggleRequested();
 
+        // The session's own: the client's can't begin one without a party, and in the game goes to the server.
+        if (mp.InnReadyCheckOffered)
+        {
+            ImGui.SameLine();
+            ImGui.BeginDisabled(mp.InnReadyCheck != null);
+            if (StripButton("Ready check")) mp.BeginInnReadyCheck();
+            ImGui.EndDisabled();
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip("Ask everyone seated whether they're ready.");
+        }
+
         if (mp.Embedded.IsRunning)
         {
             ImGui.SameLine();

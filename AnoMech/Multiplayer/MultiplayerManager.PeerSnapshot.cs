@@ -139,8 +139,9 @@ public sealed partial class MultiplayerManager
         }
         var zone = scenario.Phase.Zone;
         var inZone = Plugin.Game.Zone == zone && Plugin.Game.Mode == SessionMode.Peer;
-        // The start check is advisory (state changes in between), so refuse here and say why.
-        if (!inZone && CheckOwnStartReadiness() is { } notReady)
+        // The start check is advisory (state changes in between), so refuse here and say why. Offline
+        // the entry below waits for what passes.
+        if (!inZone && CheckOwnStartReadiness(out var settling) is { } notReady && !(IsOfflineMode() && settling != null))
         {
             AbortStart(notReady);
             return;
@@ -172,10 +173,19 @@ public sealed partial class MultiplayerManager
             Plugin.Game.PrepareRun(peerRunParams, OnPeerStageSet);
             return;
         }
-        Plugin.Game.ZoneIn(zone, SessionMode.Peer, refusal =>
+        EnterOnceClear(() =>
         {
-            if (refusal != null) OnPeerStageSet(refusal);
-            else if (peerRunParams is { } p) Plugin.Game.PrepareRun(p, OnPeerStageSet);
+            // Ended while the entry waited: OnPeerStageSet acts on it as on any queued entry.
+            if (!running)
+            {
+                OnPeerStageSet("the run ended before the entry");
+                return;
+            }
+            Plugin.Game.ZoneIn(zone, SessionMode.Peer, refusal =>
+            {
+                if (refusal != null) OnPeerStageSet(refusal);
+                else if (peerRunParams is { } p) Plugin.Game.PrepareRun(p, OnPeerStageSet);
+            });
         });
     }
 
@@ -375,6 +385,7 @@ public sealed partial class MultiplayerManager
         if (NetGuard.Clean(msg.Reason) is { Length: > 0 } reason) AnnounceRunEnded(reason);
         running = false;
         peerRunStarted = false;
+        EndStartHold("the run ended");
         StopDebugBotReplay();
         replay?.Clear();
         // Leave() assumes a zone was entered: an end that beats our queued entry is acted on by

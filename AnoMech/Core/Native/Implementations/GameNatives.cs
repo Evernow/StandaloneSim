@@ -29,5 +29,6 @@ internal static class GameNatives
         Natives.Emotes = new Emotes();
         Natives.Chat = new Chat();
         Natives.Bgm = new Bgm();
+        Natives.ReadyCheck = new ReadyCheck(Plugin.GameInterop);
     }
 }

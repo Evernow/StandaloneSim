@@ -30,7 +30,15 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     public bool IsAutoAttacking => false;
     // A test's press: the player's next frame sees it once.
     private bool pressed;
-    public void PressAction() => pressed = true;
+    // Each press the client takes, a jump included.
+    public Action? Pressed { get; set; }
+
+    public void PressAction()
+    {
+        if (InputHeld) return;
+        pressed = true;
+        Pressed?.Invoke();
+    }
 
     public bool PollActionUsed()
     {
@@ -43,6 +51,10 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
 
     public Vector2? SteerDirection { get; private set; }
     public float SteerSpeed { get; private set; }
+
+    // A held key or a steer still says where it's going; the client walks none of it (FakeGame), and
+    // a press doesn't go through.
+    public bool InputHeld { get; set; }
 
     public void Steer(Vector2? direction, float speed)
     {
@@ -59,7 +71,12 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     private float? takeOff;
     private float airborne;
 
-    public void Jump() => jumpPressed = !IsJumping;
+    public void Jump()
+    {
+        if (IsJumping || InputHeld) return;
+        jumpPressed = true;
+        Pressed?.Invoke();
+    }
 
     // FakeGame's part of the frame, after the plugin's update.
     public void Fly(float deltaSeconds)
@@ -96,7 +113,8 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     {
         var gauge = player.LimitBreak;
         var bars = LimitBreakBarsFor(actionId);
-        if (bars < 0 || actionId == 0 || player.IsCasting || gauge.BarCount < bars || gauge.CurrentUnits < bars * gauge.BarUnits) return false;
+        if (InputHeld || bars < 0 || actionId == 0 || player.IsCasting || gauge.BarCount < bars || gauge.CurrentUnits < bars * gauge.BarUnits) return false;
+        Pressed?.Invoke();
         var castSeconds = Natives.Data.Action(actionId)?.CastSeconds ?? 0f;
         if (castSeconds <= 0f)
         {
