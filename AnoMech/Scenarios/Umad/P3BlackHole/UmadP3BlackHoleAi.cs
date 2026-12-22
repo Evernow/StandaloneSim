@@ -25,6 +25,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     };
 
     public string Group => selfMarks ? "JP" : rolePairStomps ? "EU" : "NA";
+    public string? Waymarks => rolePairStomps ? UmadZone.LpduBigBox.Name : null;
 
     private static readonly SelfMarkFamily FirstInLine = new("First in Line", [Sign.Attack1, Sign.Attack2, Sign.Attack3]);
     private static readonly SelfMarkFamily SecondInLine = new("Second in Line", [Sign.Bind1, Sign.Bind2, Sign.Bind3]);

@@ -4,6 +4,8 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Umad.P1TeleTrouncing;
+using AnoMech.Scenarios.Umad.P3BlackHole;
 using AnoMech.Scenarios.Uwu.P3TitanGaols;
 using AnoMech.Scenarios.Uwu.UltimateAnnihilation;
 using AnoMech.Scenarios.Uwu.UltimateSuppression;
@@ -52,6 +54,22 @@ public class StratWaymarksTests
         var scenario = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType);
         var eu = scenario.AiStrats.Select((ai, index) => (ai, index)).Single(s => s.ai.Group == "EU").index;
         AssertPlaced(Placed(scenarioType, eu, picked), LpduV2);
+    }
+
+    // LPDU's posted UMAD preset "Dancing Mad LPDU", in world coordinates.
+    private static readonly Dictionary<string, Vector2> DancingMadLpdu = new()
+    {
+        ["A"] = new(100f, 88f), ["B"] = new(112f, 100f), ["C"] = new(100f, 112f), ["D"] = new(88f, 100f),
+        ["One"] = new(88f, 88f), ["Two"] = new(112f, 88f), ["Three"] = new(112f, 112f), ["Four"] = new(88f, 112f),
+    };
+
+    [Test]
+    public void UmadsLpduStratsLayDownLpdusPostedWaymarks(
+        [Values(typeof(UmadP1TeleTrouncingScenario), typeof(UmadP3BlackHoleScenario))] Type scenarioType, [Values(0, 1)] int picked)
+    {
+        var scenario = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType);
+        var eu = scenario.AiStrats.Select((ai, index) => (ai, index)).Single(s => s.ai.Group == "EU").index;
+        AssertPlaced(Placed(scenarioType, eu, picked), DancingMadLpdu);
     }
 
     // The NA gaol strat brings no preset of its own: each pick, LPDU's included, is what it lays down.

@@ -221,7 +221,7 @@ public class UmadP1TeleTrouncingScenarioTests
     [Test]
     public void LpduDpsInTheSupportsStackLeavesTheirOwnShort()
         => TeleTrouncing(MeleeDpsB, o => o.FireIsStack = true, strat: Lpdu)
-            .TeleportAt(41.6f, to: new(0, 6), facing: FacingSouth)
+            .TeleportAt(41.6f, to: new(-2.5f, 7), facing: FacingSouth)
             .ShouldKill(ActionId.FlagrantFireStack, MeleeDpsA, PhysRangedDps, CasterDps);
 
     [Test]

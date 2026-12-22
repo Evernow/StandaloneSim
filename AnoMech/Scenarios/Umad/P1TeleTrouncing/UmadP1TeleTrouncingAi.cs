@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
@@ -15,8 +16,9 @@ namespace AnoMech.Scenarios.Umad.P1TeleTrouncing;
 // Reads state directly (the truth), not Kefka's orbs.
 public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = false) : IScenarioAi<UmadP1TeleTrouncingState>
 {
-    public string Name => filipinoBox ? "Filipino small box" : lpdu ? "LPDU" : "Tele-trouncing";
+    public string Name => filipinoBox ? "Filipino box (JP)" : lpdu ? "LPDU" : "Tele-trouncing";
     public string Group => filipinoBox ? "JP" : lpdu ? "EU" : "NA";
+    public string? Waymarks => lpdu ? UmadZone.LpduBigBox.Name : null;
 
     private static readonly Vector2 ConfettiStackSupportSpot = new(-6f, -6f);
     private static readonly Vector2 ConfettiSpreadSupportSpot = new(-4f, -4f);
@@ -38,7 +40,7 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
         // walk kept it parked there past the arrow's 3.0s grace.
         ai.Move(17.5f, () => filipinoBox ? SmallBoxConfettiSpots(state) : ConfettiSpots(state), jitter: 0.5f);
         // After the 22.78s Confetti knockback finishes sliding (0.7s); an earlier MoveTo cancels it.
-        ai.Move(23.6f, () => filipinoBox ? SmallBoxSleepSpots(state) : TetherSpots(state), jitter: filipinoBox ? 0.4f : 0.5f, arrivalTime: 27.5f);
+        ai.Move(23.6f, () => filipinoBox ? SmallBoxSleepSpots(state) : TetherSpots(state), jitter: filipinoBox ? 0.3f : 0.5f, arrivalTime: filipinoBox ? 26.3f : 27.5f);
 
         // Mystery Magic: lines 41.26s, gaze 41.36s, Flagrant Fire 42.06s. One move, then an
         // in-place turn.
@@ -48,7 +50,7 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
             ai.Move(37f, () => LpduMysteryFormation(state), jitter: 0.4f, arrivalTime: 39.8f);
         }
         else if (filipinoBox)
-            ai.Move(35.2f, () => MysteryFormation(state), jitter: 0.4f, arrivalTime: 39.5f);
+            ai.Move(35.2f, () => SmallBoxMysteryFormation(state), jitter: 0.4f, arrivalTime: 39.5f);
         else
             ai.Move(34.6f, () => MysteryFormation(state), jitter: 0.4f, arrivalTime: 39.5f);
         world.Events.Add(40.9f, () => FaceGaze(state, world));
@@ -119,7 +121,7 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
     private const float MarkerNudgeMax = 2f;        // clipped marker: nudge this far, else relocate
 
     private static IAiMove MysteryFormation(UmadP1TeleTrouncingState state)
-        => state.FireIsStack ? StackFormation(state) : SpreadFormation(state);
+        => state.FireIsStack ? StackFormation(state) : SpreadFormation(state, RangedSpread, MeleeSpread);
 
     // DPS stack NW (Diamond WM1), supports SE (WM3); a covered corner slides further out along
     // the same diagonal.
@@ -142,9 +144,9 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
 
     // The corner if clear; else a small perpendicular nudge (a line can run right along the
     // diagonal), then further out along the diagonal.
-    private static Vector2 StackCorner(Vector2 dir, int off, float o, float radius = StackCornerRadius)
+    private static Vector2 StackCorner(Vector2 dir, int off, float o)
     {
-        var spot = dir * radius;
+        var spot = dir * StackCornerRadius;
         if (LineClearance(spot, off, o) >= 2f) return spot;
         var perp = new Vector2(-dir.Y, dir.X);
         foreach (var sign in BothWays)
@@ -153,12 +155,13 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
                 var q = spot + perp * (n * sign);
                 if (LineClearance(q, off, o) >= 2f) return q;
             }
-        for (var r = radius + 1f; r <= 17f; r += 0.5f)
+        for (var r = StackCornerRadius + 1f; r <= 17f; r += 0.5f)
             if (LineClearance(dir * r, off, o) >= 2f) return dir * r;
         return spot;
     }
 
-    private static IAiMove SpreadFormation(UmadP1TeleTrouncingState state)
+    private static IAiMove SpreadFormation(UmadP1TeleTrouncingState state,
+        (PartyRole Role, Vector2 Spot)[] rangedSpread, (PartyRole Role, Vector2 Marker)[] meleeSpread)
     {
         var off = state.ThunderRealOffset;
         var o = state.ThunderOrientation;
@@ -166,7 +169,7 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
         var coords = new Vector2?[8];
         var taken = new List<Vector2>();
 
-        foreach (var (role, cardinal) in RangedSpread)
+        foreach (var (role, cardinal) in rangedSpread)
         {
             var spot = SlideAlongWall(cardinal, off, o);
             coords[(int)role] = spot;
@@ -176,7 +179,7 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
         // Melee/tanks hold their marker or step just off it; a properly covered marker relocates
         // toward centre once every other spot is fixed.
         var displaced = new List<PartyRole>();
-        foreach (var (role, marker) in MeleeSpread)
+        foreach (var (role, marker) in meleeSpread)
         {
             if (ClearNearMarker(marker, off, o, crossNorth, taken) is { } spot)
             {
@@ -338,15 +341,15 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
         _ => Vector2.Zero,
     };
 
-    private const float LpduNearBoss = 5.5f;
-    private const float LpduStackFromBoss = 6f;
+    private const float LpduStackAlongTheStrip = 6f;
+    private const float LpduStackIntoTheStrip = 2.5f;
+    private const float LpduStepIntoTheStrip = 1.6f;
     private static readonly float BesideTheOneAlreadyThere = -25f * MathF.PI / 180f;
-    private static readonly float[] UnderOrOutFromTheBoss = [LpduNearBoss, 3f, 8f, 10f, 12f];
 
-    private static readonly (PartyRole Role, Vector2 Intercard)[] LpduNearBossSpread =
+    private static readonly (PartyRole Role, Vector2 Corner)[] LpduNearBossSpread =
     [
-        (PartyRole.MainTank, Vector2.Normalize(new Vector2(-1f, 1f))), (PartyRole.OffTank, Vector2.Normalize(new Vector2(1f, 1f))),
-        (PartyRole.MeleeDpsA, Vector2.Normalize(new Vector2(-1f, -1f))), (PartyRole.MeleeDpsB, Vector2.Normalize(new Vector2(1f, -1f))),
+        (PartyRole.MainTank, new Vector2(-5.5f, 5.5f)), (PartyRole.OffTank, new Vector2(5.5f, 5.5f)),
+        (PartyRole.MeleeDpsA, new Vector2(-5.5f, -5.5f)), (PartyRole.MeleeDpsB, new Vector2(5.5f, -5.5f)),
     ];
     private static readonly PartyRole[] LpduFarSpread = [PartyRole.RegenHealer, PartyRole.ShieldHealer, PartyRole.PhysRangedDps, PartyRole.CasterDps];
 
@@ -369,10 +372,10 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
 
     private static IAiMove LpduStackFormation(UmadP1TeleTrouncingState state)
     {
-        var off = state.ThunderRealOffset;
-        var o = state.ThunderOrientation;
-        var dpsSpot = StackCorner(new Vector2(0f, -1f), off, o, LpduStackFromBoss);
-        var supportsSpot = StackCorner(new Vector2(0f, 1f), off, o, LpduStackFromBoss);
+        var intoStrip = IntoTheSafeStripBesideTheBoss(state);
+        var northAlongStrip = NorthAlongTheLines(state);
+        var dpsSpot = intoStrip * LpduStackIntoTheStrip + northAlongStrip * LpduStackAlongTheStrip;
+        var supportsSpot = intoStrip * LpduStackIntoTheStrip - northAlongStrip * LpduStackAlongTheStrip;
         var coords = new Vector2?[8];
         foreach (var role in state.Debuffs.Keys)
             coords[(int)role] = UmadP1TeleTrouncingState.IsDps(role) ? dpsSpot : supportsSpot;
@@ -385,24 +388,28 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
         var o = state.ThunderOrientation;
         var coords = new Vector2?[8];
         var taken = new List<Vector2>();
-        foreach (var role in LpduFarSpread)
+        foreach (var role in LpduFarSpread.OrderBy(role => Teleported(state, role)))
         {
-            var spot = AlongTheWallClear(Vector2.Normalize(LpduStaticSpot(state, role)) * SpreadWallRadius, off, o, taken);
+            var cardinal = Teleported(state, role) ? OneCardinalClockwise(TetherSpot(role)) : TetherSpot(role);
+            var spot = AlongTheWallClear(Vector2.Normalize(cardinal) * SpreadWallRadius, off, o, taken);
             coords[(int)role] = spot;
             taken.Add(spot);
         }
-        foreach (var (role, intercard) in LpduNearBossSpread)
-        {
-            var spot = UnderOrOutClear(intercard, off, o, taken);
-            coords[(int)role] = spot;
-            taken.Add(spot);
-        }
+        var stepIntoStrip = IntoTheSafeStripBesideTheBoss(state) * LpduStepIntoTheStrip;
+        foreach (var (role, corner) in LpduNearBossSpread)
+            coords[(int)role] = CornerOrUnderTheBoss(corner, stepIntoStrip, off, o);
         return AiMove.Create(coords).NaturalOrder();
+    }
+
+    private static Vector2 CornerOrUnderTheBoss(Vector2 corner, Vector2 stepIntoStrip, int off, float o)
+    {
+        if (LineClearance(corner, off, o) >= SpreadLineMargin) return corner;
+        return LineClearance(corner + stepIntoStrip, off, o) >= SpreadLineMargin ? corner + stepIntoStrip : stepIntoStrip;
     }
 
     private static Vector2 AlongTheWallClear(Vector2 preferred, int off, float o, List<Vector2> taken)
     {
-        for (var degrees = 0f; degrees <= 60f; degrees += 5f)
+        for (var degrees = 0f; degrees <= 90f; degrees += 2f)
             foreach (var sign in BothWays)
             {
                 var q = Turned(preferred, sign * degrees * MathF.PI / 180f);
@@ -411,15 +418,20 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
         return NearestSafeSpread(off, o, taken);
     }
 
-    private static Vector2 UnderOrOutClear(Vector2 intercard, int off, float o, List<Vector2> taken)
-    {
-        foreach (var distance in UnderOrOutFromTheBoss)
-            if (ClearSpreadSpot(intercard * distance, off, o, taken)) return intercard * distance;
-        return NearestSafeSpread(off, o, taken);
-    }
-
     private static bool ClearSpreadSpot(Vector2 q, int off, float o, List<Vector2> taken)
         => LineClearance(q, off, o) >= SpreadLineMargin && !taken.Exists(t => Vector2.Distance(t, q) < SpreadSeparation);
+
+    private static Vector2 IntoTheSafeStripBesideTheBoss(UmadP1TeleTrouncingState state)
+    {
+        var acrossTheLines = CrossAxisNorth(state.ThunderOrientation);
+        return LineClearance(acrossTheLines, state.ThunderRealOffset, state.ThunderOrientation) > 0f ? acrossTheLines : -acrossTheLines;
+    }
+
+    private static Vector2 NorthAlongTheLines(UmadP1TeleTrouncingState state)
+    {
+        var along = OneCardinalClockwise(CrossAxisNorth(state.ThunderOrientation));
+        return along.Y < 0f ? along : -along;
+    }
 
     private static Vector2 OneCardinalClockwise(Vector2 v) => new(-v.Y, v.X);
 
@@ -467,16 +479,37 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = 
         {
             var isDps = UmadP1TeleTrouncingState.IsDps(role);
             var isStack = role == (isDps ? state.ConfettiStackDps : state.ConfettiStackSupport);
-            coords[(int)role] = new Vector2(0f, (isDps ? 1f : -1f) * (isStack ? SmallBoxStackHolder : SmallBoxStacker));
+            coords[(int)role] = new Vector2((isDps ? 1f : -1f) * (isStack ? SmallBoxStackHolder : SmallBoxStacker), 0f);
         }
         return AiMove.Create(coords).NaturalOrder();
     }
 
+    private const float SmallBoxInsideTheBox = 4f;
+    private const float SmallBoxOnTheNumber = 8.8f;
+
     private static readonly Vector2[] SmallBoxSleepSpotByRole =
     [
-        new(-3f, -6f), new(6f, -3f), new(-6f, 9f), new(9f, 6f),
-        new(-6f, 3f), new(3f, 6f), new(-9f, -6f), new(6f, -9f),
+        new(-SmallBoxInsideTheBox, -SmallBoxInsideTheBox), new(SmallBoxInsideTheBox, -SmallBoxInsideTheBox),
+        new(-SmallBoxOnTheNumber, SmallBoxOnTheNumber), new(SmallBoxOnTheNumber, SmallBoxOnTheNumber),
+        new(-SmallBoxInsideTheBox, SmallBoxInsideTheBox), new(SmallBoxInsideTheBox, SmallBoxInsideTheBox),
+        new(-SmallBoxOnTheNumber, -SmallBoxOnTheNumber), new(SmallBoxOnTheNumber, -SmallBoxOnTheNumber),
     ];
+
+    private const float SmallBoxSpreadCorner = 7f;
+
+    private static readonly (PartyRole Role, Vector2 Spot)[] SmallBoxRangedSpread =
+    [
+        (PartyRole.PhysRangedDps, WestSpot), (PartyRole.CasterDps, NorthSpot),
+        (PartyRole.RegenHealer, SouthSpot), (PartyRole.ShieldHealer, EastSpot),
+    ];
+    private static readonly (PartyRole Role, Vector2 Marker)[] SmallBoxMeleeSpread =
+    [
+        (PartyRole.MeleeDpsA, new(-SmallBoxSpreadCorner, -SmallBoxSpreadCorner)), (PartyRole.MeleeDpsB, new(SmallBoxSpreadCorner, -SmallBoxSpreadCorner)),
+        (PartyRole.OffTank, new(SmallBoxSpreadCorner, SmallBoxSpreadCorner)), (PartyRole.MainTank, new(-SmallBoxSpreadCorner, SmallBoxSpreadCorner)),
+    ];
+
+    private static IAiMove SmallBoxMysteryFormation(UmadP1TeleTrouncingState state)
+        => state.FireIsStack ? StackFormation(state) : SpreadFormation(state, SmallBoxRangedSpread, SmallBoxMeleeSpread);
 
     private static IAiMove SmallBoxSleepSpots(UmadP1TeleTrouncingState state)
     {
