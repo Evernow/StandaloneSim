@@ -44,7 +44,7 @@ internal sealed class PacketRecorder
     public bool Recording { get; set; }
     public bool HasPending => pending.Count > 0;
     public WatchedWaymarks Waymarks { get; }
-    private bool signed;
+    private readonly List<(Sign Sign, uint Target)> placedSigns = [];
 
     private PacketRecorder()
     {
@@ -82,14 +82,14 @@ internal sealed class PacketRecorder
         Natives.Waymarks = Waymarks.Real;
     }
 
-    // Whether this client wrote a sign or the field markers itself since the last call: the
-    // peers' own sims and the run's packets show those without being told.
-    public bool TakeSimMarked()
+    // The signs this client's sim wrote since the last call, in order, and whether it wrote the
+    // field markers: the peers' own sims and the run's packets show those without being told.
+    public (IReadOnlyList<(Sign Sign, uint Target)> Signs, bool Waymarks) TakeSimMarks()
     {
-        var marked = signed || Waymarks.Written;
-        signed = false;
+        var marks = (placedSigns.ToList(), Waymarks.Written);
+        placedSigns.Clear();
         Waymarks.Written = false;
-        return marked;
+        return marks;
     }
 
     public List<GamePacket> Drain()
@@ -477,7 +477,7 @@ internal sealed class PacketRecorder
         public void ActorControlTarget(uint category, GameObjectId target, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0)
         {
             recorder.RecordControlTarget(this, category, target, [arg1, arg2, arg3, arg4]);
-            if (category == MarkingCategory) recorder.signed = true;
+            if (category == MarkingCategory) recorder.placedSigns.Add(((Sign)arg1, target.ObjectId));
             inner.ActorControlTarget(category, target, arg1, arg2, arg3, arg4);
         }
 

@@ -623,7 +623,7 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
         => LastState is { } s ? new AiReplayStateMessage(
             s.Roles.List, s.StackTargets.List, s.SlapAttacks.ToArray(),
             s.KefkaPosition.Select(d => d.RadiansFromNorth).ToArray(), s.ImplosionAttack,
-            s.ThunderSet1, s.ThunderSet2, s.PressOrder?.ToArray())
+            s.ThunderSet1, s.ThunderSet2)
         : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
@@ -631,8 +631,7 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
         if (message is not AiReplayStateMessage msg) return null;
         var shadowState = UmadP3BlackHoleState.FromNetworkReplay(
             replayWorld, msg.Roles, msg.StackTargets, msg.SlapAttacks, msg.KefkaPositionRadians, msg.ImplosionAttack,
-            msg.ThunderSet1, msg.ThunderSet2, msg.PressOrder);
-        if (shadowState == null) return null;
+            msg.ThunderSet1, msg.ThunderSet2);
         ((IScenarioAi<UmadP3BlackHoleState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
         return shadowState;
     }

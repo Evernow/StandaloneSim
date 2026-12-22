@@ -32,8 +32,8 @@ internal static class SettingsGrid
     // the strat says otherwise.
     public static IZone? Zone { get; set; }
 
-    // The strat picked in Setup, set by the main window; null for a multiplayer guest. A row that
-    // only means something to one strat shows with it alone.
+    // The strat picked in Setup, set by the main window; for a multiplayer guest the host's. A row
+    // that only means something to one strat shows with it alone.
     public static IScenarioAi? Strat { get; set; }
 
     // The strat whose party names the seats, set by the main window: the picked one, for a

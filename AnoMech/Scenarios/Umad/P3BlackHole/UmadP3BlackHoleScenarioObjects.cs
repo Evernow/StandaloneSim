@@ -23,7 +23,8 @@ public sealed class UmadP3BlackHoleScenarioObjects
     public SimEnemy? Exdeath { get; set; }
 
     // Clockwise reference for ordering Tethers — set per wave to the active black-hole
-    // wave's Kefka direction. Defaults to north before the first wave (no tethers yet).
+    // wave's Kefka direction, unless the strat counts from elsewhere. Defaults to north before
+    // the first wave (no tethers yet).
     public Direction TetherSortFrom { get; set; } = Direction.N;
 
     public IReadOnlyList<SimTether> Tethers =>

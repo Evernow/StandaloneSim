@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core;
-using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -37,10 +36,6 @@ public sealed class UmadP3BlackHoleState
     // Read by both the Ai (positioning) and the scenario (mitigation plan); both must agree.
     public ThunderIIIAssignment ThunderSet1 { get; }
     public ThunderIIIAssignment ThunderSet2 { get; }
-
-    // The order everyone presses their self-mark macro in, as the JP strat rolled it on the host:
-    // the first of a family takes the lowest number, so a replay takes the host's order.
-    public IReadOnlyList<PartyRole>? PressOrder { get; set; }
 
     // The seat the debug first-slap option aims at, and whether anyone asked for it.
     private readonly PartyRole subject;
@@ -97,19 +92,17 @@ public sealed class UmadP3BlackHoleState
         MiniBlackHoleChirality = 1;
     }
 
-    public static UmadP3BlackHoleState? FromNetworkReplay(
+    public static UmadP3BlackHoleState FromNetworkReplay(
         SimWorld world, IReadOnlyList<PartyRole> roles, IReadOnlyList<PartyRole> stackTargets,
         IReadOnlyList<uint> slapAttacks, IReadOnlyList<float> kefkaPositionRadians, uint implosionAttack,
-        ThunderIIIAssignment thunderSet1, ThunderIIIAssignment thunderSet2, IReadOnlyList<PartyRole>? pressOrder = null)
-        => pressOrder is null || SelfMarkMacro.IsWholeParty(pressOrder)
-            ? new(world,
-                  new RoleList(world.Party, roles),
-                  new RoleList(world.Party, stackTargets),
-                  slapAttacks,
-                  kefkaPositionRadians.Select(r => new Direction(r)).ToList(),
-                  implosionAttack,
-                  thunderSet1, thunderSet2) { PressOrder = pressOrder }
-            : null;
+        ThunderIIIAssignment thunderSet1, ThunderIIIAssignment thunderSet2)
+        => new(world,
+               new RoleList(world.Party, roles),
+               new RoleList(world.Party, stackTargets),
+               slapAttacks,
+               kefkaPositionRadians.Select(r => new Direction(r)).ToList(),
+               implosionAttack,
+               thunderSet1, thunderSet2);
 
     // Final-slot (post-swap) line number and Accretion, mirroring the per-index status
     // assignment in UmadP3BlackHoleScenario.Run_OtherDebuffs. Slots 0-3 hold the supports

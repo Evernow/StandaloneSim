@@ -80,6 +80,7 @@ public partial class DebugBotReplayTests
         .. Pings(typeof(UmadP3BlackHoleScenario), 0, [300], [1, 2, 3]),
         (typeof(UmadP3BlackHoleScenario), 0, 400, 2),
         (typeof(UmadP3BlackHoleScenario), 0, 400, 3),
+        .. Pings(typeof(UmadP3BlackHoleScenario), 3, [300, 400], [1, 2, 3]),
     ];
 
     private static IEnumerable<(Type, int, int, int)> Pings(Type scenario, int strat, int[] pings, int[] seeds)

@@ -711,9 +711,8 @@ public unsafe class MainWindow : Window, IDisposable
             ImGui.Spacing();
         }
 
-        SettingsGrid.Strat = !mpGuest && _selectedStrat >= 0 && _selectedStrat < scenario.AiStrats.Count
-            ? scenario.AiStrats[_selectedStrat]
-            : null;
+        var strat = mpGuest ? Plugin.Multiplayer.Session.SelectedAi : _selectedStrat;
+        SettingsGrid.Strat = strat >= 0 && strat < scenario.AiStrats.Count ? scenario.AiStrats[strat] : null;
         if (ImGui.TreeNodeEx("Scenario settings###scenario-config-v3",
                 ImGuiTreeNodeFlags.FramePadding))
         {

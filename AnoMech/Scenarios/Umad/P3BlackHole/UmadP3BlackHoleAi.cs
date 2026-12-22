@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using static AnoMech.Scenarios.Umad.UmadConstants;
@@ -27,23 +28,40 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     public string Group => selfMarks ? "JP" : rolePairStomps ? "EU" : "NA";
     public string? Waymarks => rolePairStomps ? UmadZone.LpduBigBox.Name : null;
 
-    private static readonly SelfMarkFamily FirstInLine = new("First in Line", [Sign.Attack1, Sign.Attack2, Sign.Attack3]);
-    private static readonly SelfMarkFamily SecondInLine = new("Second in Line", [Sign.Bind1, Sign.Bind2, Sign.Bind3]);
-    private static readonly SelfMarkFamily ThirdInLine = new("Third in Line", [Sign.Ignore1, Sign.Ignore2]);
+    private static readonly SelfMarkFamily FirstInLine = new("First in Line", "/mk attack <me>",
+    [
+        new(Sign.Attack1, ["Set 1: the first tether, held on its counter-clockwise side", "Set 1: then the one counter-clockwise of the first", "Set 2: 1st clockwise from Kefka, hit 1"]),
+        new(Sign.Attack2, ["Set 1: the one opposite the first", "Set 2: 2nd clockwise from Kefka, hits 1-2"]),
+        new(Sign.Attack3, ["Set 2: 3rd clockwise from Kefka, hits 1-3"]),
+    ]);
+    private static readonly SelfMarkFamily SecondInLine = new("Second in Line", "/mk bind <me>",
+    [
+        new(Sign.Bind1, ["Set 2: 1st clockwise from Kefka, hits 2-3 (after Attack 1)", "Set 3: 1st clockwise from Kefka, hit 1"]),
+        new(Sign.Bind2, ["Set 2: 2nd clockwise from Kefka, hit 3 (after Attack 2)", "Set 3: 2nd clockwise from Kefka, hits 1-2"]),
+        new(Sign.Bind3, ["Set 3: 3rd clockwise from Kefka, hits 1-3"]),
+    ]);
+    private static readonly SelfMarkFamily ThirdInLine = new("Third in Line", "/mk ignore <me>",
+    [
+        new(Sign.Ignore1, ["Set 3: 1st clockwise from Kefka, hits 2-3 (after Bind 1)", "Set 4: 1st clockwise from Kefka"]),
+        new(Sign.Ignore2, ["Set 3: 2nd clockwise from Kefka, hit 3 (after Bind 2)", "Set 4: 2nd clockwise from Kefka", "Set 4: then the last tether"]),
+    ]);
     private static readonly SelfMarkMacro JpSelfMarks = new(FirstInLine, SecondInLine, ThirdInLine);
 
     public SelfMarkMacro? SelfMarks => selfMarks ? JpSelfMarks : null;
 
     private const float LineDebuffsShowAt = 8.37f;
+    private const float WhoeverIsUnmarkedGetsASignAt = 24f;
 
     // The timeline below is written in D>S>A seats. S>D>A is the same choreography with the
     // three support seats and the three DPS seats trading places, line position kept; the two
     // Accretion seats (3 and 7) take the third tether either way.
     private static readonly int[] SupportsBeforeDps = [4, 5, 6, 3, 0, 1, 2, 7];
 
-    private int TetherSeat(int seat) =>
-        selfMarks ? SeatMarkedFor(seat) ?? seat
-        : tetherOrder == TetherOrder.SupportDpsAccretion ? SupportsBeforeDps[seat] : seat;
+    private PartyRole? TetherTaker(int seat) =>
+        selfMarks ? SelfMarkMacro.HolderOf(world, LineFamily(SeatLine[seat]), TurnInLine[seat])
+        : state.Roles[tetherOrder == TetherOrder.SupportDpsAccretion ? SupportsBeforeDps[seat] : seat];
+
+    private SimCharacter? TetherTakerMember(int seat) => TetherTaker(seat) is { } role ? world.Party.Get(role) : null;
 
     private static readonly int[] SeatLine = [1, 2, 3, 1, 1, 2, 3, 2];
     private static readonly int[] TurnInLine = [2, 2, 2, 3, 1, 1, 1, 3];
@@ -52,13 +70,10 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
 
     private SelfMarkFamily FamilyShownOn(PartyRole role) => LineFamily(SeatLine[Array.IndexOf(state.Roles.List, role)]);
 
-    private int? SeatMarkedFor(int seat)
+    private void CountTheSecondPairFromTheHoleCounterClockwiseOfTheFirst()
     {
-        var family = LineFamily(SeatLine[seat]);
-        for (var holder = 0; holder < 8; holder++)
-            if (SeatLine[holder] == SeatLine[seat] && SelfMarkMacro.Number(world, state.Roles[holder], family) == TurnInLine[seat])
-                return holder;
-        return null;
+        if (state.ScenarioObjects.Tethers.FirstOrDefault()?.A is { } firstHole)
+            state.ScenarioObjects.TetherSortFrom = Direction.Snap(firstHole.Position).Rotate(-2);
     }
 
     private UmadP3BlackHoleState state = null!;
@@ -73,7 +88,11 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         implosionChaos = null;
         implosionSpots = null;
         var ai = new AiManager(world);
-        if (selfMarks) state.PressOrder = JpSelfMarks.PressAll(world, LineDebuffsShowAt, FamilyShownOn, "black-hole-self-marks", state.PressOrder);
+        if (selfMarks)
+        {
+            JpSelfMarks.PressAll(world, LineDebuffsShowAt, WhoeverIsUnmarkedGetsASignAt, FamilyShownOn, "black-hole-self-marks");
+            world.Events.Add(30f, CountTheSecondPairFromTheHoleCounterClockwiseOfTheFirst);
+        }
 
         // Kept here so a peer's debug-bot replay gets it from the same Run.
         world.Events.Add(25.17f, () => state.ScenarioObjects.TetherSortFrom = state.KefkaPosition[0]);
@@ -90,7 +109,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         ai.Move(25f, StackCentre);
         world.Events.Add(26.2f, () => GrabNewTether(tetherIndex: 0, playerIndex: 4));
         ScheduleTetherRegrab(26.6f, 28.2f, tetherIndex: 0, playerIndex: 4);
-        world.Events.Add(28.2f, () => PullTether(playerIndex: 4));
+        world.Events.Add(28.2f, () => PullTether(playerIndex: 4, counterClockwise: selfMarks));
         world.Events.Add(32.4f, () => GrabNewTether(tetherIndex: 0, playerIndex: 4));
         world.Events.Add(32.4f, () => GrabNewTether(tetherIndex: 1, playerIndex: 0));
         world.Events.Add(34.4f, () => PullTether(playerIndex: 4));
@@ -525,20 +544,19 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     }
 
     private void ReturnToMiddle(int playerIndex) =>
-        state.Roles.Get(TetherSeat(playerIndex))?.MoveTo(new Vector3(0f, 0f, 0f));
+        TetherTakerMember(playerIndex)?.MoveTo(new Vector3(0f, 0f, 0f));
 
     // Look Upon (rect along the KefkaPosition[lookKefkaIndex] axis through centre, 16y
     // wide) split. The tether holder rides the last black hole's tether out to the arena
     // edge, but the hole's bearing may sit in the Look-Upon corridor; nudge it ±45° to the
     // side that clears the line and send the holder there. The rest take the opposite edge
     // (180°), which the centre-symmetric corridor leaves equally clear.
-    private Vector3 LookUponHolderSpot(int holderSeat, int lookKefkaIndex)
+    private Vector3 LookUponHolderSpot(SimCharacter? holder, int lookKefkaIndex)
     {
         var theta = state.KefkaPosition[lookKefkaIndex].RadiansFromNorth;   // Look-Upon line bearing
 
         // Bearing centre→black hole the holder is tethered to. Falls back to the line's
         // perpendicular (always clear) if no active tether is readable.
-        var holder = state.Roles.Get(holderSeat);
         var blackHole = (TetherHeldBy(holder) ?? state.ScenarioObjects.Tethers.FirstOrDefault())?.A;
         var alpha = blackHole is { } bh
                         ? MathF.Atan2(bh.Position.X, -bh.Position.Z)
@@ -561,21 +579,20 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     // not a PartyRole ordinal.
     private IAiMove DodgeLookUponSplitHolder(int tetherPlayerIndex, int lookKefkaIndex, bool leaveWithoutTether)
     {
-        var holderSeat = TetherSeat(tetherPlayerIndex);
         var coords = new Vector2?[8];
-        if (!leaveWithoutTether && TetherHeldBy(state.Roles.Get(holderSeat)) is null)
+        if (TetherTaker(tetherPlayerIndex) is not { } holderRole) return AiMove.Create(coords).NaturalOrder();
+        var holder = world.Party.Get(holderRole);
+        if (!leaveWithoutTether && TetherHeldBy(holder) is null)
             return AiMove.Create(coords).NaturalOrder();
-        var holderSpot = LookUponHolderSpot(holderSeat, lookKefkaIndex);
-        var holderRole = state.Roles[holderSeat];
+        var holderSpot = LookUponHolderSpot(holder, lookKefkaIndex);
         coords[(int)holderRole] = new Vector2(holderSpot.X, holderSpot.Z);
         return AiMove.Create(coords).NaturalOrder();
     }
 
     private IAiMove DodgeLookUponSplitOthers(int tetherPlayerIndex, int lookKefkaIndex)
     {
-        var holderSeat = TetherSeat(tetherPlayerIndex);
-        var holderSpot = LookUponHolderSpot(holderSeat, lookKefkaIndex);
-        var holderRole = state.Roles[holderSeat];
+        var holderRole = TetherTaker(tetherPlayerIndex);
+        var holderSpot = LookUponHolderSpot(TetherTakerMember(tetherPlayerIndex), lookKefkaIndex);
         var coords = new Vector2?[8];
         for (int i = 0; i < 8; i++)
             if ((PartyRole)i != holderRole)
@@ -587,7 +604,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     // unrelated hole's tether with a random member, so PullTether must pull on the assigned
     // hole, not whatever tether the player happens to hold. The hole, not the SimTether: a
     // peer recreates its local SimTether on every endpoint change.
-    private readonly Dictionary<int, SimCharacter?> assignedHole = new();
+    private readonly Dictionary<PartyRole, SimCharacter?> assignedHole = new();
 
     // The hole each new set's grab took, by when that grab was due. The host swaps one set for the
     // next in a frame, but a peer's client shows the swap about a round trip after the clock that
@@ -622,7 +639,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     // tether on them: over a slow link the walk can end beside a line that has since moved.
     private void HoldOnTo(SimCharacter hole, int playerIndex, float until)
     {
-        var player = state.Roles.Get(TetherSeat(playerIndex));
+        var player = TetherTakerMember(playerIndex);
         var tether = state.ScenarioObjects.Tethers.FirstOrDefault(t => ReferenceEquals(t.A, hole));
         if (player is null || tether is null || ReferenceEquals(tether.B, player) || world.Events.Elapsed >= until) return;
         if (!player.IsIntercepting) player.Intercept(tether, 3f);
@@ -631,11 +648,10 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
 
     private SimTether? GrabTether(int tetherIndex, int playerIndex, float intercept = 3f)
     {
-        var seat = TetherSeat(playerIndex);
-        var player = state.Roles.Get(seat);
+        var player = TetherTakerMember(playerIndex);
         var tether = state.ScenarioObjects.Tethers.ElementAtOrDefault(tetherIndex);
-        assignedHole[seat] = tether?.A;
-        var role = (player as ISimPartyMember)?.Role.ToString() ?? $"player#{seat}";
+        if (TetherTaker(playerIndex) is { } taker) assignedHole[taker] = tether?.A;
+        var role = (player as ISimPartyMember)?.Role.ToString() ?? $"player#{playerIndex}";
         if (tether is null)
         {
             AnoMech.Core.DiagnosticLog.Warn($"[UmadP3BlackHoleAi] GrabTether: tetherIndex {tetherIndex} not found in ScenarioObjects.Tethers ({state.ScenarioObjects.Tethers.Count} known) -- {role} sent nowhere.");
@@ -652,26 +668,25 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     // arrival would otherwise no-op and strand the player.
     private const int PullTetherMaxRetries = 4;
 
-    private void PullTether(int playerIndex, int retriesLeft = PullTetherMaxRetries)
+    private void PullTether(int playerIndex, int retriesLeft = PullTetherMaxRetries, bool counterClockwise = false)
     {
-        var seat = TetherSeat(playerIndex);
-        var player = state.Roles.Get(seat);
-        var role = (player as ISimPartyMember)?.Role.ToString() ?? $"player#{seat}";
+        var player = TetherTakerMember(playerIndex);
+        var role = (player as ISimPartyMember)?.Role.ToString() ?? $"player#{playerIndex}";
         // Only the assigned hole's tether counts (see assignedHole); re-resolved each call.
-        var hole = assignedHole.GetValueOrDefault(seat);
+        var hole = TetherTaker(playerIndex) is { } taker ? assignedHole.GetValueOrDefault(taker) : null;
         var assigned = hole is null ? null : state.ScenarioObjects.Tethers.FirstOrDefault(t => ReferenceEquals(t.A, hole));
         if (assigned is not { A: { } blackHole, B: { } held } || !ReferenceEquals(held, player))
         {
             AnoMech.Core.DiagnosticLog.Warn($"[UmadP3BlackHoleAi] PullTether: {role} does not hold their assigned tether yet -- pull skipped (still mid-Intercept, grab never happened, or a different hole's random seed briefly gave them someone else's). Current pos ({player?.Position.X:F1},{player?.Position.Z:F1}). Retries left: {retriesLeft}.");
             if (retriesLeft > 0)
-                world.Events.Add(1f, () => PullTether(playerIndex, retriesLeft - 1));
+                world.Events.Add(1f, () => PullTether(playerIndex, retriesLeft - 1, counterClockwise));
             return;
         }
         var bhPos = new Vector2(blackHole.Position.X, blackHole.Position.Z);
         var heldPos = new Vector2(held.Position.X, held.Position.Z);
         // Pull spot, then nudged 1.5y toward the centre. Not along the hole→player axis: where the
         // grab landed varies with the seed, and ClampOutside turns that into a different spot.
-        var rawSpot = CardinalClockwise(bhPos) - Vector2.Normalize(bhPos) * 1.5f;
+        var rawSpot = SixtyDegreesRound(bhPos, counterClockwise) - Vector2.Normalize(bhPos) * 1.5f;
         // The raw spot can coincide with a passive hole's avoid radius (both ~14y out), where
         // ClampOutside and Steer fight and the bot stalls; push it clear up front.
         var spot = world.Obstacles.ClampOutside(rawSpot, margin: 2f);
@@ -690,7 +705,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
 
     private void RegrabTetherIfLost(int tetherIndex, int playerIndex)
     {
-        var player = state.Roles.Get(TetherSeat(playerIndex));
+        var player = TetherTakerMember(playerIndex);
         if (player is null || player.IsIntercepting || TetherHeldBy(player) is not null) return;
         GrabTether(tetherIndex, playerIndex);
     }
@@ -704,11 +719,11 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     // Nothingness's radius from there; 8y still tagged the stack.
     private const float TetherPullRadius = 14f;
 
-    private static Vector2 CardinalClockwise(Vector2 cardinal)
+    private static Vector2 SixtyDegreesRound(Vector2 cardinal, bool counterClockwise)
     {
         var dir = Vector2.Normalize(cardinal);
         var c = MathF.Cos(MathF.PI / 3f);
-        var s = MathF.Sin(MathF.PI / 3f);
+        var s = (counterClockwise ? -1f : 1f) * MathF.Sin(MathF.PI / 3f);
         return new Vector2(dir.X * c - dir.Y * s, dir.X * s + dir.Y * c) * TetherPullRadius;
     }
 

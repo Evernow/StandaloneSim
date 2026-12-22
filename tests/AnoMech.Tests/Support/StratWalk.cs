@@ -1,4 +1,6 @@
 using System.Numerics;
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Tests;
@@ -14,6 +16,7 @@ internal sealed class StratWalk
 
     private readonly List<Step> steps = [];
     private readonly List<Pressed> presses = [];
+    private readonly List<(float Clock, Sign Sign)> signs = [];
 
     // Walking: the player moved during the frame that started here.
     internal readonly record struct Step(float Clock, Vector3 Position, float Rotation, bool Walking, bool ActionsLocked);
@@ -47,6 +50,7 @@ internal sealed class StratWalk
     public void Record(TestClient client)
     {
         if (client.Game.ActiveScenario is null || client.Game.Player is not { } player) return;
+        if (client.Game.World.Party.SignOn(player) is { } sign && (signs.Count == 0 || signs[^1].Sign != sign)) signs.Add((client.Game.Events.Elapsed, sign));
         if (steps.Count > 0) steps[^1] = steps[^1] with { Walking = player.IsMoving };
         var character = client.Fake.BattleCharas.Player;
         steps.Add(new Step(client.Game.Events.Elapsed, character.Position, character.Rotation, false, player.ActionsLocked));
@@ -66,6 +70,19 @@ internal sealed class StratWalk
         character.Position = step.Position;
         character.Rotation = step.Rotation;
         client.Fake.PlayerInput.MovementInputActive = step.Walking;
+        MarkAsTheBotWas(client, player);
+    }
+
+    private const float SignPressSeconds = 0.5f;
+
+    // The strat marks a bot and leaves a person to mark themselves: the walk only fits the sign it
+    // was recorded with.
+    private void MarkAsTheBotWas(TestClient client, SimPlayer player)
+    {
+        var now = client.Game.Events.Elapsed;
+        foreach (var (clock, sign) in signs)
+            if (now >= clock && now < clock + SignPressSeconds && client.Game.World.Party.SignOn(player) != sign)
+                PlayerMacro.Press(player, sign);
     }
 
     // The last step at or before `clock`; the first, before any.

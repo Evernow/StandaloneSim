@@ -90,7 +90,7 @@ public sealed partial class MultiplayerManager
             if (signsAtFrameEnd == null)
             {
                 sentMarking = MarkingNow();
-                recorder?.TakeSimMarked();
+                recorder?.TakeSimMarks();
             }
             else BroadcastMarkingIfChanged();
         }
@@ -258,17 +258,30 @@ public sealed partial class MultiplayerManager
     {
         // After the run's own packets that wrote it, which a peer's client shows as the host's did.
         if (recorder is { HasPending: true }) return;
-        // Only what a player placed goes out: the run's preset and its signs reach every client
-        // as they reached ours.
-        var bySim = recorder?.TakeSimMarked() == true && !peerMarked;
-        peerMarked = false;
+        // Only what a player placed goes out, one in the same frame as the run's too: the run's
+        // preset and its signs reach every client as they reached ours.
+        var (simSigns, simWaymarks) = recorder?.TakeSimMarks() ?? ([], false);
         var state = MarkingNow();
+        var bySim = !peerMarked && sentMarking is { } sent && state.Signs.SequenceEqual(WithSimSigns(sent.Signs, simSigns))
+                    && (simWaymarks || state.Waymarks.SequenceEqual(sent.Waymarks));
+        peerMarked = false;
         if (sentMarking != null && state.Signs.SequenceEqual(sentMarking.Signs) && state.Waymarks.SequenceEqual(sentMarking.Waymarks)) return;
-        var forced = sentMarking == null;
         sentMarking = state;
-        if (bySim && !forced) return;
+        if (bySim) return;
         markingShared = true;
         _ = Send(state);
+    }
+
+    private List<uint> WithSimSigns(IReadOnlyList<uint> signs, IReadOnlyList<(Sign Sign, uint Target)> placed)
+    {
+        var table = signs.ToList();
+        foreach (var (sign, target) in placed)
+        {
+            var actor = ActorOfEntity(target) ?? PacketActor.None;
+            if (actor != PacketActor.None && table.IndexOf(actor) is >= 0 and var held) table[held] = PacketActor.None;
+            table[(int)sign] = actor;
+        }
+        return table;
     }
 
     private MarkingStateMessage MarkingNow() => new(

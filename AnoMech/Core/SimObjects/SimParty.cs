@@ -264,36 +264,23 @@ public sealed class SimParty : ISimObject
         foreach (var member in AllMembers()) member.ActorControl.SetInCombat(inCombat);
     }
 
-    // The signs as the party list shows them, from the marks this sim placed. A character holds one
-    // sign at most: a new one replaces it, as in game.
-    private readonly Dictionary<Sign, SimCharacter> signs = new();
+    public void Mark(Sign sign, SimCharacter target) => Player?.ActorControl.Mark(sign, target.GameObjectId);
 
-    public void Mark(Sign sign, SimCharacter target)
-    {
-        foreach (var held in signs.Where(s => ReferenceEquals(s.Value, target)).Select(s => s.Key).ToList())
-            signs.Remove(held);
-        signs[sign] = target;
-        Player?.ActorControl.Mark(sign, target.GameObjectId);
-    }
+    public void ClearMark(Sign sign) => Player?.ActorControl.ClearMark(sign);
 
-    public void ClearMark(Sign sign)
-    {
-        signs.Remove(sign);
-        Player?.ActorControl.ClearMark(sign);
-    }
+    public void ClearMarks() => Player?.ActorControl.ClearMarks();
 
-    public void ClearMarks()
-    {
-        signs.Clear();
-        Player?.ActorControl.ClearMarks();
-    }
+    // The signs are read off this client's own marker table, so they are what its party list shows,
+    // whoever placed them.
+    public bool IsSignFree(Sign sign) => Natives.Markings.SignTarget(sign) == 0;
 
-    public SimCharacter? MarkedWith(Sign sign) => signs.GetValueOrDefault(sign);
+    public SimCharacter? MarkedWith(Sign sign)
+        => Natives.Markings.SignTarget(sign) is not 0 and var entityId ? AllMembers().FirstOrDefault(m => m.EntityId == entityId) : null;
 
     public Sign? SignOn(SimCharacter member)
     {
-        foreach (var (sign, holder) in signs)
-            if (ReferenceEquals(holder, member)) return sign;
+        foreach (var sign in Enum.GetValues<Sign>())
+            if (ReferenceEquals(MarkedWith(sign), member)) return sign;
         return null;
     }
 
