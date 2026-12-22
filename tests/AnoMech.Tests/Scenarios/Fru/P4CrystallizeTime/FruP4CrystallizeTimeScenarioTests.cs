@@ -23,7 +23,7 @@ namespace AnoMech.Tests;
 //   48.52 Spirit Taker on R at (0,0). 52.8 rewind: OT (9.6,-7.6), C (8.8,-6.4), MT (7.6,-9.6).
 //   53.93 Hallowed Wings from (20,0) facing west: OT first, then C M2 SH; the party lands at x -10..-13.5.
 //   58.53 Hallowed Wings from (0,-20) facing south: MT (-12.3,-9.6) first, then RH M1 R at z -8.6.
-//   69.0  Akh Morn: MT alone at (-9.3,0.1).
+//   69.0  Akh Morn: OT alone at (9.3,0), the MT having soloed Darklit's.
 public class FruP4CrystallizeTimeScenarioTests
 {
     private const int Lpdu = 2;
@@ -151,8 +151,33 @@ public class FruP4CrystallizeTimeScenarioTests
     [Test]
     public void NonTankJoiningSoloAkhMornDies()
         => Crystallize(MeleeDpsA)
-            .TeleportAt(68.8f, to: new(-9.33f, 0.1f))
-            .ShouldKill(ActionId.AkhMornUsurperHit, MeleeDpsA);
+            .TeleportAt(68.8f, to: new(9.33f, 0f))
+            .ShouldKill(ActionId.AkhMornOracleHit, MeleeDpsA);
+
+    // NA 7-1 alternates its solo tank: the MT soloed Darklit's Akh Morn, so here the OT solos, east.
+    [Test]
+    public void NaOffTankSolosTheSecondAkhMorn()
+    {
+        var held = new Dictionary<PartyRole, System.Numerics.Vector3>();
+        var run = ScenarioRun.Execute(typeof(FruP4CrystallizeTimeScenario), 0, 1, new ScenarioRunOptions
+        {
+            PlayerRole = MeleeDpsA,
+            StopAt = 71f,
+            Probe = p =>
+            {
+                if (!p.Crossed(68.8f)) return;
+                foreach (var role in AnoMech.Scenarios.PerRole.All)
+                    if (p.Member(role) is { } member) held[role] = member.Position;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held[OffTank].X, Is.GreaterThan(8f), $"OffTank at {held[OffTank]}");
+            foreach (var role in AnoMech.Scenarios.PerRole.All.Where(r => r != OffTank))
+                Assert.That(held[role].Length(), Is.LessThan(1.5f), $"{role} at {held[role]}");
+        });
+    }
 
     // LPDU 4-4: MT, H1, M1 and R1 share the Usurper's; one short, it lands as a tank buster on the rest.
     [Test]

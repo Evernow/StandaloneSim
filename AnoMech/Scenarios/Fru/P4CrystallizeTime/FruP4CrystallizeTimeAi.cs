@@ -15,7 +15,7 @@ internal enum CrystallizeTimeAssignment { AeroWest, IceWest, Eruption, Ice, Dark
 
 public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : IScenarioAi<FruP4CrystallizeTimeState>
 {
-    public string Name => lightPartyAkhMorn ? "LPDU 4-4 Akh Morn (rest as NA)" : "NA priority / 7-1 Akh Morn (MT solo)";
+    public string Name => lightPartyAkhMorn ? "LPDU 4-4 Akh Morn (rest as NA)" : "NA priority / 7-1 Akh Morn (OT solo)";
     public string Group => lightPartyAkhMorn ? "EU" : "NA";
 
     private const float RunSpeed = 6f;
@@ -226,7 +226,7 @@ public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : ISc
         return new Vector3(east * ReferenceScale, 0, -north * ReferenceScale);
     }
 
-    private static Vector3 AkhMornSpot(PartyRole role) => role == PartyRole.MainTank ? new Vector3(-9.3f, 0, 0) : Vector3.Zero;
+    private static Vector3 AkhMornSpot(PartyRole role) => role == PartyRole.OffTank ? new Vector3(9.3f, 0, 0) : Vector3.Zero;
 
     private static Vector3 LightPartyAkhMornSpot(PartyRole role)
         => role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps
