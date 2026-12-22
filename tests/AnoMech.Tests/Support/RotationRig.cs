@@ -207,6 +207,7 @@ internal sealed class RotationRig : IDisposable
         public Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
         public Func<ActionType, uint, bool, uint, uint?>? AdjustActionStatus { get; set; }
         public event Action<uint, uint>? StatusOffRequested;
+        public event Action<Sign>? SignPlacedAgain { add { } remove { } }
 
         // As the client's ExecuteStatusOff: only a status it shows on the player goes to the server.
         public bool StatusOff(IBattleCharaProxy player, ushort statusId)

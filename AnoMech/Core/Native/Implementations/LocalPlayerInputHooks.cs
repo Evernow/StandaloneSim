@@ -25,6 +25,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 {
     public event Action<ActionType, uint, ulong, Vector3?>? ActionExecuted;
     public event Action<uint, uint>? StatusOffRequested;
+    public event Action<Sign>? SignPlacedAgain;
 
     // --- Player activity signals (read by SimPlayer to drive Party.Player.IsMoving/IsActing) ---
     // The engine's own per-frame movement sample (the signal bossmod reads): input intent, not a
@@ -117,6 +118,13 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     private delegate bool ExecuteLocationCommandDelegate(int command, Vector3* position, int param1, int param2, int param3, int param4);
     private readonly Hook<ExecuteLocationCommandDelegate> locationCommandHook;
 
+    // MarkingController: the player's own sign, by /mk or a menu. The marker is a Marker row (Sign + 1);
+    // returns 0 once it wrote its table and asked the server, else why it wouldn't (2: within 0.5 s).
+    private const string PlaceSignSignature = "48 89 5C 24 10 48 89 6C 24 18 57 48 83 EC 20 8D 42 FF 49 8B E8 8B FA 48 8B D9 83 F8 ?? 0F 87";
+    private const ulong NoTarget = 0xE0000000;
+    private delegate byte PlaceSignDelegate(MarkingController* controller, uint marker, ulong targetId);
+    private readonly Hook<PlaceSignDelegate>? placeSignHook;
+
     public Func<uint, uint?>? AdjustActionId { get; set; }
     public Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
     public Func<ActionType, uint, bool, uint, uint?>? AdjustActionStatus { get; set; }
@@ -144,6 +152,16 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         locationCommandHook = hook.HookFromAddress<ExecuteLocationCommandDelegate>(
             (nint)FFXIVClientStructs.FFXIV.Client.Game.GameMain.MemberFunctionPointers.ExecuteLocationCommand, LocationCommandDetour);
 
+        try
+        {
+            placeSignHook = hook.HookFromAddress<PlaceSignDelegate>(Plugin.SigScanner.ScanText(PlaceSignSignature), PlaceSignDetour);
+            placeSignHook.Enable();
+        }
+        catch (Exception e)
+        {
+            Core.DiagnosticLog.Warn($"[LocalPlayerInputHooks] A repeated sign won't come off: {e.Message}");
+        }
+
         rmiWalkHook.Enable();
         updateHook.Enable();
         useActionHook.Enable();
@@ -168,6 +186,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         actionStatusHook?.Dispose();
         statusOffHook?.Dispose();
         locationCommandHook?.Dispose();
+        placeSignHook?.Dispose();
     }
 
     // The three below run every frame for every hotbar slot: an override that throws must not take the
@@ -229,6 +248,22 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
             Plugin.Log.Error($"[LocalPlayerInputHooks] StatusOffRequested: {e.Message}");
         }
         return sent;
+    }
+
+    private byte PlaceSignDetour(MarkingController* controller, uint marker, ulong targetId)
+    {
+        // Before the client writes it again.
+        var again = targetId != NoTarget && marker > 0 && marker <= controller->Markers.Length && controller->Markers[(int)marker - 1].Id == targetId;
+        var refusal = placeSignHook!.Original(controller, marker, targetId);
+        try
+        {
+            if (again && refusal == 0) SignPlacedAgain?.Invoke((Sign)(marker - 1));
+        }
+        catch (Exception e)
+        {
+            Plugin.Log.Error($"[LocalPlayerInputHooks] SignPlacedAgain: {e.Message}");
+        }
+        return refusal;
     }
 
     // The player asked to cancel their cast; latch it and let the original run (its

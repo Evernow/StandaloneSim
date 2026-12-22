@@ -3,6 +3,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Top.P5Sigma;
 using AnoMech.Scenarios.Umad.P3BlackHole;
 
@@ -118,6 +119,64 @@ public class SharedMarkerTests
             if (seen.GetValueOrDefault(client.Name).Waymarks != expectedWaymarks) problems.Add($"{client.Name} showed waymarks [{seen.GetValueOrDefault(client.Name).Waymarks}], not [{expectedWaymarks}]");
         }
         Assert.That(problems, Is.Empty, string.Join(Environment.NewLine, problems));
+    }
+
+    // A "/mk" macro pressed again takes the sign off everyone's screen, as in game, and a third press
+    // brings it back: a guest's own in the fight, the host's on a guest between runs.
+    [Test]
+    public void APlayersMacroPressedAgainTakesTheSignOffEveryClient()
+    {
+        void Press(TestClient c, Sign sign, PartyRole on) => PlayerMacro.Press(c.Game.World.Party.Get(on)!, sign);
+        var guest = Peers[0].Role;
+        var seen = new List<(string When, string Client, string Signs)>();
+        var expected = new Dictionary<string, string>
+        {
+            ["guest pressed"] = $"Triangle={guest}", ["guest pressed again"] = "", ["guest pressed a third time"] = $"Triangle={guest}",
+            ["host moved it"] = $"Triangle={Host.Role}", ["host pressed again"] = "",
+        };
+        var script = new StayScript(8);
+        void Look(Func<double, PartyRole, Action<TestClient>, StayScript> at, double seconds, string when)
+        {
+            foreach (var seat in Peers.Select(p => p.Role).Prepend(Host.Role))
+                at(seconds, seat, c => seen.Add((when, c.Name, SignsAsShown(c))));
+        }
+        script.InRun(1, guest, c => Press(c, Sign.Triangle, guest));
+        Look(script.InRun, 2.5, "guest pressed");
+        script.InRun(3, guest, c => Press(c, Sign.Triangle, guest));
+        Look(script.InRun, 4.5, "guest pressed again");
+        script.InRun(5, guest, c => Press(c, Sign.Triangle, guest));
+        Look(script.InRun, 6.5, "guest pressed a third time");
+        script.AfterStop(1, Host.Role, c => Press(c, Sign.Triangle, Host.Role));
+        Look(script.AfterStop, 2.5, "host moved it");
+        script.AfterStop(3, Host.Role, c => Press(c, Sign.Triangle, Host.Role));
+        Look(script.AfterStop, 4.5, "host pressed again");
+
+        var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, Host, Peers, runs: 2, between: 6, immortal: true, beforeFrame: script.BeforeFrame,
+            configure: client => client.Do(() => Natives.UserActions = new UserActions(Natives.PlayerInput)));
+        Assert.That(run.Failure, Is.Null);
+        Assert.That(script.Left, Is.Zero, "steps the run ended before");
+        Assert.That(seen, Has.Count.EqualTo(expected.Count * 3));
+        Assert.Multiple(() =>
+        {
+            foreach (var (when, client, signs) in seen) Assert.That(signs, Is.EqualTo(expected[when]), $"{client}, {when}");
+        });
+    }
+
+    // The offline inn has no server either; in a real duty the server answers, not the sim.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AMacroPressedAgainIsAnsweredOnlyWhereNoServerIs(bool offlineInn)
+    {
+        using var outside = new PluginServicesState();
+        var fake = FakeGame.Install();
+        DalamudServices.Install(nameof(Plugin.Config), new Configuration());
+        DalamudServices.Install(nameof(Plugin.Game), new Game());
+        using var module = new UserActions(fake.PlayerInput) { OutsideSim = offlineInn };
+        const uint me = 0x10000001;
+        fake.Markings.PlayerSign(Sign.Triangle, me);
+        Assert.That(fake.Markings.SignTarget(Sign.Triangle), Is.EqualTo(me), "the first press");
+        fake.Markings.PlayerSign(Sign.Triangle, me);
+        Assert.That(fake.Markings.SignTarget(Sign.Triangle), Is.EqualTo(offlineInn ? 0 : me), "the second");
     }
 
     private static List<(double At, uint Lockon, string On)> HeadMarkers(TestClient client)

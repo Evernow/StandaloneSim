@@ -51,6 +51,7 @@ internal sealed class FakeGame
         InactivityTimer = new FakeInactivityTimer(Zone);
         PlayerInput = new FakeLocalPlayerInput(BattleCharas.Player, UserActions) { Pressed = Zone.NoteBusy };
         Zone.Airborne = () => PlayerInput.IsJumping;
+        Markings.PlacedAgain = PlayerInput.PlaceSignAgain;
         limitBreak = new FakeLimitBreakController(BattleCharas.Player);
         PlayerConditions = new FakePlayerConditions(Timeline);
         director = new FakeInstanceContentDirector(Zone, Timeline);

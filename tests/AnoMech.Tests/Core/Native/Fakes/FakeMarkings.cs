@@ -32,8 +32,16 @@ internal sealed class FakeMarkings(SimTimeline timeline) : IMarkings
         foreach (var (slot, position) in placed) waymarks[(int)slot] = position;
     }
 
-    // The player's own, from the party list's or the waymark menu's.
-    public void PlayerSign(Sign sign, uint entityId) => SetSign(sign, entityId);
+    // The client asked the server for a sign its holder has already.
+    public Action<Sign>? PlacedAgain { get; set; }
+
+    // The player's own, by "/mk": the client writes it and asks the server, and takes nothing off itself.
+    public void PlayerSign(Sign sign, uint entityId)
+    {
+        var again = entityId != 0 && signs[(int)sign] == entityId;
+        SetSign(sign, entityId);
+        if (again) PlacedAgain?.Invoke(sign);
+    }
 
     public void PlayerWaymark(WaymarkSlot slot, Vector3? position)
     {

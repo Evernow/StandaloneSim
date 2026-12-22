@@ -47,6 +47,11 @@ public interface ILocalPlayerInput : IDisposable
     // The player asked the server to end a status of theirs (/statusoff, a right-click, a plugin's
     // ExecuteStatusOff) and the client let it go out: status id, and its source (0xE0000000 any).
     event Action<uint, uint>? StatusOffRequested;
+
+    // The player put a sign on whoever holds it already and the client let it go out. The client
+    // only asks: the server takes the sign off.
+    event Action<Sign>? SignPlacedAgain;
+
     // The job's LB3, pressed through the client as its player would: an area-targeted one placed at
     // worldLocation, the rest used on targetId. False when the client refuses it.
     bool PressLimitBreakThree(ulong targetId, Vector3? worldLocation);

@@ -108,6 +108,7 @@ public sealed class UserActions : IUserActions
         hooks.AdjustCastTime = AdjustCastTime;
         hooks.AdjustActionStatus = AdjustActionStatus;
         hooks.StatusOffRequested += OnStatusOff;
+        hooks.SignPlacedAgain += OnSignPlacedAgain;
         // The server shows a swing to the party as it would any action.
         foreach (var autoAttacks in handlers.OfType<AutoAttackHandler>())
             autoAttacks.Swung += (actionId, targetId) => Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, ActionType.Action, actionId, targetId));
@@ -236,6 +237,7 @@ public sealed class UserActions : IUserActions
     {
         hooks.ActionExecuted -= OnActionExecuted;
         hooks.StatusOffRequested -= OnStatusOff;
+        hooks.SignPlacedAgain -= OnSignPlacedAgain;
         hooks.AdjustActionId = null;
         hooks.AdjustCastTime = null;
         hooks.AdjustActionStatus = null;
@@ -272,6 +274,12 @@ public sealed class UserActions : IUserActions
     {
         if (!SimActive || Plugin.Game?.Player is not { } player) return;
         EndStatus(player, statusId, sourceId);
+    }
+
+    // As the server answers a sign put on whoever holds it.
+    private void OnSignPlacedAgain(Sign sign)
+    {
+        if (SimActive) Natives.Markings.SetSign(sign, 0);
     }
 
     // The one the client named: by id, and by the applier it shows unless that is none.

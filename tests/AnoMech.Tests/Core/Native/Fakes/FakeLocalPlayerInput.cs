@@ -171,6 +171,9 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     public Func<ActionType, uint, int?>? AdjustCastTime { get; set; }
     public Func<ActionType, uint, bool, uint, uint?>? AdjustActionStatus { get; set; }
     public event Action<uint, uint>? StatusOffRequested;
+    public event Action<Sign>? SignPlacedAgain;
+
+    public void PlaceSignAgain(Sign sign) => SignPlacedAgain?.Invoke(sign);
 
     // As the client's ExecuteStatusOff: only a status it shows on the player goes to the server, naming
     // the applier it shows.
