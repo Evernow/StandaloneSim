@@ -12,7 +12,7 @@ namespace AnoMech.Multiplayer;
 
 // What the players show each other in the zone, between runs and in them: their emotes, and the
 // signs and waymarks they place. The host's client is the one truth: a peer's own goes to the
-// host, which shows it and passes it to everyone. Out of the zone, the party list names them.
+// host, which shows it and passes it to everyone.
 public sealed partial class MultiplayerManager
 {
     private static readonly Sign[] Signs = Enum.GetValues<Sign>();
@@ -73,7 +73,6 @@ public sealed partial class MultiplayerManager
     // holds now is what the next frame's own edits are told apart from.
     private void AfterSocialTick()
     {
-        ListLobby();
         if (!InZoneStay)
         {
             signsAtFrameEnd = null;
@@ -111,29 +110,6 @@ public sealed partial class MultiplayerManager
 
     private static uint EntityOfSeat(PartyRole? role)
         => role is { } seat && Enum.IsDefined(seat) && Plugin.Game.World.Party.Get(seat) is { EntityId: not 0 } member ? member.EntityId : 0;
-
-    // ── Party list ──────────────────────────────────────────────────────────
-
-    private bool listingLobby;
-
-    // Before the zone, where nobody else has a character yet: everyone in the session, by seat.
-    private void ListLobby()
-    {
-        if (!InSession || Plugin.Game.World.Map.IsInInstance)
-        {
-            if (listingLobby && !InSession) Natives.PartyHud.HideLobby();
-            listingLobby = false;
-            return;
-        }
-        var seatOf = Session.ClaimedBy.ToDictionary(kv => kv.Value, kv => kv.Key);
-        var others = Session.Names.Keys.Where(id => id != MyPeerId)
-            .OrderBy(id => seatOf.TryGetValue(id, out var seat) ? (int)seat : int.MaxValue)
-            .ThenBy(Session.NameOf, StringComparer.Ordinal)
-            .Select(id => new LobbyMember(Session.NameOf(id), Session.JobOf(id)))
-            .ToList();
-        Natives.PartyHud.ShowLobby(others);
-        listingLobby = true;
-    }
 
     // ── Emotes ──────────────────────────────────────────────────────────────
 

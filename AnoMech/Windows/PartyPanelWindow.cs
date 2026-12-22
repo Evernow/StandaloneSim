@@ -4,8 +4,10 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Multiplayer;
+using AnoMech.Offline;
 using AnoMech.Windows.ScenarioSettings;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using static AnoMech.Windows.MultiplayerUi;
@@ -16,6 +18,8 @@ namespace AnoMech.Windows;
 internal sealed unsafe class PartyPanelWindow : Window
 {
     private const string ConfirmPopupId = "##mpconfirm";
+    // The game's framed job icons, by ClassJob.
+    private const uint JobIcons = 62100;
 
     private readonly MainWindow mainWindow;
     private readonly MultiplayerManager mp;
@@ -100,8 +104,9 @@ internal sealed unsafe class PartyPanelWindow : Window
     private void DrawSeats()
     {
         var myMismatchVsHost = !mp.IsHost && mp.IsVersionMismatched(mp.Session.HostId);
-        if (!ImGui.BeginTable("##seats", 3, ImGuiTableFlags.SizingFixedFit)) return;
+        if (!ImGui.BeginTable("##seats", 4, ImGuiTableFlags.SizingFixedFit)) return;
         ImGui.TableSetupColumn("role");
+        ImGui.TableSetupColumn("job");
         ImGui.TableSetupColumn("name", ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn("action");
         foreach (var role in SettingsGrid.Seats)
@@ -112,6 +117,9 @@ internal sealed unsafe class PartyPanelWindow : Window
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(SettingsGrid.RoleLabel(role));
+
+            ImGui.TableNextColumn();
+            if (claimed) DrawJob(peerId);
 
             ImGui.TableNextColumn();
             if (!claimed) ImGui.TextColored(MutedColor, "bot");
@@ -154,6 +162,8 @@ internal sealed unsafe class PartyPanelWindow : Window
             ImGui.PushID(id.ToString());
             ImGui.Bullet();
             ImGui.SameLine();
+            DrawJob(id);
+            ImGui.SameLine();
             DrawPeerName(id);
             if (mp.IsHost)
             {
@@ -180,6 +190,19 @@ internal sealed unsafe class PartyPanelWindow : Window
             if (ImGui.SmallButton("Unban")) mp.UnbanPeer(id);
             ImGui.PopID();
         }
+    }
+
+    // Blank until the player has said which job they're on.
+    private void DrawJob(Guid peerId)
+    {
+        var size = new Vector2(ImGui.GetTextLineHeight());
+        if (mp.Session.JobOf(peerId) is not (not 0 and var job))
+        {
+            ImGui.Dummy(size);
+            return;
+        }
+        ImGui.Image(Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(JobIcons + job)).GetWrapOrEmpty().Handle, size);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(OfflineLoadouts.JobName(job));
     }
 
     private void DrawPeerName(Guid peerId)

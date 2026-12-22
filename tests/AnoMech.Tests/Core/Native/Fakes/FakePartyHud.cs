@@ -19,13 +19,4 @@ internal sealed class FakePartyHud(FakeBattleCharas charas) : IPartyHud
     }
 
     public void Clear() => listed.Clear();
-
-    public void ShowLobby(IReadOnlyList<LobbyMember> others)
-    {
-        listed.Clear();
-        listed.Add((charas.Player.Name, charas.Player.ClassJob));
-        listed.AddRange(others.Select(o => (o.Name, o.ClassJob)));
-    }
-
-    public void HideLobby() => listed.Clear();
 }

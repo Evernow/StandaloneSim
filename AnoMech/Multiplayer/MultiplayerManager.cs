@@ -419,8 +419,6 @@ public sealed partial class MultiplayerManager : IDisposable
         hostFallbacks.Clear();
         joinRedirected = false;
         if (IsHost) Plugin.Game.PartyMemberKilled -= OnPartyMemberKilledHost;
-        if (listingLobby) Natives.PartyHud.HideLobby();
-        listingLobby = false;
         chatClaimed = Natives.Chat.Claim(false);
 
         // Dispose only after the SessionEnded send completes, or it usually aborts before

@@ -4,9 +4,9 @@ using AnoMech.Scenarios.Umad.P3BlackHole;
 
 namespace AnoMech.Tests;
 
-// The native party list names each player with their own job: before the zone every player in
-// the session, the client's own first and the rest by seat; in it each player's copy, as a bot
-// shows its own. A host and two peers.
+// Every client shows each player with their own job: before the zone in the plugin's Party panel,
+// with the game's party list left as it was; in the zone in the game's list, on the player's copy
+// as a bot shows its own. A host and two peers.
 public class PartyListTests
 {
     private static readonly PlayerSeat Host = new(PartyRole.MeleeDpsA);
@@ -23,6 +23,7 @@ public class PartyListTests
     [Test]
     public void EveryClientListsEachPlayerWithTheirOwnJob()
     {
+        var panel = new Dictionary<string, List<(string Name, byte ClassJob)>>();
         var lobby = new Dictionary<string, List<(string Name, byte ClassJob)>>();
         var zone = new Dictionary<string, List<(string Name, byte ClassJob)>>();
         var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, Host, Peers,
@@ -31,7 +32,11 @@ public class PartyListTests
             {
                 var listed = c.Fake.PartyHud.Listed.ToList();
                 if (c.Game.World.Map.IsInInstance) zone[c.Name] = listed;
-                else if (!zone.ContainsKey(c.Name)) lobby[c.Name] = listed;
+                else if (!zone.ContainsKey(c.Name))
+                {
+                    panel[c.Name] = OnPanel(c);
+                    if (listed.Count > 0) lobby[c.Name] = listed;
+                }
                 if (c.IsHost && c.Game.ActiveScenario != null && c.Game.Events.Elapsed >= 3) c.Game.Reset();
             });
         Assert.That(run.Failure, Is.Null);
@@ -41,10 +46,11 @@ public class PartyListTests
         foreach (var viewer in players)
         {
             var own = (viewer.Fake.BattleCharas.Player.Name, (byte)Jobs[viewer.Seat]);
-            var expected = players.Where(p => p != viewer).OrderBy(p => (int)p.Seat).Select(p => (p.Name, (byte)Jobs[p.Seat])).Prepend(own).ToList();
-            var before = lobby.GetValueOrDefault(viewer.Name) ?? [];
-            TestContext.Out.WriteLine($"{viewer.Name} listed before the zone: {Describe(before)}");
-            if (!before.SequenceEqual(expected)) problems.Add($"{viewer.Name} listed {Describe(before)} before the zone, not {Describe(expected)}");
+            var expected = players.OrderBy(p => (int)p.Seat).Select(p => (p.Name, (byte)Jobs[p.Seat])).ToList();
+            var shown = panel.GetValueOrDefault(viewer.Name) ?? [];
+            TestContext.Out.WriteLine($"{viewer.Name}'s Party panel before the zone: {Describe(shown)}");
+            if (!shown.SequenceEqual(expected)) problems.Add($"{viewer.Name}'s Party panel had {Describe(shown)} before the zone, not {Describe(expected)}");
+            if (lobby.TryGetValue(viewer.Name, out var touched)) problems.Add($"{viewer.Name}'s game party list was changed before the zone: {Describe(touched)}");
 
             var inZone = zone.GetValueOrDefault(viewer.Name) ?? [];
             TestContext.Out.WriteLine($"{viewer.Name} listed in the zone: {Describe(inZone)}");
@@ -56,6 +62,11 @@ public class PartyListTests
         }
         Assert.That(problems, Is.Empty, string.Join(Environment.NewLine, problems));
     }
+
+    // What the panel draws from, one row per taken seat.
+    private static List<(string Name, byte ClassJob)> OnPanel(TestClient client)
+        => client.Multiplayer.Session.ClaimedBy.OrderBy(kv => (int)kv.Key)
+            .Select(kv => (client.Multiplayer.Session.NameOf(kv.Value), client.Multiplayer.Session.JobOf(kv.Value))).ToList();
 
     private static string Describe(IEnumerable<(string Name, byte ClassJob)> listed)
         => "[" + string.Join(", ", listed.Select(l => $"{l.Name} {(JobId)l.ClassJob}")) + "]";
