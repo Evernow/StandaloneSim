@@ -21,6 +21,7 @@ internal sealed class FakeGame
     public FakeMarkings Markings { get; }
     public FakeChat Chat { get; }
     public FakeEmotes Emotes { get; }
+    public FakeInactivityTimer InactivityTimer { get; }
 
     private readonly FakeRsvFunctions rsv;
     private readonly DataminingGameData data;
@@ -47,6 +48,7 @@ internal sealed class FakeGame
         EventObjects = new FakeEventObjects(Timeline);
         MapEffects = new FakeMapEffects(Timeline);
         Zone = new FakeZoneControl(BattleCharas.Player, Timeline);
+        InactivityTimer = new FakeInactivityTimer(Zone);
         PlayerInput = new FakeLocalPlayerInput(BattleCharas.Player, UserActions) { Pressed = Zone.NoteBusy };
         Zone.Airborne = () => PlayerInput.IsJumping;
         limitBreak = new FakeLimitBreakController(BattleCharas.Player);
@@ -90,12 +92,13 @@ internal sealed class FakeGame
         Natives.Chat = Chat;
         Natives.Bgm = bgm;
         Natives.ReadyCheck = ReadyCheck;
+        Natives.InactivityTimer = InactivityTimer;
         DalamudServices.Install(nameof(Plugin.Framework), Framework);
     }
 
     // One client frame in the real order: Dalamud drains queued Framework.Run work, then raises
     // Update (the plugin, UserActions first), then the game runs its own update (cast bars,
-    // carries, spawns).
+    // carries, spawns, the inactivity count).
     public void Frame(float deltaSeconds, Action<float> update)
     {
         Framework.RunPending();
@@ -105,6 +108,7 @@ internal sealed class FakeGame
         PlayerInput.Fly(deltaSeconds);
         if (BattleCharas.Player.IsCasting) Zone.NoteBusy();
         BattleCharas.Tick(deltaSeconds);
+        InactivityTimer.Tick(deltaSeconds);
     }
 
     private void WalkSteeredPlayer(float deltaSeconds)

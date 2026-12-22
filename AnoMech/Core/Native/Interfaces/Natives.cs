@@ -32,6 +32,7 @@ public static class Natives
     public static IChat Chat { get; internal set; } = null!;
     public static IBgm Bgm { get; internal set; } = null!;
     public static IReadyCheck ReadyCheck { get; internal set; } = null!;
+    public static IInactivityTimer InactivityTimer { get; internal set; } = null!;
 
     // Only the services that must run every frame whether or not a sim is; the sim ticks the
     // ones it drives (Bgm, weather) itself, so they stop with it. Each tick is isolated: the
@@ -42,6 +43,9 @@ public static class Natives
         catch (Exception e) { DiagnosticLog.Warn($"[Natives] Zone.TickGuard threw: {e}"); }
         try { UserActions.Tick(deltaSeconds); }
         catch (Exception e) { DiagnosticLog.Warn($"[Natives] UserActions.Tick threw: {e}"); }
+        // Never outside a stay: a real duty keeps its own count.
+        try { if (Zone.IsActive) InactivityTimer.Reset(); }
+        catch (Exception e) { DiagnosticLog.Warn($"[Natives] InactivityTimer.Reset threw: {e}"); }
     }
 
     // After the sim's own teardown, which still writes through these. Null-tolerant for a load
