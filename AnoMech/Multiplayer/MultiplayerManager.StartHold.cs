@@ -18,10 +18,19 @@ public sealed partial class MultiplayerManager
     // Offline mode controls the client: no server sees what it does.
     public Func<bool> IsOfflineMode { get; set; } = () => Offline.OfflineSession.InWorld;
 
+    // A pose never passes by itself, and a held player can't move out of it: the Start jumps them out.
+    public bool StartEndsOwnPose => IsOfflineMode() && Natives.Emotes.OwnLoop.Mode != NormalMode;
+
     // Seconds the hold has left; null when this client's input isn't held.
     public float? StartHoldLeft { get; private set; }
 
     private (Action Enter, float Waited)? heldEntry;
+
+    // A client can look free between a pose's end and the jump out of it counting as one, so that jump
+    // is waited out from its press. Any jump is, until its landing has settled.
+    private const float JumpSeconds = 0.8f;
+    private const float LandingSettleSeconds = 0.5f;
+    private float ownJumpLeft;
 
     // The player's own override on the notice.
     public void ReleaseStartHold() => EndStartHold("the player let go");
@@ -29,6 +38,12 @@ public sealed partial class MultiplayerManager
     private void BeginStartHold()
     {
         if (!IsOfflineMode()) return;
+        if (StartEndsOwnPose)
+        {
+            var jumped = Natives.PlayerInput.Jump();
+            if (jumped) ownJumpLeft = JumpSeconds + LandingSettleSeconds;
+            DiagnosticLog.Info($"[Multiplayer] Start: {(jumped ? "jumping out of an emote" : "the client refused the jump out of an emote")}.");
+        }
         StartHoldLeft = StartHoldSeconds;
         Natives.PlayerInput.InputHeld = true;
         DiagnosticLog.Info($"[Multiplayer] Start: holding this client's input for up to {StartHoldSeconds:F0}s.");
@@ -44,6 +59,7 @@ public sealed partial class MultiplayerManager
 
     private void TickStartHold(float deltaSeconds)
     {
+        ownJumpLeft = Natives.PlayerInput.IsJumping ? LandingSettleSeconds : MathF.Max(0f, ownJumpLeft - deltaSeconds);
         if (StartHoldLeft is not { } left) return;
         if ((left -= deltaSeconds) <= 0f) EndStartHold($"{StartHoldSeconds:F0}s passed");
         else StartHoldLeft = left;
@@ -59,8 +75,16 @@ public sealed partial class MultiplayerManager
         OnStartCheckAnswer(MyPeerId, reason);
     }
 
+    // A restart inside the zone waits for no jump, as it waits for nothing else.
+    private string? OwnEntryBlock(out string? settling)
+    {
+        if (Natives.Zone.StartBlockedReason(out settling) is { } blocked) return blocked;
+        if (!IsOfflineMode() || Natives.Zone.IsActive || ownJumpLeft <= 0f) return null;
+        return settling = "a jump";
+    }
+
     // The hold can end between a client's answer and its entry, and its player be busy again.
-    private string? HeldEntryBlock() => IsOfflineMode() ? Natives.Zone.StartBlockedReason(out _) : null;
+    private string? HeldEntryBlock() => IsOfflineMode() ? OwnEntryBlock(out _) : null;
 
     private void EnterOnceClear(Action enter)
     {

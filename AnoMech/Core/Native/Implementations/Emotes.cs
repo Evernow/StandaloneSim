@@ -32,6 +32,7 @@ internal sealed unsafe class Emotes : IEmotes, IDisposable
 
     private bool ExecuteDetour(EmoteManager* manager, ushort emoteId, EmoteController.PlayEmoteOption* option)
     {
+        if (Natives.PlayerInput.InputHeld) return false;
         var played = executeHook.Original(manager, emoteId, option);
         try
         {

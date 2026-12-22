@@ -541,7 +541,7 @@ internal sealed class MultiplayerUi
 
     // What keeps this client out of a run, shown before anyone presses Start; a settle passes by itself.
     private string? OwnStartRefusal()
-        => mp.IsConnected && !mp.Session.Started && ZoneControl.StartBlockedReason(out var settling) is { } blocked && settling == null
+        => mp.IsConnected && !mp.Session.Started && !mp.StartEndsOwnPose && ZoneControl.StartBlockedReason(out var settling) is { } blocked && settling == null
             ? $"⚠ You can't start a run yet: {blocked}."
             : null;
 

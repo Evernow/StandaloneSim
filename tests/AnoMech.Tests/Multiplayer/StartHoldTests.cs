@@ -11,9 +11,10 @@ namespace AnoMech.Tests;
 // The host's Start in offline mode can be pressed whatever the players are doing: each client shows a
 // notice and takes none of its player's input until its run is up or StartHoldSeconds have gone,
 // whichever is first, or until the player lets go. Whatever keeps anyone out of a run (a jump, a cast,
-// a pose, the settle after it) passes under the hold, and nobody enters until it has for everyone; what
-// doesn't pass refuses the start. In the game, a player still busy refuses the start as before, and
-// nobody is held. The players hold a movement key the whole time (walking a ring).
+// the settle after it) passes under the hold, and nobody enters until it has for everyone; what
+// doesn't pass refuses the start. A player in a pose, which wouldn't pass, is made to jump out of it.
+// In the game, a player still busy refuses the start as before, and nobody is held. The players hold
+// a movement key the whole time (walking a ring).
 public class StartHoldTests
 {
     private static readonly PlayerSeat Host = new(PartyRole.MainTank, BotControlled: false);
@@ -27,9 +28,10 @@ public class StartHoldTests
     private const double MaxNoticeDelay = 0.5;
     private const double FrameSlack = 0.05;
     private const float CastSeconds = 2.4f;
-    private const float PoseLeft = 1.5f;
-    // The longest anyone's entry may come after the last player is done: the settle and the messages.
-    private const double MaxEntryDelay = 1;
+    // Anyone's entry after the last player is done: the settle, and at most the messages on top.
+    private const double MinEntryDelay = 0.4, MaxEntryDelay = 1;
+    // From a pose's end to its jump counting as one; the player looks free in between.
+    private const float JumpCountedAfter = 0.1f;
 
     private sealed record Sample(double At, float? HoldLeft, Vector3 Position, bool Jumping, bool Casting, bool InZone);
 
@@ -109,16 +111,20 @@ public class StartHoldTests
         });
     }
 
-    public enum Doing { Jumping, Casting, Posing }
+    public enum Doing { Jumping, Casting, Dancing, Sitting }
 
-    // At it up to the Start, each jump and cast begun just as the last ends; the pose ends under the hold.
+    // CharacterModes, with an EmoteMode row.
+    private static readonly Dictionary<Doing, (byte Mode, byte Param)> Poses = new() { [Doing.Dancing] = (3, 4), [Doing.Sitting] = (11, 1) };
+
+    // At it up to the Start, each jump and cast begun just as the last ends; a pose only a jump ends.
     [TestCase(Doing.Jumping, true, false)]
     [TestCase(Doing.Jumping, false, true)]
     [TestCase(Doing.Casting, true, false)]
     [TestCase(Doing.Casting, false, true)]
     [TestCase(Doing.Casting, true, true)]
-    [TestCase(Doing.Posing, true, false)]
-    [TestCase(Doing.Posing, false, true)]
+    [TestCase(Doing.Dancing, true, false)]
+    [TestCase(Doing.Dancing, false, true)]
+    [TestCase(Doing.Sitting, true, true)]
     public void NobodyEntersUntilWhatAnyoneWasDoingAtTheStartHasPassed(Doing doing, bool host, bool peer)
     {
         Session? session = null;
@@ -128,13 +134,14 @@ public class StartHoldTests
             configure: client =>
             {
                 Offline(client, session!);
-                client.Fake.Zone.Posing = doing == Doing.Posing && Busy(client);
+                if (!Busy(client) || !Poses.TryGetValue(doing, out var pose)) return;
+                client.Fake.Emotes.OwnLoop = pose;
+                client.Fake.PlayerInput.CountedAfter = JumpCountedAfter;
             },
             beforeFrame: client =>
             {
                 session!.Record(client);
                 Walk(client, session.Now());
-                if (client.Multiplayer.StartHoldLeft < MultiplayerManager.StartHoldSeconds - PoseLeft) client.Fake.Zone.Posing = false;
                 if (Busy(client) && !client.Fake.Zone.IsActive && !session.HoldEnded(client))
                 {
                     if (doing == Doing.Jumping) client.Fake.PlayerInput.Jump();
@@ -147,9 +154,7 @@ public class StartHoldTests
         var clients = run.Peers.Prepend(run.Host).ToList();
         var start = HostStarts(run).Single();
         // When the last of them was done with it.
-        var clear = clients.Where(Busy).Max(client => doing == Doing.Posing
-            ? Holds(session!.Samples[client.Name])[0].Begin + PoseLeft
-            : session!.Samples[client.Name].TakeWhile(s => !s.InZone).Last(s => s.Jumping || s.Casting).At);
+        var clear = clients.Where(Busy).Max(client => session!.Samples[client.Name].TakeWhile(s => !s.InZone).Last(s => s.Jumping || s.Casting).At);
         Assert.That(clear - start, Is.InRange(0.3, MultiplayerManager.StartHoldSeconds), "the last of it after the host's Start");
         Assert.Multiple(() =>
         {
@@ -157,8 +162,10 @@ public class StartHoldTests
             {
                 var entered = session!.Samples[client.Name].First(s => s.InZone).At;
                 TestContext.Out.WriteLine($"{client.Name}: clear {clear - start:F2}s after the Start, in the zone at {entered - start:F2}s.");
-                Assert.That(entered, Is.GreaterThan(clear), $"{client.Name}: in the zone before everyone was done");
-                Assert.That(entered - clear, Is.LessThan(MaxEntryDelay), $"{client.Name}: in the zone once everyone was done");
+                Assert.That(entered - clear, Is.InRange(MinEntryDelay, MaxEntryDelay), $"{client.Name}: in the zone after everyone was done");
+                if (doing is Doing.Jumping) continue;
+                var jumps = TakeOffs(session.Samples[client.Name], 0, double.MaxValue);
+                Assert.That(jumps, Has.Count.EqualTo(Poses.ContainsKey(doing) && Busy(client) ? 1 : 0), $"{client.Name}: jumps");
             }
         });
     }
@@ -172,14 +179,14 @@ public class StartHoldTests
             configure: client =>
             {
                 Offline(client, session!);
-                client.Fake.Zone.Posing = client.IsHost == host;
+                client.Fake.Zone.AccessoryOut = client.IsHost == host;
             },
             beforeFrame: client =>
             {
                 session!.Record(client);
                 Walk(client, session.Now());
             });
-        Assert.That(run.Failure, Does.Contain("cannot start").And.Contain("seated"), "the host's start");
+        Assert.That(run.Failure, Does.Contain("cannot start").And.Contain("accessory"), "the host's start");
         Assert.That(run.Fights, Is.Empty);
         Assert.Multiple(() =>
         {
@@ -325,6 +332,30 @@ public class StartHoldTests
                 Assert.That(Walked(samples, start, start + 2), Is.GreaterThan(6f), $"{client.Name}: walking through the start check");
             }
             Assert.That(taken.Count(at => at >= start && at <= start + 2), Is.GreaterThan(60), "the peer's actions through the start check");
+        });
+    }
+
+    [Test]
+    public void InTheGameAPoseRefusesTheStartAndNobodyIsMadeToJump()
+    {
+        Session? session = null;
+        var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, Host, Peers,
+            network: net => session = new Session(() => net.Now),
+            configure: client =>
+            {
+                session!.Watch(client);
+                client.Multiplayer.IsOfflineMode = () => false;
+                client.Fake.Zone.GatesOnInput = true;
+                if (!client.IsHost) client.Fake.Emotes.OwnLoop = Poses[Doing.Sitting];
+            },
+            beforeFrame: client => session!.Record(client));
+        Assert.That(run.Failure, Does.Contain("cannot start").And.Contain("seated"), "the host's start");
+        Assert.That(run.Fights, Is.Empty);
+        Assert.Multiple(() =>
+        {
+            foreach (var client in run.Peers.Prepend(run.Host))
+                Assert.That(session!.Samples[client.Name].Where(s => s.Jumping), Is.Empty, $"{client.Name}: in the air");
+            Assert.That(run.Peers[0].Fake.Emotes.OwnLoop, Is.EqualTo(Poses[Doing.Sitting]), "the peer's pose");
         });
     }
 

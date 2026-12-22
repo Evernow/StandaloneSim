@@ -30,7 +30,7 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     public bool IsAutoAttacking => false;
     // A test's press: the player's next frame sees it once.
     private bool pressed;
-    // Each press the client takes, a jump included.
+    // Each action press the client takes. A jump is none, and leaves nothing to settle.
     public Action? Pressed { get; set; }
 
     public void PressAction()
@@ -71,11 +71,16 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     private float? takeOff;
     private float airborne;
 
-    public void Jump()
+    // As the client leaves the ground: it ends the player's emote there, and counts the player as
+    // jumping only CountedAfter seconds later.
+    public Action? TookOff { get; set; }
+    public float CountedAfter { get; set; }
+
+    public bool Jump()
     {
-        if (IsJumping || InputHeld) return;
+        if (IsJumping || takeOff != null || InputHeld) return false;
         jumpPressed = true;
-        Pressed?.Invoke();
+        return true;
     }
 
     // FakeGame's part of the frame, after the plugin's update.
@@ -84,11 +89,12 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
         if (jumpPressed)
         {
             jumpPressed = false;
-            IsJumping = true;
+            TookOff?.Invoke();
             takeOff = player.Position.Y;
             airborne = 0f;
         }
         if (takeOff is not { } ground) return;
+        if (airborne >= CountedAfter) IsJumping = true;
         airborne = MathF.Min(airborne + deltaSeconds, JumpSeconds);
         var s = airborne / JumpSeconds;
         player.Position = player.Position with { Y = ground + JumpHeight * 4f * s * (1f - s) };

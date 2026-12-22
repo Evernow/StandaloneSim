@@ -22,11 +22,12 @@ internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline
     public bool IsInInn() => !IsActive;
 
     // With GatesOnInput, the real gate's refusals a player's own doing brings on, out of a stay: a cast,
-    // a jump or a pose refuses outright, and what they did last settles for SettleSeconds. Off, nothing
+    // a jump, a pose or a fashion accessory refuses outright, and what they did last settles for SettleSeconds. Off, nothing
     // refuses, as the tests written before it expect.
     public bool GatesOnInput { get; set; }
     public float SettleSeconds { get; set; } = (float)ZoneControl.SettleSeconds;
-    public bool Posing { get; set; }
+    public Func<bool> Posing { get; set; } = () => false;
+    public bool AccessoryOut { get; set; }
     public Func<bool> Airborne { get; set; } = () => false;
     private float? lastBusyAt;
 
@@ -38,7 +39,8 @@ internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline
         if (!GatesOnInput || IsActive) return null;
         if (player.IsCasting) return $"casting {player.CastActionId}";
         if (Airborne()) return "busy";
-        if (Posing) return "seated, dozing or in an emote";
+        if (Posing()) return "seated, dozing or in an emote";
+        if (AccessoryOut) return "a fashion accessory is out";
         if (lastBusyAt is not { } at || timeline.Clock() - at >= SettleSeconds) return null;
         settling = "the last action";
         return "the last action is still settling";

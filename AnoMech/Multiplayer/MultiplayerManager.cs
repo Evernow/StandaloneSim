@@ -1034,7 +1034,7 @@ public sealed partial class MultiplayerManager : IDisposable
     // ability ids off the seat's job.
     private string? CheckOwnStartReadiness(out string? settling)
     {
-        if (Natives.Zone.StartBlockedReason(out settling) is { } blocked)
+        if (OwnEntryBlock(out settling) is { } blocked)
         {
             // Held, whatever it is gets the time to pass.
             if (IsOfflineMode()) settling ??= blocked;

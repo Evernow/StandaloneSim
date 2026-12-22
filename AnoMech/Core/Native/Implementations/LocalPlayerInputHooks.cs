@@ -107,6 +107,12 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     [Signature("E8 ?? ?? ?? ?? 80 7B 3E 00 48 8D 3D")]
     private Hook<RMIWalkDelegate> rmiWalkHook = null!;
 
+    // The jump key and the pad's jump button never reach UseAction: the movement controller reads them
+    // here, with the auto-run and follow keys, and flags the jump itself.
+    private delegate void ReadMoveButtonsDelegate(void* self);
+    private const string ReadMoveButtonsSignature = "48 89 5C 24 18 55 48 83 EC 20 48 89 7C 24 38 48 8B D9 40 32 FF BD 00 00 00 E0 40 38 B9 ?? ?? ?? ?? 74";
+    private readonly Hook<ReadMoveButtonsDelegate>? moveButtonsHook;
+
     private readonly Hook<ActionManager.Delegates.Update> updateHook;
     private readonly Hook<ActionManager.Delegates.UseAction> useActionHook;
     private readonly Hook<ActionManager.Delegates.UseActionLocation> useActionLocationHook;
@@ -162,7 +168,13 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
             Core.DiagnosticLog.Warn($"[LocalPlayerInputHooks] A repeated sign won't come off: {e.Message}");
         }
 
+        if (Plugin.SigScanner.TryScanText(ReadMoveButtonsSignature, out var readMoveButtons))
+            moveButtonsHook = hook.HookFromAddress<ReadMoveButtonsDelegate>(readMoveButtons, ReadMoveButtonsDetour);
+        else
+            Core.DiagnosticLog.Warn("[LocalPlayerInputHooks] The movement buttons' reader wasn't found: held input still lets jumps through.");
+
         rmiWalkHook.Enable();
+        moveButtonsHook?.Enable();
         updateHook.Enable();
         useActionHook.Enable();
         useActionLocationHook.Enable();
@@ -177,6 +189,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     public void Dispose()
     {
         rmiWalkHook?.Dispose();
+        moveButtonsHook?.Dispose();
         updateHook?.Dispose();
         useActionHook?.Dispose();
         useActionLocationHook?.Dispose();
@@ -280,6 +293,15 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         => steerDirection = direction is { } d && d.LengthSquared() > 0f ? Vector2.Normalize(d) : null;
 
     public bool InputHeld { get; set; }
+
+    private const uint JumpGeneralAction = 2;
+
+    public bool Jump() => ActionManager.Instance()->UseAction(ActionType.GeneralAction, JumpGeneralAction);
+
+    private void ReadMoveButtonsDetour(void* self)
+    {
+        if (!InputHeld) moveButtonsHook!.Original(self);
+    }
 
     private void RMIWalkDetour(void* self, float* sumLeft, float* sumForward, float* sumTurnLeft, byte* haveBackwardOrStrafe, byte* a6, byte bAdditiveUnk)
     {

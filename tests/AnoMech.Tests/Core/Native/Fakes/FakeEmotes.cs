@@ -17,6 +17,8 @@ internal sealed class FakeEmotes(FakeBattleCharas charas, SimTimeline timeline) 
     }
 
     public (byte Mode, byte Param) OwnLoop { get; set; } = (NormalMode, 0);
+    public bool InLoop => OwnLoop.Mode != NormalMode;
+    public void EndLoop() => OwnLoop = (NormalMode, 0);
 
     public IReadOnlyList<OwnEmote> TakeOwnEmotes()
     {

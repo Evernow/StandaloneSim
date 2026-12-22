@@ -30,10 +30,14 @@ public interface ILocalPlayerInput : IDisposable
     // or sprint speed the sim expects, which a headless client moves them at.
     void Steer(System.Numerics.Vector2? direction, float speed);
 
-    // While set, the player's movement input reads as none and their action presses (jumps included)
+    // While set, the player's movement input reads as none and their jumps, action presses and emotes
     // are refused; a move or cast already under way runs on. Nothing moves the character: it only stops
     // taking input. Steering is held too.
     bool InputHeld { get; set; }
+
+    // The player's own Jump action, which ends any emote or pose they're in. False when the client
+    // refuses it.
+    bool Jump();
 
     // Asked whenever the client settles which action a button is, how long a spell casts and whether
     // an action can be used, to stand in for state the firewall keeps from it; null keeps the game's
