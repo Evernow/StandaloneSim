@@ -1,8 +1,17 @@
 # BakaStandaloneSim
 
-Basically lets you practice FFXIV ultimate mechanics without logging in. You run the exe, the game opens straight into an inn, and you can practice whatever you want with bots or with friends.
+Basically lets you practice FFXIV ultimate mechanics without logging in. You run the exe, the game opens straight into an inn, and you can practice whatever you want with bots or with friends. Has most NAUR and LPDU for most mechanics, and some JP strats.
 
 It's based on [AnoMech](https://github.com/anomek/AnoMech), a plugin that does this inside your normal game. This one launches an offline disconnected game client that has nothing to do with Square Enix. You never connect to any Square Enix server, you are basically running a local server emulator. You must have purchased the game though, and have the client updated to work with Dalamud.
+
+## How to use it
+
+Download the latest one for your system and run it:
+
+- **Windows:** [BakaStandaloneSim.exe](https://github.com/Evernow/StandaloneSim/releases/latest/download/BakaStandaloneSim.exe)
+- **Linux:** [BakaStandaloneSim-x86_64.AppImage](https://github.com/Evernow/StandaloneSim/releases/latest/download/BakaStandaloneSim-x86_64.AppImage), make it executable (`chmod +x`) first
+
+Shouldn't matter where you put it. Every time it launches it checks for a newer version and asks if you want to update. Your normal game can stay open while you use it, doesn't have to, doesn't matter, this is an independent game client being launched.
 
 ## What it has
 
@@ -26,18 +35,6 @@ It's based on [AnoMech](https://github.com/anomek/AnoMech), a plugin that does t
 - Windows or Linux
 - XIVLauncher (XIVLauncher.Core on Linux), and you've launched the game with it at least once since the last patch
 
-## How to use it
-
-Download the latest one for your system and run it:
-
-- **Windows:** [BakaStandaloneSim.exe](https://github.com/Evernow/StandaloneSim/releases/latest/download/BakaStandaloneSim.exe)
-- **Linux:** [BakaStandaloneSim-x86_64.AppImage](https://github.com/Evernow/StandaloneSim/releases/latest/download/BakaStandaloneSim-x86_64.AppImage), make it executable (`chmod +x`) first
-
-Shouldn't matter where you put it.
-
-Every time it launches it checks for a newer version and asks if you want to update.
-
-Your normal game can stay open while you use it.
 
 ## Your stuff
 
