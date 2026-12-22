@@ -55,6 +55,12 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
     // still carrying the first one's vuln.
     private const float EarthResistanceDownDuration = 1.960f;
 
+    // The Decisive Battle before this section gives Epic Hero to the four nearest Chaos, so the
+    // strat decides who. The rest are on Exdeath.
+    private IReadOnlyList<PartyRole> chaosSide = UmadP3BlackHoleAi.StandardChaosSide;
+    private SimCharacter? ChaosTank => party.Get(PerRole.All.First(role => role.IsTank() && chaosSide.Contains(role)));
+    private SimCharacter? ExdeathTank => party.Get(PerRole.All.First(role => role.IsTank() && !chaosSide.Contains(role)));
+
     private int PrimodialCrustsToResolve;
     private float CleanseCooldown;
     private SimEnemy? kefka;
@@ -72,8 +78,13 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
         party = worldParam.Party;
         state = new UmadP3BlackHoleState(world, settingsWindow.Overrides);
         LastState = state;
+        chaosSide = UmadP3BlackHoleAi.StandardChaosSide;
         if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<UmadP3BlackHoleState>)AiStrats[idx]).Run(state, world);
+        {
+            var strat = (UmadP3BlackHoleAi)AiStrats[idx];
+            chaosSide = strat.ChaosSide;
+            strat.Run(state, world);
+        }
 
         PrimodialCrustsToResolve = 0;
 
@@ -140,14 +151,10 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
             state.Roles.Get(7)?.AddStatus(StatusId.PrimordialCrust, 106);
             state.Roles.Get(7)?.AddStatus(StatusId.Accretion, 14.000f);
         });
-        party.Get(PartyRole.MainTank)?.AddStatus(StatusId.EpicHero);
-        party.Get(PartyRole.RegenHealer)?.AddStatus(StatusId.EpicHero);
-        party.Get(PartyRole.MeleeDpsA)?.AddStatus(StatusId.EpicHero);
-        party.Get(PartyRole.MeleeDpsB)?.AddStatus(StatusId.EpicHero);
-        party.Get(PartyRole.OffTank)?.AddStatus(StatusId.FatedHero);
-        party.Get(PartyRole.ShieldHealer)?.AddStatus(StatusId.FatedHero);
-        party.Get(PartyRole.PhysRangedDps)?.AddStatus(StatusId.FatedHero);
-        party.Get(PartyRole.CasterDps)?.AddStatus(StatusId.FatedHero);
+        foreach (var role in chaosSide)
+            party.Get(role)?.AddStatus(StatusId.EpicHero);
+        foreach (var role in PerRole.All.Except(chaosSide))
+            party.Get(role)?.AddStatus(StatusId.FatedHero);
     }
 
     private void Run_PlayerLockons()
@@ -228,7 +235,7 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
         world.Events.Add(offset - 0.5f, () => enemy?.Follow());
         world.Events.Add(offset - 0.5f, () => enemy?.Face(state.EdictTargets.Get(0)));
         world.Events.Add(offset, () => enemy?.Cast(UmadActions.DamningEdict));
-        world.Events.Add(offset + 6, () => enemy?.Follow(party.Get(PartyRole.MainTank)));
+        world.Events.Add(offset + 6, () => enemy?.Follow(ChaosTank));
     }
     
     private void Run_Chaos_4000414D()
@@ -236,29 +243,29 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
         SimEnemy? chaos_4000414D = world.SpawnEnemy(new EnemySpawnConfig(BNpcBaseId: BNpcBaseId.ChaosP3, NameId: BNpcNameId.Chaos, Level: 100, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.ChaosP3, Placement: new Placement(new Vector3(-8.000f, 0.000f, 0.000f), 0.000f), Statuses: [new SpawnStatus(StatusId.EpicVillain)]));
         state.ScenarioObjects.Chaos = chaos_4000414D;
         world.Events.Add(0.98f, () => chaos_4000414D?.Cast(ActionId.Earthquake, animationLock: 3.1f));
-        world.Events.Add(1f, () => chaos_4000414D?.Follow(party.Get(PartyRole.MainTank)));
-        world.Events.Add(12.07f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(15.09f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(18.13f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(21.16f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(24.19f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(27.22f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(30.25f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
+        world.Events.Add(1f, () => chaos_4000414D?.Follow(ChaosTank));
+        world.Events.Add(12.07f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(15.09f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(18.13f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(21.16f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(24.19f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(27.22f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(30.25f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
         world.Events.Add(32.40f, () => chaos_4000414D?.Cast(ActionId.Aetherlink_Chaos, animationLock: 3.1f));
-        world.Events.Add(33.29f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(36.34f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(39.37f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(42.41f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
+        world.Events.Add(33.29f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(36.34f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(39.37f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(42.41f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
         RunEdict(chaos_4000414D, 45.58f);
-        world.Events.Add(53.48f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(56.51f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(59.54f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
+        world.Events.Add(53.48f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(56.51f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(59.54f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
         RunEdict(chaos_4000414D, 72.87f);
-        world.Events.Add(80.90f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(83.94f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(86.97f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(90.00f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(93.02f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
+        world.Events.Add(80.90f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(83.94f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(86.97f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(90.00f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(93.02f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
         world.Events.Add(99.18f, () => chaos_4000414D?.Cast(ActionId.Aetherlink_Chaos, animationLock: 3.1f));
         // The shockwaves keep the facing Chaos casts Implosion with, not wherever it turns after.
         var implosionFrom = new Placement();
@@ -268,12 +275,12 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
             implosionFrom = chaos_4000414D.Placement();
             chaos_4000414D.Cast(state.ImplosionAttack, animationLock: 6.1f);
         });
-        world.Events.Add(124.41f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(141.47f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(144.50f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
+        world.Events.Add(124.41f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(141.47f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(144.50f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
         world.Events.Add(147.09f, () => chaos_4000414D?.Cast(ActionId.KnockDown_Cast, animationLock: 3.1f));
-        world.Events.Add(152.53f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
-        world.Events.Add(155.57f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, party.Get(PartyRole.MainTank)));
+        world.Events.Add(152.53f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
+        world.Events.Add(155.57f, () => chaos_4000414D?.Cast(UmadActions.ChaosAutoAttack, ChaosTank));
         
         for (int i = 0; i < 2; i++)
         {
@@ -288,41 +295,41 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
         world.Events.Add(time - 0.2f, () => exdeath?.Follow());
         world.Events.Add(time, () => exdeath?.CastFromHelper(UmadActions.ThunderIII, party.Find.Closest(exdeath.Position)));
         world.Events.Add(time + 3f, () => exdeath?.CastFromHelper(UmadActions.ThunderIII, party.Find.Closest(exdeath.Position)));
-        world.Events.Add(time + 3.5f, () => exdeath?.Follow(party.Get(PartyRole.OffTank)));
+        world.Events.Add(time + 3.5f, () => exdeath?.Follow(ExdeathTank));
     }
 
     private void Run_Exdeath_4000414C()
     {
         SimEnemy? exdeath_4000414C = world.SpawnEnemy(new EnemySpawnConfig(BNpcBaseId: BNpcBaseId.Exdeath, NameId: BNpcNameId.Exdeath, Level: 100, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.Exdeath, Placement: new Placement(new Vector3(8.000f, 0.000f, 0.000f), 0.000f), Statuses: [new SpawnStatus(StatusId.FatedVillain)]));
         state.ScenarioObjects.Exdeath = exdeath_4000414C;
-        world.Events.Add(1f, () => exdeath_4000414C?.Follow(party.Get(PartyRole.OffTank)));
-        world.Events.Add(12.07f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(15.09f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(18.13f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(21.16f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
+        world.Events.Add(1f, () => exdeath_4000414C?.Follow(ExdeathTank));
+        world.Events.Add(12.07f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(15.09f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(18.13f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(21.16f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
         world.Events.Add(22.18f, () => exdeath_4000414C?.Cast(ActionId.BlackHole, animationLock: 3.1f));
-        world.Events.Add(27.22f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(30.25f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
+        world.Events.Add(27.22f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(30.25f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
         world.Events.Add(32.40f, () => exdeath_4000414C?.Cast(ActionId.Aetherlink_Exdeath, animationLock: 3.1f));
-        world.Events.Add(33.29f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(36.34f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
+        world.Events.Add(33.29f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(36.34f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
         world.Events.Add(37.59f, () => exdeath_4000414C?.Cast(ActionId.ThunderIII_Cast, animationLock: 3.1f));
-        world.Events.Add(44.37f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(47.41f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(50.45f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(53.48f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(56.51f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(59.54f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(77.78f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
+        world.Events.Add(44.37f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(47.41f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(50.45f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(53.48f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(56.51f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(59.54f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(77.78f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
         world.Events.Add(78.85f, () => exdeath_4000414C?.Cast(ActionId.ThunderIII_Cast, animationLock: 3.1f));
-        world.Events.Add(85.85f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(88.89f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(91.91f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
+        world.Events.Add(85.85f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(88.89f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(91.91f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
         world.Events.Add(99.18f, () => exdeath_4000414C?.Cast(ActionId.Aetherlink_Exdeath, animationLock: 3.1f));
         world.Events.Add(113.38f, () => exdeath_4000414C?.Cast(UmadActions.WhiteHole));
-        world.Events.Add(122.45f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(125.48f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
-        world.Events.Add(141.51f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.OffTank)));
+        world.Events.Add(122.45f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(125.48f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
+        world.Events.Add(141.51f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, ExdeathTank));
         world.Events.Add(143.61f, () => exdeath_4000414C?.Cast(ActionId.BlizzardIII_Cast, animationLock: 3.1f));
         world.Events.Add(150.66f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.RegenHealer)));
         world.Events.Add(153.69f, () => exdeath_4000414C?.Cast(UmadActions.ExdeathAutoAttack, party.Get(PartyRole.RegenHealer)));

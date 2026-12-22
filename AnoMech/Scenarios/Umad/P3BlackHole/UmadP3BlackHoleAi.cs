@@ -28,6 +28,11 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     public string Group => selfMarks ? "JP" : rolePairStomps ? "EU" : "NA";
     public string? Waymarks => rolePairStomps ? UmadZone.LpduBigBox.Name : null;
 
+    public static readonly IReadOnlyList<PartyRole> StandardChaosSide = [PartyRole.MainTank, PartyRole.RegenHealer, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB];
+    private static readonly IReadOnlyList<PartyRole> JpChaosSide = [PartyRole.OffTank, PartyRole.ShieldHealer, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB];
+
+    public IReadOnlyList<PartyRole> ChaosSide => selfMarks ? JpChaosSide : StandardChaosSide;
+
     private static readonly SelfMarkFamily FirstInLine = new("First in Line", "/mk attack <me>",
     [
         new(Sign.Attack1, ["Set 1: the first tether, held on its counter-clockwise side", "Set 1: then the one counter-clockwise of the first", "Set 2: 1st clockwise from Kefka, hit 1"]),
@@ -75,6 +80,9 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         if (state.ScenarioObjects.Tethers.FirstOrDefault()?.A is { } firstHole)
             state.ScenarioObjects.TetherSortFrom = Direction.Snap(firstHole.Position).Rotate(-2);
     }
+
+    private PartyRole ChaosTank => ChaosSide.Single(role => role.IsTank());
+    private PartyRole ExdeathTank => ChaosTank == PartyRole.MainTank ? PartyRole.OffTank : PartyRole.MainTank;
 
     private UmadP3BlackHoleState state = null!;
     private SimWorld world = null!;
@@ -168,7 +176,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         world.Events.Add(109.5f, () => ReturnToMiddle(playerIndex: 7));
         world.Events.Add(110.5f, () => ReturnToMiddle(playerIndex: 6));
         world.Events.Add(111.5f, () => ReturnToMiddle(playerIndex: 2));
-        world.Events.Add(110f, () => AnchorMtForImplosion(kefkaIndex: 3));
+        world.Events.Add(110f, () => ParkChaosForImplosion(kefkaIndex: 3));
         // arrivalTime = each hit's actual resolve time, so a role that needs more than RunSpeed
         // sprints instead of arriving late.
         ai.Move(117f, () => DodgeImplosion(shockwaveIndex: 0, slapIndex: 2, slapKefkaIndex: 3), jitter: 0f, arrivalTime: 119.09f);
@@ -193,16 +201,14 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         ai.Move(153.7f, StompSwapEast);
     }
 
-    private static IAiMove StackCentreTanksHoldBossesCentred() =>
-        AiMove.Create(
-            new(6.0f, 0f),
-            new(-3.8f, 0f),
-            new(0f, 0f),
-            new(0f, 0f),
-            new(0f, 0f),
-            new(0f, 0f),
-            new(0f, 0f),
-            new(0f, 0f)).NaturalOrder();
+    private IAiMove StackCentreTanksHoldBossesCentred()
+    {
+        var coords = new Vector2?[8];
+        Array.Fill(coords, Vector2.Zero);
+        coords[(int)ChaosTank] = new(6.0f, 0f);
+        coords[(int)ExdeathTank] = new(-3.8f, 0f);
+        return AiMove.Create(coords).NaturalOrder();
+    }
 
     private static IAiMove StackCentre() => AiMove.All(new(0f, 0f));
 
@@ -245,7 +251,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     private const float ThunderBusterRadius = 8f;     // blast radius non-OTs must clear
     private const float ThunderClearDistance = 10f;   // where they park, just past it
 
-    // Follow, not a coordinate snapshot: Exdeath keeps chasing OffTank until RunThunder's freeze.
+    // Follow, not a coordinate snapshot: Exdeath keeps chasing its tank until RunThunder's freeze.
     private void ResolveFirstThunder()
     {
         if (state.ScenarioObjects.Exdeath is not { } exdeath) return;
@@ -296,8 +302,8 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     private IAiMove SwapSecondThunderTanks() => SwapThunderTanks(state.ThunderSet2);
 
     // Keeps every other role at least ThunderClearDistance from Exdeath, reasserted repeatedly
-    // rather than predicted once, since Exdeath keeps chasing OffTank. Exdeath only: MainTank
-    // permanently follows Chaos, and only Exdeath casts Thunder III.
+    // rather than predicted once, since Exdeath keeps chasing its tank. Exdeath only: Chaos stays
+    // on its own tank, and only Exdeath casts Thunder III.
     private void EnforceThunderClearanceOnce(PartyRole first, PartyRole? second)
     {
         // Re-seated against first's live position each check; first is still converging on Exdeath.
@@ -434,7 +440,7 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
     private const float SlapRadius = 13f;
     private const float SlapClearance = 1.5f;
 
-    // Chaos resumes chasing the MT once the cast ends, but the shockwave helpers keep the
+    // Chaos resumes chasing its tank once the cast ends, but the shockwave helpers keep the
     // placement they copied, so both dodges read Chaos once.
     private (Vector2 Centre, float Rotation)? implosionChaos;
     private (int Diagonal, float Distance)[]? implosionSpots;
@@ -532,15 +538,15 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder,
         return new Vector2(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
     }
 
-    // Park the MT 45 degrees clockwise from Kefka's facing (Kefka sits centre, oriented
-    // to KefkaPosition[kefkaIndex]) so Chaos, which the MT holds, is dragged to that known
-    // angle before the implosion cast locks in its cone axis. MT looks at Chaos on arrival.
-    private void AnchorMtForImplosion(int kefkaIndex)
+    // Park Chaos's tank 45 degrees clockwise from Kefka's facing (Kefka sits centre, oriented
+    // to KefkaPosition[kefkaIndex]) so Chaos is dragged to that known angle before the
+    // implosion cast locks in its cone axis. The tank looks at Chaos on arrival.
+    private void ParkChaosForImplosion(int kefkaIndex)
     {
-        var mt = world.Party.Get(PartyRole.MainTank);
-        if (mt is null) return;
+        var tank = world.Party.Get(ChaosTank);
+        if (tank is null) return;
         var spot = state.KefkaPosition[kefkaIndex].Rotate(1).Apply(new Vector3(0f, 0f, -5f));
-        mt.MoveTo(spot);
+        tank.MoveTo(spot);
     }
 
     private void ReturnToMiddle(int playerIndex) =>
