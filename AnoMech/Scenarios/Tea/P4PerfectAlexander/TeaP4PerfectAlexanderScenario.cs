@@ -125,7 +125,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     public string Name => "Perfect Alexander";
     public IPhase Phase => TeaZone.P4;
     public bool SupportsMultiplayer => true;
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP4PerfectAlexanderAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP4PerfectAlexanderAi(), new TeaP4PerfectAlexanderAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();

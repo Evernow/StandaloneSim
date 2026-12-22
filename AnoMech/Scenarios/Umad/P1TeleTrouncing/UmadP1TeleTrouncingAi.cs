@@ -13,9 +13,10 @@ namespace AnoMech.Scenarios.Umad.P1TeleTrouncing;
 // Sleep players don't move. After the chase releases, MysteryFormation puts every role on its
 // fixed strat spot unless a real Thunder line covers it, then FaceGaze turns each bot in place.
 // Reads state directly (the truth), not Kefka's orbs.
-public sealed class UmadP1TeleTrouncingAi : IScenarioAi<UmadP1TeleTrouncingState>
+public sealed class UmadP1TeleTrouncingAi(bool lpdu = false) : IScenarioAi<UmadP1TeleTrouncingState>
 {
-    public string Name => "Tele-trouncing";
+    public string Name => lpdu ? "LPDU" : "Tele-trouncing";
+    public string Group => lpdu ? "EU" : "NA";
 
     private static readonly Vector2 ConfettiStackSupportSpot = new(-6f, -6f);
     private static readonly Vector2 ConfettiSpreadSupportSpot = new(-4f, -4f);
@@ -41,7 +42,13 @@ public sealed class UmadP1TeleTrouncingAi : IScenarioAi<UmadP1TeleTrouncingState
 
         // Mystery Magic: lines 41.26s, gaze 41.36s, Flagrant Fire 42.06s. One move, then an
         // in-place turn.
-        ai.Move(34.6f, () => MysteryFormation(state), jitter: 0.4f, arrivalTime: 39.5f);
+        if (lpdu)
+        {
+            ai.Move(34.6f, () => LpduStaticSpots(state), jitter: 0.4f, arrivalTime: 36.6f);
+            ai.Move(37f, () => LpduMysteryFormation(state), jitter: 0.4f, arrivalTime: 39.8f);
+        }
+        else
+            ai.Move(34.6f, () => MysteryFormation(state), jitter: 0.4f, arrivalTime: 39.5f);
         world.Events.Add(40.9f, () => FaceGaze(state, world));
     }
 
@@ -133,9 +140,9 @@ public sealed class UmadP1TeleTrouncingAi : IScenarioAi<UmadP1TeleTrouncingState
 
     // The corner if clear; else a small perpendicular nudge (a line can run right along the
     // diagonal), then further out along the diagonal.
-    private static Vector2 StackCorner(Vector2 dir, int off, float o)
+    private static Vector2 StackCorner(Vector2 dir, int off, float o, float radius = StackCornerRadius)
     {
-        var spot = dir * StackCornerRadius;
+        var spot = dir * radius;
         if (LineClearance(spot, off, o) >= 2f) return spot;
         var perp = new Vector2(-dir.Y, dir.X);
         foreach (var sign in BothWays)
@@ -144,7 +151,7 @@ public sealed class UmadP1TeleTrouncingAi : IScenarioAi<UmadP1TeleTrouncingState
                 var q = spot + perp * (n * sign);
                 if (LineClearance(q, off, o) >= 2f) return q;
             }
-        for (var r = StackCornerRadius + 1f; r <= 17f; r += 0.5f)
+        for (var r = radius + 1f; r <= 17f; r += 0.5f)
             if (LineClearance(dir * r, off, o) >= 2f) return dir * r;
         return spot;
     }
@@ -312,21 +319,112 @@ public sealed class UmadP1TeleTrouncingAi : IScenarioAi<UmadP1TeleTrouncingState
     {
         var coords = new Vector2?[8];
         foreach (var role in state.Debuffs.Keys)
+            coords[(int)role] = TetherSpot(role);
+        return AiMove.Create(coords).NaturalOrder();
+    }
+
+    private static Vector2 TetherSpot(PartyRole role) => role switch
+    {
+        PartyRole.PhysRangedDps => PhysRangedDpsSpot,
+        PartyRole.MainTank => MainTankSpot,
+        PartyRole.ShieldHealer => ShieldHealerSpot,
+        PartyRole.MeleeDpsB => MeleeDpsBSpot,
+        PartyRole.RegenHealer => RegenHealerSpot,
+        PartyRole.MeleeDpsA => MeleeDpsASpot,
+        PartyRole.CasterDps => CasterDpsSpot,
+        PartyRole.OffTank => OffTankSpot,
+        _ => Vector2.Zero,
+    };
+
+    private const float LpduNearBoss = 5.5f;
+    private const float LpduStackFromBoss = 6f;
+    private static readonly float BesideTheOneAlreadyThere = -25f * MathF.PI / 180f;
+    private static readonly float[] UnderOrOutFromTheBoss = [LpduNearBoss, 3f, 8f, 10f, 12f];
+
+    private static readonly (PartyRole Role, Vector2 Intercard)[] LpduNearBossSpread =
+    [
+        (PartyRole.MainTank, Vector2.Normalize(new Vector2(-1f, 1f))), (PartyRole.OffTank, Vector2.Normalize(new Vector2(1f, 1f))),
+        (PartyRole.MeleeDpsA, Vector2.Normalize(new Vector2(-1f, -1f))), (PartyRole.MeleeDpsB, Vector2.Normalize(new Vector2(1f, -1f))),
+    ];
+    private static readonly PartyRole[] LpduFarSpread = [PartyRole.RegenHealer, PartyRole.ShieldHealer, PartyRole.PhysRangedDps, PartyRole.CasterDps];
+
+    private static bool Teleported(UmadP1TeleTrouncingState state, PartyRole role)
+        => UmadP1TeleTrouncingState.IsDps(role) == state.DpsGetsConfused;
+
+    private static Vector2 LpduStaticSpot(UmadP1TeleTrouncingState state, PartyRole role)
+        => Teleported(state, role) ? Turned(OneCardinalClockwise(TetherSpot(role)), BesideTheOneAlreadyThere) : TetherSpot(role);
+
+    private static IAiMove LpduStaticSpots(UmadP1TeleTrouncingState state)
+    {
+        var coords = new Vector2?[8];
+        foreach (var role in state.Debuffs.Keys)
+            coords[(int)role] = LpduStaticSpot(state, role);
+        return AiMove.Create(coords).NaturalOrder();
+    }
+
+    private static IAiMove LpduMysteryFormation(UmadP1TeleTrouncingState state)
+        => state.FireIsStack ? LpduStackFormation(state) : LpduSpreadFormation(state);
+
+    private static IAiMove LpduStackFormation(UmadP1TeleTrouncingState state)
+    {
+        var off = state.ThunderRealOffset;
+        var o = state.ThunderOrientation;
+        var dpsSpot = StackCorner(new Vector2(0f, -1f), off, o, LpduStackFromBoss);
+        var supportsSpot = StackCorner(new Vector2(0f, 1f), off, o, LpduStackFromBoss);
+        var coords = new Vector2?[8];
+        foreach (var role in state.Debuffs.Keys)
+            coords[(int)role] = UmadP1TeleTrouncingState.IsDps(role) ? dpsSpot : supportsSpot;
+        return AiMove.Create(coords).NaturalOrder();
+    }
+
+    private static IAiMove LpduSpreadFormation(UmadP1TeleTrouncingState state)
+    {
+        var off = state.ThunderRealOffset;
+        var o = state.ThunderOrientation;
+        var coords = new Vector2?[8];
+        var taken = new List<Vector2>();
+        foreach (var role in LpduFarSpread)
         {
-            coords[(int)role] = role switch
-            {
-                PartyRole.PhysRangedDps => PhysRangedDpsSpot,
-                PartyRole.MainTank => MainTankSpot,
-                PartyRole.ShieldHealer => ShieldHealerSpot,
-                PartyRole.MeleeDpsB => MeleeDpsBSpot,
-                PartyRole.RegenHealer => RegenHealerSpot,
-                PartyRole.MeleeDpsA => MeleeDpsASpot,
-                PartyRole.CasterDps => CasterDpsSpot,
-                PartyRole.OffTank => OffTankSpot,
-                _ => Vector2.Zero,
-            };
+            var spot = AlongTheWallClear(Vector2.Normalize(LpduStaticSpot(state, role)) * SpreadWallRadius, off, o, taken);
+            coords[(int)role] = spot;
+            taken.Add(spot);
+        }
+        foreach (var (role, intercard) in LpduNearBossSpread)
+        {
+            var spot = UnderOrOutClear(intercard, off, o, taken);
+            coords[(int)role] = spot;
+            taken.Add(spot);
         }
         return AiMove.Create(coords).NaturalOrder();
+    }
+
+    private static Vector2 AlongTheWallClear(Vector2 preferred, int off, float o, List<Vector2> taken)
+    {
+        for (var degrees = 0f; degrees <= 60f; degrees += 5f)
+            foreach (var sign in BothWays)
+            {
+                var q = Turned(preferred, sign * degrees * MathF.PI / 180f);
+                if (ClearSpreadSpot(q, off, o, taken)) return q;
+            }
+        return NearestSafeSpread(off, o, taken);
+    }
+
+    private static Vector2 UnderOrOutClear(Vector2 intercard, int off, float o, List<Vector2> taken)
+    {
+        foreach (var distance in UnderOrOutFromTheBoss)
+            if (ClearSpreadSpot(intercard * distance, off, o, taken)) return intercard * distance;
+        return NearestSafeSpread(off, o, taken);
+    }
+
+    private static bool ClearSpreadSpot(Vector2 q, int off, float o, List<Vector2> taken)
+        => LineClearance(q, off, o) >= SpreadLineMargin && !taken.Exists(t => Vector2.Distance(t, q) < SpreadSeparation);
+
+    private static Vector2 OneCardinalClockwise(Vector2 v) => new(-v.Y, v.X);
+
+    private static Vector2 Turned(Vector2 v, float clockwise)
+    {
+        var (sin, cos) = MathF.SinCos(clockwise);
+        return new Vector2(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
     }
 
     private static Vector2 CardinalVec(TelePortentDirection cardinal) => cardinal switch

@@ -19,7 +19,7 @@ public sealed class TopP1ProgramLoopScenario : IMultiplayerReplayable
     public IPhase Phase => TopZone.P1;
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP1ProgramLoopAi(automarkers: false), new TopP1ProgramLoopAi(automarkers: true)];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP1ProgramLoopAi(automarkers: false), new TopP1ProgramLoopAi(automarkers: true), new TopP1ProgramLoopAi(automarkers: false, lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();

@@ -10,15 +10,18 @@ using static AnoMech.Scenarios.Umad.UmadConstants;
 
 namespace AnoMech.Scenarios.Umad.P3BlackHole;
 
-public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder) : IScenarioAi<UmadP3BlackHoleState>
+public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder, bool rolePairStomps = false) : IScenarioAi<UmadP3BlackHoleState>
 {
     public enum TetherOrder { DpsSupportAccretion, SupportDpsAccretion }
 
     public string Name => tetherOrder switch
     {
+        _ when rolePairStomps => "Black Hole: LPDU (D>S>A, role-pair towers)",
         TetherOrder.SupportDpsAccretion => "Black Hole: S>D>A",
         _ => "Black Hole: D>S>A",
     };
+
+    public string Group => rolePairStomps ? "EU" : "NA";
 
     // The timeline below is written in D>S>A seats. S>D>A is the same choreography with the
     // three support seats and the three DPS seats trading places, line position kept; the two
@@ -684,8 +687,10 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder)
     // support group (0-3) and a DPS group (4-7); within each, even indices are the "west"
     // pair and odd indices the "east" pair, so a role's side is consistent from the
     // preposition through the corner spread to the towers.
-    private static readonly int[] SupportGroup = [0, 1, 2, 3];
-    private static readonly int[] DpsGroup = [4, 5, 6, 7];
+    private int[] SupportGroup => rolePairStomps ? [0, 2, 1, 3] : [0, 1, 2, 3];
+    private int[] DpsGroup => rolePairStomps ? [4, 6, 5, 7] : [4, 5, 6, 7];
+    private static readonly Vector2[] SupportCorners = [new(-8f, -10f), new(8f, -10f), new(-10f, -9f), new(10f, -9f)];
+    private static readonly Vector2[] DpsCorners = [new(-8f, 10f), new(8f, 10f), new(-10f, 9f), new(10f, 9f)];
     private const float StompTowerX = 10f;        // tower offset along Kefka's east-west axis
     private const float StompTowerPairGap = 1.5f; // the two soakers straddle the tower centre
 
@@ -704,12 +709,16 @@ public sealed class UmadP3BlackHoleAi(UmadP3BlackHoleAi.TetherOrder tetherOrder)
     // intercardinal corners two-per-corner (supports north, DPS south, west pair vs east).
     // The x=±10 seats are 7.5y from the nearer tower spot: Blizzard's r=6 puddle plus two
     // seats' jitter ruled out the 6.5y a symmetric corner gave.
-    private IAiMove StompBlizzardCorners() =>
-        AiMove.Create(
-                  new(-8f, -10f), new(8f, -10f), new(-10f, -9f), new(10f, -9f),
-                  new(-8f, 10f), new(8f, 10f), new(-10f, 9f), new(10f, 9f))
-              .NaturalOrder()
-              .ApplyPositions(state.KefkaPosition[4].Apply);
+    private IAiMove StompBlizzardCorners()
+    {
+        var coords = new Vector2?[8];
+        for (var i = 0; i < 4; i++)
+        {
+            coords[SupportGroup[i]] = SupportCorners[i];
+            coords[DpsGroup[i]] = DpsCorners[i];
+        }
+        return AiMove.Create(coords).NaturalOrder().ApplyPositions(state.KefkaPosition[4].Apply);
+    }
 
     // Second spread has dropped on the corners: the stacking group collapses to centre
     // for the first knockback stack, the other group pairs onto the two towers.

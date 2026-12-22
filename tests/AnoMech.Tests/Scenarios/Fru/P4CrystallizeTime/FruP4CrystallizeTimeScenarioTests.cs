@@ -26,8 +26,10 @@ namespace AnoMech.Tests;
 //   69.0  Akh Morn: MT alone at (-9.3,0.1).
 public class FruP4CrystallizeTimeScenarioTests
 {
-    private static NegativeRun<FruP4CrystallizeTimeScenario> Crystallize(PartyRole player)
-        => Negative<FruP4CrystallizeTimeScenario>(player)
+    private const int Lpdu = 2;
+
+    private static NegativeRun<FruP4CrystallizeTimeScenario> Crystallize(PartyRole player, int strat = 0)
+        => Negative<FruP4CrystallizeTimeScenario>(player, strat)
             .Overrides<FruP4CrystallizeTimeStateOverrides>(o =>
             {
                 o.Debuffs = new Dictionary<PartyRole, CrystallizeDebuff>
@@ -151,6 +153,13 @@ public class FruP4CrystallizeTimeScenarioTests
         => Crystallize(MeleeDpsA)
             .TeleportAt(68.8f, to: new(-9.33f, 0.1f))
             .ShouldKill(ActionId.AkhMornUsurperHit, MeleeDpsA);
+
+    // LPDU 4-4: MT, H1, M1 and R1 share the Usurper's; one short, it lands as a tank buster on the rest.
+    [Test]
+    public void LightPartyOneShortOfAkhMornKillsItsNonTanks()
+        => Crystallize(MeleeDpsA, strat: Lpdu)
+            .TeleportAt(68.5f, to: new(0, 12))
+            .ShouldKill(ActionId.AkhMornUsurperHit, RegenHealer, PhysRangedDps);
 
     [Test]
     public void FireworkOnFragmentFails()

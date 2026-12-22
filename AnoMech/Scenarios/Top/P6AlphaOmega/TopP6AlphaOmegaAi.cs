@@ -14,9 +14,10 @@ using AnoMech.Core.UserActions;
 
 namespace AnoMech.Scenarios.Top.P6AlphaOmega;
 
-public sealed class TopP6AlphaOmegaAi : IScenarioAi<TopP6AlphaOmegaState>
+public sealed class TopP6AlphaOmegaAi(bool lpdu = false) : IScenarioAi<TopP6AlphaOmegaState>
 {
-    public string Name => "NAUR";
+    public string Name => lpdu ? "LPDU" : "NAUR";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const int FirstPuddleGather = 0;
     private const int SecondPuddleGather = 1;
@@ -75,11 +76,17 @@ public sealed class TopP6AlphaOmegaAi : IScenarioAi<TopP6AlphaOmegaState>
     private static readonly float[] Hops = [2f, 3.5f, 5f];
     private const int HopBearings = 16;
 
-    private static readonly Dictionary<PartyRole, float> ClockSpots = new()
+    private static readonly Dictionary<PartyRole, float> NaClockSpots = new()
     {
         [PartyRole.MainTank] = 0f, [PartyRole.PhysRangedDps] = 45f, [PartyRole.ShieldHealer] = 90f, [PartyRole.MeleeDpsB] = 135f,
         [PartyRole.OffTank] = 180f, [PartyRole.MeleeDpsA] = 225f, [PartyRole.RegenHealer] = 270f, [PartyRole.CasterDps] = 315f,
     };
+    private static readonly Dictionary<PartyRole, float> LpduClockSpots = new()
+    {
+        [PartyRole.MainTank] = 0f, [PartyRole.CasterDps] = 45f, [PartyRole.OffTank] = 90f, [PartyRole.MeleeDpsB] = 135f,
+        [PartyRole.ShieldHealer] = 180f, [PartyRole.MeleeDpsA] = 225f, [PartyRole.RegenHealer] = 270f, [PartyRole.PhysRangedDps] = 315f,
+    };
+    private Dictionary<PartyRole, float> ClockSpots => lpdu ? LpduClockSpots : NaClockSpots;
 
     private static readonly PartyRole[] TankSeats = [PartyRole.MainTank, PartyRole.OffTank];
     private static readonly PartyRole[] HealerSeats = [PartyRole.RegenHealer, PartyRole.ShieldHealer];
@@ -88,11 +95,17 @@ public sealed class TopP6AlphaOmegaAi : IScenarioAi<TopP6AlphaOmegaState>
         PartyRole.RegenHealer, PartyRole.ShieldHealer, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.PhysRangedDps, PartyRole.CasterDps,
     ];
 
-    private static readonly Dictionary<PartyRole, PartyRole> SupportPartnerOf = new()
+    private static readonly Dictionary<PartyRole, PartyRole> NaSupportPartnerOf = new()
     {
         [PartyRole.PhysRangedDps] = PartyRole.MainTank, [PartyRole.MeleeDpsB] = PartyRole.ShieldHealer,
         [PartyRole.MeleeDpsA] = PartyRole.OffTank, [PartyRole.CasterDps] = PartyRole.RegenHealer,
     };
+    private static readonly Dictionary<PartyRole, PartyRole> LpduSupportPartnerOf = new()
+    {
+        [PartyRole.PhysRangedDps] = PartyRole.MainTank, [PartyRole.CasterDps] = PartyRole.OffTank,
+        [PartyRole.MeleeDpsB] = PartyRole.ShieldHealer, [PartyRole.MeleeDpsA] = PartyRole.RegenHealer,
+    };
+    private Dictionary<PartyRole, PartyRole> SupportPartnerOf => lpdu ? LpduSupportPartnerOf : NaSupportPartnerOf;
 
     private TopP6AlphaOmegaState state = null!;
     private SimWorld world = null!;
@@ -242,7 +255,7 @@ public sealed class TopP6AlphaOmegaAi : IScenarioAi<TopP6AlphaOmegaState>
 
     private static float PuddleDrop(float cast, int wave) => cast + FirstPuddle + PuddleEvery * (wave - 1);
 
-    private static Vector2 ClockApproach(PartyRole role) => Compass.Point(ClockApproachRing, ClockSpots[role]);
+    private Vector2 ClockApproach(PartyRole role) => Compass.Point(ClockApproachRing, ClockSpots[role]);
 
     private Vector2 SecondDiveSpot(PartyRole role)
     {
@@ -431,7 +444,16 @@ public sealed class TopP6AlphaOmegaAi : IScenarioAi<TopP6AlphaOmegaState>
         SplitFlaresFromStack(193.5f);
     }
 
-    private static Vector2 MeteorSpot(PartyRole role) => role switch
+    private Vector2 MeteorSpot(PartyRole role) => NaMeteorSpot(lpdu ? MainTankAndCasterSwapped(role) : role);
+
+    private static PartyRole MainTankAndCasterSwapped(PartyRole role) => role switch
+    {
+        PartyRole.MainTank => PartyRole.CasterDps,
+        PartyRole.CasterDps => PartyRole.MainTank,
+        _ => role,
+    };
+
+    private static Vector2 NaMeteorSpot(PartyRole role) => role switch
     {
         PartyRole.PhysRangedDps => new Vector2(0f, -15.5f),
         PartyRole.MainTank => new Vector2(10f, -10f),

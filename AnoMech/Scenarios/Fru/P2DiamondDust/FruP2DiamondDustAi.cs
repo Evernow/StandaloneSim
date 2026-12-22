@@ -10,10 +10,11 @@ using static AnoMech.Scenarios.Fru.P2DiamondDust.FruP2DiamondDustScenario;
 
 namespace AnoMech.Scenarios.Fru.P2DiamondDust;
 
-public sealed class FruP2DiamondDustAi : IScenarioAi<Rolls<FruP2DiamondDustRolls>>
+public sealed class FruP2DiamondDustAi(bool lpdu = false) : IScenarioAi<Rolls<FruP2DiamondDustRolls>>
 {
-    public string Name => "NA · Partner Swap";
-    public string Group => "NA";
+    public string Name => lpdu ? "LPDU" : "NA · Partner Swap";
+    public string Group => lpdu ? "EU" : "NA";
+    private const float IceArrival = 39.9f;
 
     private static readonly int[] Clocks = [0, 2, 6, 4, 5, 3, 7, 1];
     private const float SlideDistance = 32f;
@@ -43,9 +44,10 @@ public sealed class FruP2DiamondDustAi : IScenarioAi<Rolls<FruP2DiamondDustRolls
         {
             var w = wave;
             world.Events.Add(HolyAt(w) - FruHolyPuddles.SnapshotBeforeHit, () => RememberHolyPuddles(w));
-            ai.Move(HolyAt(w), () => ByRole(role => HolySpot(role, w + 1)), arrivalTime: HolyAt(w + 1));
+            var walkOn = lpdu && w == HolyWaves - 1;
+            ai.Move(HolyAt(w), () => ByRole(role => walkOn ? IceSpot(role) : HolySpot(role, w + 1)), arrivalTime: walkOn ? null : HolyAt(w + 1));
         }
-        ai.Move(HolyAt(HolyWaves), () => ByRole(IceSpot), arrivalTime: 39.9f);
+        if (!lpdu) ai.Move(HolyAt(HolyWaves), () => ByRole(IceSpot), arrivalTime: IceArrival);
         world.Events.Add(39.9f, FaceAwayFromGaze);
         world.Events.Add(IceStart + 0.2f, () => SlideBots(behind: false, recovery: true));
         world.Events.Add(44.2f, () => SlideBots(behind: rolls.Twin == DiamondDustTwin.Stillness));
@@ -111,6 +113,7 @@ public sealed class FruP2DiamondDustAi : IScenarioAi<Rolls<FruP2DiamondDustRolls
     private int RotationAroundRim(PartyRole role)
     {
         if (Cursed) return 1;
+        if (lpdu) return (rolls.Mirror.Index() - KnockbackOctant(role) + 8) % 8 == 1 ? -1 : 1;
         var clockwiseDestination = Point(KnockbackOctant(role) + 2, 1);
         return Vector3.Dot(clockwiseDestination, rolls.MirrorPosition) < 0 ? 1 : -1;
     }
@@ -118,7 +121,20 @@ public sealed class FruP2DiamondDustAi : IScenarioAi<Rolls<FruP2DiamondDustRolls
     private Vector3 HolySpot(PartyRole role, int step)
         => Point(KnockbackOctant(role) + (Cursed ? 1f / 3 : 0) + RotationAroundRim(role) * step * 0.5f, 18);
 
-    private Vector3? IceSpot(PartyRole role) => HolySpot(role, Cursed ? 5 : 4) * (17f / 18);
+    private Vector3? IceSpot(PartyRole role) => lpdu && !Cursed ? BehindOrOppositeMirror(role) : HolySpot(role, Cursed ? 5 : 4) * (17f / 18);
+
+    private Vector3 BehindOrOppositeMirror(PartyRole role)
+    {
+        var way = RotationAroundRim(role);
+        var end = KnockbackOctant(role) + way * HolyWaves * 0.5f;
+        foreach (var octant in new[] { rolls.Mirror.Index(), rolls.Mirror.Index() + 4 })
+        {
+            var spot = Point(octant, 17);
+            var ahead = ((octant - end) * way % 8 + 8) % 8;
+            if (ahead > 0.5f && ahead < 1.5f && puddles.All(p => Vector3.Distance(p.Position, spot) > PuddleRadius + 1)) return spot;
+        }
+        return Point(end, 17);
+    }
 
     private void RememberHolyPuddles(int wave)
     {

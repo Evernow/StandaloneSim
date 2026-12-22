@@ -8,15 +8,20 @@ using static AnoMech.Scenarios.Fru.P3UltimateRelativity.FruP3UltimateRelativityS
 
 namespace AnoMech.Scenarios.Fru.P3UltimateRelativity;
 
-public sealed class FruP3UltimateRelativityAi : IScenarioAi<FruP3UltimateRelativityState>
+public sealed class FruP3UltimateRelativityAi(bool lpdu = false) : IScenarioAi<FruP3UltimateRelativityState>
 {
-    public string Name => "NA";
-    public string Group => "NA";
+    public string Name => lpdu ? "LPDU" : "NA";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float S = 1f / 2.358f;
 
-    private static readonly PartyRole[] DpsPriority = [PartyRole.CasterDps, PartyRole.PhysRangedDps, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB];
-    private static readonly PartyRole[] SupportPriority = [PartyRole.ShieldHealer, PartyRole.RegenHealer, PartyRole.MainTank, PartyRole.OffTank];
+    private static readonly PartyRole[] NaDpsPriority = [PartyRole.CasterDps, PartyRole.PhysRangedDps, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB];
+    private static readonly PartyRole[] NaSupportPriority = [PartyRole.ShieldHealer, PartyRole.RegenHealer, PartyRole.MainTank, PartyRole.OffTank];
+    private static readonly PartyRole[] LpduDpsPriority = [PartyRole.PhysRangedDps, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.CasterDps];
+    private static readonly PartyRole[] LpduSupportPriority = [PartyRole.RegenHealer, PartyRole.MainTank, PartyRole.OffTank, PartyRole.ShieldHealer];
+
+    private PartyRole[] DpsPriority => lpdu ? LpduDpsPriority : NaDpsPriority;
+    private PartyRole[] SupportPriority => lpdu ? LpduSupportPriority : NaSupportPriority;
 
     private FruP3UltimateRelativityState state = null!;
 

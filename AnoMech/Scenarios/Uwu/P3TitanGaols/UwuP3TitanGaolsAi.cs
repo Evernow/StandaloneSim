@@ -9,9 +9,10 @@ using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Uwu.P3TitanGaols;
 
-public sealed class UwuP3TitanGaolsAi : IScenarioAi<UwuP3TitanGaolsState>
+public sealed class UwuP3TitanGaolsAi(bool lpdu = false) : IScenarioAi<UwuP3TitanGaolsState>
 {
-    public string Name => "Zeal / The Balance";
+    public string Name => lpdu ? "LPDU" : "Zeal / The Balance";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float GroupSpread = 0.5f;
     private const float UpheavalStandOff = 3.8f;
@@ -27,9 +28,9 @@ public sealed class UwuP3TitanGaolsAi : IScenarioAi<UwuP3TitanGaolsState>
         var ai = new AiManager(world);
 
         ai.Move(0f, () => TankAndParty(new Vector2(0f, 5.5f), new Vector2(0f, -5f)));
-        ai.Move(3.8f, () => Group(OppositeFirstJump(13.5f)), arrivalTime: 8.67f);
-        ai.Move(9.0f, () => Group(state.FromJumpFrame(new Vector2(14f - UpheavalStandOff, 0f)), 0.1f), jitter: 0f, arrivalTime: 13.1f);
-        ai.Move(13.1f, () => Group(UpheavalStandingSpot(), 0.1f), jitter: 0f, arrivalTime: 16.85f);
+        ai.Move(3.8f, () => Huddle(OppositeFirstJump(13.5f)), arrivalTime: 8.67f);
+        ai.Move(9.0f, () => Huddle(state.FromJumpFrame(new Vector2(14f - UpheavalStandOff, 0f)), 0.1f), jitter: 0f, arrivalTime: 13.1f);
+        ai.Move(13.1f, () => Huddle(UpheavalStandingSpot(), 0.1f), jitter: 0f, arrivalTime: 16.85f);
         ai.Automarker(19.31f, MarkTheGaolsInOrder);
         ai.Automarker(31.0f, () => []);
         ai.Move(19.8f, JailedBesideTheirGaolSpotsOutOfTheLandslide, jitter: 0f);
@@ -48,7 +49,7 @@ public sealed class UwuP3TitanGaolsAi : IScenarioAi<UwuP3TitanGaolsState>
         ai.Move(39.6f, () => MainTankTo(new Vector2(8f, -6f * state.SafeSide)), jitter: 0f);
     }
 
-    private IAiMove Group(Vector2 anchor, float spread = GroupSpread)
+    private IAiMove Huddle(Vector2 anchor, float spread = GroupSpread)
     {
         var spots = new Vector2?[8];
         for (var slot = 0; slot < 8; slot++) spots[slot] = anchor + SpreadOffset(slot, spread);

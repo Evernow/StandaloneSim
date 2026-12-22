@@ -1,6 +1,7 @@
 using System.Globalization;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
+using AnoMech.Scenarios;
 using AnoMech.Scenarios.Top.P3Intermission;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Top.TopConstants;
@@ -17,6 +18,49 @@ namespace AnoMech.Tests;
 // MeleeDpsB (11.65, 11.25), each partner 0.5y further in.
 public class TopP3IntermissionScenarioTests
 {
+    // LPDU lines up R1 M1 MT H1 H2 OT M2 R2 from the west; the spreads (M1 H1 M2 R2 here) take W, SSW,
+    // SSE and E in that order, and the stacks (MT H2) with the unmarked (R1 OT) take NNW and NNE.
+    [TestCase(FirstHands.North)]
+    [TestCase(FirstHands.South)]
+    public void LpduStacksGoNorthAndSpreadsFanOutBehind(FirstHands hands)
+    {
+        const int lpdu = 2;
+        var atTheCannons = new Dictionary<PartyRole, System.Numerics.Vector3>();
+        var run = ScenarioRun.Execute(typeof(TopP3IntermissionScenario), lpdu, seed: 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 30f,
+            Overrides = o =>
+            {
+                var overrides = (TopP3IntermissionStateOverrides)o;
+                overrides.Hands = hands;
+                foreach (var spread in new[] { MeleeDpsA, RegenHealer, MeleeDpsB, CasterDps }) overrides.Debuff[spread] = SniperDebuff.Spread;
+                overrides.Debuff[MainTank] = SniperDebuff.Stack;
+                overrides.Debuff[ShieldHealer] = SniperDebuff.Stack;
+                overrides.Debuff[PhysRangedDps] = SniperDebuff.None;
+                overrides.Debuff[OffTank] = SniperDebuff.None;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(29f)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) atTheCannons[role] = member.Position;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var role in new[] { MainTank, PhysRangedDps })
+                Assert.That(atTheCannons[role] is { X: < 0, Z: < -8 }, Is.True, $"{role} at {atTheCannons[role]} should be north-west");
+            foreach (var role in new[] { ShieldHealer, OffTank })
+                Assert.That(atTheCannons[role] is { X: > 0, Z: < -8 }, Is.True, $"{role} at {atTheCannons[role]} should be north-east");
+            Assert.That(atTheCannons[MeleeDpsA].X, Is.LessThan(-8f), "M1 west");
+            Assert.That(atTheCannons[CasterDps].X, Is.GreaterThan(8f), "R2 east");
+            Assert.That(atTheCannons[RegenHealer] is { X: < 0, Z: > 5 }, Is.True, $"H1 at {atTheCannons[RegenHealer]} should be south-west");
+            Assert.That(atTheCannons[MeleeDpsB] is { X: > 0, Z: > 5 }, Is.True, $"M2 at {atTheCannons[MeleeDpsB]} should be south-east");
+        });
+    }
+
     private static NegativeRun<TopP3IntermissionScenario> Intermission(PartyRole player)
         => Negative<TopP3IntermissionScenario>(player)
             .Overrides<TopP3IntermissionStateOverrides>(o =>

@@ -9,18 +9,29 @@ using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Top.P3Monitors;
 
-public sealed class TopP3MonitorsAi(bool automarkers) : IScenarioAi<TopP3MonitorsState>
+public sealed class TopP3MonitorsAi(bool automarkers, bool lpdu = false) : IScenarioAi<TopP3MonitorsState>
 {
-    public string Name => automarkers ? "NA (automarkers)" : "NA";
+    public string Name => lpdu ? "LPDU · Light PF monitors, RMTHHTMR" : automarkers ? "NA (automarkers)" : "NA";
+    public string Group => lpdu ? "EU" : "NA";
 
-    private static readonly PartyRole[] Conga =
+    private static readonly PartyRole[] NaConga =
     [
         PartyRole.RegenHealer, PartyRole.CasterDps, PartyRole.MeleeDpsA, PartyRole.MainTank,
         PartyRole.OffTank, PartyRole.MeleeDpsB, PartyRole.PhysRangedDps, PartyRole.ShieldHealer,
     ];
+    private static readonly PartyRole[] LpduConga =
+    [
+        PartyRole.PhysRangedDps, PartyRole.MeleeDpsA, PartyRole.MainTank, PartyRole.RegenHealer,
+        PartyRole.ShieldHealer, PartyRole.OffTank, PartyRole.MeleeDpsB, PartyRole.CasterDps,
+    ];
+    private PartyRole[] Conga => lpdu ? LpduConga : NaConga;
 
-    private static readonly Vector2[] MonitorSpots = [new(9.5f, -8.4f), new(9.5f, 8.4f), new(-9.9f, 11.6f)];
-    private static readonly Vector2[] OtherSpots = [new(-1.4f, -18.3f), new(-8f, -12f), new(-16.5f, -4.2f), new(-16.8f, 5f), new(-1.7f, 18.3f)];
+    private static readonly Vector2[] NaMonitorSpots = [new(9.5f, -8.4f), new(9.5f, 8.4f), new(-9.9f, 11.6f)];
+    private static readonly Vector2[] NaOtherSpots = [new(-1.4f, -18.3f), new(-8f, -12f), new(-16.5f, -4.2f), new(-16.8f, 5f), new(-1.7f, 18.3f)];
+    private static readonly Vector2[] LpduMonitorSpots = [new(-9.3f, -12f), new(9.7f, -8.3f), new(9.8f, 8.5f)];
+    private static readonly Vector2[] LpduOtherSpots = [new(-1.5f, -18.3f), new(-16.3f, -4.4f), new(-16.5f, 5f), new(-8.5f, 12.5f), new(-1f, 18.4f)];
+    private Vector2[] MonitorSpots => lpdu ? LpduMonitorSpots : NaMonitorSpots;
+    private Vector2[] OtherSpots => lpdu ? LpduOtherSpots : NaOtherSpots;
     private static readonly Vector2 MainTankBesideOmega = new(-1.5f, -11f);
     private static readonly Vector2 MainTankNorth = new(0f, -15.5f);
 
@@ -49,7 +60,7 @@ public sealed class TopP3MonitorsAi(bool automarkers) : IScenarioAi<TopP3Monitor
         ai.Automarker(20.4f, () => new Dictionary<PartyRole, Sign>());
     }
 
-    private static IAiMove CongaWestOfOmega()
+    private IAiMove CongaWestOfOmega()
         => AiMove.Create(Conga.Select(role => (Vector2?)CongaSpot(role)).ToArray())
                  .Assignments(Conga);
 
@@ -61,7 +72,7 @@ public sealed class TopP3MonitorsAi(bool automarkers) : IScenarioAi<TopP3Monitor
         ai.Move(settle + state.SettleLags[(int)role], () => AiMove.Single(role, spot));
     }
 
-    private static Vector2 CongaSpot(PartyRole role) => new(-12.8f, -9.8f + 2.8f * Array.IndexOf(Conga, role));
+    private Vector2 CongaSpot(PartyRole role) => new(-12.8f, -9.8f + 2.8f * Array.IndexOf(Conga, role));
 
     private Vector2 LayoutSpot(PartyRole role)
     {
@@ -80,12 +91,10 @@ public sealed class TopP3MonitorsAi(bool automarkers) : IScenarioAi<TopP3Monitor
 
     private float FacingToCleave(int monitor)
     {
-        var cleave = monitor switch
-        {
-            0 => 0f,
-            1 => 180f,
-            _ => state.BossSide == CleaveSide.Left ? 90f : 270f,
-        };
+        var awayFromOmegasMonitor = state.BossSide == CleaveSide.Left ? 90f : 270f;
+        var cleave = lpdu
+            ? monitor switch { 0 => awayFromOmegasMonitor, 1 => 0f, _ => 180f }
+            : monitor switch { 0 => 0f, 1 => 180f, _ => awayFromOmegasMonitor };
         var side = state.MonitorSides[state.Monitors.ToList().IndexOf(MonitorsNorthToSouth()[monitor])];
         var facing = side == CleaveSide.Right ? cleave - 90f : cleave + 90f;
         return MathF.PI - facing * MathF.PI / 180f;

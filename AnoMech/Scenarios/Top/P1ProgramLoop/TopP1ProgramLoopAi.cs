@@ -11,9 +11,16 @@ using static AnoMech.Scenarios.Top.TopConstants;
 
 namespace AnoMech.Scenarios.Top.P1ProgramLoop;
 
-public sealed class TopP1ProgramLoopAi(bool automarkers) : IScenarioAi<TopP1ProgramLoopState>
+public sealed class TopP1ProgramLoopAi(bool automarkers, bool lpdu = false) : IScenarioAi<TopP1ProgramLoopState>
 {
-    public string Name => automarkers ? "NA (automarkers)" : "NA";
+    public string Name => lpdu ? "LPDU" : automarkers ? "NA (automarkers)" : "NA";
+    public string Group => lpdu ? "EU" : "NA";
+
+    private static readonly PartyRole[] LpduClockwisePriority =
+    [
+        PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.MainTank, PartyRole.OffTank,
+        PartyRole.PhysRangedDps, PartyRole.CasterDps, PartyRole.RegenHealer, PartyRole.ShieldHealer,
+    ];
 
     private const float GrabRadius = 3f;
     private const float HoldRadius = 15f;
@@ -83,7 +90,7 @@ public sealed class TopP1ProgramLoopAi(bool automarkers) : IScenarioAi<TopP1Prog
         state = s;
         world = simWorld;
         ai = new AiManager(world);
-        inLeftGroup = SplitLightPartiesByInLine();
+        inLeftGroup = lpdu ? SplitClockwiseByPriority() : SplitLightPartiesByInLine();
         planned.Clear();
         orders.Clear();
         carries.Clear();
@@ -493,6 +500,18 @@ public sealed class TopP1ProgramLoopAi(bool automarkers) : IScenarioAi<TopP1Prog
             var flexer = FlexPriority(pair[0]) > FlexPriority(pair[1]) ? 0 : 1;
             left[pair[flexer]] = !home[0];
             left[pair[1 - flexer]] = home[0];
+        }
+        return left;
+    }
+
+    private Dictionary<PartyRole, bool> SplitClockwiseByPriority()
+    {
+        var left = new Dictionary<PartyRole, bool>();
+        for (var number = 1; number <= 4; number++)
+        {
+            var pair = state.WithNumber(number).OrderBy(role => Array.IndexOf(LpduClockwisePriority, role)).ToArray();
+            left[pair[0]] = false;
+            left[pair[1]] = true;
         }
         return left;
     }

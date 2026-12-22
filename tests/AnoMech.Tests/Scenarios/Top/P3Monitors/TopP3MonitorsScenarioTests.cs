@@ -21,6 +21,46 @@ namespace AnoMech.Tests;
 // A spread on someone already hit kills at its result, 20.71. A run pauses 5s after its first death.
 public class TopP3MonitorsScenarioTests
 {
+    // LPDU lines up R1 M1 MT H1 H2 OT M2 R2 from the north, so with M1, OT and R monitoring, R is M1,
+    // M1 is M2 and OT is M3, and MT H1 H2 M2 C are N1-N5. Omega's monitor firing west: M1 takes the
+    // NE waymark cleaving east onto N2 and N3 there, M2 the NW one cleaving north onto M1 and N1,
+    // M3 the SW one cleaving south onto N4 and N5, and Omega's takes M2 and M3.
+    [Test]
+    public void LpduLightPfMonitorsHitEveryoneOnce()
+    {
+        const int lpdu = 2;
+        var at = new Dictionary<PartyRole, Vector2>();
+        var run = ScenarioRun.Execute(typeof(TopP3MonitorsScenario), lpdu, seed: 1, new ScenarioRunOptions
+        {
+            PlayerRole = CasterDps,
+            StopAt = 27f,
+            Overrides = o =>
+            {
+                var overrides = (TopP3MonitorsStateOverrides)o;
+                Pin(overrides);
+                overrides.BossSide = MonitorCleave.Left;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(20f)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) at[role] = new Vector2(member.Position.X, member.Position.Z);
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(at[PhysRangedDps] is { X: > 5, Y: < -8 }, Is.True, $"R (M1) at {at[PhysRangedDps]} should be on the NE waymark");
+            Assert.That(at[MeleeDpsA] is { X: < -5, Y: < -5 }, Is.True, $"M1 (M2) at {at[MeleeDpsA]} should be on the NW waymark");
+            Assert.That(at[OffTank] is { X: < -5, Y: > 5 }, Is.True, $"OT (M3) at {at[OffTank]} should be on the SW waymark");
+            Assert.That(at[MainTank] is { X: > 0, Y: < -12 }, Is.True, $"MT (N1) at {at[MainTank]} should be north, east of Omega");
+            Assert.That(at[RegenHealer] is { X: > 9, Y: < 0 }, Is.True, $"RH (N2) at {at[RegenHealer]} should be east");
+            Assert.That(at[ShieldHealer] is { X: > 9, Y: > 0 }, Is.True, $"SH (N3) at {at[ShieldHealer]} should be east");
+            Assert.That(at[MeleeDpsB] is { X: > 2, Y: > 6 and < 14 }, Is.True, $"M2 (N4) at {at[MeleeDpsB]} should be south-east near Omega");
+            Assert.That(at[CasterDps] is { X: > 0, Y: > 14 }, Is.True, $"C (N5) at {at[CasterDps]} should be at the south wall");
+        });
+    }
+
     private static readonly Vector2 OutsideArena = new(0, 20.5f);
 
     private static void Pin(TopP3MonitorsStateOverrides o)

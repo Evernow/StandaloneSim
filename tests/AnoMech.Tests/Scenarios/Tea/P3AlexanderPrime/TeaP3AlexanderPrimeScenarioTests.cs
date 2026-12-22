@@ -813,6 +813,97 @@ public class TeaP3AlexanderPrimeScenarioTests
         Assert.That(run.Passed, run.ToString);
     }
 
+    private static readonly int Lpdu = new TeaP3AlexanderPrimeScenario().AiStrats
+        .Select((ai, index) => (ai, index))
+        .Single(s => s.ai.Group == "EU")
+        .index;
+
+    private static ScenarioRun RunLpdu(float stopAt, Action<ScenarioProbe> probe, bool alexanderPrimeNorth = false, int? sacramentSpot = null)
+        => ScenarioRun.Execute(typeof(TeaP3AlexanderPrimeScenario), Lpdu, Random.Shared.Next(), new ScenarioRunOptions
+        {
+            PlayerRole = PhysRangedDps,
+            StopAt = stopAt,
+            Overrides = o =>
+            {
+                var overrides = (TeaP3AlexanderPrimeStateOverrides)o;
+                Pin(overrides);
+                overrides.AlexanderPrimeNorth = alexanderPrimeNorth;
+                if (sacramentSpot is { } spot) overrides.SacramentSpot = spot;
+            },
+            Probe = probe,
+        });
+
+    private static float Bearing(Vector3 at) => (float.RadiansToDegrees(MathF.Atan2(at.X, -at.Z)) + 360f) % 360f;
+
+    private static float DegreesApart(float a, float b) => MathF.Abs(((a - b) % 360f + 540f) % 360f - 180f);
+
+    // LPDU's Inception: OT takes Brute Justice's first flame on the True Heart's side, MT the centre one.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LpduOffTankTakesTheFirstFlameAndMainTankTheSecond(bool alexanderPrimeNorth)
+    {
+        string? bruteJustice = null;
+        var ids = new Dictionary<PartyRole, string>();
+        var run = RunLpdu(66f, p =>
+        {
+            if (p.Time < 60f) return;
+            bruteJustice ??= State(p).Objects.BruteJustice?.EntityId.ToString("X8");
+            foreach (var role in PerRole.All) ids[role] = p.Member(role)!.EntityId.ToString("X8");
+        }, alexanderPrimeNorth);
+        Assert.That(run.Passed, run.ToString);
+        var flames = Rows().Where(r => r["actor"] == bruteJustice && r["kind"] == "ability" && r["id"] == ActionId.FlarethrowerP3.ToString()).ToList();
+        Assert.That(flames, Has.Count.EqualTo(3));
+        Assert.Multiple(() =>
+        {
+            Assert.That(flames[0]["targets"].Split(' '), Is.EquivalentTo(new[] { ids[OffTank] }), "the first flame");
+            Assert.That(flames[1]["targets"].Split(' '), Is.EquivalentTo(new[] { ids[MainTank] }), "the second flame");
+        });
+    }
+
+    // LPDU's split, looking at the True Heart: the tanks and Shared Sentence (M2) take the wing on its
+    // right, everyone else the wing on its left, and Sacrament's Plaints spare them all.
+    [TestCaseSource(nameof(SacramentSpots))]
+    public void LpduTanksAndSharedSentenceTakeTheWingRightOfTheHeart(int spot, bool alexanderPrimeNorth)
+    {
+        var sacrament = 22.5f + 45f * spot;
+        var bearings = new Dictionary<PartyRole, float>();
+        var run = RunLpdu(84f, p =>
+        {
+            if (!p.Crossed(80f)) return;
+            foreach (var role in PerRole.All) bearings[role] = Bearing(p.Member(role)!.Position);
+        }, alexanderPrimeNorth, spot);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Passed, run.ToString);
+            foreach (var role in PerRole.All)
+            {
+                var wing = role is MainTank or OffTank or MeleeDpsB ? sacrament + 90f : sacrament - 90f;
+                Assert.That(DegreesApart(bearings[role], wing), Is.LessThan(15f), $"{role} at {bearings[role]:F0} degrees, its wing {wing % 360f:F0}");
+            }
+        });
+    }
+
+    // LPDU's Alpha Swords: the shield healer takes the cut true north and the regen healer true south,
+    // whichever edge Alexander Prime takes.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LpduShieldHealerTakesTheNorthSwordAndTheRegenHealerTheSouth(bool alexanderPrimeNorth)
+    {
+        Vector2? regen = null, shield = null;
+        var run = RunLpdu(89f, p =>
+        {
+            if (!p.Crossed(86f)) return;
+            regen = Flat(p.Member(RegenHealer)!.Position);
+            shield = Flat(p.Member(ShieldHealer)!.Position);
+        }, alexanderPrimeNorth);
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Passed, run.ToString);
+            Assert.That(shield!.Value.Y, Is.LessThan(0f), "the shield healer");
+            Assert.That(regen!.Value.Y, Is.GreaterThan(0f), "the regen healer");
+        });
+    }
+
     // M1 still carries Severity's Physical Vulnerability Up and baits the jump out east instead of OT,
     // who has stepped back to the stack.
     [Test]

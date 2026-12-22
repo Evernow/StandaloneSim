@@ -29,7 +29,7 @@ public sealed class TopP3MonitorsScenario : IMultiplayerReplayable
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
     private readonly TopP3MonitorsSettingsWindow settingsWindow = new();
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP3MonitorsAi(automarkers: true), new TopP3MonitorsAi(automarkers: false)];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP3MonitorsAi(automarkers: true), new TopP3MonitorsAi(automarkers: false), new TopP3MonitorsAi(automarkers: false, lpdu: true)];
 
     // Omega's monitor can take the whole party, and each player's takes two more.
     private const int MaxSpreads = 8 + 3 * 2;

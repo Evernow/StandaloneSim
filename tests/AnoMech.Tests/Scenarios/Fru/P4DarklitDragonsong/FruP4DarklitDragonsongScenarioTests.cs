@@ -22,8 +22,10 @@ namespace AnoMech.Tests;
 //   57.77 Akh Morn: MT alone at (-9.1,0) takes the Usurper's, everyone else the Oracle's at the centre.
 public class FruP4DarklitDragonsongScenarioTests
 {
-    private static NegativeRun<FruP4DarklitDragonsongScenario> Darklit(PartyRole player, Action<FruP4DarklitDragonsongStateOverrides>? tweak = null)
-        => Negative<FruP4DarklitDragonsongScenario>(player)
+    private const int Lpdu = 3;
+
+    private static NegativeRun<FruP4DarklitDragonsongScenario> Darklit(PartyRole player, Action<FruP4DarklitDragonsongStateOverrides>? tweak = null, int strat = 0)
+        => Negative<FruP4DarklitDragonsongScenario>(player, strat)
             .Overrides<FruP4DarklitDragonsongStateOverrides>(o =>
             {
                 o.EastWing = true;
@@ -112,4 +114,11 @@ public class FruP4DarklitDragonsongScenarioTests
         => Darklit(MeleeDpsA)
             .TeleportAt(57.6f, to: new(-9.08f, 0.03f))
             .ShouldKill(ActionId.AkhMornUsurperHit, MeleeDpsA);
+
+    // LPDU 4-4: MT, H1, M1 and R1 share the Usurper's; one short, it lands as a tank buster on the rest.
+    [Test]
+    public void LightPartyOneShortOfAkhMornKillsItsNonTanks()
+        => Darklit(MeleeDpsA, strat: Lpdu)
+            .TeleportAt(57f, to: new(0, 12))
+            .ShouldKill(ActionId.AkhMornUsurperHit, RegenHealer, PhysRangedDps);
 }

@@ -18,7 +18,7 @@ public class FruP2LightRampantAiTests
 
     private static readonly int Conga = new FruP2LightRampantScenario().AiStrats
         .Select((ai, index) => (ai, index))
-        .Single(s => s.ai is FruP2LightRampantAi)
+        .First(s => s.ai is FruP2LightRampantAi)
         .index;
 
     [Test]

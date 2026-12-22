@@ -94,7 +94,7 @@ public class FruP2LightRampantChainTests
     }
 
     private static int StratIndex<T>() => new FruP2LightRampantScenario().AiStrats
-        .Select((ai, index) => (ai, index)).Single(s => s.ai is T).index;
+        .Select((ai, index) => (ai, index)).First(s => s.ai is T).index;
 
     private static void Mark(FruP2LightRampantStateOverrides o, PartyRole[] hammers, PartyRole startsBeside)
     {

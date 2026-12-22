@@ -9,9 +9,10 @@ using static AnoMech.Scenarios.Tea.TeaConstants;
 
 namespace AnoMech.Scenarios.Tea.I2TemporalStasis;
 
-public sealed class TeaI2TemporalStasisAi : IScenarioAi<TeaI2TemporalStasisState>
+public sealed class TeaI2TemporalStasisAi(bool lpdu = false) : IScenarioAi<TeaI2TemporalStasisState>
 {
-    public string Name => "NAUR";
+    public string Name => lpdu ? "LPDU" : "NAUR";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float RobotX = 6f;
     private const float NorthOfRobot = -1.4f;
@@ -55,9 +56,12 @@ public sealed class TeaI2TemporalStasisAi : IScenarioAi<TeaI2TemporalStasisState
             StasisDebuff.HouseArrest => new(RobotX, support ? NorthOfRobot : SouthOfRobot),
             StasisDebuff.None => new(-RobotX, support ? NorthOfRobot : SouthOfRobot),
             StasisDebuff.AggravatedAssault => new(bruteJusticeSide * WallX, support ? -0.5f : 0.5f),
-            _ => RestrainingOrderSpot(TakesWestRestrainingOrder(role) ? -1f : 1f, bruteJusticeSide),
+            _ => RestrainingOrderSpot(TakesWestRestrainingOrderByStrat(role) ? -1f : 1f, bruteJusticeSide),
         };
     }
+
+    private bool TakesWestRestrainingOrderByStrat(PartyRole role)
+        => lpdu ? role.IsDps() : TakesWestRestrainingOrder(role);
 
     private static Vector2 RestrainingOrderSpot(float side, float bruteJusticeSide)
         => side == bruteJusticeSide ? new(side * RestrainingWallX, 0f) : new(side * WaymarkX, 0f);

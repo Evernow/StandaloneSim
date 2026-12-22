@@ -21,6 +21,7 @@ public sealed class TopP5SigmaTuuflessAi : TopP5SigmaAi
     private static readonly int[] LineupPairs = [2, 0, 3, 1];
 
     public override string Name => "Tuufless (Elemental)";
+    public override string Group => "JP";
 
     private IReadOnlyList<PartyRole> omegaFGroup = [];
 

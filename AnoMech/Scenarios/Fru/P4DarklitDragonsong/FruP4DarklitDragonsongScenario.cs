@@ -23,7 +23,13 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
     public IPhase Phase => FruZone.P4;
     public bool SupportsMultiplayer => true;
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new FruP4DarklitDragonsongAi(playerBaitsSomberDance: false), new FruP4DarklitDragonsongAi(playerBaitsSomberDance: true), new FruP4DarklitDragonsongJpAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats =>
+    [
+        new FruP4DarklitDragonsongAi(playerBaitsSomberDance: false),
+        new FruP4DarklitDragonsongAi(playerBaitsSomberDance: true),
+        new FruP4DarklitDragonsongJpAi(),
+        new FruP4DarklitDragonsongAi(playerBaitsSomberDance: false, lpdu: true),
+    ];
 
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

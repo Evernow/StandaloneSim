@@ -6,6 +6,7 @@ namespace AnoMech.Scenarios.Top.P5Delta;
 public sealed class TopP5DeltaTuuflessAi : TopP5DeltaAi
 {
     public override string Name => "Tuufless (Elemental)";
+    public override string Group => "JP";
 
     private int SafeSideSlot => state.SwivelCannonSide.Mul > 0 ? 5 : 4;
 

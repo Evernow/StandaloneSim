@@ -20,7 +20,11 @@ public class UltimateSuppressionScenario : IMultiplayerReplayable
     public string Name => "Ultimate Suppression";
     public IPhase Phase => UwuZone.Ultima;
     public bool SupportsMultiplayer => true;
-    public IReadOnlyList<IScenarioAi> AiStrats => [new UltimateSuppressionAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats =>
+    [
+        new UltimateSuppressionAi(),
+        new UltimateSuppressionAi("LPDU", "EU"),
+    ];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
 

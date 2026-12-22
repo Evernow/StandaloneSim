@@ -7,9 +7,10 @@ using static AnoMech.Scenarios.Tea.TeaConstants;
 
 namespace AnoMech.Scenarios.Tea.I1LimitCut;
 
-public sealed class TeaI1LimitCutAi : IScenarioAi<TeaI1LimitCutState>
+public sealed class TeaI1LimitCutAi(bool lpdu = false) : IScenarioAi<TeaI1LimitCutState>
 {
-    public string Name => "1256";
+    public string Name => lpdu ? "LPDU" : "1256";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float EvenBehindCruiseChaser = 3f;
     private const float HitHold = 0.2f;

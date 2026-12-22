@@ -14,9 +14,10 @@ using static AnoMech.Scenarios.Tea.TeaConstants;
 
 namespace AnoMech.Scenarios.Tea.P4PerfectAlexander;
 
-public sealed class TeaP4PerfectAlexanderAi : IScenarioAi<TeaP4PerfectAlexanderState>
+public sealed class TeaP4PerfectAlexanderAi(bool lpdu = false) : IScenarioAi<TeaP4PerfectAlexanderState>
 {
-    public string Name => "NAUR";
+    public string Name => lpdu ? "LPDU" : "NAUR";
+    public string Group => lpdu ? "EU" : "NA";
 
     private enum Kind { Tank, Healer, Melee, Ranged }
 

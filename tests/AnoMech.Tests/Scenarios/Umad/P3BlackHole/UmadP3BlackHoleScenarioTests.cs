@@ -55,8 +55,10 @@ public class UmadP3BlackHoleScenarioTests
         o.ThunderSet2 = ThunderIIIAssignment.ShareMtFirst;
     }
 
-    private static NegativeRun<UmadP3BlackHoleScenario> BlackHole(PartyRole player)
-        => Negative<UmadP3BlackHoleScenario>(player)
+    private const int Lpdu = 2;
+
+    private static NegativeRun<UmadP3BlackHoleScenario> BlackHole(PartyRole player, int strat = 0)
+        => Negative<UmadP3BlackHoleScenario>(player, strat)
             .Overrides<UmadP3BlackHoleStateOverrides>(Pin);
 
     [TestCase(22f, 10f)]
@@ -196,6 +198,20 @@ public class UmadP3BlackHoleScenarioTests
             .TeleportAt(151.7f, to: new(0, 0))
             .MoveBotAt(151.7f, PhysRangedDps, to: new(0, 0))
             .ShouldKill(ActionId.UnmitigatedImpact, PerRole.All);
+
+    // LPDU pairs the towers by role: tanks and melees west, healers and ranged east.
+    [Test]
+    public void LpduOffTankOnTheEastTowerLeavesTheMainTankSolo()
+        => BlackHole(OffTank, Lpdu)
+            .TeleportAt(154.2f, to: new(10f, 1.5f))
+            .ShouldKill(ActionId.StompAMole, MainTank);
+
+    [Test]
+    public void LpduSecondMeleeOnTheEastTowerLeavesTheFirstSolo()
+        => BlackHole(MeleeDpsB, Lpdu)
+            .TeleportAt(151.7f, to: new(10f, 1.5f))
+            .TeleportAt(153.4f, to: new(0f, 0f))
+            .ShouldKill(ActionId.StompAMole, MeleeDpsA);
 
     [Test]
     public void StayingOnTowerThroughSwapDies()

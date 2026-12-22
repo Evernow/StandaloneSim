@@ -23,6 +23,72 @@ namespace AnoMech.Tests;
 //   49.55 stacks on R and SH, both east: SH crosses west and M1 east.
 public class TopP4BlueScreenScenarioTests
 {
+    private const int Lpdu = 1;
+
+    // LPDU lines up MT R RH M1 west and OT C SH M2 east, so M1 and C (second stacks) and R and SH
+    // (third) are one per side and nobody crosses.
+    [TestCase(Lpdu)]
+    public void LpduLinesPhysRangedUpWestAndSplitsByItsOwnSides(int strat)
+    {
+        var x = new Dictionary<(float, PartyRole), float>();
+        var run = ScenarioRun.Execute(typeof(TopP4BlueScreenScenario), strat, seed: 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 52f,
+            Overrides = o => Pin((TopP4BlueScreenStateOverrides)o),
+            Probe = p =>
+            {
+                foreach (var time in new[] { 20f, 39.2f, 49.4f })
+                    if (p.Crossed(time))
+                        foreach (var role in PerRole.All)
+                            if (p.Member(role) is { } member) x[(time, role)] = member.Position.X;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(x[(20f, PhysRangedDps)], Is.LessThan(-10f), "R lines up west");
+            Assert.That(x[(20f, CasterDps)], Is.GreaterThan(10f), "C lines up east");
+            foreach (var time in new[] { 39.2f, 49.4f })
+            {
+                foreach (var role in new[] { MainTank, PhysRangedDps, RegenHealer, MeleeDpsA })
+                    Assert.That(x[(time, role)], Is.LessThan(0f), $"{role} stacks west at {time}");
+                foreach (var role in new[] { OffTank, CasterDps, ShieldHealer, MeleeDpsB })
+                    Assert.That(x[(time, role)], Is.GreaterThan(0f), $"{role} stacks east at {time}");
+            }
+        });
+    }
+
+    // "Both on one side (flex)" has to put both stacks on one of LPDU's own sides, so two players cross.
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    [TestCase(5)]
+    [TestCase(6)]
+    public void LpduFlexSettingAlwaysMakesSomeoneCross(int seed)
+    {
+        var lineup = new Dictionary<PartyRole, bool>();
+        var crossed = 0;
+        var run = ScenarioRun.Execute(typeof(TopP4BlueScreenScenario), Lpdu, seed, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 30f,
+            Overrides = o => ((TopP4BlueScreenStateOverrides)o).FirstStacks = StackSplit.OneSide,
+            Probe = p =>
+            {
+                if (p.Crossed(20f))
+                    foreach (var role in PerRole.All)
+                        if (p.Member(role) is { } member) lineup[role] = member.Position.X < 0f;
+                if (p.Crossed(29.1f))
+                    foreach (var role in PerRole.All)
+                        if (p.Member(role) is { } member && (member.Position.X < 0f) != lineup[role]) crossed++;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.That(crossed, Is.EqualTo(2));
+    }
+
     private static readonly Vector2 OutsideArena = new(0, 20.5f);
     private const float BossHitboxRadius = 12.5f;
 

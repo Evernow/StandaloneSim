@@ -13,10 +13,10 @@ namespace AnoMech.Scenarios.Fru.P4CrystallizeTime;
 
 internal enum CrystallizeTimeAssignment { AeroWest, IceWest, Eruption, Ice, Darkness, Water, AeroEast, IceEast }
 
-public sealed class FruP4CrystallizeTimeAi : IScenarioAi<FruP4CrystallizeTimeState>
+public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : IScenarioAi<FruP4CrystallizeTimeState>
 {
-    public string Name => "NA priority / 7-1 Akh Morn (MT solo)";
-    public string Group => "NA";
+    public string Name => lightPartyAkhMorn ? "LPDU 4-4 Akh Morn (rest as NA)" : "NA priority / 7-1 Akh Morn (MT solo)";
+    public string Group => lightPartyAkhMorn ? "EU" : "NA";
 
     private const float RunSpeed = 6f;
     private const float ReferenceScale = 10f / 23.74f;
@@ -80,7 +80,7 @@ public sealed class FruP4CrystallizeTimeAi : IScenarioAi<FruP4CrystallizeTimeSta
         }, arriveBy: 40.5f));
         world.Events.Add(StopCleansingAt, () => MoveEveryBot(RewindSpot, arriveBy: 42.5f));
         world.Events.Add(45.9f, spreadSpots.Clear);
-        world.Events.Add(61.7f, () => MoveEveryBot(AkhMornSpot, arriveBy: 68.9f));
+        world.Events.Add(61.7f, () => MoveEveryBot(lightPartyAkhMorn ? LightPartyAkhMornSpot : AkhMornSpot, arriveBy: 68.9f));
     }
 
     public void Tick(FruP4CrystallizeTimeState stateParam, SimWorld worldParam, float delta)
@@ -227,6 +227,11 @@ public sealed class FruP4CrystallizeTimeAi : IScenarioAi<FruP4CrystallizeTimeSta
     }
 
     private static Vector3 AkhMornSpot(PartyRole role) => role == PartyRole.MainTank ? new Vector3(-9.3f, 0, 0) : Vector3.Zero;
+
+    private static Vector3 LightPartyAkhMornSpot(PartyRole role)
+        => role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps
+            ? new Vector3(-4.5f, 0, 0)
+            : new Vector3(4.5f, 0, 0);
 
     private static Vector3[] CreateSpreadCandidates()
     {

@@ -12,6 +12,7 @@ namespace AnoMech.Scenarios.Top.P5Sigma;
 public class TopP5SigmaAi : IScenarioAi<TopP5SigmaState>
 {
     public virtual string Name => "Standard";
+    public virtual string Group => "NA";
 
     protected TopP5SigmaState state = null!;
     protected RoleList markingsOrder = null!;

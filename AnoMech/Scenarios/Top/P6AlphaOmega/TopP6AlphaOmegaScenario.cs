@@ -37,7 +37,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
     private readonly TopP6AlphaOmegaSettingsWindow settingsWindow = new();
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP6AlphaOmegaAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP6AlphaOmegaAi(), new TopP6AlphaOmegaAi(lpdu: true)];
 
     public TopP6AlphaOmegaState? LastState { get; private set; }
 

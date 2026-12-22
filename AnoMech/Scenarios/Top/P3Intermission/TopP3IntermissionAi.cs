@@ -10,17 +10,24 @@ using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Top.P3Intermission;
 
-public sealed class TopP3IntermissionAi(bool automarkers) : IScenarioAi<TopP3IntermissionState>
+public sealed class TopP3IntermissionAi(bool automarkers, bool lpdu = false) : IScenarioAi<TopP3IntermissionState>
 {
-    public string Name => automarkers ? "NA (automarkers)" : "NA";
+    public string Name => lpdu ? "LPDU · RMTHHTMR, stacks north" : automarkers ? "NA (automarkers)" : "NA";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float MovePrompt = 0.3f;
 
-    private static readonly PartyRole[] Conga =
+    private static readonly PartyRole[] NaConga =
     [
         PartyRole.RegenHealer, PartyRole.CasterDps, PartyRole.MeleeDpsA, PartyRole.MainTank,
         PartyRole.OffTank, PartyRole.MeleeDpsB, PartyRole.PhysRangedDps, PartyRole.ShieldHealer,
     ];
+    private static readonly PartyRole[] LpduConga =
+    [
+        PartyRole.PhysRangedDps, PartyRole.MeleeDpsA, PartyRole.MainTank, PartyRole.RegenHealer,
+        PartyRole.ShieldHealer, PartyRole.OffTank, PartyRole.MeleeDpsB, PartyRole.CasterDps,
+    ];
+    private PartyRole[] Conga => lpdu ? LpduConga : NaConga;
     private const float CongaRow = 10.8f;
     private const float CongaGap = 2.6f;
     private const float DepartureSpread = 0.5f;
@@ -28,10 +35,16 @@ public sealed class TopP3IntermissionAi(bool automarkers) : IScenarioAi<TopP3Int
     private const float CrossingDeparture = 0.5f;
     private const float CrossingRadius = 8f;
     private const int CongaDepartureReaction = 0;
+    private const float LpduStacksStepForward = 10.5f;
+    private const float LpduUnmarkedFollowTheirStack = 10.8f;
     private const int ClockDepartureReaction = 1;
 
-    private static readonly float[] SpreadHomes = [270f, 330f, 30f, 90f];
-    private static readonly float[] PairHomes = [204f, 156f];
+    private static readonly float[] NaSpreadHomes = [270f, 330f, 30f, 90f];
+    private static readonly float[] NaPairHomes = [204f, 156f];
+    private static readonly float[] LpduSpreadHomes = [270f, 214f, 146f, 90f];
+    private static readonly float[] LpduPairHomes = [330f, 30f];
+    private float[] SpreadHomes => lpdu ? LpduSpreadHomes : NaSpreadHomes;
+    private float[] PairHomes => lpdu ? LpduPairHomes : NaPairHomes;
 
     private const float Wall = 19f;
     private const float UnderTheOuterRing = 15.4f;
@@ -79,6 +92,8 @@ public sealed class TopP3IntermissionAi(bool automarkers) : IScenarioAi<TopP3Int
 
     private float LeaveTheConga(Plan plan)
     {
+        if (lpdu && state.Stacks.Contains(plan.Role)) return LpduStacksStepForward;
+        if (lpdu && state.Unmarked.Contains(plan.Role)) return LpduUnmarkedFollowTheirStack;
         var debuffDeparture = state.Spreads.Contains(plan.Role) ? 10.5f : state.Stacks.Contains(plan.Role) ? 11.1f : 12.9f;
         var crossesTheMiddle = ClosestToCentre(planned[plan.Role], Compass.Point(Wall, plan.Home)) < CrossingRadius;
         return debuffDeparture + (crossesTheMiddle ? CrossingDeparture : UnhurriedDeparture);

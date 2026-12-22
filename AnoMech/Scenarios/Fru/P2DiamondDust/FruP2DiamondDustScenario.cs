@@ -20,7 +20,7 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
     public IPhase Phase => FruZone.P2;
     public bool SupportsMultiplayer => true;
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new FruP2DiamondDustAi(), new FruP2DiamondDustJpAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new FruP2DiamondDustAi(), new FruP2DiamondDustJpAi(), new FruP2DiamondDustAi(lpdu: true)];
 
     public static float HolyAt(int wave) => 31.7f + wave * (4.7f / 3f);
     public const int HolyWaves = 4;

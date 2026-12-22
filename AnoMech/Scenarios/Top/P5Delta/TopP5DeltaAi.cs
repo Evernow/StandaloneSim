@@ -12,6 +12,7 @@ namespace AnoMech.Scenarios.Top.P5Delta;
 public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
 {
     public virtual string Name => "Standard";
+    public virtual string Group => "NA";
 
     protected TopP5DeltaState state = null!;
 

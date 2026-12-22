@@ -23,7 +23,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
     // The Stun holds everyone.
     public bool MirrorsHostStatuses => true;
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new FruP3UltimateRelativityAi(), new FruP3UltimateRelativityJpAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new FruP3UltimateRelativityAi(), new FruP3UltimateRelativityJpAi(), new FruP3UltimateRelativityAi(lpdu: true)];
 
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

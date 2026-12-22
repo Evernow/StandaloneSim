@@ -10,9 +10,10 @@ using static AnoMech.Core.Game.Party.PartyRole;
 
 namespace AnoMech.Scenarios.Tea.P1LivingLiquid;
 
-public sealed class TeaP1LivingLiquidAi : IScenarioAi<TeaP1LivingLiquidState>
+public sealed class TeaP1LivingLiquidAi(bool lpdu = false) : IScenarioAi<TeaP1LivingLiquidState>
 {
-    public string Name => "Living Liquid APT";
+    public string Name => lpdu ? "LPDU" : "Living Liquid APT";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float TornadoBaitDistance = 8.8f;
     private const float TornadoArcDistance = 9.1f;

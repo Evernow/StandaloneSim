@@ -52,8 +52,10 @@ public class UmadP1TeleTrouncingScenarioTests
         o.ThunderRealOffset = 0;
     }
 
-    private static NegativeRun<UmadP1TeleTrouncingScenario> TeleTrouncing(PartyRole player, Action<UmadP1TeleTrouncingStateOverrides>? tweak = null)
-        => Negative<UmadP1TeleTrouncingScenario>(player)
+    private const int Lpdu = 1;
+
+    private static NegativeRun<UmadP1TeleTrouncingScenario> TeleTrouncing(PartyRole player, Action<UmadP1TeleTrouncingStateOverrides>? tweak = null, int strat = 0)
+        => Negative<UmadP1TeleTrouncingScenario>(player, strat)
             .Overrides<UmadP1TeleTrouncingStateOverrides>(o =>
             {
                 Pin(o);
@@ -170,6 +172,14 @@ public class UmadP1TeleTrouncingScenarioTests
             })
             .TeleportAt(41.6f, to: new(-3, 13))
             .ShouldKill(ActionId.FlagrantFireStack, MainTank, RegenHealer, ShieldHealer);
+
+    // LPDU stacks DPS north of the boss and supports south: a DPS in the supports' stack leaves
+    // the DPS one short.
+    [Test]
+    public void LpduDpsInTheSupportsStackLeavesTheirOwnShort()
+        => TeleTrouncing(MeleeDpsB, o => o.FireIsStack = true, strat: Lpdu)
+            .TeleportAt(41.6f, to: new(0, 6), facing: FacingSouth)
+            .ShouldKill(ActionId.FlagrantFireStack, MeleeDpsA, PhysRangedDps, CasterDps);
 
     [Test]
     public void DiesWalkingOffArena()

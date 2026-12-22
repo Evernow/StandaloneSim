@@ -25,7 +25,7 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public float BgmSecondsAtStart => 142.91f;
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP3IntermissionAi(automarkers: true), new TopP3IntermissionAi(automarkers: false)];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP3IntermissionAi(automarkers: true), new TopP3IntermissionAi(automarkers: false), new TopP3IntermissionAi(automarkers: false, lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();

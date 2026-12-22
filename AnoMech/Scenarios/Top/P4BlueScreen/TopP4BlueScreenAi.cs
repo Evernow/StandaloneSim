@@ -11,9 +11,11 @@ using AnoMech.Core.UserActions;
 
 namespace AnoMech.Scenarios.Top.P4BlueScreen;
 
-public sealed class TopP4BlueScreenAi : IScenarioAi<TopP4BlueScreenState>
+public sealed class TopP4BlueScreenAi(bool lpdu = false) : IScenarioAi<TopP4BlueScreenState>
 {
-    public string Name => "NAUR";
+    public string Name => lpdu ? "LPDU · TRHM MHRT, R1 west" : "NAUR";
+    public string Group => lpdu ? "EU" : "NA";
+    public bool PhysRangedWest => lpdu;
 
     private const float MovePrompt = 0.3f;
     private const float Jitter = 0.15f;
@@ -106,7 +108,7 @@ public sealed class TopP4BlueScreenAi : IScenarioAi<TopP4BlueScreenState>
     private void ClumpSouthForBlueScreen(float time)
     {
         foreach (var role in PerRole.All)
-            Go(time, role, () => BlueScreenSpots[role]);
+            Go(time, role, () => BlueScreenSpots[RangedSidesSwapped(role)]);
     }
 
     private void MeleeLimitBreakAt(float time, LimitBreakTiming timing)
@@ -144,7 +146,14 @@ public sealed class TopP4BlueScreenAi : IScenarioAi<TopP4BlueScreenState>
         _ => NotMelee,
     };
 
-    private static Vector2 LineupSpot(PartyRole role) => LineupSpots[role];
+    private Vector2 LineupSpot(PartyRole role) => LineupSpots[RangedSidesSwapped(role)];
+
+    private PartyRole RangedSidesSwapped(PartyRole role) => !PhysRangedWest ? role : role switch
+    {
+        PartyRole.CasterDps => PartyRole.PhysRangedDps,
+        PartyRole.PhysRangedDps => PartyRole.CasterDps,
+        _ => role,
+    };
 
     private Vector2 StackSpot(int set, PartyRole role)
         => StackCentre(set, role) + Compass.Point(StackHuddle, Array.IndexOf(PerRole.All, role) * 45f);
@@ -154,13 +163,15 @@ public sealed class TopP4BlueScreenAi : IScenarioAi<TopP4BlueScreenState>
     private bool StacksWest(int set, PartyRole role)
     {
         var targets = state.StackTargets[set];
-        var westTargets = targets.Count(TopP4BlueScreenState.IsWest);
-        if (westTargets == 1) return TopP4BlueScreenState.IsWest(role);
+        var westTargets = targets.Count(IsWest);
+        if (westTargets == 1) return IsWest(role);
         var crossing = targets.MaxBy(LineupRow);
         if (role == crossing) return westTargets == 0;
         if (role == (westTargets == 2 ? PartyRole.MeleeDpsB : PartyRole.MeleeDpsA)) return westTargets == 2;
-        return TopP4BlueScreenState.IsWest(role);
+        return IsWest(role);
     }
+
+    private bool IsWest(PartyRole role) => TopP4BlueScreenState.IsWest(role, PhysRangedWest);
 
     private static int LineupRow(PartyRole role) => role switch
     {

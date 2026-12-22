@@ -412,6 +412,44 @@ public class TeaI2TemporalStasisScenarioTests
         });
     }
 
+    // LPDU: the DPS of the Restraining Order pair takes the west end, the support the east, wherever
+    // they gathered. MT gathers west of M2, so NAUR would send MT west.
+    [Test]
+    public void LpduDpsTakesTheWestRestrainingOrder()
+    {
+        const int lpdu = 1;
+        Vector2? mainTank = null, secondMelee = null;
+        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), lpdu, 1, new ScenarioRunOptions
+        {
+            PlayerRole = RegenHealer,
+            Overrides = o =>
+            {
+                var pins = (TeaI2TemporalStasisStateOverrides)o;
+                pins.BruteJusticeEast = true;
+                foreach (var (role, debuff) in new[]
+                         {
+                             (MainTank, StasisDebuff.RestrainingOrder), (OffTank, StasisDebuff.HouseArrest),
+                             (RegenHealer, StasisDebuff.None), (ShieldHealer, StasisDebuff.AggravatedAssault),
+                             (MeleeDpsA, StasisDebuff.HouseArrest), (MeleeDpsB, StasisDebuff.RestrainingOrder),
+                             (PhysRangedDps, StasisDebuff.None), (CasterDps, StasisDebuff.AggravatedAssault),
+                         })
+                    pins.Debuff[role] = debuff;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(16.6f)) return;
+                if (p.Member(MainTank) is { } mt) mainTank = new Vector2(mt.Position.X, mt.Position.Z);
+                if (p.Member(MeleeDpsB) is { } m2) secondMelee = new Vector2(m2.Position.X, m2.Position.Z);
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(secondMelee!.Value.X, Is.LessThan(-10f), "M2 holds the west end");
+            Assert.That(mainTank!.Value.X, Is.GreaterThan(15f), "MT holds the east end at Brute Justice's wall");
+        });
+    }
+
     [Test]
     public void ReplayStateRejectsBadRolls()
     {

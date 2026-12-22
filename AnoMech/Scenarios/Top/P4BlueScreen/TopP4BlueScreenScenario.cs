@@ -24,7 +24,7 @@ public sealed class TopP4BlueScreenScenario : IMultiplayerReplayable
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public float BgmSecondsAtStart => 169.16f;
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP4BlueScreenAi()];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP4BlueScreenAi(), new TopP4BlueScreenAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
 
@@ -46,7 +46,8 @@ public sealed class TopP4BlueScreenScenario : IMultiplayerReplayable
     {
         world = worldParam;
         party = world.Party;
-        state = new TopP4BlueScreenState(world.Rng, settingsWindow.Overrides);
+        var physRangedWest = selectedAi is { } strat && strat < AiStrats.Count && AiStrats[strat] is TopP4BlueScreenAi { PhysRangedWest: true };
+        state = new TopP4BlueScreenState(world.Rng, settingsWindow.Overrides, physRangedWest);
         LastState = state;
         lastBroadcastStackTargets = state.StackTargets.Select(set => set.ToArray()).ToArray();
         helpers = null;

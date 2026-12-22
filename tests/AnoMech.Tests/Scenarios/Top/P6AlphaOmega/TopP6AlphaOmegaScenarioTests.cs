@@ -1,4 +1,5 @@
 using System.Numerics;
+using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
@@ -23,6 +24,49 @@ namespace AnoMech.Tests;
 //   124.04 Wild Charge on MT: the second invuln (MT) lined up at (0,5.4), OT at (0,7), the rest from (0,9.3) to (0,11.2).
 public class TopP6AlphaOmegaScenarioTests
 {
+    // LPDU: Wave Cannon 1 proteans on the clock MT N, C NE, OT E, M2 SE, SH S, M1 SW, RH W, R NW;
+    // Cosmo Arrow 2 dodged in the same spots, R with MT, C with OT, M2 with SH, M1 with RH; meteors
+    // as Wave Cannon 1 with MT and R, and SH and OT, swapped.
+    private static readonly Dictionary<PartyRole, float> LpduWaveCannonClock = new()
+    {
+        [MainTank] = 0f, [CasterDps] = 45f, [OffTank] = 90f, [MeleeDpsB] = 135f,
+        [ShieldHealer] = 180f, [MeleeDpsA] = 225f, [RegenHealer] = 270f, [PhysRangedDps] = 315f,
+    };
+    private static readonly Dictionary<PartyRole, float> LpduMeteorClock = new()
+    {
+        [PhysRangedDps] = 0f, [CasterDps] = 45f, [ShieldHealer] = 90f, [MeleeDpsB] = 135f,
+        [OffTank] = 180f, [MeleeDpsA] = 225f, [RegenHealer] = 270f, [MainTank] = 315f,
+    };
+
+    [TestCase(P6Practice.WaveCannonOne, 81.8f)]
+    [TestCase(P6Practice.CosmoArrowTwo, 115.6f)]
+    [TestCase(P6Practice.CosmoMeteor, 182.7f)]
+    public void LpduSpreadsTakeTheirOwnClockSpots(P6Practice practice, float spread)
+    {
+        const int lpdu = 1;
+        var bearing = new Dictionary<PartyRole, float>();
+        var run = ScenarioRun.Execute(typeof(TopP6AlphaOmegaScenario), lpdu, 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = spread + 2f,
+            Overrides = o => ((TopP6AlphaOmegaStateOverrides)o).Practice = practice,
+            Probe = p =>
+            {
+                if (!p.Crossed(spread)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member)
+                        bearing[role] = (Compass.Bearing(new Vector2(member.Position.X, member.Position.Z)) + 360f) % 360f;
+            },
+        });
+        var clock = practice == P6Practice.CosmoMeteor ? LpduMeteorClock : LpduWaveCannonClock;
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var (role, expected) in clock)
+                Assert.That(MathF.Abs(Compass.Turn(bearing[role], expected)), Is.LessThan(25f), $"{role} at bearing {bearing[role]:F0}, expected {expected}");
+        });
+    }
+
     private const float WildChargeLinedUp = 123.74f;
 
     private static NegativeRun<TopP6AlphaOmegaScenario> WaveCannon2(PartyRole player, Action<TopP6AlphaOmegaStateOverrides>? tweak = null)

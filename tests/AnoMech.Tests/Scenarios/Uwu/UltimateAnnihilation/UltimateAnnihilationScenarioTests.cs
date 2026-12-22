@@ -26,8 +26,11 @@ namespace AnoMech.Tests;
 //  42.01  Feather Rain targets, party stacked at (-6.5, -7.5); lands 44.22. Tank Purge 42.43.
 public class UltimateAnnihilationScenarioTests
 {
-    private static NegativeRun<UltimateAnnihilationScenario> Annihilation(PartyRole player, Action<UltimateAnnihilationStateOverrides>? tweak = null)
-        => Negative<UltimateAnnihilationScenario>(player)
+    private const int Naur = 0;
+    private const int Lpdu = 1;
+
+    private static NegativeRun<UltimateAnnihilationScenario> Annihilation(PartyRole player, Action<UltimateAnnihilationStateOverrides>? tweak = null, int strat = Naur)
+        => Negative<UltimateAnnihilationScenario>(player, strat)
             .Overrides<UltimateAnnihilationStateOverrides>(o =>
             {
                 o.IfritCorner = IfritCorner.SouthEast;
@@ -119,6 +122,26 @@ public class UltimateAnnihilationScenarioTests
         => Annihilation(OffTank)
             .TeleportAt(at, to: new(8, -8))
             .ShouldFail();
+
+    // LPDU sends M1 into the first two orbs with both tanks. Stopped before the next orb, so the
+    // failure is this one's.
+    [TestCase(Lpdu, 20.7f, -6.5f, -12.5f)]
+    [TestCase(Lpdu, 26.7f, -0.8f, -17.5f)]
+    public void OrbWithoutItsMeleeSoakerFails(int strat, float at, float x, float z)
+    {
+        var run = AnnihilationUntil(strat, MeleeDpsA, new Takeover(at, new Vector2(x, z)), stopAt: at + 3f);
+        Assert.That(run.MechanicFailures, Is.Not.Empty, run.ToString);
+    }
+
+    private static ScenarioRun AnnihilationUntil(int strat, PartyRole player, Takeover takeover, float stopAt, int seed = 1)
+        => ScenarioRun.Execute(typeof(UltimateAnnihilationScenario), strat, seed, new ScenarioRunOptions
+        {
+            PlayerRole = player,
+            Overrides = o => ((UltimateAnnihilationStateOverrides)o).IfritCorner = IfritCorner.SouthEast,
+            Takeovers = [takeover],
+            StopAt = stopAt,
+            WriteArtifactsOnFailure = false,
+        });
 
     [Test]
     public void PoppingTheLastOrbLateDiesToTankPurge()

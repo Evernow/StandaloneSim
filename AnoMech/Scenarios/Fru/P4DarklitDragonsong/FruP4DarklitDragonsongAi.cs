@@ -9,15 +9,18 @@ using static AnoMech.Scenarios.Fru.P4DarklitDragonsong.FruP4DarklitDragonsongSta
 
 namespace AnoMech.Scenarios.Fru.P4DarklitDragonsong;
 
-public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance) : IScenarioAi<FruP4DarklitDragonsongState>
+public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool lpdu = false) : IScenarioAi<FruP4DarklitDragonsongState>
 {
-    public string Name => playerBaitsSomberDance ? "NA · you take Somber Dance" : "NA";
-    public string Group => "NA";
+    public string Name => lpdu ? "LPDU" : playerBaitsSomberDance ? "NA · you take Somber Dance" : "NA";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float S = 1f / 2.358f;
 
+    private static readonly PartyRole[] LpduFreeDpsNorthFirst = [PartyRole.CasterDps, PartyRole.PhysRangedDps, PartyRole.MeleeDpsB, PartyRole.MeleeDpsA];
+
     private FruP4DarklitDragonsongState state = null!;
     private SimWorld world = null!;
+    private PartyRole[] lineupOrder = [];
     private PartyRole[] swapped = [];
     private PartyRole somberTank;
     private bool baitEast;
@@ -27,13 +30,14 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance) : ISce
     {
         state = stateParam;
         world = worldParam;
+        lineupOrder = lpdu ? LpduLineupOrder() : state.LineupOrder.ToArray();
         swapped = SwapFreeWaterToItsGroup();
         somberTank = state.SomberTank ??= ChooseSomberTank();
         var ai = new AiManager(world);
         ai.Move(2f, () => ByRole(Middle), arrivalTime: 6.6f);
         ai.Move(6.65f, () => ByRole(OpeningSpread), arrivalTime: 8.8f);
-        ai.Move(14.5f, () => ByRole(Lineup), arrivalTime: 24.2f);
-        ai.Move(24.2f, () => ByRole(role => Bowtie(role, state.LineupOrder.ToArray())), arrivalTime: 28.2f);
+        ai.Move(14.5f, () => ByRole(lpdu ? LpduLineup : Lineup), arrivalTime: 24.2f);
+        ai.Move(24.2f, () => ByRole(role => Bowtie(role, lineupOrder)), arrivalTime: 28.2f);
         ai.Move(28.2f, () => ByRole(role => Bowtie(role, swapped)), arrivalTime: TowersAt);
         ai.Move(33.1f, () => ByRole(SpiritTakerSpread), arrivalTime: 35.6f);
         ai.Move(35.65f, () => ByRole(WaterStack), arrivalTime: 40f);
@@ -42,14 +46,23 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance) : ISce
         ai.Move(42.4f, () => ByRole(role => role == somberTank ? null : DanceParty(role)), arrivalTime: 43.8f);
         world.Events.Add(43.8f, ExpectTheOracleToJumpShortOfTheFarthest);
         ai.Move(45f, () => ByRole(role => role == somberTank ? JustPastOracleFromCenter() : null), jitter: 0f, arrivalTime: 47f);
-        ai.Move(50.15f, () => ByRole(AkhMorn), arrivalTime: 57.7f);
+        ai.Move(50.15f, () => ByRole(lpdu ? LightPartyAkhMorn : AkhMorn), arrivalTime: 57.7f);
+    }
+
+    private PartyRole[] LpduLineupOrder()
+    {
+        var order = state.LineupOrder.ToArray();
+        var free = order[4..];
+        var dps = LpduFreeDpsNorthFirst.Where(free.Contains).ToArray();
+        return [.. order[..4], free.Single(role => !role.IsTank() && !role.IsDps()), dps[0], dps[1], free.Single(role => role.IsTank())];
     }
 
     private PartyRole[] SwapFreeWaterToItsGroup()
     {
-        var after = state.LineupOrder.ToArray();
-        if ((state.TetherWaterIndex < 2) == (state.FreeWaterIndex < 2))
-            (after[4 + state.FreeWaterIndex], after[4 + 3 - state.FreeWaterIndex]) = (after[4 + 3 - state.FreeWaterIndex], after[4 + state.FreeWaterIndex]);
+        var after = lineupOrder.ToArray();
+        var freeWater = Array.IndexOf(after, state.LineupOrder[4 + state.FreeWaterIndex]) - 4;
+        if ((state.TetherWaterIndex < 2) == (freeWater < 2))
+            (after[4 + freeWater], after[4 + 3 - freeWater]) = (after[4 + 3 - freeWater], after[4 + freeWater]);
         return after;
     }
 
@@ -117,6 +130,18 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance) : ISce
         _ => FromSim(-25.5f, -5),
     };
 
+    private static Vector3? LpduLineup(PartyRole role) => role switch
+    {
+        PartyRole.RegenHealer => new Vector3(-1.5f, 0, -3f),
+        PartyRole.ShieldHealer => new Vector3(1.5f, 0, -3f),
+        PartyRole.MainTank => new Vector3(-7.8f, 0, 2.2f),
+        PartyRole.OffTank => new Vector3(-7.8f, 0, 4f),
+        PartyRole.MeleeDpsA => new Vector3(-2.3f, 0, 13f),
+        PartyRole.MeleeDpsB => new Vector3(4.2f, 0, 11.8f),
+        PartyRole.PhysRangedDps => new Vector3(8f, 0, 8.1f),
+        _ => new Vector3(9.3f, 0, 2.8f),
+    };
+
     private static Vector3? Bowtie(PartyRole role, PartyRole[] order)
     {
         var index = Array.IndexOf(order, role);
@@ -127,6 +152,7 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance) : ISce
     {
         var index = Index(role);
         if (index < 4) return Quadrant(index, 19, 17.2f);
+        if (lpdu) return FromSim(0, index switch { 4 => -38, 7 => -19, 5 => 0, _ => 19 });
         var west = index is 4 or 7;
         return FromSim(0, west ? ((int)role < 4 ? -38 : -19) : ((int)role < 4 ? 19 : 0));
     }
@@ -137,6 +163,11 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance) : ISce
     private Vector3? DanceParty(PartyRole role) => FromSim(North(role) ? 15 : -15, 0) + Middle(role)!.Value * 0.3f;
 
     private static Vector3? AkhMorn(PartyRole role) => role == PartyRole.MainTank ? new Vector3(-9.3f, 0, 0) : Vector3.Zero;
+
+    private static Vector3? LightPartyAkhMorn(PartyRole role)
+        => role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps
+            ? new Vector3(-4.5f, 0, 0)
+            : new Vector3(4.5f, 0, 0);
 
     private static IAiMove ByRole(Func<PartyRole, Vector3?> at)
         => AiMove.Create(Enum.GetValues<PartyRole>().Select(role => at(role) is { } p ? new Vector2(p.X, p.Z) : (Vector2?)null).ToArray()).NaturalOrder();

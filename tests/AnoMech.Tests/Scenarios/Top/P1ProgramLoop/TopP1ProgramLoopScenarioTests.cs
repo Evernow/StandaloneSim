@@ -108,6 +108,42 @@ public class TopP1ProgramLoopScenarioTests
             .TeleportAt(28.7f, to: new(8, 16))
             .ShouldKill(ActionId.BlasterAoe, MeleeDpsA, RegenHealer);
 
+    // LPDU: the higher of each pair in M1 M2 MT OT R1 R2 H1 H2 soaks the first tower clockwise from
+    // north and holds the first free cardinal clockwise, so MT, RH and M1 take the other side.
+    [Test]
+    public void LpduHigherPrioritySoaksAndHoldsClockwiseFromNorth()
+    {
+        const int lpdu = 2;
+        float[] looks = [28.4f, 28.5f, 37.4f, 46.4f];
+        var at = new Dictionary<(PartyRole, float), Vector2>();
+        var run = ScenarioRun.Execute(typeof(TopP1ProgramLoopScenario), lpdu, 1, new ScenarioRunOptions
+        {
+            PlayerRole = OffTank,
+            Overrides = o => Pin((TopP1ProgramLoopStateOverrides)o),
+            Probe = p =>
+            {
+                foreach (var look in looks)
+                    if (p.Crossed(look))
+                        foreach (var role in PerRole.All)
+                            if (p.Member(role) is { } member)
+                                at[(role, look)] = new Vector2(member.Position.X, member.Position.Z);
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Near(at[(MainTank, 28.4f)], new(3, -12), "MT soaks the north tower");
+            Near(at[(OffTank, 28.4f)], new(-3, 12), "OT soaks the south tower");
+            Near(at[(MeleeDpsA, 28.5f)], new(15, 0), "M1 holds east");
+            Near(at[(MeleeDpsB, 28.5f)], new(-15, 0), "M2 holds west");
+            Near(at[(RegenHealer, 37.4f)], new(12, -3), "RH soaks the east tower");
+            Near(at[(MeleeDpsA, 46.4f)], new(12, 3), "M1 soaks the east tower");
+        });
+    }
+
+    private static void Near(Vector2 actual, Vector2 expected, string what)
+        => Assert.That(Vector2.Distance(actual, expected), Is.LessThan(3f), $"{what}: at ({actual.X:F1}, {actual.Y:F1})");
+
     // M1's tether goes to R, the first in the pass order, waiting beside OT's tower: its Blaster
     // fires there, through OT soaking and SH waiting, not on M1's corpse.
     [Test]
