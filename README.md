@@ -17,7 +17,7 @@ Shouldn't matter where you put it. Every time it launches it checks for a newer 
 
 - Dancing Mad, FRU, TOP, DSR, TEA and UWU, plus the UCoB exaflares and the final boss of Another Sil'dihn Subterrane. It's split by mechanic, so you can do just Black Hole over and over without playing through everything before it.
 - Most strats for most of those fights in NA and EU, and some of the JP ones. You pick your region and strat, and the bots follow it. Every mechanic and strat is listed [here](MECHANICS.md).
-- Multiplayer for up to 8 people. One person hosts and gets a code, everyone else types it in, and bots take any spot that's left. Everyone has to be on the same version. You can see each other's emotes and markers, and there's a chat. There's a server in the US and one in Germany, or you can run your own.
+- Multiplayer for up to 8 people. One person hosts and gets a code, everyone else types it in, and bots take any spot that's left. Everyone has to be on the same version. You can see each other's emotes and markers, and there's a chat. There's a server in the US and one in Germany, or [you can run your own](https://github.com/Evernow/StandaloneSim/blob/main/AnoMech.Relay.Host/README.md).
 - Your gearsets, hotbars, keybinds and HUD, same as your normal game. Controllers work too.
 - Your job's combos, gauges and procs. This should work for every job except BLU and BST, but it's still pretty new. Some tankbusters will also kill you if you don't use mits.
 - Mechanics are random like in the real fight, but for most of them you can pick what you get, for example a specific debuff or number.
