@@ -18,6 +18,11 @@ public interface IScenarioAi
     // picker to bucket strats under region buttons; must match one of the scenario's
     // IScenario.StratGroups. Null = ungrouped (scenario shows no region row).
     string? Group => null;
+
+    // Optional name of the zone waymark preset this strat's party lays down (one of the zone's
+    // WaymarkPresets). A run of the strat places it in place of the player's own pick. Null = the
+    // player's pick.
+    string? Waymarks => null;
 }
 
 public interface IScenarioAi<TState> : IScenarioAi

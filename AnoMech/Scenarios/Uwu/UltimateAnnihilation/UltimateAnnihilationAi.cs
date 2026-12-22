@@ -10,16 +10,18 @@ namespace AnoMech.Scenarios.Uwu.UltimateAnnihilation;
 
 public class UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks soaks) : IScenarioAi<UltimateAnnihilationState>, IUltimateAnnihilationOrbSoaks
 {
-    public sealed record OrbSoaks(string Name, string Group, PartyRole[][] Soakers)
+    public sealed record OrbSoaks(string Name, string Group, PartyRole[][] Soakers, string? Waymarks = null)
     {
         public static readonly OrbSoaks Naur = new("NAUR", "NA",
             [[PartyRole.MainTank, PartyRole.OffTank], [PartyRole.MainTank, PartyRole.OffTank], [PartyRole.MainTank], [PartyRole.MainTank]]);
         public static readonly OrbSoaks Lpdu = new("LPDU · 3-3-1-1 orbs", "EU",
-            [[PartyRole.MainTank, PartyRole.OffTank, PartyRole.MeleeDpsA], [PartyRole.MainTank, PartyRole.OffTank, PartyRole.MeleeDpsA], [PartyRole.MainTank], [PartyRole.MainTank]]);
+            [[PartyRole.MainTank, PartyRole.OffTank, PartyRole.MeleeDpsA], [PartyRole.MainTank, PartyRole.OffTank, PartyRole.MeleeDpsA], [PartyRole.MainTank], [PartyRole.MainTank]],
+            UwuConstants.LpduWaymarks.Name);
     }
 
     public string Name => soaks.Name;
     public string Group => soaks.Group;
+    public string? Waymarks => soaks.Waymarks;
 
     public IReadOnlyList<int> SoakersPerOrb => soaks.Soakers.Select(orb => orb.Length).ToArray();
 

@@ -22,6 +22,19 @@ public class UwuConstants
         new(WaymarkSlot.Four, new Vector3(-13, 0, -13)),
     ];
 
+    // LPDU's posted "LPDU v2.0" preset: 1 north, 2 north-west, 3 south-east, 4 centre.
+    public static WaymarkLayout LpduWaymarks { get; } = new("LPDU v2.0",
+    [
+        new(WaymarkSlot.A, new Vector3(-0.125f, 0, -7f)),
+        new(WaymarkSlot.B, new Vector3(6.875f, 0, 0)),
+        new(WaymarkSlot.C, new Vector3(-0.125f, 0, 7f)),
+        new(WaymarkSlot.D, new Vector3(-7.125f, 0, 0)),
+        new(WaymarkSlot.One, new Vector3(-0.125f, 0, -18f)),
+        new(WaymarkSlot.Two, new Vector3(-13.125f, 0, -13f)),
+        new(WaymarkSlot.Three, new Vector3(7.817f, 0, 6.197f)),
+        new(WaymarkSlot.Four, new Vector3(-0.125f, 0, 0)),
+    ]);
+
     public static IReadOnlyList<Waymark> StandardWaymarks =>
     [
         new(WaymarkSlot.A, new Vector3(0, 0, -6.7f)),

@@ -8,10 +8,11 @@ using static AnoMech.Scenarios.Uwu.UwuConstants;
 
 namespace AnoMech.Scenarios.Uwu.UltimateSuppression;
 
-public class UltimateSuppressionAi(string name = "NAUR", string group = "NA") : IScenarioAi<UltimateSuppressionState>
+public class UltimateSuppressionAi(string name = "NAUR", string group = "NA", string? waymarks = null) : IScenarioAi<UltimateSuppressionState>
 {
     public string Name => name;
     public string Group => group;
+    public string? Waymarks => waymarks;
 
     private static readonly Placement West = new(new(-18.5f, 0, 0), Geometry.LookAtCenterRotation[DirectionEnum.W]);
     private UltimateSuppressionState state = null!;

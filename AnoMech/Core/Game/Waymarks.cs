@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using AnoMech.Core.Game.Ai;
 
 namespace AnoMech.Core.Game;
 
@@ -18,6 +19,19 @@ public sealed record WaymarkLayout(string Name, IReadOnlyList<Waymark> Markers);
 
 public static class WaymarkPresets
 {
+    // The preset index a run places: the strat's own preset when it names one of `presets`,
+    // otherwise the player's pick.
+    public static int For(IReadOnlyList<WaymarkLayout> presets, IScenarioAi? strat, int picked)
+    {
+        if (strat?.Waymarks is { } name)
+            for (var i = 0; i < presets.Count; i++)
+                if (presets[i].Name == name) return i;
+        return picked;
+    }
+
+    public static bool BringsItsOwn(IReadOnlyList<WaymarkLayout> presets, IScenarioAi? strat)
+        => strat?.Waymarks is { } name && For(presets, strat, -1) >= 0;
+
     // Ring of A,1,B,2,C,3,D,4 spaced 45° apart, A at north going clockwise.
     // Angle convention: offset = (sin(a)*r, 0, cos(a)*r), a=π is north (-Z).
     public static Waymark[] Ring(float radius)

@@ -74,6 +74,8 @@ public unsafe class MainWindow : Window, IDisposable
     // scenarios in the same encounter keeps the chosen layout.
     private int _selectedWaymark;
     private readonly Dictionary<IZone, int> _waymarkMemory = new();
+    // The preset the selector last showed; a change re-places the markers when loaded.
+    private int? _shownWaymark;
 
     // Seed for the next Start: empty rolls a fresh one each time, a number replays it every time.
 #if DEBUG
@@ -1054,7 +1056,8 @@ public unsafe class MainWindow : Window, IDisposable
     }
 
     // Drawn below the strat picker for scenarios that declare WaymarkPresets. _selectedWaymark
-    // is the index passed to RunScenario on Start; changing it while a scenario is loaded
+    // is the player's pick; a strat that brings its own preset shows that one, locked, and its run
+    // places it (ScenarioSelection.Waymark). A change in what's shown while a scenario is loaded
     // re-places the markers immediately (same live-feedback loop as the position readout).
     private void DrawWaymarkSelector()
     {
@@ -1066,13 +1069,25 @@ public unsafe class MainWindow : Window, IDisposable
         var labels = new string[presets.Count];
         for (var i = 0; i < presets.Count; i++) labels[i] = presets[i].Name;
 
+        var strat = Selection?.StratAi;
+        var locked = Core.Game.WaymarkPresets.BringsItsOwn(presets, strat);
+        var shown = Core.Game.WaymarkPresets.For(presets, strat, _selectedWaymark);
         SettingsGrid.Row("Waymarks:");
         ImGui.SetNextItemWidth(SetupDropdownWidth * ImGuiHelpers.GlobalScale);
-        if (ImGui.Combo("##waymarks", ref _selectedWaymark, labels, labels.Length))
+        ImGui.BeginDisabled(locked);
+        if (ImGui.Combo("##waymarks", ref shown, labels, labels.Length) && !locked)
         {
+            _selectedWaymark = shown;
             _waymarkMemory[_selectedScenario.Phase.Zone] = _selectedWaymark;
-            if (Plugin.Game.World.Map.IsInInstance && Plugin.Game.Zone == _selectedScenario.Phase.Zone)
-                Plugin.Game.World.PlaceWaymarks(presets[_selectedWaymark].Markers);
+        }
+        ImGui.EndDisabled();
+        if (locked && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip("This strat lays down its own waymarks. Your pick comes back with another strat.");
+        if (shown != _shownWaymark)
+        {
+            if (_shownWaymark is not null && Plugin.Game.World.Map.IsInInstance && Plugin.Game.Zone == _selectedScenario.Phase.Zone)
+                Plugin.Game.World.PlaceWaymarks(presets[shown].Markers);
+            _shownWaymark = shown;
         }
     }
 

@@ -13,6 +13,7 @@ public sealed class UwuP3TitanGaolsAi(bool lpdu = false) : IScenarioAi<UwuP3Tita
 {
     public string Name => lpdu ? "LPDU" : "Zeal / The Balance";
     public string Group => lpdu ? "EU" : "NA";
+    public string? Waymarks => lpdu ? UwuConstants.LpduWaymarks.Name : null;
 
     private const float GroupSpread = 0.5f;
     private const float UpheavalStandOff = 3.8f;

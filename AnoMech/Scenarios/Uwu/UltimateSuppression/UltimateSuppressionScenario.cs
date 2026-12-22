@@ -23,7 +23,7 @@ public class UltimateSuppressionScenario : IMultiplayerReplayable
     public IReadOnlyList<IScenarioAi> AiStrats =>
     [
         new UltimateSuppressionAi(),
-        new UltimateSuppressionAi("LPDU", "EU"),
+        new UltimateSuppressionAi("LPDU", "EU", waymarks: UwuConstants.LpduWaymarks.Name),
     ];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
