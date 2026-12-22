@@ -1,4 +1,5 @@
 using AnoMech.Core.Native.Implementations.Pointers;
+using AnoMech.Core.Native.Interfaces;
 using FFXIVClientStructs.FFXIV.Client.Game.Event;
 using FFXIVClientStructs.FFXIV.Client.Game.InstanceContent;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -155,13 +156,8 @@ internal static unsafe class InstanceContentDirectorHelper
         uiState->DirectorTodo.IsShown = true;
     }
 
-    // Fire the three DirectorUpdate events the server sends at instance Commence
-    // Note: these IDs/params are TOP-specific — other content fires different values
-    // (e.g. T=1045 uses 40000007 / 40000001-E10 / 80000004-E0F). Future work to parameterize.
     public static void Commence()
     {
-        ProcessDirectorUpdate(0x4000000C);
-        ProcessDirectorUpdate(0x40000001, 0x1C20);
-        ProcessDirectorUpdate(0x80000004, 0x1C1F);
+        foreach (var (category, arg1) in DutyCommence.Updates) ProcessDirectorUpdate(category, arg1);
     }
 }

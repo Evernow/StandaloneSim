@@ -16,7 +16,13 @@ internal sealed class FakeInstanceContentDirector(FakeZoneControl zone, SimTimel
     public void SetDirectorData(byte sequence, byte unknown, byte[] unionData)
         => timeline.Add("director_data", id: sequence.ToString(), detail: $"unknown={unknown} data={Convert.ToHexString(unionData)}");
 
-    public void Commence() => timeline.Add("commence");
+    // Kept apart from the run's own DirectorUpdates, which peers take as packets of their own.
+    public void Commence()
+    {
+        if (!zone.IsActive) return;
+        foreach (var (category, arg1) in DutyCommence.Updates)
+            timeline.Add("commence", id: $"0x{category:X}", detail: $"values={SimTimeline.Params(arg1)}", p: SimTimeline.Params(category, arg1));
+    }
 
     public bool BattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId)
     {
