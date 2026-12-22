@@ -21,6 +21,7 @@ internal sealed class FakeGame
     public FakeMarkings Markings { get; }
     public FakeChat Chat { get; }
     public FakeEmotes Emotes { get; }
+    public FakeWeapon Weapon { get; }
     public FakeInactivityTimer InactivityTimer { get; }
 
     private readonly FakeRsvFunctions rsv;
@@ -42,6 +43,7 @@ internal sealed class FakeGame
         data = new DataminingGameData(rsv);
         BattleCharas = new FakeBattleCharas(Timeline) { Markings = Markings };
         Emotes = new FakeEmotes(BattleCharas, Timeline);
+        Weapon = new FakeWeapon(BattleCharas, Timeline);
         PartyHud = new FakePartyHud(BattleCharas);
         Chat = new FakeChat(Timeline);
         PlayerActionState = new FakePlayerActionState(BattleCharas);
@@ -91,6 +93,7 @@ internal sealed class FakeGame
         Natives.Waymarks = waymarks;
         Natives.Markings = Markings;
         Natives.Emotes = Emotes;
+        Natives.Weapon = Weapon;
         Natives.Chat = Chat;
         Natives.Bgm = bgm;
         Natives.ReadyCheck = ReadyCheck;

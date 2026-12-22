@@ -29,6 +29,7 @@ public static class Natives
     public static IWaymarks Waymarks { get; internal set; } = null!;
     public static IMarkings Markings { get; internal set; } = null!;
     public static IEmotes Emotes { get; internal set; } = null!;
+    public static IWeapon Weapon { get; internal set; } = null!;
     public static IChat Chat { get; internal set; } = null!;
     public static IBgm Bgm { get; internal set; } = null!;
     public static IReadyCheck ReadyCheck { get; internal set; } = null!;

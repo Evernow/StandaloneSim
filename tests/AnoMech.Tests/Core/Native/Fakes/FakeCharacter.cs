@@ -28,6 +28,8 @@ internal sealed class FakeCharacter(uint entityId, string name)
 
     // Its CharacterModes and ModeParam, as AC 0x02 left them: a held emote loop.
     public (byte Mode, byte Param) Loop { get; set; } = (1, 0);
+    // As AC 0x00 left a player's copy.
+    public bool WeaponDrawn { get; set; }
     // The local player's in-combat flag, as ActorControl 0x04 sets it.
     public bool InCombat { get; set; }
 

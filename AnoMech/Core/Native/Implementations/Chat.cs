@@ -8,6 +8,7 @@ using Dalamud.Game.Text.SeStringHandling;
 using Dalamud.Hooking;
 using FFXIVClientStructs.FFXIV.Client.System.String;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Client.UI.Misc;
 using FFXIVClientStructs.FFXIV.Client.UI.Shell;
 using FFXIVClientStructs.FFXIV.Component.Shell;
@@ -16,14 +17,14 @@ using Lumina.Excel.Sheets;
 namespace AnoMech.Core.Native.Implementations;
 
 // Every chat box entry, plain text and commands alike, goes through ShellCommandModule's
-// ExecuteCommandInner; a party line claimed there never reaches the network. The chat log's tabs
-// show the log kinds in each tab's bitset on RaptureLogModule, which LogFilterConfig rebuilds from
-// the saved filters on every change; the bitset, a tab's name and the chat box's channel are the
-// client's own state, never written back, so nothing here can be saved.
+// ExecuteCommandInner; a party line claimed there never reaches the network. Each tab of the chat
+// log has a bitset on RaptureLogModule of the log kinds it hides, which LogFilterConfig rebuilds
+// from the saved filters on every change; the bitset and a tab's name are never written back.
 internal sealed unsafe class Chat : IChat, IDisposable
 {
-    // RaptureLogModule: add a log kind to a tab's bitset; empty one.
-    private const string AddKindSignature = "48 63 C2 4C 69 C8 ?? ?? ?? ?? 4C 03 C9 41 0F B7 C8 8B D1 83 E1 1F 48 C1 EA 05 49 8B 81 ?? ?? ?? ?? 4C 8D 04 90 B8 01 00 00 00 D3 E0 41 09 00";
+    // RaptureLogModule: set a log kind's bit in a tab's bitset, which hides it; clear it; clear all.
+    private const string HideKindSignature = "48 63 C2 4C 69 C8 ?? ?? ?? ?? 4C 03 C9 41 0F B7 C8 8B D1 83 E1 1F 48 C1 EA 05 49 8B 81 ?? ?? ?? ?? 4C 8D 04 90 B8 01 00 00 00 D3 E0 41 09 00";
+    private const string ShowKindSignature = "48 63 C2 4C 69 C8 ?? ?? ?? ?? 4C 03 C9 41 0F B7 C8 8B D1 83 E1 1F 48 C1 EA 05 49 8B 81 ?? ?? ?? ?? 4C 8D 04 90 B8 01 00 00 00 D3 E0 F7 D0 41 21 00";
     private const string ClearKindsSignature = "40 53 48 83 EC 20 48 63 C2 33 D2 48 69 D8 ?? ?? ?? ?? 48 03 D9 44 8B 83 ?? ?? ?? ?? 48 8B 8B ?? ?? ?? ?? 41 0F BA F0 1F 49 C1 E0 02 E8";
     // LogFilterConfig: every tab's bitset from the saved filters.
     private const string RebuildTabsSignature = "48 89 5C 24 18 48 89 6C 24 20 48 89 4C 24 08 56 57 41 54 41 56 41 57 48 83 EC 40 45 33 E4 4C 8B F9 44 89 A1 ?? ?? ?? ?? 4C 39 A1 ?? ?? ?? ?? 0F";
@@ -34,13 +35,14 @@ internal sealed unsafe class Chat : IChat, IDisposable
     private const int LastCrossWorldLinkshell = 16;
     private const int TellChannel = 0;
 
-    private delegate void AddKindDelegate(RaptureLogModule* module, int tab, ushort kind);
+    private delegate void KindDelegate(RaptureLogModule* module, int tab, ushort kind);
     private delegate void ClearKindsDelegate(RaptureLogModule* module, int tab);
     private delegate void RebuildTabsDelegate(LogFilterConfig* config);
 
     private readonly Hook<ShellCommandModule.Delegates.ExecuteCommandInner>? commandHook;
     private readonly Hook<RebuildTabsDelegate>? rebuildHook;
-    private readonly AddKindDelegate? addKind;
+    private readonly KindDelegate? hideKind;
+    private readonly KindDelegate? showKind;
     private readonly ClearKindsDelegate? clearKinds;
     private readonly IReadOnlySet<string> partyCommands;
     private readonly List<string> own = [];
@@ -48,13 +50,16 @@ internal sealed unsafe class Chat : IChat, IDisposable
     private bool claimed;
     private int channelBefore;
     private string? tabNameBefore;
+    private uint chatWindow;
+    private int loggedChannel;
 
     public Chat()
     {
         partyCommands = PartyCommands();
         try
         {
-            addKind = Marshal<AddKindDelegate>(Plugin.SigScanner.ScanText(AddKindSignature));
+            hideKind = Marshal<KindDelegate>(Plugin.SigScanner.ScanText(HideKindSignature));
+            showKind = Marshal<KindDelegate>(Plugin.SigScanner.ScanText(ShowKindSignature));
             clearKinds = Marshal<ClearKindsDelegate>(Plugin.SigScanner.ScanText(ClearKindsSignature));
             rebuildHook = Plugin.GameInterop.HookFromAddress<RebuildTabsDelegate>(Plugin.SigScanner.ScanText(RebuildTabsSignature), RebuildDetour);
             commandHook = Plugin.GameInterop.HookFromAddress<ShellCommandModule.Delegates.ExecuteCommandInner>(
@@ -91,7 +96,7 @@ internal sealed unsafe class Chat : IChat, IDisposable
     public bool Claim(bool on)
     {
         if (on == claimed) return claimed;
-        if (commandHook == null || rebuildHook == null || addKind == null || clearKinds == null) return false;
+        if (commandHook == null || rebuildHook == null || hideKind == null || showKind == null || clearKinds == null) return false;
         var shell = RaptureShellModule.Instance();
         var log = RaptureLogModule.Instance();
         if (!on) claimed = false;
@@ -102,8 +107,10 @@ internal sealed unsafe class Chat : IChat, IDisposable
             tabNameBefore = log->GetTabName(Tab)->ToString();
             claimed = true;
             ShowPartyOnly(log);
-            if (channelBefore != ChatLines.PartyChannel) ChangeChannel(shell, ChatLines.PartyChannel);
-            DiagnosticLog.Info($"[Chat] Multiplayer chat on (channel was {channelBefore}, tab \"{tabNameBefore}\").");
+            ChangeChannel(shell, ChatLines.PartyChannel);
+            chatWindow = ChatWindow();
+            loggedChannel = shell->ChatType;
+            DiagnosticLog.Info($"[Chat] Multiplayer chat on (channel {channelBefore} -> {loggedChannel}, tab \"{tabNameBefore}\").");
             return true;
         }
         var config = LogFilterConfig.Instance();
@@ -117,13 +124,36 @@ internal sealed unsafe class Chat : IChat, IDisposable
 
     public IReadOnlyList<string> TakeOwnLines()
     {
-        var log = claimed ? RaptureLogModule.Instance() : null;
-        // The game puts the saved name back whenever its chat settings change.
-        if (log != null && log->GetTabName(Tab)->ToString() != ChatLines.TabName) SetTabName(log, ChatLines.TabName);
+        if (claimed) KeepLent();
         if (own.Count == 0) return [];
         var taken = own.ToArray();
         own.Clear();
         return taken;
+    }
+
+    private void KeepLent()
+    {
+        var log = RaptureLogModule.Instance();
+        // The game puts the saved name back whenever its chat settings change.
+        if (log != null && log->GetTabName(Tab)->ToString() != ChatLines.TabName) SetTabName(log, ChatLines.TabName);
+        var shell = RaptureShellModule.Instance();
+        if (shell == null) return;
+        // The chat window goes to the saved channel each time it opens.
+        if (ChatWindow() is not 0 and var window && window != chatWindow)
+        {
+            chatWindow = window;
+            ChangeChannel(shell, ChatLines.PartyChannel);
+        }
+        if (shell->ChatType == loggedChannel) return;
+        DiagnosticLog.Info($"[Chat] Chat box channel {loggedChannel} -> {shell->ChatType}.");
+        loggedChannel = shell->ChatType;
+    }
+
+    private static uint ChatWindow()
+    {
+        var agents = AgentModule.Instance();
+        var agent = agents != null ? agents->GetAgentByInternalId(AgentId.ChatLog) : null;
+        return agent != null ? agent->GetAddonId() : 0;
     }
 
     public void Print(string sender, string text)
@@ -159,8 +189,7 @@ internal sealed unsafe class Chat : IChat, IDisposable
     private void ShowPartyOnly(RaptureLogModule* log)
     {
         clearKinds!(log, Tab);
-        addKind!(log, Tab, ChatLines.PartyKind);
-        addKind!(log, Tab, ChatLines.CrossPartyKind);
+        ChatLines.FilterToParty(kind => hideKind!(log, Tab, kind), kind => showKind!(log, Tab, kind));
         SetTabName(log, ChatLines.TabName);
         log->ChatTabIsPendingReload[Tab] = true;
     }
@@ -172,14 +201,15 @@ internal sealed unsafe class Chat : IChat, IDisposable
         text->Dtor(true);
     }
 
-    // A linkshell's channel goes by its index; a tell keeps the module's own target.
+    // A linkshell's channel goes by its index; a tell keeps the module's own target. setChatType
+    // false: true also writes the channel to the character's saved settings.
     private static void ChangeChannel(RaptureShellModule* shell, int channel)
     {
         var target = Utf8String.FromString("");
         var (kind, index) = channel >= FirstLinkshell ? (FirstLinkshell, channel - FirstLinkshell)
             : channel is >= FirstCrossWorldLinkshell and <= LastCrossWorldLinkshell ? (FirstCrossWorldLinkshell, channel - FirstCrossWorldLinkshell)
             : (channel, 0);
-        shell->ChangeChatChannel(kind, (uint)index, channel == TellChannel ? &shell->TellName : target, true);
+        shell->ChangeChatChannel(kind, (uint)index, channel == TellChannel ? &shell->TellName : target, false);
         target->Dtor(true);
     }
 

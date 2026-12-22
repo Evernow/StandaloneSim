@@ -13,6 +13,10 @@ public class MultiplayerChatTests
     private static readonly PlayerSeat Host = new(PartyRole.MeleeDpsA);
     private static readonly PlayerSeat[] Peers = [new(PartyRole.MainTank), new(PartyRole.CasterDps)];
 
+    // Whose a battle line is and whom it is about, as the log numbers them: an enemy's on the player.
+    private const int Enemy = 8, You = 1;
+    private const ushort SystemKind = 57;
+
     [Test]
     public void ALineTypedInMultiplayerChatShowsOnlyThereOnEveryClient()
     {
@@ -22,8 +26,9 @@ public class MultiplayerChatTests
         [
             (1.0, 1, c => c.Fake.Chat.Type("pull at 3")),
             (1.2, 0, c => c.Fake.Chat.Log(FakeChat.BattleKind, "The boss uses Black Hole.")),
-            (1.2, 1, c => c.Fake.Chat.Log(FakeChat.BattleKind, "The boss uses Black Hole.")),
-            (1.2, 2, c => c.Fake.Chat.Log(FakeChat.BattleKind, "The boss uses Black Hole.")),
+            (1.2, 1, c => c.Fake.Chat.Log(FakeChat.BattleKind, "The boss hits you.", Enemy, You)),
+            (1.2, 2, c => c.Fake.Chat.Log(FakeChat.BattleKind, "You use Fire.", You)),
+            (1.3, 2, c => c.Fake.Chat.Log(SystemKind, "Countdown canceled.")),
             (1.5, 0, c => c.Fake.Chat.Type("/p ok")),
             (2.0, 2, c => c.Fake.Chat.Type("/party again?")),
             (2.2, 2, c => c.Fake.Chat.Type("/s not for the party")),
@@ -53,6 +58,7 @@ public class MultiplayerChatTests
             if (!client.Fake.Chat.Sent.SequenceEqual(sent)) problems.Add($"{client.Name}'s game sent [{string.Join(", ", client.Fake.Chat.Sent)}], not [{string.Join(", ", sent)}]");
         }
         var left = run.Peers[1].Fake.Chat;
+        if (left.FirstTab.Count(l => l.Sender.Length == 0) != 2) problems.Add($"{run.Peers[1].Name}'s first tab still hid the game's own lines after leaving");
         if (left.Claimed || left.FirstTabName != "General" || left.Channel == ChatLines.PartyChannel)
             problems.Add($"{run.Peers[1].Name}'s chat after leaving: tab \"{left.FirstTabName}\", channel {left.Channel}, still lent: {left.Claimed}");
         Assert.That(problems, Is.Empty, string.Join(Environment.NewLine, problems));

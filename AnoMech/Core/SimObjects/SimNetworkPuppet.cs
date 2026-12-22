@@ -41,6 +41,11 @@ public sealed class SimNetworkPuppet : SimNpc, ISimPartyMember
     public Vector3 PoseVelocity => motion.PoseVelocity;
     public bool PoseJumping => motion.PoseJumping;
 
+    // The owner's weapon as their last pose had it (null before the first), and as this copy
+    // shows it: every copy spawns with it sheathed.
+    public bool? PoseWeaponDrawn { get; internal set; }
+    internal bool? ShownWeaponDrawn { get; set; }
+
     // A forced move here only moves the host's copy through the owner's poses; MultiplayerManager
     // drains these to tell the owning peer to apply them to their real character.
     internal IReadOnlyList<ForcedMove> DrainForcedMoves() => motion.DrainForced();

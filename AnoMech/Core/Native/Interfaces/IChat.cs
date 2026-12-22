@@ -29,6 +29,26 @@ public static class ChatLines
 
     public const string TabName = "Multiplayer chat";
 
+    // The log's filters tell a line's kind apart by whose it is and whom it is about: 12 relations
+    // each (you, a party member, an enemy...), 0 for a line with neither.
+    private const int Relations = 12;
+    private const int Kinds = 128;
+
+    public static ushort LogKind(int kind, int source = 0, int target = 0) => (ushort)((source << 4 | target) << 7 | kind);
+
+    // Leaves a tab party chat alone. The game's filter holds what a tab hides, so a kind nothing
+    // hid shows.
+    public static void FilterToParty(Action<ushort> hide, Action<ushort> show)
+    {
+        for (var kind = 0; kind < Kinds; kind++)
+        {
+            var set = kind is PartyKind or CrossPartyKind ? show : hide;
+            for (var source = 0; source < Relations; source++)
+                for (var target = 0; target < Relations; target++)
+                    set(LogKind(kind, source, target));
+        }
+    }
+
     // The party line a chat box entry is, or null: one of the party commands with text after it,
     // or plain text while the party channel is the chat box's. A bare command only switches the
     // channel, which stays the game's own.

@@ -3,7 +3,8 @@ using AnoMech.Core.Native.Interfaces;
 namespace AnoMech.Tests;
 
 // The client's chat: the chat box and its channel, the log and its first tab, and what the game
-// would have sent to the server. A party line reads as the real client's does (ChatLines).
+// would have sent to the server. A party line reads as the real client's does (ChatLines), and a
+// tab shows every line but the kinds its filter hides, as the game's own code does.
 internal sealed class FakeChat(SimTimeline timeline) : IChat
 {
     private const int SayChannel = 1;
@@ -13,7 +14,7 @@ internal sealed class FakeChat(SimTimeline timeline) : IChat
 
     private readonly List<string> own = [];
     private readonly List<(ushort Kind, string Sender, string Text)> log = [];
-    private HashSet<ushort>? firstTabKinds;
+    private readonly HashSet<ushort> hidden = [];
 
     public bool Claimed { get; private set; }
     public int Channel { get; private set; } = SayChannel;
@@ -23,7 +24,7 @@ internal sealed class FakeChat(SimTimeline timeline) : IChat
     public List<string> Sent { get; } = [];
 
     // The first tab, as the player reads it.
-    public IEnumerable<(ushort Kind, string Sender, string Text)> FirstTab => log.Where(l => firstTabKinds?.Contains(l.Kind) ?? true);
+    public IEnumerable<(ushort Kind, string Sender, string Text)> FirstTab => log.Where(l => !hidden.Contains(l.Kind));
 
     // The player's chat box entry.
     public void Type(string line)
@@ -32,13 +33,15 @@ internal sealed class FakeChat(SimTimeline timeline) : IChat
         else Sent.Add(line);
     }
 
-    // A line the game itself puts in the log.
-    public void Log(ushort kind, string text) => log.Add((kind, "", text));
+    // A line the game itself puts in the log: whose it is and whom it is about, as the log's filters
+    // number them.
+    public void Log(ushort kind, string text, int source = 0, int target = 0) => log.Add((ChatLines.LogKind(kind, source, target), "", text));
 
     public bool Claim(bool claimed)
     {
         Claimed = claimed;
-        firstTabKinds = claimed ? [ChatLines.PartyKind, ChatLines.CrossPartyKind] : null;
+        hidden.Clear();
+        if (claimed) ChatLines.FilterToParty(kind => hidden.Add(kind), kind => hidden.Remove(kind));
         FirstTabName = claimed ? ChatLines.TabName : "General";
         Channel = claimed ? ChatLines.PartyChannel : SayChannel;
         return claimed;

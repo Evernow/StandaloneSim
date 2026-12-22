@@ -71,8 +71,10 @@ public sealed partial class MultiplayerManager
         foreach (var role in Enum.GetValues<PartyRole>())
             if (party.Get(role) is { } member and (SimPlayer or SimNetworkPuppet))
             {
-                var (velocity, jumping) = member is SimNetworkPuppet puppet ? (puppet.PoseVelocity, puppet.PoseJumping) : (ownVelocity, Natives.PlayerInput.IsJumping);
-                roles.Add(new RoleState(role, member.Position.X, member.Position.Y, member.Position.Z, member.Rotation, velocity.X, velocity.Z, jumping));
+                var (velocity, jumping, weapon) = member is SimNetworkPuppet puppet
+                    ? (puppet.PoseVelocity, puppet.PoseJumping, puppet.PoseWeaponDrawn)
+                    : (ownVelocity, Natives.PlayerInput.IsJumping, Natives.Weapon.OwnDrawn);
+                roles.Add(new RoleState(role, member.Position.X, member.Position.Y, member.Position.Z, member.Rotation, velocity.X, velocity.Z, jumping, weapon));
             }
         if (lastRoles != null && roles.SequenceEqual(lastRoles) && NowMs - lastRolesMs < PoseRefreshMs) return;
         lastRoles = roles;

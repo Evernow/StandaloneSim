@@ -6,6 +6,7 @@ using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 
 namespace AnoMech.Multiplayer;
@@ -94,6 +95,7 @@ public sealed partial class MultiplayerManager
             else BroadcastMarkingIfChanged();
         }
         ShowHeldLoops();
+        ShowWeapons();
         signsAtFrameEnd = Signs.Select(Natives.Markings.SignTarget).ToArray();
         waymarksAtFrameEnd = WaymarkSlots.Select(Natives.Markings.Waymark).ToArray();
         if (peerNatives != null) peerNatives.Waymarks.Written = false;
@@ -170,6 +172,19 @@ public sealed partial class MultiplayerManager
             if (shown == loop) continue;
             Natives.Emotes.Hold(copy, loop.Mode, loop.Param);
             shownLoops[role] = (copy, loop);
+        }
+    }
+
+    // Each frame: a copy standing now whose weapon isn't as its player's. One that only just stands
+    // had it so already, and doesn't play drawing it.
+    private static void ShowWeapons()
+    {
+        foreach (var role in Enum.GetValues<PartyRole>())
+        {
+            if (Plugin.Game.World.Party.Get(role) is not SimNetworkPuppet { EntityId: not 0, PoseWeaponDrawn: { } drawn } copy
+                || copy.ShownWeaponDrawn == drawn || !Natives.BattleCharas.IsInCharacterManager(copy.EntityId)) continue;
+            if (drawn != (copy.ShownWeaponDrawn ?? false)) Natives.Weapon.Show(copy.EntityId, drawn, animate: copy.ShownWeaponDrawn != null);
+            copy.ShownWeaponDrawn = drawn;
         }
     }
 

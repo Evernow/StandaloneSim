@@ -93,7 +93,7 @@ public sealed class ActorControl
 
     public void SetMode(CharacterModes mode, byte param = 0) => Send(SetModeCategory, (uint)mode, param);
 
-    // p2 is 1 on nearly every server draw and sheathe; its meaning is UNVERIFIED.
+    // p2 1 plays the draw or sheathe, as nearly every server one does; 0 switches at once.
     public void SetWeaponDrawn(bool drawn) => Send(WeaponCategory, drawn ? 1u : 0u, 1);
 
     public void SetInCombat(bool inCombat) => Send(CombatCategory, inCombat ? 1u : 0u);

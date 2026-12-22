@@ -69,6 +69,10 @@ internal sealed unsafe class OfflineBootstrap : IDisposable
     // What the game's own world entry runs right after leaving the lobby scene: it ends the title
     // screen's fixed time of day (Framework's ClientTime override), so the world keeps Eorzea time.
     private const string ClearTimeOverrideSignature = "48 8B 05 ?? ?? ?? ?? 48 C7 80 ?? ?? 00 00 00 00 00 00 C6 80 ?? ?? 00 00 00 C3";
+    // UIModule's switch for parts of its keyboard input. Off through the lobby, and the bit the chat
+    // keys (Enter, and the channel ones) wait for comes on only as a login's first screen fades in.
+    private const string SetUiInputSignature = "40 53 48 83 EC 20 44 0F B7 89 ?? ?? ?? ?? 48 8B D9 45 84 C0 74";
+    private const uint ChatKeysInput = 2;
     // LobbyData's reset of the lobby screen that the game's own world entry runs (inlined there):
     // the screen releases the data-center list entry it picked and drops its worlds, characters and
     // state. A released entry's connection is closed by the network module's list update. Backing out
@@ -82,6 +86,7 @@ internal sealed unsafe class OfflineBootstrap : IDisposable
     private delegate void SettingsLoadedDelegate(ConfigModule* module, int result);
     private delegate void ClearTimeOverrideDelegate();
     private delegate void ResetLobbyScreenDelegate(LobbyData* data);
+    private delegate void SetUiInputDelegate(UIModule* module, uint inputs, bool on);
 
     private readonly OfflineSession session;
     private readonly OfflineNetworkGuard guard = new();
@@ -96,6 +101,7 @@ internal sealed unsafe class OfflineBootstrap : IDisposable
     private LobbySceneDelegate? lobbyScene;
     private SettingsLoadedDelegate? settingsLoaded;
     private ClearTimeOverrideDelegate? clearTimeOverride;
+    private SetUiInputDelegate? setUiInput;
     private OfflineLoadout loadout = null!;
     private OfflineInnRoom inn = null!;
     private byte weatherId = 1;
@@ -238,6 +244,11 @@ internal sealed unsafe class OfflineBootstrap : IDisposable
         // Without it the offline world only keeps the title screen's time of day.
         clearTimeOverride = Plugin.SigScanner.TryScanText(ClearTimeOverrideSignature, out var clearAt)
             ? Marshal.GetDelegateForFunctionPointer<ClearTimeOverrideDelegate>(clearAt)
+            : null;
+
+        // Without it the chat box opens only by a click.
+        setUiInput = Plugin.SigScanner.TryScanText(SetUiInputSignature, out var inputAt)
+            ? Marshal.GetDelegateForFunctionPointer<SetUiInputDelegate>(inputAt)
             : null;
 
         if (openServer != null)
@@ -532,6 +543,8 @@ internal sealed unsafe class OfflineBootstrap : IDisposable
         // A server's Condition packet normally sets this; without it nothing does.
         Conditions.Instance()->Normal = true;
         ReceiveEmptyBlacklist();
+        setUiInput?.Invoke(UIModule.Instance(), ChatKeysInput, true);
+        OfflineTrace.Write(setUiInput != null ? "[Offline] Turned the chat keys on." : "[Offline] The interface's input switch wasn't found; Enter won't open the chat box.");
         Snapshot?.NoteWorldEntered();
         Menus.Arm();
         OfflineTrace.Write(OfflineProbe.Describe("in the offline world"));
