@@ -35,6 +35,10 @@ public sealed class TeaP1LivingLiquidAi(bool lpdu = false) : IScenarioAi<TeaP1Li
     private const float SpotSpacing = 1f;
     private const float ClearOfTornadoBaits = 9.5f;
 
+    private static readonly Vector2 BehindTheBossesClearOfTheProtean = new(-6.5f, 5.5f);
+    private static readonly Vector2 AroundTheBosses = new(-9.6f, 6.6f);
+    private static readonly Vector2 BesideTheBosses = new(-10.9f, 10.3f);
+
     private TeaP1LivingLiquidState state = null!;
     private SimWorld world = null!;
     private AiManager ai = null!;
@@ -72,7 +76,12 @@ public sealed class TeaP1LivingLiquidAi(bool lpdu = false) : IScenarioAi<TeaP1Li
         world.Events.Add(26.8f, TakeTheHandNorthPastTheParty);
 
         ai.UseActionOnceShown(29.85f, MainTank, Enmity.ProvokeActionId, HandShowsATell, () => HandTellsParting() ? state.Objects.LiquidHand : null);
-        ai.Move(30.2f, () => AiMove.Single(OffTank, First.Abs(new Vector2(0f, -11f))));
+        if (lpdu)
+        {
+            Walk(30.2f, OffTank, PastTheHandToTheBossesBack);
+            Walk(35.6f, OffTank, () => OffTankIsOn(BehindTheBossesClearOfTheProtean) ? [First.Abs(AroundTheBosses), First.Abs(BesideTheBosses)] : []);
+        }
+        else ai.Move(30.2f, () => AiMove.Single(OffTank, First.Abs(new Vector2(0f, -11f))));
         Walk(31.4f, MainTank, () => [Bait(First, TornadoT.South, -72.5f, TornadoArcDistance), Bait(First, TornadoT.South, -60f)]);
         Walk(32.5f, MainTank, () => [Bait(First, TornadoT.South, -72.5f, TornadoArcDistance), Bait(First, TornadoT.South, -100f)]);
         Walk(32.5f, PhysRangedDps, () => [Bait(First, TornadoT.East, 72.5f, TornadoArcDistance), Bait(First, TornadoT.East, 85f)]);
@@ -92,7 +101,9 @@ public sealed class TeaP1LivingLiquidAi(bool lpdu = false) : IScenarioAi<TeaP1Li
         CarryDollsToABoss(PhysRangedDps, 38.65f, null, feedFrom: 49.3f, backFrom: 53.6f, () => First.Abs(new Vector2(2f, -3f)));
         CarryDollsToABoss(CasterDps, 38.65f, null, feedFrom: 49.3f, backFrom: 53.6f, () => First.Abs(new Vector2(-2f, -3f)));
         ai.UseAction(40.5f, OffTank, Enmity.ProvokeActionId, () => state.Objects.LiquidHand);
-        ai.Move(40.6f, () => AiMove.Single(OffTank, First.Abs(new Vector2(-1f, -2f))));
+        if (lpdu) Walk(40.6f, OffTank, () => OffTankIsOn(BesideTheBosses)
+            ? [First.Abs(AroundTheBosses), First.Abs(new Vector2(-1f, -2f))] : [First.Abs(new Vector2(-1f, -2f))]);
+        else ai.Move(40.6f, () => AiMove.Single(OffTank, First.Abs(new Vector2(-1f, -2f))));
         Walk(41.3f, MainTank, () => [Bait(First, TornadoT.South, -72.5f, TornadoArcDistance), Bait(First, TornadoT.South, -60f), WhereLivingLiquidStopsAtCentre()]);
 
         ai.Move(53.8f, () => ByRole((MainTank, AroundLivingLiquid(First, 135f, 3.9f)), (OffTank, AroundLiquidHand(First, 225f, 2f))));
@@ -285,6 +296,16 @@ public sealed class TeaP1LivingLiquidAi(bool lpdu = false) : IScenarioAi<TeaP1Li
         return [.. path];
     }
 
+    private Vector2[] PastTheHandToTheBossesBack()
+    {
+        if (!HandTellsParting() || state.Objects.LiquidHand is not { IsActive: true } hand || world.Party.Get(OffTank) is not { } offTank)
+            return [First.Abs(new Vector2(0f, -11f))];
+        var middle = First.Abs(new Vector2(-3f, 0f));
+        return [.. OffTankRoute(Flat(offTank.Position), middle, Flat(hand.Position), hand.HitboxRadius), First.Abs(BehindTheBossesClearOfTheProtean)];
+    }
+
+    private bool OffTankIsOn(Vector2 spot) => world.Party.Get(OffTank) is { } offTank && Vector2.Distance(Flat(offTank.Position), First.Abs(spot)) < 2f;
+
     private void TakeTheHandNorthPastTheParty()
     {
         if (state.Objects.LiquidHand is not { IsActive: true } hand || world.Party.Get(OffTank) is not { } offTank) return;
@@ -399,7 +420,8 @@ public sealed class TeaP1LivingLiquidAi(bool lpdu = false) : IScenarioAi<TeaP1Li
         (CasterDps, AroundFacing(90f, 2f)), (PhysRangedDps, AroundFacing(-90f, 2f)));
 
     private IAiMove LineUpForSecondProteans() => ByRole(
-        (MainTank, AroundLivingLiquid(Second, 0f, 3.9f)), (OffTank, AroundLivingLiquid(Second, 0f, 5.5f)),
+        (MainTank, AroundLivingLiquid(Second, 0f, 3.9f)),
+        (OffTank, lpdu ? AroundLivingLiquid(Second, 180f, 7f) : AroundLivingLiquid(Second, 0f, 5.5f)),
         (RegenHealer, AroundLivingLiquid(Second, 0f, 7f)), (CasterDps, AroundLivingLiquid(Second, 0f, 8.5f)),
         (MeleeDpsA, AroundLivingLiquid(Second, 180f, 3f)), (MeleeDpsB, AroundLivingLiquid(Second, 180f, 4f)),
         (ShieldHealer, AroundLivingLiquid(Second, 180f, 5f)), (PhysRangedDps, AroundLivingLiquid(Second, 180f, 6f)));

@@ -21,8 +21,8 @@ namespace AnoMech.Tests;
 //           followers march 20y at 5y/s from 27.41: light ones toward their beacon, dark ones
 //           straight away from theirs, a dark one struck down as it passes 24y; the second Ordained
 //           check at 34.32.
-//    41.48  Optical Sight, hits at 46.57; the other one at 47.56, hits at 52.64. Stacks: MT H1 M1 PR
-//           west, OT H2 M2 CA east.
+//    41.48  Optical Sight, hits at 46.57; the other one at 47.56, hits at 52.64. NAUR's stacks: MT H1
+//           M1 PR west, OT H2 M2 CA east.
 //    68.73  Fate Calibration α; for real from 97.90: Ordained, 100.89 the defamation, 101.43 the
 //           shared stack, 101.97 the aggravated hits and the first Sacrament, 102.00 Ordained.
 //   113.21  Ordained Capital Punishment's hits at 119.31 / 120.38 / 121.45, Ordained Punishment 125.37.
@@ -278,6 +278,87 @@ public class TeaP4PerfectAlexanderScenarioTests
             })
             .TeleportAt(45.5f, to: new(0, -12))
             .ShouldKill(ActionId.IndividualReprobation, RegenHealer, MainTank);
+
+    private static readonly int Lpdu = new TeaP4PerfectAlexanderScenario().AiStrats
+        .Select((ai, index) => (ai, index))
+        .Single(s => s.ai.Group == "EU")
+        .index;
+
+    private static ScenarioRun OpticalSights(int strat, PartyRole player, bool spreadFirst, (PartyRole, PartyRole) stacks,
+        Dictionary<PartyRole, Vector2> spread, Dictionary<PartyRole, Vector2> stacked)
+        => ScenarioRun.Execute(typeof(TeaP4PerfectAlexanderScenario), strat, 1, new ScenarioRunOptions
+        {
+            PlayerRole = player,
+            StopAt = 54f,
+            Overrides = o =>
+            {
+                var overrides = (TeaP4PerfectAlexanderStateOverrides)o;
+                overrides.Practice = P4Practice.OpticalSight;
+                overrides.OpticalSpreadFirst = spreadFirst;
+                overrides.OpticalStackTargets = [stacks.Item1, stacks.Item2];
+            },
+            Probe = p =>
+            {
+                foreach (var (hit, spots) in new[] { (46.57f, spreadFirst ? spread : stacked), (52.64f, spreadFirst ? stacked : spread) })
+                    if (p.Crossed(hit))
+                        foreach (var role in PerRole.All)
+                            if (p.Member(role) is { } member) spots[role] = Flat(member.Position);
+            },
+        });
+
+    // LPDU spreads on BJ/CC's starting spots.
+    [Test]
+    public void LpduSpreadsTheOpticalSightOnTheClockSpots([Values] bool spreadFirst)
+    {
+        var clock = new Dictionary<PartyRole, float>
+        {
+            [MainTank] = 0f, [MeleeDpsA] = 45f, [ShieldHealer] = 90f, [CasterDps] = 135f,
+            [OffTank] = 180f, [PhysRangedDps] = 225f, [RegenHealer] = 270f, [MeleeDpsB] = 315f,
+        };
+        var spread = new Dictionary<PartyRole, Vector2>();
+        var run = OpticalSights(Lpdu, RegenHealer, spreadFirst, (RegenHealer, ShieldHealer), spread, []);
+        Assert.That(run.Passed, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var (role, bearing) in clock)
+                Assert.That(Vector2.Distance(spread[role], Flat(Geometry.OnCompass(bearing, 12f))), Is.LessThan(1.5f), $"{role} at {spread[role]}");
+        });
+    }
+
+    private static IEnumerable<TestCaseData> StackPairs()
+        => from first in PerRole.All
+           from second in PerRole.All
+           where first < second
+           select new TestCaseData(first, second).SetArgDisplayNames(first.ToString(), second.ToString());
+
+    // LPDU stacks OT H1 M2 PR west and MT H2 M1 CA east. With both stacks on one side M1 and PR trade sides
+    // if either has one, else the later seat of the two trades with its role partner.
+    [TestCaseSource(nameof(StackPairs))]
+    public void LpduSplitsEveryPairOfOpticalSightStacks(PartyRole first, PartyRole second)
+    {
+        PartyRole[] west = [OffTank, RegenHealer, MeleeDpsB, PhysRangedDps];
+        PartyRole[] trade = west.Contains(first) != west.Contains(second) ? []
+            : first is MeleeDpsA or PhysRangedDps || second is MeleeDpsA or PhysRangedDps ? [MeleeDpsA, PhysRangedDps]
+            : second switch
+            {
+                RegenHealer or ShieldHealer => [RegenHealer, ShieldHealer],
+                MeleeDpsB => [MeleeDpsA, MeleeDpsB],
+                _ => [PhysRangedDps, CasterDps],
+            };
+        foreach (var spreadFirst in new[] { true, false })
+        {
+            var stacked = new Dictionary<PartyRole, Vector2>();
+            var run = OpticalSights(Lpdu, MainTank, spreadFirst, (first, second), [], stacked);
+            Assert.That(run.Passed, run.ToString);
+            Assert.Multiple(() =>
+            {
+                foreach (var role in PerRole.All)
+                    Assert.That(stacked[role].X < 0f, Is.EqualTo(west.Contains(role) != trade.Contains(role)), $"{role} at {stacked[role]}");
+                foreach (var marked in new[] { first, second })
+                    Assert.That(PerRole.All.Count(r => Vector2.Distance(stacked[r], stacked[marked]) < 4f), Is.EqualTo(4), $"on {marked}'s stack");
+            });
+        }
+    }
 
     private static void AlphaPinned(TeaP4PerfectAlexanderStateOverrides o, PartyRole player, AlphaSentence sentence)
     {

@@ -194,6 +194,9 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
     private static readonly Vector2 LightningHealerLineSpot = new(1.8f, -2f);
     private static readonly Vector2 OtherHealerLineSpot = new(0.5f, 1.5f);
     private static readonly Vector2 MainTankLineSpot = new(0f, -14.8f);
+    private static readonly Vector2 StaticMainTankLineSpot = new(0f, -5.3f);
+    private static readonly Vector2 StaticShieldHealerLineSpot = new(0f, -1.2f);
+    private static readonly Vector2 StaticRegenHealerLineSpot = new(0f, 2.9f);
     private static readonly Vector2 FirstMeleeThirdWater = new(7.5f, -11.5f);
     private static readonly Vector2 SecondMeleeThirdWater = new(7f, -7.7f);
     private static readonly Vector2 RangedThirdWater = new(14.9f, -4.6f);
@@ -862,7 +865,8 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
     {
         if (state.Objects.CruiseChaser is not { } cruiseChaser || Member(OffTank) is not { } offTank) return new Vector2(1.1f, 7.2f);
         var stop = cruiseChaser.HitboxRadius + offTank.HitboxRadius + RobotReach;
-        return Flat(cruiseChaser.Position) + Polar(ShieldFacing, 1f) * (stop - 0.9f);
+        var facing = lpdu ? Vector2.Normalize(-Flat(cruiseChaser.Position)) : Polar(ShieldFacing, 1f);
+        return Flat(cruiseChaser.Position) + facing * (stop - 0.9f);
     }
 
     private void PlanTheShieldPhase()
@@ -893,8 +897,9 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
         }
         When(Flarethrower + React(MainTank, "flare-back", 0.9f, 2.2f, 2.8f), () =>
         {
-            Job(MainTank);
-            Walk(MainTank, Stroll with { Settle = 0f }, MainTankLineSpot);
+            var job = Job(MainTank);
+            Walk(MainTank, Stroll with { Settle = 0f }, lpdu ? StaticMainTankLineSpot : MainTankLineSpot);
+            if (lpdu) TakeBruteJusticeNorthAfterTheThirdPass(job);
         });
         Watch(CasterDps, () => shieldSeenUp, () =>
         {
@@ -925,6 +930,11 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
                 Walk(role, clear, RangedShieldSpot());
                 break;
             default:
+                if (lpdu)
+                {
+                    Walk(role, clear with { Settle = 0.3f, Shaped = false }, StaticHealerLine(role));
+                    break;
+                }
                 var lightning = Holds(role, StatusId.CompressedLightning);
                 Walk(role, clear with { Settle = 0.3f, Shaped = false }, lightning ? LightningHealerLine() : OtherHealerLine());
                 if (!lightning && !HealerLightningSeen()) WatchForTheLightning(role, job);
@@ -1012,7 +1022,9 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
 
     private Vector2 ShieldSpot(Vector2 at, Vector2 facing, float degrees, float distance, Vector2? besides)
     {
-        var keepClear = new List<Vector2> { LightningHealerLine(), OtherHealerLine(), FacingSpotForShield() };
+        var keepClear = lpdu
+            ? new List<Vector2> { StaticHealerLine(ShieldHealer), StaticHealerLine(RegenHealer), FacingSpotForShield() }
+            : [LightningHealerLine(), OtherHealerLine(), FacingSpotForShield()];
         if (besides is { } other) keepClear.Add(other);
         foreach (var (turn, reach) in from turn in new[] { 0f, -8f, 8f, -16f, 16f } from reach in new[] { 0f, 1.5f, -1f, 3f } select (turn, reach))
         {
@@ -1026,6 +1038,9 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
     private Vector2 LightningHealerLine() => ClearOfTornado(1, LightningHealerLineSpot);
 
     private Vector2 OtherHealerLine() => ClearOfTornado(1, OtherHealerLineSpot);
+
+    private Vector2 StaticHealerLine(PartyRole healer)
+        => ClearOfTornado(1, healer == ShieldHealer ? StaticShieldHealerLineSpot : StaticRegenHealerLineSpot);
 
     private void BaitTheFlarethrower()
     {
@@ -1165,6 +1180,13 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
                     ThirdPassSupportsLeave, () => TakeTheThirdStackSpot(support));
                 break;
         }
+    }
+
+    private void TakeBruteJusticeNorthAfterTheThirdPass(int job)
+    {
+        void Leave() => Later(MainTank, job, React(MainTank, "bj-north", 0.6f, 1.6f, 2.8f),
+            () => Walk(MainTank, Stroll with { Settle = 0f, Due = ThirdStacks - 1f }, MainTankLineSpot));
+        Once(MainTank, job, () => ThirdPassLanded(MainTank) && (shieldDownAt is not null || Now >= ShieldGivesOut), Leave, ThirdPassSupportsLeave, Leave);
     }
 
     private void WaitSouthWestForTheLightning()

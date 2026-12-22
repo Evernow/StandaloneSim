@@ -877,10 +877,11 @@ public class TeaP1LivingLiquidScenarioTests
     }
 
     [Test]
-    public void BotsFeedEveryDoll([Values(0, 45, 90, 135, 180, 225, 270, 315)] int openSide, [Values(0.1f, 0.5f, 0.9f)] float pace)
+    public void BotsFeedEveryDoll([Values(0, 1)] int strat, [Values(0, 45, 90, 135, 180, 225, 270, 315)] int openSide,
+        [Values(0.1f, 0.5f, 0.9f)] float pace)
     {
         var hungry = -1;
-        var run = ScenarioRun.Execute(typeof(TeaP1LivingLiquidScenario), 0, Random.Shared.Next(), new ScenarioRunOptions
+        var run = ScenarioRun.Execute(typeof(TeaP1LivingLiquidScenario), strat, Random.Shared.Next(), new ScenarioRunOptions
         {
             PlayerRole = MainTank,
             StopAt = 60f,
@@ -969,11 +970,11 @@ public class TeaP1LivingLiquidScenarioTests
     // From the split until the dolls turn targetable no hitbox touches a boss's but its tank's, and the MT
     // walks Living Liquid out without cutting across it.
     [Test]
-    public void BotsWalkAroundTheBossesAfterTheSplit([Values(0, 45, 90, 135, 180, 225, 270, 315)] int openSide)
+    public void BotsWalkAroundTheBossesAfterTheSplit([Values(0, 1)] int strat, [Values(0, 45, 90, 135, 180, 225, 270, 315)] int openSide)
     {
         var touches = new Dictionary<string, float>();
         float? fromLivingLiquid = null, closest = null;
-        var run = ScenarioRun.Execute(typeof(TeaP1LivingLiquidScenario), 0, Random.Shared.Next(), new ScenarioRunOptions
+        var run = ScenarioRun.Execute(typeof(TeaP1LivingLiquidScenario), strat, Random.Shared.Next(), new ScenarioRunOptions
         {
             PlayerRole = MainTank,
             StopAt = 33.5f,
@@ -1008,6 +1009,93 @@ public class TeaP1LivingLiquidScenarioTests
         {
             Assert.That(touches.Select(t => $"{t.Key} at {t.Value:F2}"), Is.Empty);
             Assert.That(closest, Is.GreaterThan(fromLivingLiquid!.Value - 0.6f), "the MT cut across Living Liquid");
+        });
+    }
+
+    // Turned so the open side is north.
+    private static Vector2 OpenSideNorth(Vector3 position, int openSide) => new TornadoT(-openSide).Abs(Flat(position));
+
+    // LPDU: once the MT has provoked the Hand, the OT comes south-west too, behind the bosses until the south
+    // tornado's protean has gone off and beside them through the cleaves and the dolls' first Exhaust, out of
+    // them all, and each tornado's protean goes at its own bait.
+    [Test]
+    public void LpduOffTankStandsBesideTheBossesForTheFirstCleaves([Values(0, 45, 90, 135, 180, 225, 270, 315)] int openSide)
+    {
+        const int lpdu = 1;
+        var offTankAt = new Dictionary<float, (Vector2 At, float FromLivingLiquid)>();
+        var exhausted = false;
+        var baits = new List<PartyRole>();
+        var run = ScenarioRun.Execute(typeof(TeaP1LivingLiquidScenario), lpdu, Random.Shared.Next(), new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 41f,
+            Overrides = o =>
+            {
+                Pin((TeaP1LivingLiquidStateOverrides)o);
+                ((TeaP1LivingLiquidStateOverrides)o).FirstTornadoesOpenSide = openSide;
+            },
+            Probe = p =>
+            {
+                foreach (var time in new[] { 34.5f, 36.45f, 37.5f, 39.1f })
+                {
+                    if (!p.Crossed(time)) continue;
+                    var offTank = p.Member(OffTank)!.Position;
+                    offTankAt[time] = (OpenSideNorth(offTank, openSide), Flat(offTank - Enemy(p, BNpcBaseId.LivingLiquid).Position).Length());
+                }
+                if (p.Crossed(32.33f) || p.Crossed(37.52f))
+                    baits.AddRange(Enumerable.Range(0, 3).Select(k => new TornadoT(openSide).Tornado(k))
+                        .Select(t => PerRole.All.MinBy(r => Vector2.Distance(Flat(p.Member(r)!.Position), t))));
+                if (p.Time > 39.3f) exhausted |= p.Member(OffTank)!.HasStatus(StatusId.LuminousAetheroplasm);
+            },
+        });
+        Assert.That(run.Passed, run.ToString);
+        Assert.That(offTankAt, Has.Count.EqualTo(4));
+        Assert.Multiple(() =>
+        {
+            foreach (var (time, (at, fromLivingLiquid)) in offTankAt)
+            {
+                Assert.That(at.X < -5f && at.Y > 5f, $"the OT south-west at {time}: {at}");
+                Assert.That(fromLivingLiquid, Is.LessThan(6.5f), $"the OT from Living Liquid at {time}");
+            }
+            Assert.That(exhausted, Is.False, "the OT stood in an Exhaust");
+            Assert.That(baits, Is.EqualTo(new[] { CasterDps, PhysRangedDps, MainTank, CasterDps, PhysRangedDps, MainTank }), "the tornadoes' baits, W E S twice");
+            foreach (var time in new[] { 37.5f, 39.1f })
+                Assert.That(Vector2.Distance(offTankAt[time].At, new Vector2(-10.4f, 10.7f)), Is.LessThan(1.5f), $"the OT at {time}: {offTankAt[time].At}");
+        });
+    }
+
+    // LPDU: the OT takes the back of the line behind Living Liquid, south of it with the melee, H2 and R1; the MT,
+    // H1 and R2 are the line in front of it.
+    [Test]
+    public void LpduOffTankLinesUpWithTheMeleeForTheSecondProteans([Values(0, 45, 90, 135, 180, 225, 270, 315)] int openSide)
+    {
+        const int lpdu = 1;
+        var linedUp = new Dictionary<PartyRole, Vector2>();
+        var run = ScenarioRun.Execute(typeof(TeaP1LivingLiquidScenario), lpdu, Random.Shared.Next(), new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 118f,
+            Overrides = o =>
+            {
+                Pin((TeaP1LivingLiquidStateOverrides)o);
+                ((TeaP1LivingLiquidStateOverrides)o).SecondTornadoesOpenSide = openSide;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(102.9f)) return;
+                foreach (var role in PerRole.All) linedUp[role] = OpenSideNorth(p.Member(role)!.Position, openSide);
+            },
+        });
+        Assert.That(run.Passed, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var role in PerRole.All)
+            {
+                var north = role is MainTank or RegenHealer or CasterDps;
+                Assert.That(linedUp[role].Y, north ? Is.LessThan(-2f) : Is.GreaterThan(2f), $"{role} at {linedUp[role]}");
+                Assert.That(MathF.Abs(linedUp[role].X), Is.LessThan(1.5f), $"{role} at {linedUp[role]}");
+            }
+            Assert.That(linedUp[OffTank].Y, Is.GreaterThan(new[] { MeleeDpsA, MeleeDpsB, ShieldHealer, PhysRangedDps }.Max(r => linedUp[r].Y)), "the OT is last");
         });
     }
 

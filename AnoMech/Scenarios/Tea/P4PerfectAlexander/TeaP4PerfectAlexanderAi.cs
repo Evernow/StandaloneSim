@@ -278,9 +278,23 @@ public sealed class TeaP4PerfectAlexanderAi(bool lpdu = false) : IScenarioAi<Tea
         foreach (var role in PerRole.All)
         {
             var r = role;
-            world.Events.Add(Reaction(r, 0.2f, 0.6f), () => Walk(r, spread ? SpreadSpot(r) : StackSpot(r), AiManager.RunSpeed, jitter: true, SpareTank(r, MainTank)));
+            world.Events.Add(Reaction(r, 0.2f, 0.6f), () => Walk(r, spread ? OpticalSpreadSpot(r) : StackSpot(r), AiManager.RunSpeed, jitter: true, SpareTank(r, MainTank)));
         }
     }
+
+    private Vector2 OpticalSpreadSpot(PartyRole role) => lpdu ? ClockSpot(role) : SpreadSpot(role);
+
+    private static Vector2 ClockSpot(PartyRole role) => role switch
+    {
+        MainTank => new(0f, -12f),
+        MeleeDpsA => new(8.5f, -8.5f),
+        ShieldHealer => new(12f, 0f),
+        CasterDps => new(8.5f, 8.5f),
+        OffTank => new(0f, 12f),
+        PhysRangedDps => new(-8.5f, 8.5f),
+        RegenHealer => new(-12f, 0f),
+        _ => new(-8.5f, -8.5f),
+    };
 
     private static Vector2 SpreadSpot(PartyRole role) => role switch
     {
@@ -294,7 +308,9 @@ public sealed class TeaP4PerfectAlexanderAi(bool lpdu = false) : IScenarioAi<Tea
         _ => Centre,
     };
 
-    private static bool InWestParty(PartyRole role) => role is MainTank or RegenHealer or MeleeDpsA or PhysRangedDps;
+    private bool InWestParty(PartyRole role) => lpdu
+        ? role is OffTank or RegenHealer or MeleeDpsB or PhysRangedDps
+        : role is MainTank or RegenHealer or MeleeDpsA or PhysRangedDps;
 
     private static PartyRole Counterpart(PartyRole role) => role switch
     {
@@ -310,12 +326,22 @@ public sealed class TeaP4PerfectAlexanderAi(bool lpdu = false) : IScenarioAi<Tea
 
     private Vector2 StackSpot(PartyRole role)
     {
-        var marked = state.OpticalStackTargets;
-        var swapped = marked.Count == 2 && InWestParty(marked[0]) == InWestParty(marked[1]) ? marked.Max() : (PartyRole?)null;
         var west = InWestParty(role);
-        if (swapped is { } mover && (role == mover || role == Counterpart(mover))) west = !west;
+        if (StackMover() is { } mover && (role == mover || role == PartnerInStackSwap(mover))) west = !west;
         return (west ? WestStack : EastStack) + RingOffset(role, 0.7f);
     }
+
+    private PartyRole? StackMover()
+    {
+        var marked = state.OpticalStackTargets;
+        if (marked.Count != 2 || InWestParty(marked[0]) != InWestParty(marked[1])) return null;
+        return lpdu && marked.Any(IsLpduFlexer) ? marked.First(IsLpduFlexer) : marked.Max();
+    }
+
+    private PartyRole PartnerInStackSwap(PartyRole mover)
+        => lpdu && IsLpduFlexer(mover) ? mover == MeleeDpsA ? PhysRangedDps : MeleeDpsA : Counterpart(mover);
+
+    private static bool IsLpduFlexer(PartyRole role) => role is MeleeDpsA or PhysRangedDps;
 
     private void TakeFateCalibrationAlpha()
     {

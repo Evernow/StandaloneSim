@@ -111,6 +111,7 @@ public class TeaP2BjCcAiTests
     // no bot showing another letter comes nearer than real players' closest (1.65y).
     [TestCase(0)]
     [TestCase(1)]
+    [TestCase(2)]
     public void BotsKeepClearOfAFrozenHumanHolder(int strat)
     {
         foreach (var player in Dps)
@@ -133,6 +134,7 @@ public class TeaP2BjCcAiTests
     // letter before the break, and the first copy moves with it, where a clock-driven pass stays put.
     [TestCase(0)]
     [TestCase(1)]
+    [TestCase(2)]
     public void TheThirdPassStartsFromTheShieldBreak(int strat)
     {
         foreach (var seed in Seeds.Take(3))
@@ -174,6 +176,7 @@ public class TeaP2BjCcAiTests
     // At the group moves the roles set off spread over at least 0.3s, never three on one frame.
     [TestCase(0)]
     [TestCase(1)]
+    [TestCase(2)]
     public void BigMovesNeverStartOnOneFrame(int strat)
     {
         (string What, float From, float Until)[] windows =
@@ -287,6 +290,7 @@ public class TeaP2BjCcAiTests
     [TestCase(0, 19)]
     [TestCase(1, 19)]
     [TestCase(1, 28)]
+    [TestCase(2, 19)]
     public void TheBotsClearOverALossyLink(int strat, int seed)
     {
         var run = MultiplayerRun.Play(typeof(TeaP2BjCcScenario), strat, seed, new PlayerSeat(MeleeDpsA),

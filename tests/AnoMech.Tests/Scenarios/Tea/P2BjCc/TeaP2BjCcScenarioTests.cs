@@ -113,6 +113,7 @@ public class TeaP2BjCcScenarioTests
 
     [TestCase(0)]
     [TestCase(1)]
+    [TestCase(2)]
     public void PinnedRollClears(int strat)
     {
         var run = ScenarioRun.Execute(typeof(TeaP2BjCcScenario), strat, Random.Shared.Next(), new ScenarioRunOptions
@@ -123,12 +124,60 @@ public class TeaP2BjCcScenarioTests
         Assert.That(run.Passed, run.ToString);
     }
 
+    // LPDU: for the third nisi pass Brute Justice's tank, H2, H1 and Cruise Chaser's tank stand north to south
+    // through the middle, whichever healer had the first water and carries the lightning. With the passes done
+    // that healer still takes the lightning to the OT in the south-west, the MT is back north, and Gavel passes.
+    [Test]
+    public void LpduThirdNisiLineIsTankH2H1TankWhoeverHoldsTheLightning(
+        [Values(RegenHealer, ShieldHealer)] PartyRole firstWater, [Values(MainTank, OffTank)] PartyRole iceTank, [Values] bool nisiOnDps)
+    {
+        const int lpdu = 2;
+        foreach (var seed in new[] { 1, 2, 3 })
+        {
+            var line = new Dictionary<PartyRole, Vector2>();
+            var thirdStacks = new Dictionary<PartyRole, Vector2>();
+            PartyRole? lightning = null;
+            var run = ScenarioRun.Execute(typeof(TeaP2BjCcScenario), lpdu, seed, new ScenarioRunOptions
+            {
+                PlayerRole = CasterDps,
+                StopAt = 136f,
+                Overrides = o =>
+                {
+                    var overrides = (TeaP2BjCcStateOverrides)o;
+                    overrides.FirstWaterHealer = firstWater;
+                    overrides.IceTank = iceTank;
+                    overrides.NisiOnDps = nisiOnDps;
+                    overrides.ShieldBreaksAt = 97.3f;
+                },
+                Probe = p =>
+                {
+                    foreach (var (at, spots) in new[] { (97.2f, line), (112.6f, thirdStacks) })
+                        if (p.Crossed(at))
+                            foreach (var role in PerRole.All) spots[role] = Flat(p.Member(role)!.Position);
+                    if (p.Crossed(97.2f)) lightning = PerRole.All.Single(r => p.Member(r)!.HasStatus(StatusId.CompressedLightning));
+                },
+            });
+            Assert.That(run.Passed, run.ToString);
+            Assert.Multiple(() =>
+            {
+                Assert.That(lightning, Is.EqualTo(firstWater), $"seed {seed}: who carries the lightning");
+                foreach (var (role, z) in new[] { (MainTank, -5.3f), (ShieldHealer, -1.2f), (RegenHealer, 2.9f) })
+                    Assert.That(Vector2.Distance(line[role], new Vector2(0f, z)), Is.LessThan(1.5f), $"seed {seed}: {role} at {line[role]}");
+                Assert.That(line[OffTank].Y, Is.GreaterThan(line[RegenHealer].Y + 2f), $"seed {seed}: OT at {line[OffTank]}");
+                Assert.That(MathF.Abs(line[OffTank].X), Is.LessThan(3.5f), $"seed {seed}: OT at {line[OffTank]}");
+                Assert.That(Vector2.Distance(thirdStacks[firstWater], thirdStacks[OffTank]), Is.LessThan(4f), $"seed {seed}: the lightning on the OT");
+                Assert.That(thirdStacks[MainTank].Y, Is.LessThan(-12f), $"seed {seed}: MT at {thirdStacks[MainTank]}");
+            });
+        }
+    }
+
     // Every run reaches the last Super Jump, which lands on the phys ranged out east, and Apocalyptic
     // Ray; Brute Justice walks back to the MT, Cruise Chaser's Whirlwinds follow at 167.57 and
     // 175.69, and both robots go down at 195.87, just before their enrage casts go off, never off
     // full HP.
     [TestCase(0)]
     [TestCase(1)]
+    [TestCase(2)]
     public void EveryRunPlaysToTheSlowestKill(int strat)
     {
         float? landingFromBait = null;
@@ -403,6 +452,7 @@ public class TeaP2BjCcScenarioTests
 
     [TestCase(0)]
     [TestCase(1)]
+    [TestCase(2)]
     public void NoBotIsInReachOfASettlingTornado(int strat)
     {
         var tooClose = new List<string>();
