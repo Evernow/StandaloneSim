@@ -336,9 +336,9 @@ public sealed class DsrP3NidhoggScenario : IMultiplayerReplayable
     // They appear as the towers go off, each on a random player; tanks take them over by crossing.
     private void TetherSouls()
     {
-        if (nidhogg is { } boss) state.SoulTethers.Add((boss, world.Tether(boss, End.Passable(), TetherId.SoulTether)));
+        if (nidhogg is { } boss) state.SoulTethers.Add((boss, world.Tether(boss, End.Passable(nearerAnchor: true), TetherId.SoulTether)));
         if (counterClones.ElementAtOrDefault(state.TetherTower) is { } clone)
-            state.SoulTethers.Add((clone, world.Tether(clone, End.Passable(), TetherId.SoulTether)));
+            state.SoulTethers.Add((clone, world.Tether(clone, End.Passable(nearerAnchor: true), TetherId.SoulTether)));
     }
 
     private void SoulTether()

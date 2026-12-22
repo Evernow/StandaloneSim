@@ -217,7 +217,7 @@ public sealed partial class MultiplayerManager
         if (!running || !peerEnteredInstance || peerRunParams is not { } p) return;
         peerRunStarted = true;
         peerRunStartPending = true;
-        var receivedAt = Time.GetTimestamp();
+        var receivedAt = dispatchingArrivedAt;
         if (peerNatives != null) peerNatives.HostOwnsArena = true;
         // Before the run starts, so its PlacePlayer, and the Reset that ends it, bring our player
         // back inside the host's ring as the host does its own; the host's fence alone kills.

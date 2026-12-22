@@ -39,6 +39,9 @@ internal sealed class MultiplayerRun
     private readonly List<(double At, int Client, Action<TestClient> Input)> inputs = [];
     private readonly bool live;
     private Action<TestClient>? beforeFrame;
+    private (int Client, double Seconds)? startHitch;
+    // Simulated time a frame's game took (slowSetup): every frame due meanwhile waits for it.
+    private double? waitedUntil;
 
     public ISessionNetwork Network { get; }
     // The simulated network, in a run that isn't over a real connection.
@@ -81,12 +84,15 @@ internal sealed class MultiplayerRun
     // between: how long the stay goes on after a run ends, before the host's Reset and again
     // before the next start. liveConnection: over the real relay on this machine's loopback, in
     // real time, the links' own limits left out. network: the session's network, either kind,
-    // before anyone connects.
+    // before anyone connects. startHitch: a client's game frozen that long from its first frame
+    // after the host's first run starts, while the host's Start comes in. slowSetup: a client's
+    // game that long setting its first run up, everyone's frames waiting.
     public static MultiplayerRun Play(Type scenarioType, int strat, int seed, PlayerSeat host, IReadOnlyList<PlayerSeat> peers,
         ConnectionProfile? hostLink = null, ConnectionProfile? peerLink = null, double timeout = 600, bool immortal = false, int runs = 1,
         Action<TestRelay>? interrupt = null, IEnumerable<(double At, int Client, Action<TestClient> Input)>? inputs = null,
         Action<TestClient>? configure = null, Action<TestClient>? beforeFrame = null, bool liveConnection = false,
-        Action<ISessionNetwork>? network = null, double between = 0)
+        Action<ISessionNetwork>? network = null, double between = 0, (int Client, double Seconds)? startHitch = null,
+        (int Client, double Seconds)? slowSetup = null)
     {
         using var outside = new PluginServicesState();
         (host, peers) = InSeats(host, peers, ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType).Phase.Zone.SeatOrder);
@@ -96,6 +102,19 @@ internal sealed class MultiplayerRun
         foreach (var client in run.Peers.Prepend(run.Host)) configure?.Invoke(client);
         run.inputs.AddRange((inputs ?? []).OrderBy(i => i.At));
         run.beforeFrame = beforeFrame;
+        run.startHitch = startHitch;
+        if (slowSetup is { } slow)
+        {
+            var slowClient = run.Peers.Prepend(run.Host).ElementAt(slow.Client);
+            var setUp = false;
+            slowClient.AfterQueuedWork = () =>
+            {
+                if (setUp || slowClient.Game.ActiveScenario == null) return;
+                setUp = true;
+                run.Network.AdvanceTo(run.Network.Now + slow.Seconds);
+                run.waitedUntil = run.Network.Now;
+            };
+        }
         run.Host.Game.GodMode = immortal;
         run.Host.Game.PartyMemberKilled += (role, cause, actionId, statusId) => run.deaths.Add(new Death(role, cause, actionId, statusId, run.Host.Game.World.Events.Elapsed, ""));
         try
@@ -289,6 +308,12 @@ internal sealed class MultiplayerRun
             for (var i = 1; i < clients.Count; i++)
                 if (clients[i].NextFrame < clients[index].NextFrame) index = i;
             var (client, frame, last, next, hitches, nextHitch, link) = clients[index];
+            if (startHitch is { } frozen && frozen.Client == index && next >= StartedAt)
+            {
+                startHitch = null;
+                clients[index] = (client, frame, last, next + frozen.Seconds, hitches, nextHitch, link);
+                continue;
+            }
             Network.AdvanceTo(next);
             var at = live ? Network.Now : next;
             MaxFrameLate = Math.Max(MaxFrameLate, at - next);
@@ -302,6 +327,12 @@ internal sealed class MultiplayerRun
                 nextHitch = next + gap + Exponential(hitches, link.PeerHitchEvery);
             }
             clients[index] = (client, frame, at, next + gap, hitches, nextHitch, link);
+            if (waitedUntil is { } until)
+            {
+                waitedUntil = null;
+                for (var i = 0; i < clients.Count; i++)
+                    if (clients[i].NextFrame < until) clients[i] = clients[i] with { NextFrame = until };
+            }
         }
     }
 

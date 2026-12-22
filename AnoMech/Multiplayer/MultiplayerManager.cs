@@ -81,6 +81,7 @@ public sealed partial class MultiplayerManager : IDisposable
     // the clock has moved since (this frame's Game.Tick, a reset, an Advance) Elapsed is fresher.
     private long eventClockStampedAt;
     private float eventClockAtStamp;
+    private long lastTickAt;
 
     // ---- Connection-quality tracking (runs in the lobby too) ---------------
     private const float PingIntervalSeconds = 2f;
@@ -976,11 +977,17 @@ public sealed partial class MultiplayerManager : IDisposable
         return eventClockAtStamp + (float)Time.GetElapsedTime(eventClockStampedAt).TotalSeconds * game.EventTimeScale;
     }
 
-    private void StampEventClock()
+    // When the frame began, the moment its delta takes Elapsed to: the last tick's stamp plus this
+    // delta, unless this tick came sooner. Stamped as the tick came, a slow frame (a run's first
+    // sets the run up) put the clock a host sends behind its own by as long as the frame took.
+    private void StampEventClock(float deltaSeconds)
     {
+        var now = Time.GetTimestamp();
+        var began = lastTickAt == 0 ? now : Math.Min(now, lastTickAt + (long)(deltaSeconds * (double)Time.TimestampFrequency));
+        lastTickAt = now;
         var game = Plugin.Game;
         if (game.Paused) return;
-        eventClockStampedAt = Time.GetTimestamp();
+        eventClockStampedAt = began;
         eventClockAtStamp = game.Events.Elapsed;
     }
 
@@ -1233,8 +1240,8 @@ public sealed partial class MultiplayerManager : IDisposable
     // Starting from zero would leave this run behind the host's by the host's load time plus the
     // travel time. It also runs ahead of the host by our poses' own delay (the trip back, plus
     // about a host frame since the host applies poses after that frame's hit checks), so the host
-    // judges our character in step with its own bots. Compared at this frame's clock stamp,
-    // taken just after the Game.Tick that Events.Elapsed describes.
+    // judges our character in step with its own bots. Compared at this frame's clock stamp, the
+    // moment Events.Elapsed describes.
     private void SyncClockToHost()
     {
         if (hostClockAtStart is not { } clock || eventClockSynced) return;

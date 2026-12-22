@@ -24,9 +24,12 @@ public sealed partial class MultiplayerManager
 
     // Queued and drained in Tick rather than one Framework.Run per message: Dalamud's task
     // scheduler doesn't run pending tasks in insertion order, and wire order matters.
-    private readonly ConcurrentQueue<(MpMessage Message, bool IsFromHost, uint SenderId, Guid SenderPeerId)> pendingMessages = new();
+    private readonly ConcurrentQueue<(MpMessage Message, bool IsFromHost, uint SenderId, Guid SenderPeerId, long ArrivedAt)> pendingMessages = new();
     private int pendingMessageCount;
     private long droppedQueuedMessages;
+    // When the message being dispatched came in: a Start's or ping's clock is the host's from
+    // then, and the wait for the frame that takes it, a hitch's included, is the host's time too.
+    private long dispatchingArrivedAt;
 
     private void OnMessageReceivedOffThread(MpMessage message, bool isFromHost, uint senderId, Guid senderPeerId)
     {
@@ -37,7 +40,7 @@ public sealed partial class MultiplayerManager
                 DiagnosticLog.Warn($"[Multiplayer] Inbound queue is over {NetGuard.MaxQueuedMessages} deep -- dropping messages (total {Interlocked.Read(ref droppedQueuedMessages)}).");
             return;
         }
-        pendingMessages.Enqueue((message, isFromHost, senderId, senderPeerId));
+        pendingMessages.Enqueue((message, isFromHost, senderId, senderPeerId, Time.GetTimestamp()));
     }
 
     // A poses snapshot directly followed by another is skipped: under a bad connection they back
@@ -51,6 +54,7 @@ public sealed partial class MultiplayerManager
             if (entry.Message is RolesSnapshotMessage && pendingMessages.TryPeek(out var next) && next.Message is RolesSnapshotMessage)
                 continue;
             if (!TakeFromStream(entry.Message, entry.SenderPeerId)) continue;
+            dispatchingArrivedAt = entry.ArrivedAt;
             Dispatch(entry.Message, entry.IsFromHost, entry.SenderId, entry.SenderPeerId);
         }
     }
@@ -447,7 +451,7 @@ public sealed partial class MultiplayerManager
                 Transmit(new PongMessage(MyPeerId, ping.SentAtMs, epoch, sent, received));
                 var ours = NetGuard.Cap(ping.StreamReceived, NetGuard.MaxSessionPeers).FirstOrDefault(c => c?.PeerId == MyPeerId);
                 if (stream?.Ping(senderPeerId, ping.StreamSent, ours) is { } askHost) Transmit(askHost);
-                if (peerRunStarted && ping.Clock is { } clock) pingClock = (clock, Time.GetTimestamp());
+                if (peerRunStarted && ping.Clock is { } clock) pingClock = (clock, dispatchingArrivedAt);
                 break;
             }
             case PeerStatusMessage status when !IsHost:

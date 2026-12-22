@@ -14,7 +14,8 @@ $multiplayer = Get-ChildItem tests/AnoMech.Tests/Multiplayer/*.cs | ForEach-Obje
 $link = @('LinkInterruptionTests')
 $motion = @('RemotePlayerMotionTests')
 $bots = @('DebugBotReplayTests')
-$peers = @('PeerCleanupTests', 'PeerParityTests')
+# RunClockTests plays every fight twice: too long for other multiplayer, already the slowest group.
+$peers = @('PeerCleanupTests', 'PeerParityTests', 'RunClockTests')
 $catalog = @('ScenarioCatalogTests')
 
 function In($classes) { '(' + (($classes | ForEach-Object { "FullyQualifiedName~AnoMech.Tests.$_." }) -join '|') + ')' }
@@ -64,7 +65,7 @@ $groups = switch ($Job) {
     @{ Name = 'link interruption'; Project = $tests; Filter = "$(In $link)&$notReal" }
     @{ Name = 'remote motion'; Project = $tests; Filter = "$(In $motion)&$notReal" }
     @{ Name = 'debug bot replay'; Project = $tests; Filter = "$(In $bots)&$notReal" }
-    @{ Name = 'peer cleanup and parity'; Project = $tests; Filter = "$(In $peers)&$notReal" }
+    @{ Name = 'peer cleanup, parity and run clocks'; Project = $tests; Filter = "$(In $peers)&$notReal" }
   }
   'tests' {
     @{ Name = 'scenario catalog'; Project = $tests; Filter = "$(In $catalog)&$notReal" }

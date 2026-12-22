@@ -104,13 +104,32 @@ public sealed class AiManager
     // The action picked from the member's job, e.g. Arm's Length or Surecast.
     public void UseAction(float time, PartyRole role, Func<byte, uint> actionForJob, Func<SimCharacter?>? target = null,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
-        => world.Events.Add(time, () =>
+        => world.Events.Add(time, () => Press(role, actionForJob, target), file, line);
+
+    // A UseAction reacting to a change the server makes, pressed once this client shows it, as
+    // MoveOnceShown waits.
+    public void UseActionOnceShown(float time, PartyRole role, uint actionId, Func<bool> shown, Func<SimCharacter?>? target = null,
+        float maxWait = DefaultShowWait, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+    {
+        void Try(float waited)
         {
-            if (world.Party.Get(role) is not ISimPartyMember member) return;
-            var at = target?.Invoke();
-            if (target is not null && at is null) return;
-            member.UseAction(actionForJob(member.ClassJob), at);
-        }, file, line);
+            if (waited < maxWait && !Natives.BattleCharas.SpawnsOwnNpcs && !shown())
+            {
+                world.Events.Add(ShowPoll, () => Try(waited + ShowPoll), file, line);
+                return;
+            }
+            Press(role, _ => actionId, target);
+        }
+        world.Events.Add(time, () => Try(0f), file, line);
+    }
+
+    private void Press(PartyRole role, Func<byte, uint> actionForJob, Func<SimCharacter?>? target)
+    {
+        if (world.Party.Get(role) is not ISimPartyMember member) return;
+        var at = target?.Invoke();
+        if (target is not null && at is null) return;
+        member.UseAction(actionForJob(member.ClassJob), at);
+    }
     // Arm's Length or Surecast, whichever each one's job has. No roles = the whole party.
     public void Kbi(float time, IReadOnlyCollection<PartyRole>? roles = null, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {

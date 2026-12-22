@@ -36,6 +36,8 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
     private const float IdleRadius = 4f;
     private const float CleaveDodgeRadius = 6f;
     private const float InterceptDistance = 1.5f;
+    // Longer than a peer's gap between two hand-offs the host made a frame apart.
+    private const float SoulTethersSettleFor = 0.15f;
     private const float AfterDivesRadius = 7f;
     private const float SideIdleRadius = 8f;
     private const float FirstSignalRadius = 6f;
@@ -131,12 +133,12 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
         ai.Move(73.8f, () => ByRole(HomeCounterTowerSpot));
         ai.Move(75.6f, () => ByRole(CounterTowerSoak), arrivalTime: 79.8f);
         ai.Move(80.2f, () => ByRole(CounterBait), arrivalTime: 81.72f);
-        ai.MoveOnceShown(80.2f, BothSoulTethersShown, () => ByRole(TakeTetherOrWait));
-        ai.Move(81.4f, () => ByRole(TanksTakeTethers));
+        ai.MoveOnceShown(80.2f, BothSoulTethersSettled, () => ByRole(TakeTetherOrWait));
+        TanksLookAtTheirTethersAgain(ai, 81.4f);
         ai.Move(81.8f, () => ByRole(LeaveCounterBait));
-        ai.Move(82.6f, () => ByRole(TanksTakeTethers));
-        ai.Move(83.8f, () => ByRole(TanksTakeTethers));
-        ai.Move(85.0f, () => ByRole(TanksTakeTethers));
+        TanksLookAtTheirTethersAgain(ai, 82.6f);
+        TanksLookAtTheirTethersAgain(ai, 83.8f);
+        TanksLookAtTheirTethersAgain(ai, 85.0f);
         ai.Move(87.4f, () => ByRole(AfterTowers));
     }
 
@@ -411,11 +413,14 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
     private Vector3 SoakingAt(PartyRole role)
         => IsHumanDriven(role) ? world.Party.Get(role)!.Position : DsrP3NidhoggState.CounterTower(counterTower[role]);
 
-    private bool BothSoulTethersShown() => state.SoulTethers.Count >= 2;
+    private bool BothSoulTethersSettled() => state.SoulTethers.Count >= 2 && state.SoulTethers.All(t => t.Tether.HeldFor >= SoulTethersSettleFor);
 
     private bool DiveTowersShown(int order) => state.DiveTowers.ContainsKey(order);
 
     private bool DrachenlanceShown() => Nidhogg() is { IsCasting: true, CastActionId: DsrConstants.ActionId.Drachenlance };
+
+    // A reaction to the tethers as this client shows them by then, a peer's a round trip behind the host's.
+    private void TanksLookAtTheirTethersAgain(AiManager ai, float time) => world.Events.Add(time, () => ai.Move(0f, () => ByRole(TanksTakeTethers)));
 
     private Vector3? TanksTakeTethers(PartyRole role) => IsTank(role) ? TakeTether(role) : null;
 

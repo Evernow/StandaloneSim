@@ -38,6 +38,9 @@ internal sealed class TestClient
     public Game Game { get; }
     public MultiplayerManager Multiplayer { get; }
     public TraceLog Log { get; }
+    // After the work queued for the frame (a run's setup), before Plugin's update: how long that
+    // took (MultiplayerRun's slowSetup).
+    public Action? AfterQueuedWork { get; set; }
 
     public TestClient(string name, PartyRole seat, int seed, ISessionNetwork relay, bool isHost, int slotOffset, (int Min, int Max) spawnFrames)
     {
@@ -83,6 +86,7 @@ internal sealed class TestClient
             relay.RaiseLinkEvents(PeerId);
             Fake.Frame(deltaSeconds, delta =>
             {
+                AfterQueuedWork?.Invoke();
                 Natives.Tick(delta);
                 Game.Tick(delta);
                 Multiplayer.Tick(delta);

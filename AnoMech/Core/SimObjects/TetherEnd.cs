@@ -65,6 +65,9 @@ public abstract class DynamicEnd : ITetherEnd
 // same id coordinate without an external shared set. A member at the far end of one
 // can still take another, as UMAD's Black Hole lets a player do; with skipsHolders,
 // anyone at either end of a tether of this id is skipped, as TEA's Drainage does.
+// With nearerAnchor, only a member nearer the anchor than the holder is in its way: two members
+// standing together by the anchor are each ahead of the other on their own short beams, and
+// would otherwise pass it back and forth every tick.
 //
 // The initial holder is the seed passed to End.Passable(member); with no seed
 // (End.Passable()) a random alive party member is chosen on the first resolve.
@@ -82,12 +85,14 @@ public sealed class PassableEnd : DynamicEnd
     private readonly SimCharacter? initial;
     private readonly float halfWidth;
     private readonly bool skipsHolders;
+    private readonly bool nearerAnchor;
 
-    internal PassableEnd(SimCharacter? initial, float halfWidth, bool skipsHolders)
+    internal PassableEnd(SimCharacter? initial, float halfWidth, bool skipsHolders, bool nearerAnchor)
     {
         this.initial = initial;
         this.halfWidth = halfWidth;
         this.skipsHolders = skipsHolders;
+        this.nearerAnchor = nearerAnchor;
     }
 
     public override SimCharacter? Resolve(SimCharacter? self, SimCharacter? other, TetherContext ctx)
@@ -119,11 +124,14 @@ public sealed class PassableEnd : DynamicEnd
             var ddx = c.Position.X - holderPos.X;
             var ddz = c.Position.Z - holderPos.Z;
             if (ddx * fwdX + ddz * fwdZ < MinInterceptForward) continue;  // stacked on holder → not intercepting
+            if (nearerAnchor && Square(anchorPos.X - c.Position.X) + Square(anchorPos.Z - c.Position.Z) >= len * len) continue;
             var d = ddx * ddx + ddz * ddz;
             if (d < bestDistSq) { bestDistSq = d; best = c; }
         }
         return best ?? holder;
     }
+
+    private static float Square(float value) => value * value;
 }
 
 // Re-targets to the party member farthest from the anchor each tick (auto-target).
@@ -153,7 +161,8 @@ public static class End
 {
     internal static FixedEnd Fixed(SimCharacter? character) => new(character);
     // initial = null → a random alive party member is chosen on the first resolve.
-    public static PassableEnd Passable(SimCharacter? initial = null, float halfWidth = 0.5f, bool skipsHolders = false) => new(initial, halfWidth, skipsHolders);
+    public static PassableEnd Passable(SimCharacter? initial = null, float halfWidth = 0.5f, bool skipsHolders = false, bool nearerAnchor = false)
+        => new(initial, halfWidth, skipsHolders, nearerAnchor);
     public static FarthestPlayerEnd FarthestPlayer() => new();
     public static ClosestPlayerEnd ClosestPlayer() => new();
 }

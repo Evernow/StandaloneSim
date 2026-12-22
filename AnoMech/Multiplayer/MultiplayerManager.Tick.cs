@@ -160,7 +160,7 @@ public sealed partial class MultiplayerManager
         if (deltaSeconds is > 0f and < MaxFrameSampleSeconds)
             averageFrameSeconds += (deltaSeconds - averageFrameSeconds) * FrameSmoothing;
         sincePacketSend += deltaSeconds;
-        StampEventClock();
+        StampEventClock(deltaSeconds);
         SubscribeGameEventsOnce();
         // Where Game.Tick would have moved them, ahead of this frame's poses.
         if (Plugin.Game.Paused) FollowRemoteSeats(deltaSeconds);

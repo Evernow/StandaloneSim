@@ -37,6 +37,7 @@ public sealed class SimTether : ISimObject
     private readonly ushort debuffStatusId;
     private float elapsed;
     private float age;
+    private float heldFor;
     private bool active;
     private SimCharacter? currentSource;
     private SimCharacter? currentTarget;
@@ -50,6 +51,8 @@ public sealed class SimTether : ISimObject
     public SimCharacter? A => currentSource;
     public SimCharacter? B => currentTarget;
     public bool IsActive => active;
+    // Since B last changed hands; a peer's mirror is a new tether each time it does.
+    public float HeldFor => heldFor;
 
     public bool StretchGt(float distance) =>
         A is { } a && B is { } b && Vector3.DistanceSquared(a.Position, b.Position) > distance * distance;
@@ -92,6 +95,7 @@ public sealed class SimTether : ISimObject
     {
         if (!active) return;
         age += deltaSeconds;
+        heldFor += deltaSeconds;
         if (duration > 0f)
         {
             elapsed += deltaSeconds;
@@ -116,6 +120,7 @@ public sealed class SimTether : ISimObject
             if (nextTarget == null) ClearTetherVfxIfOwned();
             statusB?.Despawn();
             currentTarget = nextTarget;
+            heldFor = 0f;
             CreateVfx();
             TargetTetheredPlayer();
             if (debuffStatusId != 0 && duration > 0f)

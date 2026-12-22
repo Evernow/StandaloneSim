@@ -70,7 +70,7 @@ public sealed class TeaP1LivingLiquidAi : IScenarioAi<TeaP1LivingLiquidState>
         ai.Move(26.8f, TakeDollSpotsAndHoldTheHandNorth);
         world.Events.Add(26.8f, TakeTheHandNorthPastTheParty);
 
-        ai.UseAction(29.85f, MainTank, Enmity.ProvokeActionId, () => HandTellsParting() ? state.Objects.LiquidHand : null);
+        ai.UseActionOnceShown(29.85f, MainTank, Enmity.ProvokeActionId, HandShowsATell, () => HandTellsParting() ? state.Objects.LiquidHand : null);
         ai.Move(30.2f, () => AiMove.Single(OffTank, First.Abs(new Vector2(0f, -11f))));
         Walk(31.4f, MainTank, () => [Bait(First, TornadoT.South, -72.5f, TornadoArcDistance), Bait(First, TornadoT.South, -60f)]);
         Walk(32.5f, MainTank, () => [Bait(First, TornadoT.South, -72.5f, TornadoArcDistance), Bait(First, TornadoT.South, -100f)]);
@@ -427,6 +427,8 @@ public sealed class TeaP1LivingLiquidAi : IScenarioAi<TeaP1LivingLiquidState>
     private bool HandTellsPrayer() => state.Objects.LiquidHand?.ModelState == HandOfPrayerTell;
 
     private bool HandTellsParting() => state.Objects.LiquidHand?.ModelState == HandOfPartingTell;
+
+    private bool HandShowsATell() => HandTellsPrayer() || HandTellsParting();
 
     private IAiMove DragBossesApart()
     {
