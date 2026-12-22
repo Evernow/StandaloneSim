@@ -706,6 +706,9 @@ public unsafe class MainWindow : Window, IDisposable
             ImGui.Spacing();
         }
 
+        SettingsGrid.Strat = !mpGuest && _selectedStrat >= 0 && _selectedStrat < scenario.AiStrats.Count
+            ? scenario.AiStrats[_selectedStrat]
+            : null;
         if (ImGui.TreeNodeEx("Scenario settings###scenario-config-v3",
                 ImGuiTreeNodeFlags.FramePadding))
         {

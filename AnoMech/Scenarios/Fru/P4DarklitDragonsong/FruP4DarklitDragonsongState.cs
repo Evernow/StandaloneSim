@@ -15,6 +15,10 @@ namespace AnoMech.Scenarios.Fru.P4DarklitDragonsong;
 //
 // LineupOrder is the NA lineup the chains and waters are rolled against: 0-3 chained
 // (NW, NE, SE, SW), 4-7 free.
+// Which unchained DPS takes the north-east seat in LPDU's lineup: the first of the order who is free.
+// Lineup follows where the DPS line up, the north-most first.
+public enum DarklitFreeDpsNorth { Lineup, MeleeFirst, PhysRangedFirst }
+
 public sealed class FruP4DarklitDragonsongState
 {
     public const float ChainsAt = 21.9f;
@@ -36,6 +40,7 @@ public sealed class FruP4DarklitDragonsongState
     public int FreeWaterIndex { get; }
     public PartyRole SpiritTakerTarget { get; }
     public bool EastWing { get; }
+    public DarklitFreeDpsNorth FreeDpsNorth { get; }
 
     public FruP4DarklitDragonsongState(Rng rng, PartyRole playerRole, FruP4DarklitDragonsongStateOverrides overrides)
     {
@@ -47,6 +52,7 @@ public sealed class FruP4DarklitDragonsongState
         var freeWaterIndex = overrides.FreeWaterIndex ?? rng.Next(4);
         SpiritTakerTarget = overrides.SpiritTakerTarget ?? rng.NextRole();
         EastWing = overrides.EastWing ?? rng.NextBool();
+        FreeDpsNorth = overrides.FreeDpsNorth ?? DarklitFreeDpsNorth.Lineup;
 
         var rolled = Loop(tank, healer, dps[0], dps[1], shape).Lineup;
         var deal = new Deal(tank, healer, dps[0], dps[1], rolled[tetherWaterIndex], rolled[4 + freeWaterIndex]);
@@ -116,7 +122,8 @@ public sealed class FruP4DarklitDragonsongState
     public PartyRole? SomberTank { get; set; }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
-    private FruP4DarklitDragonsongState(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex, bool eastWing, PartyRole? somberTank)
+    private FruP4DarklitDragonsongState(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex, bool eastWing, PartyRole? somberTank,
+        DarklitFreeDpsNorth freeDpsNorth)
     {
         links = [];
         LineupOrder = lineupOrder;
@@ -124,13 +131,15 @@ public sealed class FruP4DarklitDragonsongState
         FreeWaterIndex = freeWaterIndex;
         EastWing = eastWing;
         SomberTank = somberTank;
+        FreeDpsNorth = freeDpsNorth;
     }
 
     public static FruP4DarklitDragonsongState? FromNetworkReplay(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex,
-        bool eastWing, PartyRole? somberTank)
+        bool eastWing, PartyRole? somberTank, DarklitFreeDpsNorth freeDpsNorth = DarklitFreeDpsNorth.Lineup)
         => lineupOrder.Count == 8 && lineupOrder.All(Enum.IsDefined) && lineupOrder.Distinct().Count() == 8
            && tetherWaterIndex is >= 0 and < 4 && freeWaterIndex is >= 0 and < 4 && somberTank?.IsTank() != false
-            ? new(lineupOrder.ToList(), tetherWaterIndex, freeWaterIndex, eastWing, somberTank)
+           && Enum.IsDefined(freeDpsNorth)
+            ? new(lineupOrder.ToList(), tetherWaterIndex, freeWaterIndex, eastWing, somberTank, freeDpsNorth)
             : null;
 
     public PartyRole TetherWater => LineupOrder[TetherWaterIndex];

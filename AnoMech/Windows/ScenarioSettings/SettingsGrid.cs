@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
@@ -29,6 +30,10 @@ internal static class SettingsGrid
 
     // The selected fight's zone, set by the main window: its strats decide which ranged seat is R1.
     public static IZone? Zone { get; set; }
+
+    // The strat picked in Setup, set by the main window; null for a multiplayer guest. A row that
+    // only means something to one strat shows with it alone.
+    public static IScenarioAi? Strat { get; set; }
 
     // The seats in label order.
     public static IReadOnlyList<PartyRole> Seats => Zone?.SeatOrder ?? PerRole.All;

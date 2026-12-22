@@ -9,7 +9,7 @@ namespace AnoMech.Tests;
 // LPDU: healers line up north of the middle, tanks west, DPS south-east. Unchained supports stand
 // west and unchained DPS east; RH MT R1 R2 chained leave SH OT M1 M2 free. Both Waters are north
 // (RH chained, SH free), so SH swaps with OT on the west side before the towers. Of the free DPS,
-// the one lined up further north (R2, R1, M2, M1) takes north-east.
+// the one lined up further north (R2, R1, M2, M1) takes north-east unless the setting says otherwise.
 public class FruP4DarklitDragonsongLpduAiTests
 {
     private const float LinedUp = 24.1f;
@@ -69,10 +69,13 @@ public class FruP4DarklitDragonsongLpduAiTests
         });
     }
 
-    [TestCase(PhysRangedDps, CasterDps, MeleeDpsB, MeleeDpsA)]
-    [TestCase(MeleeDpsA, CasterDps, PhysRangedDps, MeleeDpsB)]
-    [TestCase(MeleeDpsA, MeleeDpsB, CasterDps, PhysRangedDps)]
-    public void FreeDpsLinedUpFurtherNorthTakesNorthEast(PartyRole chainedA, PartyRole chainedB, PartyRole north, PartyRole south)
+    [TestCase(null, PhysRangedDps, CasterDps, MeleeDpsB, MeleeDpsA)]
+    [TestCase(DarklitFreeDpsNorth.MeleeFirst, PhysRangedDps, CasterDps, MeleeDpsA, MeleeDpsB)]
+    [TestCase(null, MeleeDpsA, CasterDps, PhysRangedDps, MeleeDpsB)]
+    [TestCase(DarklitFreeDpsNorth.MeleeFirst, MeleeDpsA, CasterDps, MeleeDpsB, PhysRangedDps)]
+    [TestCase(null, MeleeDpsA, MeleeDpsB, CasterDps, PhysRangedDps)]
+    [TestCase(DarklitFreeDpsNorth.PhysRangedFirst, MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps)]
+    public void FreeDpsNorthEastFollowsTheSetting(DarklitFreeDpsNorth? setting, PartyRole chainedA, PartyRole chainedB, PartyRole north, PartyRole south)
     {
         var seated = new Dictionary<PartyRole, Vector3>();
         var free = new[] { MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps }.Except([chainedA, chainedB]);
@@ -87,6 +90,7 @@ public class FruP4DarklitDragonsongLpduAiTests
                 overrides.DpsOrder = [chainedA, chainedB, .. free];
                 overrides.Shape = 0;
                 overrides.EastWing = true;
+                overrides.FreeDpsNorth = setting;
             },
             Probe = p =>
             {

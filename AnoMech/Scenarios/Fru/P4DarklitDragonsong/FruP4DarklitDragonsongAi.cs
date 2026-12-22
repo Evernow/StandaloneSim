@@ -16,7 +16,12 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool l
 
     private const float S = 1f / 2.358f;
 
-    private static readonly PartyRole[] LpduFreeDpsNorthFirst = [PartyRole.CasterDps, PartyRole.PhysRangedDps, PartyRole.MeleeDpsB, PartyRole.MeleeDpsA];
+    private PartyRole[] LpduFreeDpsNorthFirst => state.FreeDpsNorth switch
+    {
+        DarklitFreeDpsNorth.MeleeFirst => [PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.PhysRangedDps, PartyRole.CasterDps],
+        DarklitFreeDpsNorth.PhysRangedFirst => [PartyRole.PhysRangedDps, PartyRole.CasterDps, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB],
+        _ => [PartyRole.CasterDps, PartyRole.PhysRangedDps, PartyRole.MeleeDpsB, PartyRole.MeleeDpsA],
+    };
 
     private FruP4DarklitDragonsongState state = null!;
     private SimWorld world = null!;

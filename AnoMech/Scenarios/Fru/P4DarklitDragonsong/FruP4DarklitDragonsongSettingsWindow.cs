@@ -47,8 +47,24 @@ public sealed class FruP4DarklitDragonsongSettingsWindow
                 if (ImGui.RadioButton($"{SettingsGrid.RoleLabel(role)}##dlspirit", Overrides.SpiritTakerTarget == role))
                     Overrides.SpiritTakerTarget = role;
             }
+            if (SettingsGrid.Strat is FruP4DarklitDragonsongAi { Group: "EU" }) DrawFreeDpsNorthRow();
             SettingsGrid.End();
         }
+    }
+
+    // LPDU leaves the two free DPS to sort out who goes north-east; most EU groups send whoever lines
+    // up further north.
+    private void DrawFreeDpsNorthRow()
+    {
+        SettingsGrid.Row("Free DPS north-east:");
+        if (ImGui.RadioButton("R2 > R1 > M2 > M1 (as lined up)##dlfreedps", Overrides.FreeDpsNorth is null or DarklitFreeDpsNorth.Lineup))
+            Overrides.FreeDpsNorth = null;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("M1 > M2 > R1 > R2##dlfreedps", Overrides.FreeDpsNorth == DarklitFreeDpsNorth.MeleeFirst))
+            Overrides.FreeDpsNorth = DarklitFreeDpsNorth.MeleeFirst;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("R1 > R2 > M1 > M2##dlfreedps", Overrides.FreeDpsNorth == DarklitFreeDpsNorth.PhysRangedFirst))
+            Overrides.FreeDpsNorth = DarklitFreeDpsNorth.PhysRangedFirst;
     }
 
     public void DrawPerPlayer()
