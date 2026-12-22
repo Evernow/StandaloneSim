@@ -167,7 +167,7 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool l
 
     private Vector3? DanceParty(PartyRole role) => FromSim(North(role) ? 15 : -15, 0) + Middle(role)!.Value * 0.3f;
 
-    private static Vector3? AkhMorn(PartyRole role) => role == PartyRole.MainTank ? new Vector3(-9.3f, 0, 0) : Vector3.Zero;
+    private static Vector3? AkhMorn(PartyRole role) => role == PartyRole.OffTank ? new Vector3(9.3f, 0, 0) : Vector3.Zero;
 
     private static Vector3? LightPartyAkhMorn(PartyRole role)
         => role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps

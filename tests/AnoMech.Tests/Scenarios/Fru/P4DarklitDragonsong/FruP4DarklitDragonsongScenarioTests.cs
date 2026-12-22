@@ -19,7 +19,7 @@ namespace AnoMech.Tests;
 //   40.03 Hallowed Wings over the east half; 40.17 Dark Water: RH M1 MT OT at (-6.6,-7.5), SH R M2 C at (-6.8,7.2).
 //   43.82 Somber Dance on the farthest from the Oracle at (-1.6,4): MT at (18.4,-0.1); the Oracle lands at (11.1,1.4).
 //   47.02 Somber Dance on the nearest: MT at (13.1,1.6).
-//   57.77 Akh Morn: MT alone at (-9.1,0) takes the Usurper's, everyone else the Oracle's at the centre.
+//   57.77 Akh Morn: OT alone at (9.1,0) takes the Oracle's, everyone else the Usurper's at the centre.
 public class FruP4DarklitDragonsongScenarioTests
 {
     private const int Lpdu = 3;
@@ -108,12 +108,36 @@ public class FruP4DarklitDragonsongScenarioTests
             .TeleportAt(46.9f, to: new(11.1f, 1.4f))
             .ShouldKill(ActionId.SomberDanceNear, MeleeDpsA);
 
-    // Two in MT's stack is still under four, so it lands as a tank buster on each.
+    // Two in OT's stack is still under four, so it lands as a tank buster on each.
     [Test]
     public void NonTankJoiningSoloAkhMornDies()
         => Darklit(MeleeDpsA)
-            .TeleportAt(57.6f, to: new(-9.08f, 0.03f))
-            .ShouldKill(ActionId.AkhMornUsurperHit, MeleeDpsA);
+            .TeleportAt(57.6f, to: new(9.08f, 0.03f))
+            .ShouldKill(ActionId.AkhMornOracleHit, MeleeDpsA);
+
+    // NA 7-1 alternates its solo tank: the OT takes this one, east, and the MT Crystallize Time's.
+    [Test]
+    public void NaOffTankSolosTheFirstAkhMorn([Values(0, 1)] int strat, [Values(MainTank, OffTank, MeleeDpsA)] PartyRole player)
+    {
+        var held = new Dictionary<PartyRole, System.Numerics.Vector3>();
+        var run = ScenarioRun.Execute(typeof(FruP4DarklitDragonsongScenario), strat, 1, new ScenarioRunOptions
+        {
+            PlayerRole = player,
+            Probe = p =>
+            {
+                if (!p.Crossed(57.6f)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) held[role] = member.Position;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held[OffTank].X, Is.GreaterThan(8f), $"OffTank at {held[OffTank]}");
+            foreach (var role in AllBut(OffTank))
+                Assert.That(held[role].Length(), Is.LessThan(1.5f), $"{role} at {held[role]}");
+        });
+    }
 
     // LPDU 4-4: MT, H1, M1 and R1 share the Usurper's; one short, it lands as a tank buster on the rest.
     [Test]
