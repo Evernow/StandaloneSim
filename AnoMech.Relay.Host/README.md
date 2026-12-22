@@ -7,9 +7,8 @@ plugin checks every message it receives. Dalamud clients can't reach each other 
 AnoMech firewalls off FFXIV's own server traffic during a scenario), so this process
 exists just to get them talking.
 
-**There's no default/public relay bundled with the plugin.** Every group runs their
-own — nothing connects until you type a URL into the plugin's Multiplayer screen. It's built to
-be safe to run as a genuinely public service too (anyone, not just people you've
+There is a default provided, however you're more than welcome to run your own! This is the same exact software that's running publicly, It's built to
+be safe to run as a genuinely public service (anyone, not just people you've
 personally shared a URL with) — see [Running it as a public
 service](#running-it-as-a-public-service) and [Security notes](#security-notes).
 
