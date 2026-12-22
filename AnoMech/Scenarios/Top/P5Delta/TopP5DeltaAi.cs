@@ -52,7 +52,7 @@ public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
 
     private static Dictionary<PartyRole, Sign> NoMarkers() => [];
 
-    private void Swap01(IAiRoles s)
+    protected void Swap01(IAiRoles s)
     {
         if (state.FistColors[0] == state.FistColors[2])
             s.ByPosition(0, 1);
@@ -123,7 +123,7 @@ public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
         ).NaturalOrder();
     }
 
-    private IAiMove TetherPrePosition()
+    protected virtual IAiMove TetherPrePosition()
     {
         return AiMove.Create(
             new(-6f, -3f),
@@ -139,7 +139,7 @@ public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
         .ApplyPositions(TurnWithTheEye);
     }
 
-    private IAiMove FistResolveSlots()
+    protected virtual IAiMove FistResolveSlots()
     {
         return AiMove.Create(
             new Vector2(-10f, -3f),
@@ -156,7 +156,7 @@ public class TopP5DeltaAi : IScenarioAi<TopP5DeltaState>
         .ApplyPositions(TurnWithTheEye);
     }
 
-    private IAiMove TetherResolveStep()
+    protected virtual IAiMove TetherResolveStep()
     {
         return AiMove.Create(
             null, null,

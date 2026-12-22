@@ -34,7 +34,13 @@ public sealed class TopP6AlphaOmegaAi(bool lpdu = false) : IScenarioAi<TopP6Alph
     private const float ClockApproachRing = 8f;
     private const float DiveTankRing = 7f;
     private const float DivePartyRing = 12f;
-    private const float FirstDivePartyBearing = 225f;
+    private const float NaFirstDivePartyBearing = 225f;
+    private const float LpduFirstDivePartyBearing = 135f;
+    private float FirstDivePartyBearing => lpdu ? LpduFirstDivePartyBearing : NaFirstDivePartyBearing;
+    private float FirstDiveLeftTankBearing => FirstDivePartyBearing + (lpdu ? 180f : 135f);
+    private float FirstDiveRightTankBearing => FirstDivePartyBearing + (lpdu ? 270f : 235f);
+    private int FirstArrowCornerX => lpdu ? 1 : -1;
+    private const float LaneOffset = 4f;
     private const float MeteorFlareRing = 18f;
     private const float HealerStepInRing = 8f;
     private const float MiddleHealerStepInRing = 5.6f;
@@ -184,24 +190,24 @@ public sealed class TopP6AlphaOmegaAi(bool lpdu = false) : IScenarioAi<TopP6Alph
     private void OpenUnderAlphaOmega()
     {
         Go(0.5f, PartyRole.MainTank, new Vector2(0.5f, -7.5f));
-        Go(0.5f, PartyRole.OffTank, new Vector2(8.5f, 10.5f));
+        Go(0.5f, PartyRole.OffTank, lpdu ? new Vector2(13.5f, 0f) : new Vector2(8.5f, 10.5f));
         var spread = SpreadAcross(NonTanks.Length);
         for (var i = 0; i < NonTanks.Length; i++)
-            Go(0.5f, NonTanks[i], Diagonal(-1, 1, 7.5f, spread[i]));
+            Go(0.5f, NonTanks[i], lpdu ? new Vector2(spread[i], 10f) : Diagonal(-1, 1, 7.5f, spread[i]));
     }
 
-    private void BaitAutosBeforeCosmoArrowOne() => Go(16.0f, PartyRole.OffTank, new Vector2(11.2f, 10.6f));
+    private void BaitAutosBeforeCosmoArrowOne() => Go(16.0f, PartyRole.OffTank, lpdu ? new Vector2(AutoBaitRing, 0f) : new Vector2(11.2f, 10.6f));
 
     private void DodgeCosmoArrowOne(float cast, bool inFirst)
     {
         PartyRole[] corner = [state.LeftDiveTank, .. NonTanks, state.RightDiveTank];
         var spread = SpreadAcross(corner.Length, 0.14f);
         for (var i = 0; i < corner.Length; i++)
-            DodgeExasquaresInCorner(cast, inFirst, corner[i], -1, 1, spread[i]);
+            DodgeExasquaresInCorner(cast, inFirst, corner[i], FirstArrowCornerX, 1, spread[i]);
 
         var diveAt = cast + ArrowPulses[inFirst ? 5 : 4] + 1.3f;
-        Go(diveAt, state.LeftDiveTank, Compass.Point(DiveTankRing, FirstDivePartyBearing + 135f));
-        Go(diveAt, state.RightDiveTank, Compass.Point(DiveTankRing, FirstDivePartyBearing + 235f));
+        Go(diveAt, state.LeftDiveTank, Compass.Point(DiveTankRing, FirstDiveLeftTankBearing));
+        Go(diveAt, state.RightDiveTank, Compass.Point(DiveTankRing, FirstDiveRightTankBearing));
     }
 
     private void DodgeExasquaresInCorner(float cast, bool inFirst, PartyRole role, int sx, int sz, float spread)
@@ -224,7 +230,8 @@ public sealed class TopP6AlphaOmegaAi(bool lpdu = false) : IScenarioAi<TopP6Alph
     private void BaitAutosAfterCosmoDiveOne()
     {
         Go(45.5f, PartyRole.MainTank, new Vector2(0f, -6.5f));
-        Go(45.5f, PartyRole.OffTank, Compass.Point(AutoBaitRing, OffTankDiveBearing(FirstDivePartyBearing) + 20f));
+        var offTankDiveBearing = state.LeftDiveTank == PartyRole.OffTank ? FirstDiveLeftTankBearing : FirstDiveRightTankBearing;
+        Go(45.5f, PartyRole.OffTank, Compass.Point(AutoBaitRing, offTankDiveBearing + 20f));
     }
 
     private float OffTankDiveBearing(float partyBearing)
@@ -557,9 +564,35 @@ public sealed class TopP6AlphaOmegaAi(bool lpdu = false) : IScenarioAi<TopP6Alph
             var bearing = ClockSpots[dps];
             var sx = MathF.Sign(MathF.Sin(bearing * MathF.PI / 180f));
             var sz = -MathF.Sign(MathF.Cos(bearing * MathF.PI / 180f));
+            if (lpdu)
+            {
+                DodgeExasquaresIntoLane(cast, inFirst, support, sx, sz, northSouthLane: true);
+                DodgeExasquaresIntoLane(cast, inFirst, dps, sx, sz, northSouthLane: false);
+                continue;
+            }
             DodgeExasquaresAsDps(cast, inFirst, dps, sx, sz);
             DodgeExasquaresAsSupport(cast, inFirst, support, sx, sz, ClockSpots[support]);
         }
+    }
+
+    private void DodgeExasquaresIntoLane(float cast, bool inFirst, PartyRole role, int sx, int sz, bool northSouthLane)
+    {
+        var proteanOne = cast + 17.14f;
+        Vector2 Beside(float along, float outward) => northSouthLane ? new(sx * along, sz * outward) : new(sx * outward, sz * along);
+        if (inFirst)
+        {
+            Go(cast + 1.0f, role, Beside(6.5f, 7f));
+            Go(cast + ArrowPulses[0] + 0.1f, role, Diagonal(sx, sz, 3.5f, 0f));
+            Go(cast + ArrowPulses[2] + 0.05f, role, Beside(6f, 12f));
+            Go(cast + ArrowPulses[4] + 0.1f, role, Beside(LaneOffset, 13f));
+            Go(cast + ArrowPulses[5] + 0.1f, role, Beside(LaneOffset, 8.5f));
+            return;
+        }
+        Go(cast + 1.0f, role, Beside(7f, 8f));
+        Go(cast + ArrowPulses[0] + 0.1f, role, Diagonal(sx, sz, 11.5f, 0f));
+        Go(cast + ArrowPulses[2] + 0.1f, role, Beside(5.5f, 9f));
+        Go(cast + ArrowPulses[3] + 0.1f, role, Beside(LaneOffset, 12f));
+        Go(proteanOne + 0.05f, role, Beside(LaneOffset, 8f));
     }
 
     private void DodgeExasquaresAsDps(float cast, bool inFirst, PartyRole role, int sx, int sz)

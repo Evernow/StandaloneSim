@@ -405,6 +405,96 @@ public class TopP5DeltaScenarioTests
         Assert.That(after, Is.EqualTo(new Vector3(0, 0, -6.5f)).Using(Near));
     }
 
+    private static readonly int Lpdu = new TopP5DeltaScenario().AiStrats
+        .Select((ai, index) => (ai, index))
+        .Single(s => s.ai.Group == "EU")
+        .index;
+
+    // LPDU's blue tethers, with the eye north and the beetle west, by pair and side of the line between
+    // the bosses. The inner pair lines up short of the outer one, goes round it onto the wall once the
+    // fists show, pops as the tethers land, drops in onto the outer pair and baits the middle; the outer
+    // pair holds its spot until the two beetle arms. Both arms turn clockwise, so each is baited on the
+    // left of whoever faces it.
+    private static readonly (float From, Vector2 North, Vector2 South)[] LpduInner =
+    [
+        (13.5f, new(-8.1f, -3.9f), new(-8f, 4.2f)), (22f, new(-13f, -5.5f), new(-13f, 6.3f)),
+        (28.9f, new(-12.9f, -1.4f), new(-13.1f, 2.7f)), (31.7f, new(-0.3f, -8.3f), new(-0.4f, 6.8f)),
+    ];
+    private static readonly (float From, Vector2 North, Vector2 South)[] LpduOuter =
+        [(13.5f, new(-13.2f, -1.4f), new(-13f, 2.7f)), (31.7f, new(-17.4f, -7.6f), new(-11.9f, 15.4f))];
+
+    // Matching: MT shares its fist colour with RH and OT with SH, so the inner pair swaps sides.
+    private static void PinLpdu(TopP5DeltaStateOverrides o, Direction eye, bool matchingFists)
+    {
+        PinWithEye(o, eye);
+        o.ArmRotations = [ArmRotation.Clockwise, ArmRotation.Clockwise, ArmRotation.CounterClockwise, ArmRotation.Clockwise, ArmRotation.Clockwise, ArmRotation.Clockwise];
+        if (matchingFists) o.FistColors = [Yellow, Blue, Yellow, Blue, Yellow, Blue, Blue, Yellow];
+    }
+
+    // North is toward the eye; the inner pair is on its fists' sides from the second step on.
+    private static Vector2 LpduSpot(PartyRole seat, int step, Direction eye, bool matchingFists)
+    {
+        var inner = seat is MainTank or OffTank;
+        var north = seat is MainTank or RegenHealer;
+        if (inner && matchingFists && step > 0) north = !north;
+        var (_, northSpot, southSpot) = (inner ? LpduInner : LpduOuter)[step];
+        var spot = north ? northSpot : southSpot;
+        var turned = eye.Apply(new Vector3(spot.X, 0f, spot.Y));
+        return new Vector2(turned.X, turned.Z);
+    }
+
+    [Test]
+    public void LpduInnerBluePairPopsFirstAndTheOuterHoldsUntilTheArms([Values("N", "E", "S", "W")] string eyeName, [Values] bool matchingFists)
+    {
+        var eye = Eye(eyeName);
+        // Settled at each step, and who still wears a blue tether then. Once at the arms only the side
+        // each is baited from counts, 10 y from the other.
+        (float At, int Inner, int Outer, float Reach, PartyRole[] Tethered)[] steps =
+        [
+            (17f, 0, 0, 2.5f, []), (27.5f, 1, 0, 2.5f, []), (30f, 2, 0, 2.5f, [RegenHealer, ShieldHealer]), (34.5f, 3, 1, 6f, []),
+        ];
+        var wrong = new List<string>();
+        var run = ScenarioRun.Execute(typeof(TopP5DeltaScenario), Lpdu, 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            Overrides = o => PinLpdu((TopP5DeltaStateOverrides)o, eye, matchingFists),
+            Probe = p =>
+            {
+                foreach (var (time, innerStep, outerStep, reach, tethered) in steps.Where(s => p.Crossed(s.At)))
+                foreach (var seat in Order.Take(4))
+                {
+                    var member = p.Member(seat)!;
+                    var expected = LpduSpot(seat, seat is MainTank or OffTank ? innerStep : outerStep, eye, matchingFists);
+                    var at = new Vector2(member.Position.X, member.Position.Z);
+                    if (Vector2.Distance(at, expected) > reach) wrong.Add($"{time}: {seat} at {at}, expected {expected}");
+                    if (member.HasStatus(StatusId.DeltaRemoteTether) != tethered.Contains(seat)) wrong.Add($"{time}: {seat} {(tethered.Contains(seat) ? "lost" : "still has")} the blue tether");
+                }
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.That(wrong, Is.Empty);
+    }
+
+    // The player stands where the guide puts their blue seat up to the arms, then plays on.
+    [Test]
+    public void LpduBotsPlayWithAHumanOnTheGuidesBlueSpots(
+        [Values(MainTank, OffTank, RegenHealer, ShieldHealer)] PartyRole player, [Values("N", "E", "S", "W")] string eyeName, [Values] bool matchingFists)
+    {
+        var eye = Eye(eyeName);
+        var steps = player is MainTank or OffTank ? LpduInner : LpduOuter;
+        var run = ScenarioRun.Execute(typeof(TopP5DeltaScenario), Lpdu, 1, new ScenarioRunOptions
+        {
+            PlayerRole = player,
+            Overrides = o => PinLpdu((TopP5DeltaStateOverrides)o, eye, matchingFists),
+            Takeovers = steps.Select((step, i) => new Takeover(step.From, LpduSpot(player, i, eye, matchingFists))).ToList(),
+            Probe = p =>
+            {
+                if (p.Crossed(36f)) DebugBotControl.Enabled = true;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+    }
+
     private static readonly IEqualityComparer<Vector3> Near = new NearComparer();
 
     private sealed class NearComparer : IEqualityComparer<Vector3>

@@ -11,7 +11,7 @@ namespace AnoMech.Scenarios.Top.P3Monitors;
 
 public sealed class TopP3MonitorsAi(bool automarkers, bool lpdu = false) : IScenarioAi<TopP3MonitorsState>
 {
-    public string Name => lpdu ? "LPDU · Light PF monitors, RMTHHTMR" : automarkers ? "NA (automarkers)" : "NA";
+    public string Name => lpdu ? "LPDU · Light PF monitors, HTMR" : automarkers ? "NA (automarkers)" : "NA";
     public string Group => lpdu ? "EU" : "NA";
     public IReadOnlyList<PartyRole>? SeatOrder => lpdu ? TopZone.PhysRangedIsR1 : null;
 
@@ -22,8 +22,8 @@ public sealed class TopP3MonitorsAi(bool automarkers, bool lpdu = false) : IScen
     ];
     private static readonly PartyRole[] LpduConga =
     [
-        PartyRole.PhysRangedDps, PartyRole.MeleeDpsA, PartyRole.MainTank, PartyRole.RegenHealer,
-        PartyRole.ShieldHealer, PartyRole.OffTank, PartyRole.MeleeDpsB, PartyRole.CasterDps,
+        PartyRole.RegenHealer, PartyRole.ShieldHealer, PartyRole.MainTank, PartyRole.OffTank,
+        PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.PhysRangedDps, PartyRole.CasterDps,
     ];
     private PartyRole[] Conga => lpdu ? LpduConga : NaConga;
 

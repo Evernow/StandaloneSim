@@ -24,9 +24,10 @@ namespace AnoMech.Tests;
 //   124.04 Wild Charge on MT: the second invuln (MT) lined up at (0,5.4), OT at (0,7), the rest from (0,9.3) to (0,11.2).
 public class TopP6AlphaOmegaScenarioTests
 {
+    private const int Lpdu = 1;
+
     // LPDU: Wave Cannon 1 proteans on the clock MT N, C NE, OT E, M2 SE, SH S, M1 SW, RH W, R NW;
-    // Cosmo Arrow 2 dodged in the same spots, R with MT, C with OT, M2 with SH, M1 with RH; meteors
-    // as Wave Cannon 1 with MT and R, and SH and OT, swapped.
+    // meteors in the same spots with MT and R, and SH and OT, swapped.
     private static readonly Dictionary<PartyRole, float> LpduWaveCannonClock = new()
     {
         [MainTank] = 0f, [CasterDps] = 45f, [OffTank] = 90f, [MeleeDpsB] = 135f,
@@ -39,32 +40,107 @@ public class TopP6AlphaOmegaScenarioTests
     };
 
     [TestCase(P6Practice.WaveCannonOne, 81.8f)]
-    [TestCase(P6Practice.CosmoArrowTwo, 115.6f)]
     [TestCase(P6Practice.CosmoMeteor, 182.7f)]
     public void LpduSpreadsTakeTheirOwnClockSpots(P6Practice practice, float spread)
     {
-        const int lpdu = 1;
-        var bearing = new Dictionary<PartyRole, float>();
-        var run = ScenarioRun.Execute(typeof(TopP6AlphaOmegaScenario), lpdu, 1, new ScenarioRunOptions
-        {
-            PlayerRole = MainTank,
-            StopAt = spread + 2f,
-            Overrides = o => ((TopP6AlphaOmegaStateOverrides)o).Practice = practice,
-            Probe = p =>
-            {
-                if (!p.Crossed(spread)) return;
-                foreach (var role in PerRole.All)
-                    if (p.Member(role) is { } member)
-                        bearing[role] = (Compass.Bearing(new Vector2(member.Position.X, member.Position.Z)) + 360f) % 360f;
-            },
-        });
+        var (run, at) = LpduSpots(practice, 1, o => { }, spread + 2f, spread);
         var clock = practice == P6Practice.CosmoMeteor ? LpduMeteorClock : LpduWaveCannonClock;
         Assert.That(run.Passed, Is.True, run.ToString);
         Assert.Multiple(() =>
         {
             foreach (var (role, expected) in clock)
-                Assert.That(MathF.Abs(Compass.Turn(bearing[role], expected)), Is.LessThan(25f), $"{role} at bearing {bearing[role]:F0}, expected {expected}");
+                Assert.That(BearingOff(at[spread][role], expected), Is.LessThan(25f), $"{role} at {at[spread][role]}, expected {expected}");
         });
+    }
+
+    // Cosmo Memory and the autos after it: the party stands in front of C (S), OT away from it near B (E).
+    [Test]
+    public void LpduOpensInFrontOfMarkerCWithTheOffTankNearB([Values(1, 2, 3)] int seed)
+    {
+        float[] opening = [8f, 14f, 19f];
+        var (run, at) = LpduSpots(P6Practice.WholePhase, seed, o => { }, 20f, opening);
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var time in opening)
+            {
+                foreach (var role in AllBut(MainTank, OffTank))
+                    Assert.That(BearingOff(at[time][role], 180f), Is.LessThan(12f), $"{role} at {at[time][role]} at {time}");
+                Assert.That(BearingOff(at[time][OffTank], 90f), Is.LessThan(12f), $"OT at {at[time][OffTank]} at {time}");
+            }
+        });
+    }
+
+    // The whole party dodges Cosmo Arrow 1 in front of marker 2 (SE) and stays there for Cosmo Dive 1,
+    // MT leaving through the boss toward marker 4 (NW) and OT toward marker 1 (NE).
+    [Test]
+    public void LpduTakesCosmoArrowOneAndDiveOneInFrontOfMarkerTwo([Values] bool inFirst, [Values(1, 2, 3)] int seed)
+    {
+        float[] dodging = [28f, 31f, 34f, 37f, 39f];
+        const float dive = 44.6f;
+        var (run, at) = LpduSpots(P6Practice.CosmoArrowOne, seed, o => o.FirstArrowInFirst = inFirst, 47f, [.. dodging, dive]);
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var time in dodging)
+            foreach (var role in PerRole.All)
+                Assert.That(at[time][role] is { X: > 1, Y: > 1 }, Is.True, $"{role} at {at[time][role]} at {time}, expected south-east");
+            foreach (var role in AllBut(MainTank, OffTank))
+                Assert.That(BearingOff(at[dive][role], 135f), Is.LessThan(12f), $"{role} at {at[dive][role]} for the stack");
+            Assert.That(BearingOff(at[dive][MainTank], 315f), Is.LessThan(12f), $"MT at {at[dive][MainTank]}");
+            Assert.That(BearingOff(at[dive][OffTank], 45f), Is.LessThan(12f), $"OT at {at[dive][OffTank]}");
+        });
+    }
+
+    // Both proteans of Wave Cannon 2 find each corner's pair past its last dodge: tanks and healers
+    // stepped sideways into the north and south lanes, damage dealers up or down into the west and east.
+    [Test]
+    public void LpduEndsCosmoArrowTwoInTheCardinalLanes([Values] bool inFirst, [Values(1, 2, 3)] int seed)
+    {
+        float[] proteans = [115.65f, 117.65f];
+        var (run, at) = LpduSpots(P6Practice.CosmoArrowTwo, seed, o => o.SecondArrowInFirst = inFirst, 127f, proteans);
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var time in proteans)
+            {
+                void Lane(PartyRole role, bool there, string lane) => Assert.That(there, Is.True, $"{role} at {at[time][role]} at {time}, expected {lane}");
+                Lane(MainTank, at[time][MainTank] is { X: > -5 and < -1, Y: < -5 }, "the north lane's west half");
+                Lane(OffTank, at[time][OffTank] is { X: > 1 and < 5, Y: < -5 }, "the north lane's east half");
+                Lane(RegenHealer, at[time][RegenHealer] is { X: > -5 and < -1, Y: > 5 }, "the south lane's west half");
+                Lane(ShieldHealer, at[time][ShieldHealer] is { X: > 1 and < 5, Y: > 5 }, "the south lane's east half");
+                Lane(PhysRangedDps, at[time][PhysRangedDps] is { X: < -5, Y: > -5 and < -1 }, "the west lane's north half");
+                Lane(MeleeDpsA, at[time][MeleeDpsA] is { X: < -5, Y: > 1 and < 5 }, "the west lane's south half");
+                Lane(CasterDps, at[time][CasterDps] is { X: > 5, Y: > -5 and < -1 }, "the east lane's north half");
+                Lane(MeleeDpsB, at[time][MeleeDpsB] is { X: > 5, Y: > 1 and < 5 }, "the east lane's south half");
+            }
+        });
+    }
+
+    private static float BearingOff(Vector2 spot, float expected) => MathF.Abs(Compass.Turn((Compass.Bearing(spot) + 360f) % 360f, expected));
+
+    private static (ScenarioRun Run, Dictionary<float, Dictionary<PartyRole, Vector2>> At) LpduSpots(
+        P6Practice practice, int seed, Action<TopP6AlphaOmegaStateOverrides> tweak, float stopAt, params float[] times)
+    {
+        var at = times.ToDictionary(time => time, _ => new Dictionary<PartyRole, Vector2>());
+        var run = ScenarioRun.Execute(typeof(TopP6AlphaOmegaScenario), Lpdu, seed, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = stopAt,
+            Overrides = o =>
+            {
+                var overrides = (TopP6AlphaOmegaStateOverrides)o;
+                overrides.Practice = practice;
+                tweak(overrides);
+            },
+            Probe = p =>
+            {
+                foreach (var time in times.Where(p.Crossed))
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) at[time][role] = new Vector2(member.Position.X, member.Position.Z);
+            },
+        });
+        return (run, at);
     }
 
     private const float WildChargeLinedUp = 123.74f;

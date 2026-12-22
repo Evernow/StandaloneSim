@@ -183,6 +183,61 @@ public class TopP5OmegaScenarioTests
             .TeleportAt(27.5f, to: firstFront ? new(-8, -6) : new(-6, -8))
             .ShouldKill(ActionId.OmegaDiffuseWaveCannonAOE, MainTank);
 
+    private static readonly int Lpdu = new TopP5OmegaScenario().AiStrats
+        .Select((ai, index) => (ai, index))
+        .Single(s => s.ai.Group == "EU")
+        .index;
+
+    // LPDU with Omega's monitors west and the beetle north; the first set mirrors with the monitors, the
+    // second turns with the beetle.
+    [Test]
+    public void LpduTakesItsHelloWorldSpots([Values] bool monitorsLeft, [Values("N", "E", "S", "W")] string beetle)
+    {
+        var first = new Dictionary<PartyRole, Vector2>
+        {
+            [OffTank] = new(11.6f, 0.6f), [ShieldHealer] = new(2.3f, -10.1f), [MeleeDpsA] = new(-8.9f, -9f), [MeleeDpsB] = new(-9f, 10.3f),
+            [MainTank] = new(2.1f, -18.5f), [RegenHealer] = new(19.6f, -4.8f), [PhysRangedDps] = new(19.7f, 5.6f), [CasterDps] = new(1.9f, 19.7f),
+        };
+        var second = new Dictionary<PartyRole, Vector2>
+        {
+            [MeleeDpsA] = new(-0.8f, 9.3f), [MeleeDpsB] = new(9f, -0.4f), [OffTank] = new(-9.7f, -18.1f), [ShieldHealer] = new(7.2f, -18.5f),
+            [MainTank] = new(-20.1f, -0.2f), [RegenHealer] = new(-5.7f, 18.5f), [PhysRangedDps] = new(4.5f, 18.5f), [CasterDps] = new(18.5f, -0.5f),
+        };
+        var north = Direction.Cardinal.Single(d => d.Name() == beetle);
+        var wrong = new List<string>();
+        var run = ScenarioRun.Execute(typeof(TopP5OmegaScenario), Lpdu, 1, new ScenarioRunOptions
+        {
+            PlayerRole = PhysRangedDps,
+            Overrides = o =>
+            {
+                var overrides = (TopP5OmegaStateOverrides)o;
+                Pin(overrides);
+                overrides.MonitorSide = monitorsLeft ? MonitorSide.Left : MonitorSide.Right;
+                overrides.BettleSpawnDirection = north;
+            },
+            Probe = p =>
+            {
+                void Check(Dictionary<PartyRole, Vector2> spots, Func<Vector2, Vector2> turn)
+                {
+                    foreach (var (role, spot) in spots)
+                    {
+                        var member = p.Member(role)!;
+                        var at = new Vector2(member.Position.X, member.Position.Z);
+                        if (Vector2.Distance(at, turn(spot)) > 3.5f) wrong.Add($"{p.Time:F1}: {role} at {at}, expected {turn(spot)}");
+                    }
+                }
+                if (p.Crossed(41f)) Check(first, spot => monitorsLeft ? spot : spot with { X = -spot.X });
+                if (p.Crossed(57f)) Check(second, spot =>
+                {
+                    var turned = north.Apply(new Vector3(spot.X, 0f, spot.Y));
+                    return new Vector2(turned.X, turned.Z);
+                });
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.That(wrong, Is.Empty);
+    }
+
     private static readonly int JpElemental = new TopP5OmegaScenario().AiStrats
         .Select((ai, index) => (ai, index))
         .Single(s => s.ai.Group == "JP")

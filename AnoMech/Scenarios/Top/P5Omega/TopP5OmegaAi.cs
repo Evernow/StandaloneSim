@@ -9,11 +9,11 @@ using AnoMech.Core.Native.Interfaces;
 
 namespace AnoMech.Scenarios.Top.P5Omega;
 
-public class TopP5OmegaAi(bool jpElemental = false) : IScenarioAi<TopP5OmegaState>
+public class TopP5OmegaAi(bool jpElemental = false, bool lpdu = false) : IScenarioAi<TopP5OmegaState>
 {
-    public string Name => jpElemental ? "Tuufless (Elemental)" : "Standard";
-    public string Group => jpElemental ? "JP" : "NA";
-    public IReadOnlyList<PartyRole>? SeatOrder => jpElemental ? TopZone.PhysRangedIsR1 : null;
+    public string Name => jpElemental ? "Tuufless (Elemental)" : lpdu ? "LPDU" : "Standard";
+    public string Group => jpElemental ? "JP" : lpdu ? "EU" : "NA";
+    public IReadOnlyList<PartyRole>? SeatOrder => jpElemental || lpdu ? TopZone.PhysRangedIsR1 : null;
 
     private TopP5OmegaState state = null!;
 
