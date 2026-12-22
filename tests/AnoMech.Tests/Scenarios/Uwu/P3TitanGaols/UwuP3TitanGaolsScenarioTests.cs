@@ -124,6 +124,32 @@ public class UwuP3TitanGaolsScenarioTests
             .FreezeAt(25f)
             .ShouldKill(TheEnvironment, CasterDps);
 
+    // JP Elemental lines the gaols up from Titan as D1 > D2 > ST > D3 > D4 > H1 > H2.
+    [Test]
+    public void JpElementalLinesTheGaolsUpInItsPriority()
+    {
+        const int jpElemental = 1;
+        var at = new Dictionary<PartyRole, Vector2>();
+        var run = ScenarioRun.Execute(typeof(UwuP3TitanGaolsScenario), jpElemental, 1, new ScenarioRunOptions
+        {
+            PlayerRole = RegenHealer,
+            Overrides = o => Pin((UwuP3TitanGaolsStateOverrides)o),
+            Probe = p =>
+            {
+                if (!p.Crossed(24.5f)) return;
+                foreach (var role in new[] { OffTank, MeleeDpsB, CasterDps })
+                    at[role] = new Vector2(p.Member(role)!.Position.X, p.Member(role)!.Position.Z);
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Vector2.Distance(at[MeleeDpsB], new(5.4f, 0.5f)), Is.LessThan(1.5f), "D2 is gaoled nearest Titan");
+            Assert.That(Vector2.Distance(at[OffTank], new(0f, 1f)), Is.LessThan(1.5f), "ST is gaoled in the middle");
+            Assert.That(Vector2.Distance(at[CasterDps], new(-6.7f, 1.2f)), Is.LessThan(1.5f), "D4 is gaoled farthest");
+        });
+    }
+
     // Titan picks up his third charge on the way but stops clear of every sludge before the tick that wakes him.
     [Test]
     public void MainTankPullingTitanOutOfTheSludgeFailsTheAwakening()

@@ -450,6 +450,48 @@ public class TeaI2TemporalStasisScenarioTests
         });
     }
 
+    // JP Elemental: House Arrest at the west robot, nothing at the east, the Restraining Order's
+    // support west and its DPS east, even when the DPS starts out west of the support.
+    [Test]
+    public void JpElementalHouseArrestWestAndRestrainingSupportWest()
+    {
+        const int jpElemental = 2;
+        var held = new Dictionary<PartyRole, Vector2>();
+        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), jpElemental, 1, new ScenarioRunOptions
+        {
+            PlayerRole = RegenHealer,
+            Overrides = o =>
+            {
+                var pins = (TeaI2TemporalStasisStateOverrides)o;
+                pins.BruteJusticeEast = true;
+                foreach (var (role, debuff) in new[]
+                         {
+                             (MainTank, StasisDebuff.HouseArrest), (OffTank, StasisDebuff.RestrainingOrder),
+                             (RegenHealer, StasisDebuff.None), (ShieldHealer, StasisDebuff.AggravatedAssault),
+                             (MeleeDpsA, StasisDebuff.RestrainingOrder), (MeleeDpsB, StasisDebuff.HouseArrest),
+                             (PhysRangedDps, StasisDebuff.None), (CasterDps, StasisDebuff.AggravatedAssault),
+                         })
+                    pins.Debuff[role] = debuff;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(16.6f)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) held[role] = new Vector2(member.Position.X, member.Position.Z);
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held[MainTank].X, Is.LessThan(-3f), "MT's House Arrest at the west robot");
+            Assert.That(held[MeleeDpsB].X, Is.LessThan(-3f), "M2's House Arrest at the west robot");
+            Assert.That(held[RegenHealer].X, Is.GreaterThan(3f), "RH, no debuff, at the east robot");
+            Assert.That(held[PhysRangedDps].X, Is.GreaterThan(3f), "R, no debuff, at the east robot");
+            Assert.That(held[OffTank].X, Is.LessThan(-10f), "OT's Restraining Order west, though OT gathers east of M1");
+            Assert.That(held[MeleeDpsA].X, Is.GreaterThan(15f), "M1's Restraining Order east at Brute Justice's wall");
+        });
+    }
+
     [Test]
     public void ReplayStateRejectsBadRolls()
     {

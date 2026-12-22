@@ -28,6 +28,7 @@ public class UltimateAnnihilationScenarioTests
 {
     private const int Naur = 0;
     private const int Lpdu = 1;
+    private const int Jp = 2;
 
     private static NegativeRun<UltimateAnnihilationScenario> Annihilation(PartyRole player, Action<UltimateAnnihilationStateOverrides>? tweak = null, int strat = Naur)
         => Negative<UltimateAnnihilationScenario>(player, strat)
@@ -123,14 +124,25 @@ public class UltimateAnnihilationScenarioTests
             .TeleportAt(at, to: new(8, -8))
             .ShouldFail();
 
-    // LPDU sends M1 into the first two orbs with both tanks. Stopped before the next orb, so the
-    // failure is this one's.
+    // LPDU sends M1 into the first two orbs with both tanks, JP into the first only. Stopped
+    // before the next orb, so the failure is this one's.
     [TestCase(Lpdu, 20.7f, -6.5f, -12.5f)]
     [TestCase(Lpdu, 26.7f, -0.8f, -17.5f)]
+    [TestCase(Jp, 20.7f, -6.5f, -12.5f)]
     public void OrbWithoutItsMeleeSoakerFails(int strat, float at, float x, float z)
     {
         var run = AnnihilationUntil(strat, MeleeDpsA, new Takeover(at, new Vector2(x, z)), stopAt: at + 3f);
         Assert.That(run.MechanicFailures, Is.Not.Empty, run.ToString);
+    }
+
+    // The off-tank waits with the party while the main tank takes the second orb alone.
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    public void JpSecondOrbIsTheMainTanksAlone(int seed)
+    {
+        var run = AnnihilationUntil(Jp, OffTank, new Takeover(26.7f, new Vector2(-0.8f, -17.5f)), stopAt: 29f, seed);
+        Assert.That(run.Passed, Is.True, run.ToString);
     }
 
     private static ScenarioRun AnnihilationUntil(int strat, PartyRole player, Takeover takeover, float stopAt, int seed = 1)

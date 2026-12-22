@@ -24,7 +24,7 @@ public sealed class TopP4BlueScreenScenario : IMultiplayerReplayable
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public float BgmSecondsAtStart => 169.16f;
-    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP4BlueScreenAi(), new TopP4BlueScreenAi(lpdu: true)];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new TopP4BlueScreenAi(), new TopP4BlueScreenAi(lpdu: true), new TopP4BlueScreenAi(jpElemental: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
 

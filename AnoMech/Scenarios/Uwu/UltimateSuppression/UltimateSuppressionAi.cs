@@ -8,8 +8,10 @@ using static AnoMech.Scenarios.Uwu.UwuConstants;
 
 namespace AnoMech.Scenarios.Uwu.UltimateSuppression;
 
-public class UltimateSuppressionAi(string name = "NAUR", string group = "NA", string? waymarks = null) : IScenarioAi<UltimateSuppressionState>
+public class UltimateSuppressionAi(string name = "NAUR", string group = "NA", int[]? spreadSpotOfEachNonTank = null, string? waymarks = null) : IScenarioAi<UltimateSuppressionState>
 {
+    public static readonly int[] JpElementalFanWestToNorth = [1, 4, 0, 3, 2, 5];
+
     public string Name => name;
     public string Group => group;
     public string? Waymarks => waymarks;
@@ -43,7 +45,7 @@ public class UltimateSuppressionAi(string name = "NAUR", string group = "NA", st
     private IAiMove SuppressionStart()
     {
         var fraction = 90 / (UltimateSuppressionState.SuppressionSpots - 1);
-        var spots = state.SuppressionSpotOrder
+        var spots = (spreadSpotOfEachNonTank ?? state.SuppressionSpotOrder)
             .Select(x => RotateSuppresionSpot(fraction * x))
             .ToArray();
 

@@ -2,6 +2,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios.Umad;
 using AnoMech.Scenarios.Umad.P1TeleTrouncing;
 using static AnoMech.Core.Game.Party.PartyRole;
@@ -53,6 +54,48 @@ public class UmadP1TeleTrouncingScenarioTests
     }
 
     private const int Lpdu = 1;
+    private const int FilipinoBox = 2;
+
+    // Filipino small box: every pair's arrows make one 6y box per intercard, (6,6) to (12,12) and
+    // its mirrors, and each box carries one Confused player all the way round, whoever is
+    // Confused and whichever arrow expires first.
+    [TestCase(false, true, false)]
+    [TestCase(false, false, true)]
+    [TestCase(true, true, true)]
+    [TestCase(true, false, false)]
+    public void FilipinoArrowsMakeOneBoxPerIntercardAndAllGetRidden(bool dpsGetsDifferent, bool dpsGetsConfused, bool flipPolarity)
+    {
+        var arrows = new List<Vector3>();
+        var run = ScenarioRun.Execute(typeof(UmadP1TeleTrouncingScenario), FilipinoBox, seed: 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            Overrides = o =>
+            {
+                var overrides = (UmadP1TeleTrouncingStateOverrides)o;
+                Pin(overrides);
+                overrides.DpsGetsDifferent = dpsGetsDifferent;
+                overrides.DpsGetsConfused = dpsGetsConfused;
+                overrides.DifferentCycleRoles = dpsGetsDifferent
+                    ? [PhysRangedDps, MeleeDpsA, CasterDps, MeleeDpsB]
+                    : [ShieldHealer, MainTank, OffTank, RegenHealer];
+                overrides.DifferentPolarity = flipPolarity ? [true, false, true, true] : [false, true, false, false];
+            },
+            Probe = p =>
+            {
+                if (p.Crossed(21.5f))
+                    arrows.AddRange(p.World.Children.OfType<SimEventObject>().Where(e => e.EObjRowId == UmadConstants.EObjId.TelePortent).Select(e => e.Position));
+            },
+        });
+        var corners = new[] { 6f, 12f }.SelectMany(x => new[] { 6f, 12f }.Select(z => new Vector2(x, z)))
+            .SelectMany(c => new[] { c, new Vector2(-c.X, c.Y), new Vector2(c.X, -c.Y), -c }).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(run.Passed, Is.True, run.ToString);
+            Assert.That(arrows, Has.Count.EqualTo(16));
+            foreach (var corner in corners)
+                Assert.That(arrows.Count(a => Vector2.Distance(new Vector2(a.X, a.Z), corner) < 1.5f), Is.EqualTo(1), $"one arrow at {corner}");
+        });
+    }
 
     private static NegativeRun<UmadP1TeleTrouncingScenario> TeleTrouncing(PartyRole player, Action<UmadP1TeleTrouncingStateOverrides>? tweak = null, int strat = 0)
         => Negative<UmadP1TeleTrouncingScenario>(player, strat)

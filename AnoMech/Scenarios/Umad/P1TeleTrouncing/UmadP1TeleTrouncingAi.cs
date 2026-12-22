@@ -13,10 +13,10 @@ namespace AnoMech.Scenarios.Umad.P1TeleTrouncing;
 // Sleep players don't move. After the chase releases, MysteryFormation puts every role on its
 // fixed strat spot unless a real Thunder line covers it, then FaceGaze turns each bot in place.
 // Reads state directly (the truth), not Kefka's orbs.
-public sealed class UmadP1TeleTrouncingAi(bool lpdu = false) : IScenarioAi<UmadP1TeleTrouncingState>
+public sealed class UmadP1TeleTrouncingAi(bool lpdu = false, bool filipinoBox = false) : IScenarioAi<UmadP1TeleTrouncingState>
 {
-    public string Name => lpdu ? "LPDU" : "Tele-trouncing";
-    public string Group => lpdu ? "EU" : "NA";
+    public string Name => filipinoBox ? "Filipino small box" : lpdu ? "LPDU" : "Tele-trouncing";
+    public string Group => filipinoBox ? "JP" : lpdu ? "EU" : "NA";
 
     private static readonly Vector2 ConfettiStackSupportSpot = new(-6f, -6f);
     private static readonly Vector2 ConfettiSpreadSupportSpot = new(-4f, -4f);
@@ -32,13 +32,13 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false) : IScenarioAi<UmadP
     {
         var ai = new AiManager(world);
 
-        ai.Move(7.5f, () => Spots(state, first: true), jitter: 0.5f, arrivalTime: 14.3f);
-        ai.Move(14.4f, () => Spots(state, first: false), jitter: 0.5f, arrivalTime: 17.3f);
+        ai.Move(7.5f, () => filipinoBox ? SmallBoxSpots(state, first: true) : Spots(state, first: true), jitter: 0.5f, arrivalTime: 14.3f);
+        ai.Move(14.4f, () => filipinoBox ? SmallBoxSpots(state, first: false) : Spots(state, first: false), jitter: 0.5f, arrivalTime: 17.3f);
         // No arrivalTime: this move starts on the arrow the role just placed, and deferring the
         // walk kept it parked there past the arrow's 3.0s grace.
-        ai.Move(17.5f, () => ConfettiSpots(state), jitter: 0.5f);
+        ai.Move(17.5f, () => filipinoBox ? SmallBoxConfettiSpots(state) : ConfettiSpots(state), jitter: 0.5f);
         // After the 22.78s Confetti knockback finishes sliding (0.7s); an earlier MoveTo cancels it.
-        ai.Move(23.6f, () => TetherSpots(state), jitter: 0.5f, arrivalTime: 27.5f);
+        ai.Move(23.6f, () => filipinoBox ? SmallBoxSleepSpots(state) : TetherSpots(state), jitter: filipinoBox ? 0.4f : 0.5f, arrivalTime: 27.5f);
 
         // Mystery Magic: lines 41.26s, gaze 41.36s, Flagrant Fire 42.06s. One move, then an
         // in-place turn.
@@ -47,6 +47,8 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false) : IScenarioAi<UmadP
             ai.Move(34.6f, () => LpduStaticSpots(state), jitter: 0.4f, arrivalTime: 36.6f);
             ai.Move(37f, () => LpduMysteryFormation(state), jitter: 0.4f, arrivalTime: 39.8f);
         }
+        else if (filipinoBox)
+            ai.Move(35.2f, () => MysteryFormation(state), jitter: 0.4f, arrivalTime: 39.5f);
         else
             ai.Move(34.6f, () => MysteryFormation(state), jitter: 0.4f, arrivalTime: 39.5f);
         world.Events.Add(40.9f, () => FaceGaze(state, world));
@@ -425,6 +427,63 @@ public sealed class UmadP1TeleTrouncingAi(bool lpdu = false) : IScenarioAi<UmadP
     {
         var (sin, cos) = MathF.SinCos(clockwise);
         return new Vector2(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
+    }
+
+    private const float SmallBoxSide = 6f;
+    private const float SmallBoxStackHolder = 8f;
+    private const float SmallBoxStacker = 5f;
+
+    private static (Vector2 At7s, Vector2 At10s) SmallBoxArrowSpots(UmadP1TeleTrouncingState state, PartyRole role)
+    {
+        var (first, second) = state.Debuffs[role];
+        var firstWay = CardinalVec(first);
+        if (first == second)
+        {
+            var leadsFrom = -firstWay;
+            var outer = (leadsFrom + new Vector2(leadsFrom.Y, -leadsFrom.X)) * 2f * SmallBoxSide;
+            return (outer, outer + firstWay * SmallBoxSide);
+        }
+        var secondWay = CardinalVec(second);
+        var onWaymark = (firstWay + secondWay) * SmallBoxSide;
+        var beyond = onWaymark + secondWay * SmallBoxSide;
+        return state.ExpiryDirections(role).At7s == second ? (onWaymark, beyond) : (beyond, onWaymark);
+    }
+
+    private static IAiMove SmallBoxSpots(UmadP1TeleTrouncingState state, bool first)
+    {
+        var coords = new Vector2?[8];
+        foreach (var role in state.Debuffs.Keys)
+        {
+            var (at7, at10) = SmallBoxArrowSpots(state, role);
+            coords[(int)role] = first ? at7 : at10;
+        }
+        return AiMove.Create(coords).NaturalOrder();
+    }
+
+    private static IAiMove SmallBoxConfettiSpots(UmadP1TeleTrouncingState state)
+    {
+        var coords = new Vector2?[8];
+        foreach (var role in state.Debuffs.Keys)
+        {
+            var isDps = UmadP1TeleTrouncingState.IsDps(role);
+            var isStack = role == (isDps ? state.ConfettiStackDps : state.ConfettiStackSupport);
+            coords[(int)role] = new Vector2(0f, (isDps ? 1f : -1f) * (isStack ? SmallBoxStackHolder : SmallBoxStacker));
+        }
+        return AiMove.Create(coords).NaturalOrder();
+    }
+
+    private static readonly Vector2[] SmallBoxSleepSpotByRole =
+    [
+        new(-3f, -6f), new(6f, -3f), new(-6f, 9f), new(9f, 6f),
+        new(-6f, 3f), new(3f, 6f), new(-9f, -6f), new(6f, -9f),
+    ];
+
+    private static IAiMove SmallBoxSleepSpots(UmadP1TeleTrouncingState state)
+    {
+        var coords = new Vector2?[8];
+        foreach (var role in state.Debuffs.Keys)
+            coords[(int)role] = SmallBoxSleepSpotByRole[(int)role];
+        return AiMove.Create(coords).NaturalOrder();
     }
 
     private static Vector2 CardinalVec(TelePortentDirection cardinal) => cardinal switch

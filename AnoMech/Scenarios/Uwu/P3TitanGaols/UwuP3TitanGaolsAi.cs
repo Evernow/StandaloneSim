@@ -9,11 +9,21 @@ using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Uwu.P3TitanGaols;
 
-public sealed class UwuP3TitanGaolsAi(bool lpdu = false) : IScenarioAi<UwuP3TitanGaolsState>
+public sealed class UwuP3TitanGaolsAi(bool jpElementalOrder = false, bool lpdu = false) : IScenarioAi<UwuP3TitanGaolsState>
 {
-    public string Name => lpdu ? "LPDU" : "Zeal / The Balance";
-    public string Group => lpdu ? "EU" : "NA";
+    public string Name => jpElementalOrder ? "JP Elemental · D1>D2>ST>D3>D4>H1>H2" : lpdu ? "LPDU" : "Zeal / The Balance";
+    public string Group => jpElementalOrder ? "JP" : lpdu ? "EU" : "NA";
     public string? Waymarks => lpdu ? UwuConstants.LpduWaymarks.Name : null;
+
+    private static readonly PartyRole[] JpElementalPriority =
+    [
+        PartyRole.MeleeDpsA, PartyRole.MeleeDpsB, PartyRole.OffTank, PartyRole.PhysRangedDps,
+        PartyRole.CasterDps, PartyRole.RegenHealer, PartyRole.ShieldHealer, PartyRole.MainTank,
+    ];
+
+    private IReadOnlyList<PartyRole> GaolOrder => jpElementalOrder
+        ? state.GaolTargets.OrderBy(role => Array.IndexOf(JpElementalPriority, role)).ToList()
+        : state.GaolTargets;
 
     private const float GroupSpread = 0.5f;
     private const float UpheavalStandOff = 3.8f;
@@ -102,7 +112,7 @@ public sealed class UwuP3TitanGaolsAi(bool lpdu = false) : IScenarioAi<UwuP3Tita
     }
 
     private Dictionary<PartyRole, Sign> MarkTheGaolsInOrder() =>
-        state.GaolTargets.Select((role, order) => (role, order)).ToDictionary(x => x.role, x => Sign.Attack1 + x.order);
+        GaolOrder.Select((role, order) => (role, order)).ToDictionary(x => x.role, x => Sign.Attack1 + x.order);
 
     private IAiMove MainTankTo(Vector2 jumpFrameSpot) => Only(PartyRole.MainTank, state.FromJumpFrame(jumpFrameSpot));
 
@@ -127,14 +137,14 @@ public sealed class UwuP3TitanGaolsAi(bool lpdu = false) : IScenarioAi<UwuP3Tita
     private IAiMove JailedBesideTheirGaolSpotsOutOfTheLandslide()
     {
         var spots = new Vector2?[8];
-        for (var i = 0; i < state.GaolTargets.Count; i++) spots[(int)state.GaolTargets[i]] = BesideGaolSpot(i);
+        for (var i = 0; i < GaolOrder.Count; i++) spots[(int)GaolOrder[i]] = BesideGaolSpot(i);
         return AiMove.Create(spots).NaturalOrder();
     }
 
     private IAiMove JailedIntoTheChain()
     {
         var spots = new Vector2?[8];
-        for (var i = 0; i < state.GaolTargets.Count; i++) spots[(int)state.GaolTargets[i]] = state.GaolSpot(i);
+        for (var i = 0; i < GaolOrder.Count; i++) spots[(int)GaolOrder[i]] = state.GaolSpot(i);
         return AiMove.Create(spots).NaturalOrder();
     }
 
@@ -142,7 +152,7 @@ public sealed class UwuP3TitanGaolsAi(bool lpdu = false) : IScenarioAi<UwuP3Tita
     {
         var gaol = state.GaolSpot(order);
         var outOfTheLine = gaol + state.FromJumpFrame(new Vector2(0f, -7f));
-        return Only(state.GaolTargets[order], outOfTheLine);
+        return Only(GaolOrder[order], outOfTheLine);
     }
 
     private static Vector2 Flat(Vector3 p) => new(p.X, p.Z);

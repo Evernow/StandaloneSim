@@ -24,10 +24,12 @@ namespace AnoMech.Tests;
 public class TopP4BlueScreenScenarioTests
 {
     private const int Lpdu = 1;
+    private const int JpElemental = 2;
 
-    // LPDU lines up MT R RH M1 west and OT C SH M2 east, so M1 and C (second stacks) and R and SH
-    // (third) are one per side and nobody crosses.
+    // LPDU, and JP Elemental with D3 as the physical ranged, line up MT R RH M1 west and OT C SH M2
+    // east, so M1 and C (second stacks) and R and SH (third) are one per side and nobody crosses.
     [TestCase(Lpdu)]
+    [TestCase(JpElemental)]
     public void LpduLinesPhysRangedUpWestAndSplitsByItsOwnSides(int strat)
     {
         var x = new Dictionary<(float, PartyRole), float>();

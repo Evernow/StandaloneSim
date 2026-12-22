@@ -61,6 +61,36 @@ public class UltimateSuppressionScenarioTests
         Assert.That(run.Passed, run.ToString);
     }
 
+    // JP Elemental fans the non-tanks out from west to north in a fixed order, whatever spots the
+    // roll would hand out: M1 H1 R1 M2 H2 R2.
+    [TestCase(1)]
+    [TestCase(2)]
+    public void JpElementalFanRunsM1H1R1M2H2R2FromWestToNorth(int seed)
+    {
+        const int jpElemental = 2;
+        var bearings = new Dictionary<PartyRole, float>();
+        var run = ScenarioRun.Execute(typeof(UltimateSuppressionScenario), jpElemental, seed, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 15f,
+            Overrides = o =>
+            {
+                var overrides = (UltimateSuppressionStateOverrides)o;
+                Pin(overrides);
+                overrides.SuppressionSpotOrder = seed == 1 ? [5, 4, 3, 2, 1, 0] : [2, 0, 5, 1, 4, 3];
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(14.5f)) return;
+                foreach (var role in new[] { RegenHealer, ShieldHealer, MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps })
+                    if (p.Member(role) is { } member) bearings[role] = MathF.Atan2(-member.Position.Z, -member.Position.X);
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.That(bearings.OrderBy(b => b.Value).Select(b => b.Key),
+            Is.EqualTo(new[] { MeleeDpsA, RegenHealer, PhysRangedDps, MeleeDpsB, ShieldHealer, CasterDps }), string.Join(", ", bearings));
+    }
+
     [Test]
     public void DiesWalkingIntoWall()
         => Suppression(MeleeDpsB)

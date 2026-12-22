@@ -1,5 +1,7 @@
+using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Dsr.P3Nidhogg;
 using static AnoMech.Core.Game.Party.PartyRole;
@@ -162,6 +164,87 @@ public class DsrP3NidhoggScenarioTests
             .FreezeAt(freeze)
             .ShouldKill(ActionId.Geirskogul, baiter);
 
+    // JP: MT-R1 NW, OT-R2 NE, H1-M1 SW, H2-M2 SE, whichever way the arrows face.
+    [TestCase(2)]
+    [TestCase(3)]
+    public void JpCountedTowersPairMainTankWithR1NorthWest(int strat)
+    {
+        var soaking = new Dictionary<PartyRole, Vector3>();
+        var run = ScenarioRun.Execute(typeof(DsrP3NidhoggScenario), strat, seed: 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 80.5f,
+            Overrides = o => Pin((DsrP3NidhoggStateOverrides)o),
+            Probe = p =>
+            {
+                if (!p.Crossed(79.7f)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) soaking[role] = member.Position;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var (role, tower) in new[] { (MainTank, 3), (PhysRangedDps, 3), (OffTank, 0), (CasterDps, 0),
+                         (RegenHealer, 2), (MeleeDpsA, 2), (ShieldHealer, 1), (MeleeDpsB, 1) })
+                Assert.That(Vector3.Distance(soaking[role], DsrP3NidhoggState.CounterTower(tower)), Is.LessThan(3f), $"{role} at {soaking[role]}");
+        });
+    }
+
+    // JP: healers and ranged never leave their tower, and each untethered tower's Geirskogul is baited
+    // by its healer or ranged, even with a melee who came over to fill it.
+    [TestCase(2, 1, 1)]
+    [TestCase(2, 1, 2)]
+    [TestCase(2, 2, 3)]
+    [TestCase(2, 2, 4)]
+    [TestCase(3, 2, 5)]
+    [TestCase(3, 3, 6)]
+    [TestCase(3, 3, 7)]
+    [TestCase(3, 1, 8)]
+    public void JpHealersAndRangedHoldTheirTowerAndBaitItsLine(int strat, int shape, int seed)
+    {
+        // By PartyRole: MT OT H1 H2 M1 M2 R1 R2; towers clockwise from NE.
+        int[] home = [3, 0, 2, 1, 2, 1, 3, 0];
+        var fixedRoles = new[] { RegenHealer, ShieldHealer, PhysRangedDps, CasterDps };
+        var soaking = new Dictionary<PartyRole, Vector3>();
+        var baiting = new Dictionary<PartyRole, Vector3>();
+        var tethered = -1;
+        var run = ScenarioRun.Execute(typeof(DsrP3NidhoggScenario), strat, seed, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 82f,
+            Overrides = o =>
+            {
+                var overrides = (DsrP3NidhoggStateOverrides)o;
+                Pin(overrides);
+                overrides.CounterTowerShape = shape;
+                overrides.TetherTower = seed % 4;
+                tethered = seed % 4;
+            },
+            Probe = p =>
+            {
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member)
+                    {
+                        if (p.Crossed(79.7f)) soaking[role] = member.Position;
+                        if (p.Crossed(81.7f)) baiting[role] = member.Position;
+                    }
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            foreach (var role in fixedRoles)
+                Assert.That(Vector3.Distance(soaking[role], DsrP3NidhoggState.CounterTower(home[(int)role])), Is.LessThan(3f), $"{role} holds its tower");
+            foreach (var tower in Enumerable.Range(0, 4).Where(t => t != tethered))
+            {
+                var baitSpot = AnoMech.Scenarios.Dsr.Compass.AtBearing(AnoMech.Scenarios.Dsr.Compass.BearingOf(DsrP3NidhoggState.CounterTower(tower)), DsrP3NidhoggState.CounterTowerRadius + 1f);
+                var baiter = PerRole.All.MinBy(role => Vector3.Distance(baiting[role], baitSpot));
+                Assert.That(fixedRoles.Contains(baiter) && home[(int)baiter] == tower, Is.True, $"tower {tower} baited by {baiter}");
+            }
+        });
+    }
+
     [Test]
     public void StandingInFrontForDrachenlanceDies()
         => Nidhogg(MeleeDpsB)
@@ -175,6 +258,44 @@ public class DsrP3NidhoggScenarioTests
             .ShouldKill(ActionId.DarkdragonDiveFail, PerRole.All);
 
     // Behind the MT, off the line from Nidhogg, so the tether stays with the MT.
+    // JP towers put RH and M1 together on the SW tower, so its Soul Tether comes up between two
+    // soakers stacked on the clone: it settles on one of them, never going back to anyone who had it.
+    // Seeds whose soakers stand where each is ahead of the other on the short beam.
+    [TestCase(19)]
+    [TestCase(26)]
+    [TestCase(27)]
+    [TestCase(41)]
+    public void SoulTetherBetweenTwoSoakersStackedOnTheCloneHoldsStill(int seed)
+    {
+        const int jpElemental = 3;
+        const int southWest = 2;
+        var holders = new Dictionary<SimCharacter, List<SimCharacter?>>(ReferenceEqualityComparer.Instance);
+        var run = ScenarioRun.Execute(typeof(DsrP3NidhoggScenario), jpElemental, seed, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            StopAt = 80.3f,
+            Overrides = o =>
+            {
+                var overrides = (DsrP3NidhoggStateOverrides)o;
+                Pin(overrides);
+                overrides.TetherTower = southWest;
+            },
+            Probe = p =>
+            {
+                if (p.Time is < 79.8f or > 80.25f) return;
+                foreach (var tether in p.World.Children.OfType<SimTether>().Where(t => t.IsActive && t.TetherId == AnoMech.Scenarios.Dsr.DsrConstants.TetherId.SoulTether && t.A is { } a))
+                {
+                    if (!holders.TryGetValue(tether.A!, out var seen)) holders[tether.A!] = seen = [];
+                    if (seen.Count == 0 || !ReferenceEquals(seen[^1], tether.B)) seen.Add(tether.B);
+                }
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.That(holders, Is.Not.Empty, "the Soul Tethers came up");
+        foreach (var seen in holders.Values)
+            Assert.That(seen.Distinct(ReferenceEqualityComparer.Instance).Count(), Is.EqualTo(seen.Count), $"held in turn by {string.Join(", ", seen.Select(h => (h as ISimPartyMember)?.Role.ToString() ?? "nobody"))}");
+    }
+
     [Test]
     public void StandingNextToSoulTetherTankDies()
         => Nidhogg(CasterDps)

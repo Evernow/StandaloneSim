@@ -8,7 +8,7 @@ using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Dsr.P3Nidhogg;
 
-public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : IScenarioAi<DsrP3NidhoggState>
+public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing, bool jp = false) : IScenarioAi<DsrP3NidhoggState>
 {
     public enum ArrowFacing
     {
@@ -16,9 +16,14 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
         East,
     }
 
-    public string Name => arrowFacing == ArrowFacing.West
-        ? "Westhogg (NAUR): stack N; circle S, up E, down W, face west; towers H1-M1 NW, MT-R1 NE, OT-R2 SW, H2-M2 SE"
-        : "Easthogg (LPDU): stack N; circle S, up W, down E, face east; towers H1-M1 NW, MT-R1 NE, OT-R2 SW, H2-M2 SE";
+    public string Name => (arrowFacing, jp) switch
+    {
+        (ArrowFacing.West, false) => "Westhogg (NAUR): stack N; circle S, up E, down W, face west; towers H1-M1 NW, MT-R1 NE, OT-R2 SW, H2-M2 SE",
+        (_, false) => "Easthogg (LPDU): stack N; circle S, up W, down E, face east; towers H1-M1 NW, MT-R1 NE, OT-R2 SW, H2-M2 SE",
+        (ArrowFacing.West, true) => "JP Game8 / Mana: stack N; circle S, up E, down W, face west; towers MT-R1 NW, OT-R2 NE, H1-M1 SW, H2-M2 SE",
+        _ => "JP Elemental: stack N; circle S, up W, down E, face east; towers MT-R1 NW, OT-R2 NE, H1-M1 SW, H2-M2 SE",
+    };
+    public string Group => jp ? "JP" : arrowFacing == ArrowFacing.West ? "NA" : "EU";
 
     private const float InRadius = 4f;
     private const float OutRadius = 10.5f;
@@ -63,13 +68,23 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
     private static readonly float SouthEast = 3f * MathF.PI / 4f;
     private static readonly float SouthWest = 5f * MathF.PI / 4f;
 
-    private static readonly Dictionary<PartyRole, int> HomeCounterTower = new()
+    private static readonly Dictionary<PartyRole, int> WesternHomeCounterTower = new()
     {
         [PartyRole.MainTank] = 0, [PartyRole.PhysRangedDps] = 0,
         [PartyRole.ShieldHealer] = 1, [PartyRole.MeleeDpsB] = 1,
         [PartyRole.OffTank] = 2, [PartyRole.CasterDps] = 2,
         [PartyRole.RegenHealer] = 3, [PartyRole.MeleeDpsA] = 3,
     };
+
+    private static readonly Dictionary<PartyRole, int> JpHomeCounterTower = new()
+    {
+        [PartyRole.OffTank] = 0, [PartyRole.CasterDps] = 0,
+        [PartyRole.ShieldHealer] = 1, [PartyRole.MeleeDpsB] = 1,
+        [PartyRole.RegenHealer] = 2, [PartyRole.MeleeDpsA] = 2,
+        [PartyRole.MainTank] = 3, [PartyRole.PhysRangedDps] = 3,
+    };
+
+    private Dictionary<PartyRole, int> HomeCounterTower => jp ? JpHomeCounterTower : WesternHomeCounterTower;
 
     private DsrP3NidhoggState state = null!;
     private SimWorld world = null!;
@@ -341,7 +356,7 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
         return DsrP3NidhoggState.CounterTower(counterTower[role]);
     }
 
-    private static Vector3? HomeCounterTowerSpot(PartyRole role) => DsrP3NidhoggState.CounterTower(HomeCounterTower[role]);
+    private Vector3? HomeCounterTowerSpot(PartyRole role) => DsrP3NidhoggState.CounterTower(HomeCounterTower[role]);
 
     private static int NearestCounterTower(Vector3 position)
         => Enumerable.Range(0, 4).MinBy(i => Vector3.DistanceSquared(DsrP3NidhoggState.CounterTower(i), position));
@@ -402,6 +417,12 @@ public sealed class DsrP3NidhoggAi(DsrP3NidhoggAi.ArrowFacing arrowFacing) : ISc
         var spots = Enumerable.Range(0, 4).Where(t => t != tethered)
             .Select(t => At(Compass.BearingOf(DsrP3NidhoggState.CounterTower(t)), DsrP3NidhoggState.CounterTowerRadius + CounterBaitBeyondTower)).ToList();
         var candidates = Enum.GetValues<PartyRole>().Where(r => !IsTank(r) && world.Party.Get(r) is { } m && m.IsAlive()).ToList();
+        if (jp) Bait(spots, candidates.Where(role => !IsMelee(role)).ToList());
+        Bait(spots, candidates);
+    }
+
+    private void Bait(List<Vector3> spots, List<PartyRole> candidates)
+    {
         var pairs = spots.SelectMany(spot => candidates.Select(role => (spot, role, distance: Vector3.Distance(SoakingAt(role), spot))))
             .OrderBy(p => p.distance).ThenBy(p => p.role);
         foreach (var (spot, role, _) in pairs)

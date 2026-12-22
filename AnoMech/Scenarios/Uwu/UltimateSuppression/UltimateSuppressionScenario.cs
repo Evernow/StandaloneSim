@@ -24,6 +24,7 @@ public class UltimateSuppressionScenario : IMultiplayerReplayable
     [
         new UltimateSuppressionAi(),
         new UltimateSuppressionAi("LPDU", "EU", waymarks: UwuConstants.LpduWaymarks.Name),
+        new UltimateSuppressionAi("JP Elemental · fan W to N: M1 H1 R1 M2 H2 R2", "JP", UltimateSuppressionAi.JpElementalFanWestToNorth),
     ];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;

@@ -11,11 +11,11 @@ using AnoMech.Core.UserActions;
 
 namespace AnoMech.Scenarios.Top.P4BlueScreen;
 
-public sealed class TopP4BlueScreenAi(bool lpdu = false) : IScenarioAi<TopP4BlueScreenState>
+public sealed class TopP4BlueScreenAi(bool lpdu = false, bool jpElemental = false) : IScenarioAi<TopP4BlueScreenState>
 {
-    public string Name => lpdu ? "LPDU · TRHM MHRT, R1 west" : "NAUR";
-    public string Group => lpdu ? "EU" : "NA";
-    public bool PhysRangedWest => lpdu;
+    public string Name => jpElemental ? "JP Elemental · TRHM per side, D3 west" : lpdu ? "LPDU · TRHM MHRT, R1 west" : "NAUR";
+    public string Group => jpElemental ? "JP" : lpdu ? "EU" : "NA";
+    public bool PhysRangedWest => lpdu || jpElemental;
 
     private const float MovePrompt = 0.3f;
     private const float Jitter = 0.15f;

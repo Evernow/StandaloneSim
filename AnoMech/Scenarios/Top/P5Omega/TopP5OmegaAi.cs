@@ -9,9 +9,10 @@ using AnoMech.Core.Native.Interfaces;
 
 namespace AnoMech.Scenarios.Top.P5Omega;
 
-public class TopP5OmegaAi : IScenarioAi<TopP5OmegaState>
+public class TopP5OmegaAi(bool jpElemental = false) : IScenarioAi<TopP5OmegaState>
 {
-    public string Name => "Standard";
+    public string Name => jpElemental ? "Tuufless (Elemental)" : "Standard";
+    public string Group => jpElemental ? "JP" : "NA";
 
     private TopP5OmegaState state = null!;
 
@@ -88,16 +89,12 @@ public class TopP5OmegaAi : IScenarioAi<TopP5OmegaState>
     private Dictionary<PartyRole, Sign> HelloWorldMarkers(IReadOnlyList<PartyRole>? list)
     {
         if (list == null) return [];
-        return new Dictionary<PartyRole, Sign>() {
-            [list[0]] = Sign.Triangle,
-            [list[1]] = Sign.Cross,
-            [list[2]] = Sign.Bind1,
-            [list[3]] = Sign.Bind2,
-            [list[4]] = Sign.Attack1,
-            [list[5]] = Sign.Attack2,
-            [list[6]] = Sign.Attack3,
-            [list[7]] = Sign.Attack4,
-        };
+        Sign[] signs = jpElemental
+            ? [Sign.Triangle, Sign.Cross, Sign.Attack1, Sign.Attack2, Sign.Ignore1, Sign.Bind1, Sign.Bind2, Sign.Ignore2]
+            : [Sign.Triangle, Sign.Cross, Sign.Bind1, Sign.Bind2, Sign.Attack1, Sign.Attack2, Sign.Attack3, Sign.Attack4];
+        var markers = new Dictionary<PartyRole, Sign>();
+        for (var i = 0; i < signs.Length; i++) markers[list[i]] = signs[i];
+        return markers;
     }
 
     private Dictionary<PartyRole, Sign> NoMarkers() => [];
@@ -105,10 +102,10 @@ public class TopP5OmegaAi : IScenarioAi<TopP5OmegaState>
     private IAiMove HelloWorld1Pos()
     {
         return AiMove.Create(
-            new(10f, 0),
-            new(1.5f,-10),
-            new(-10, -10),
-            new(-10, 10),
+            jpElemental ? new(9f, -3f) : new(10f, 0),
+            jpElemental ? new(1.5f, 10f) : new(1.5f, -10),
+            jpElemental ? new(-10.5f, -7.5f) : new(-10, -10),
+            jpElemental ? new(-10.5f, 7.5f) : new(-10, 10),
             new(1.5f, -19),
             new(19, -4),
             new(19, 4),
@@ -137,8 +134,8 @@ public class TopP5OmegaAi : IScenarioAi<TopP5OmegaState>
     private IAiMove HelloWorld2Pos()
     {
         return AiMove.Create(
-            new (0, 10),
-            new (10, 0),
+            jpElemental ? new(-4f, 8f) : new (0, 10),
+            jpElemental ? new(8f, 1f) : new (10, 0),
             new (-9.5f, -16.5f),
             new (9.5f, -16.5f),
             new (-19f, 0),

@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
@@ -181,6 +182,87 @@ public class TopP5OmegaScenarioTests
         => Omega(MainTank, o => o.FirstWaveCannonFront = firstFront)
             .TeleportAt(27.5f, to: firstFront ? new(-8, -6) : new(-6, -8))
             .ShouldKill(ActionId.OmegaDiffuseWaveCannonAOE, MainTank);
+
+    private static readonly int JpElemental = new TopP5OmegaScenario().AiStrats
+        .Select((ai, index) => (ai, index))
+        .Single(s => s.ai.Group == "JP")
+        .index;
+
+    // Elemental's chains jump in their sign order. The first Distant World waits just south of the centre,
+    // so it jumps north first: SH (1.5,10) -> Ignore 1 MT (1.5,-19) -> Ignore 2 C (1.5,19); Near World
+    // steps off the line between its two jumps, OT (9,-3) -> Bind 1 RH (19,-4) -> Bind 2 R (19,4).
+    // The second set: M2 (8,1) -> MT (-19,0) -> C (19,0); M1 (-4,8) -> RH (-4,19) -> R (4,19).
+    [TestCase(true, 1)]
+    [TestCase(true, 2)]
+    [TestCase(true, 3)]
+    [TestCase(false, 1)]
+    [TestCase(false, 2)]
+    [TestCase(false, 3)]
+    public void JpElementalHelloWorldChainsJumpInTheirSignOrder(bool monitorsLeft, int seed)
+    {
+        var shown = ShownRun.Execute(typeof(TopP5OmegaScenario), JpElemental, seed, new ScenarioRunOptions
+        {
+            PlayerRole = PhysRangedDps,
+            StopAt = 64f,
+            Overrides = o =>
+            {
+                var overrides = (TopP5OmegaStateOverrides)o;
+                Pin(overrides);
+                overrides.MonitorSide = monitorsLeft ? MonitorSide.Left : MonitorSide.Right;
+            },
+        });
+        List<PartyRole?> Chain(uint first, uint jump, float from, float to)
+            => shown.Of("ability", first).Concat(shown.Of("ability", jump))
+                .Where(r => ShownRun.Time(r) > from && ShownRun.Time(r) < to)
+                .OrderBy(ShownRun.Time)
+                .SelectMany(ShownRun.Hits)
+                .Select(shown.SeatOf)
+                .ToList();
+        Assert.That(shown.Run.Passed, Is.True, shown.Run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Chain(ActionId.HelloDistantWorld, ActionId.HelloDistantWorldJump, 0f, 50f), Is.EqualTo(new PartyRole?[] { ShieldHealer, MainTank, CasterDps }), "first Distant World");
+            Assert.That(Chain(ActionId.HelloNearWorld, ActionId.HelloNearWorldJump, 0f, 50f), Is.EqualTo(new PartyRole?[] { OffTank, RegenHealer, PhysRangedDps }), "first Near World");
+            Assert.That(Chain(ActionId.HelloDistantWorld, ActionId.HelloDistantWorldJump, 50f, 64f), Is.EqualTo(new PartyRole?[] { MeleeDpsB, MainTank, CasterDps }), "second Distant World");
+            Assert.That(Chain(ActionId.HelloNearWorld, ActionId.HelloNearWorldJump, 50f, 64f), Is.EqualTo(new PartyRole?[] { MeleeDpsA, RegenHealer, PhysRangedDps }), "second Near World");
+        });
+    }
+
+    // Elemental's automarker: Triangle and Cross on the Hello World holders, Attack 1-2 on the monitor
+    // and tether takers, Bind 1-2 on Near World's jumps and Ignore 1-2 on Distant World's, each pair
+    // numbered in jump order.
+    [Test]
+    public void JpElementalMarksMonitorsAndTethersAttackAndEachJumpPairInJumpOrder()
+    {
+        var shown = ShownRun.Execute(typeof(TopP5OmegaScenario), JpElemental, Random.Shared.Next(), new ScenarioRunOptions
+        {
+            PlayerRole = PhysRangedDps,
+            StopAt = 59f,
+            Overrides = o => Pin((TopP5OmegaStateOverrides)o),
+        });
+        Dictionary<Sign, PartyRole?> MarksBetween(float from, float to) => shown.Rows
+            .Where(r => r["kind"] == "ac_target" && r["id"] == "0x1F6" && ShownRun.Time(r) > from && ShownRun.Time(r) < to && r["target"] != "")
+            .GroupBy(r => (Sign)Convert.ToUInt32(r["p"].Split(',')[0], 16))
+            .ToDictionary(g => g.Key, g => shown.SeatOf(g.Last()["target"]));
+        var expected = new Dictionary<Sign, PartyRole?>
+        {
+            [Sign.Triangle] = OffTank, [Sign.Cross] = ShieldHealer,
+            [Sign.Attack1] = MeleeDpsA, [Sign.Attack2] = MeleeDpsB,
+            [Sign.Ignore1] = MainTank, [Sign.Bind1] = RegenHealer, [Sign.Bind2] = PhysRangedDps, [Sign.Ignore2] = CasterDps,
+        };
+        var second = new Dictionary<Sign, PartyRole?>
+        {
+            [Sign.Triangle] = MeleeDpsA, [Sign.Cross] = MeleeDpsB,
+            [Sign.Attack1] = OffTank, [Sign.Attack2] = ShieldHealer,
+            [Sign.Ignore1] = MainTank, [Sign.Bind1] = RegenHealer, [Sign.Bind2] = PhysRangedDps, [Sign.Ignore2] = CasterDps,
+        };
+        Assert.That(shown.Run.Passed, Is.True, shown.Run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(MarksBetween(0f, 41f), Is.EquivalentTo(expected), "first set");
+            Assert.That(MarksBetween(41f, 59f), Is.EquivalentTo(second), "second set");
+        });
+    }
 
     [Test]
     public void BystanderInFirstNearWorldWipes()

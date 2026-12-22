@@ -24,7 +24,7 @@ public sealed class UwuP3TitanGaolsScenario : IMultiplayerReplayable
     public IPhase Phase => UwuZone.Titan;
     public bool SupportsMultiplayer => true;
 
-    public IReadOnlyList<IScenarioAi> AiStrats => [new UwuP3TitanGaolsAi(), new UwuP3TitanGaolsAi(lpdu: true)];
+    public IReadOnlyList<IScenarioAi> AiStrats => [new UwuP3TitanGaolsAi(), new UwuP3TitanGaolsAi(jpElementalOrder: true), new UwuP3TitanGaolsAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
 
