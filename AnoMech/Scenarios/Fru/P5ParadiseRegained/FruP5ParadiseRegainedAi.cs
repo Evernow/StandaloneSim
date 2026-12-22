@@ -42,18 +42,18 @@ public sealed class FruP5ParadiseRegainedAi(bool lpdu = false) : IScenarioAi<Fru
         PartyRole.OffTank => state.DarkFirst ? new(0f, 0f, 1f) : new(10f, 0f, 10f),
         PartyRole.RegenHealer => new(-0.65f, 0f, 7f),
         PartyRole.ShieldHealer => new(0.65f, 0f, 7f),
-        PartyRole.MeleeDpsA => new(-3.5f, 0f, 9.5f),
-        PartyRole.PhysRangedDps => new(-3.8f, 0f, 9.7f),
-        PartyRole.MeleeDpsB => new(3.5f, 0f, 9.5f),
-        _ => new(3.8f, 0f, 9.7f),
+        PartyRole.MeleeDpsA => state.DarkFirst ? new(-3.5f, 0f, 9.5f) : new(-0.6f, 0f, 2.3f),
+        PartyRole.PhysRangedDps => state.DarkFirst ? new(-3.8f, 0f, 9.7f) : new(-0.9f, 0f, 2.7f),
+        PartyRole.MeleeDpsB => state.DarkFirst ? new(3.5f, 0f, 9.5f) : new(0.6f, 0f, 2.3f),
+        _ => state.DarkFirst ? new(3.8f, 0f, 9.7f) : new(0.9f, 0f, 2.7f),
     };
 
     private Vector3 SecondWingSpot(PartyRole role) => role switch
     {
         PartyRole.MainTank => new(0f, 0f, state.DarkFirst ? -14f : -1f),
         PartyRole.OffTank => new(state.DarkFirst ? -6.0622f : 6.0622f, 0f, 3.5f),
-        PartyRole.RegenHealer => new(-0.65f, 0f, -7.5f),
-        PartyRole.ShieldHealer => new(0.65f, 0f, -7.5f),
+        PartyRole.RegenHealer => new(-0.65f, 0f, state.DarkFirst ? -3.5f : -7.5f),
+        PartyRole.ShieldHealer => new(0.65f, 0f, state.DarkFirst ? -3.5f : -7.5f),
         PartyRole.MeleeDpsA => new(-5f, 0f, -4.5f),
         PartyRole.PhysRangedDps => new(-5.2f, 0f, -4.7f),
         PartyRole.MeleeDpsB => new(5f, 0f, -4.5f),
