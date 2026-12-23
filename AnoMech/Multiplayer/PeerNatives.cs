@@ -214,6 +214,7 @@ internal sealed class PeerNatives
         public void EndSpeedBuffs() => Real.EndSpeedBuffs();
         public bool IsActive => Real.IsActive;
         public bool IsReady(bool mapEffects) => Real.IsReady(mapEffects);
+        public bool HasLoaded => Real.HasLoaded;
         public void TickGuard() => Real.TickGuard();
         public bool Enter(uint territoryId, Vector3 playerSpawn) => Real.Enter(territoryId, playerSpawn);
         public void Revert() => Real.Revert();

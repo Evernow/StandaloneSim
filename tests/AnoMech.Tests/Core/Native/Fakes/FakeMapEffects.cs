@@ -2,14 +2,15 @@ using AnoMech.Core.Native.Interfaces;
 
 namespace AnoMech.Tests;
 
-internal sealed class FakeMapEffects(SimTimeline timeline) : IMapEffects
+// As the real client, an arena piece plays nothing before the zone has loaded: `map_effect_lost`.
+internal sealed class FakeMapEffects(SimTimeline timeline, Func<bool> hasLoaded) : IMapEffects
 {
     public bool Loaded { get; set; }
 
     public bool Apply(uint packetFlags, byte index)
     {
         if (Loaded)
-            timeline.Add("map_effect", id: index.ToString(), name: "MapEffect",
+            timeline.Add(packetFlags >> 16 == 0 || hasLoaded() ? "map_effect" : "map_effect_lost", id: index.ToString(), name: "MapEffect",
                 detail: $"state={packetFlags & 0xFFFF} timeline={packetFlags >> 16} flags=0x{packetFlags:X}");
         return Loaded;
     }

@@ -19,8 +19,13 @@ public interface IZoneControl : IDisposable
 
     // Enter returns while the zone still loads; until this is true the zone drops map effects,
     // director updates and boss lines. `mapEffects`: also wait for the zone's map-effect table,
-    // which a zone without map effects may never get.
+    // which a zone without map effects may never get. True within a frame of Enter: it says nothing
+    // of the arena being there to see (HasLoaded).
     bool IsReady(bool mapEffects);
+
+    // The client has the zone's models up: from under a second to several after Enter, the longest
+    // the first time a zone comes off the disk. A map effect's timeline played before is lost.
+    bool HasLoaded { get; }
 
     // Every frame, inside a session or not: the start gate's timers and the session's safety nets.
     void TickGuard();

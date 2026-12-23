@@ -81,6 +81,9 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         return director != null && (!mapEffects || director->MapEffects != null);
     }
 
+    // The game names its zone only once the load it was asked for is done.
+    public bool HasLoaded => IsActive && loadedTerritory != 0 && NativeTerritory() == loadedTerritory;
+
     private readonly SessionSave sessionSave = new();
     private readonly LevelSync levelSync = new();
 

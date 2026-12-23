@@ -48,7 +48,7 @@ internal sealed class FakeGame
         Chat = new FakeChat(Timeline);
         PlayerActionState = new FakePlayerActionState(BattleCharas);
         EventObjects = new FakeEventObjects(Timeline);
-        MapEffects = new FakeMapEffects(Timeline);
+        MapEffects = new FakeMapEffects(Timeline, () => Zone!.HasLoaded);
         Zone = new FakeZoneControl(BattleCharas.Player, Timeline);
         InactivityTimer = new FakeInactivityTimer(Zone);
         PlayerInput = new FakeLocalPlayerInput(BattleCharas.Player, UserActions) { Pressed = Zone.NoteBusy, TookOff = Emotes.EndLoop };
