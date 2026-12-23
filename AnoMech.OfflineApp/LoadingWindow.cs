@@ -9,11 +9,12 @@ using Avalonia.Threading;
 
 namespace AnoMech.OfflineApp;
 
-// The app's only loading screen: once the game's window is up it covers the game's picture until
-// the character stands in the inn, so the game's logos and title are never seen. A click on it hands
-// the keyboard and mouse back to the game. Over exclusive fullscreen it's never shown: a window over the game knocks it out of
-// fullscreen, so the game draws the loading screen itself once AnoMech is in. On Linux the game's
-// window opens late, so a small window shows from the start and moves over the game's once it opens.
+// The app's only loading screen: once the game's window is up it covers the game's picture until the
+// character stands in the inn with the player's plugins loaded, so the game's logos and title are never
+// seen. A click on it hands the keyboard and mouse back to the game. Over exclusive fullscreen it's
+// never shown: a window over the game knocks it out of fullscreen, so the game draws the loading screen
+// itself once AnoMech is in. On Linux the game's window opens late, so a small window shows from the
+// start and moves over the game's once it opens.
 internal sealed class LoadingWindow : Window, IDisposable
 {
     // FFXIV.cfg ScreenMode: 0 windowed, 1 fullscreen, 2 borderless windowed.
@@ -118,15 +119,15 @@ internal sealed class LoadingWindow : Window, IDisposable
             else PlaceOnLinuxGame();
         }
         if (gameWindow != 0) FollowGame();
-        var step = progress.Step;
-        if (step >= LoadingStep.Done || game is { HasExited: true } || elapsed.Elapsed > GiveUp)
+        var state = progress.Read();
+        if (state.Step >= LoadingStep.Done || game is { HasExited: true } || elapsed.Elapsed > GiveUp)
         {
             // A click on this screen made it the active window; the game takes its keyboard and mouse back.
             if (game is { HasExited: false }) GiveGameInput();
             Finish();
             return;
         }
-        screen.Fraction = display.Update(step);
+        screen.Fraction = display.Update(state);
         screen.InvalidateVisual();
     }
 
@@ -250,8 +251,7 @@ internal sealed class LoadingWindow : Window, IDisposable
             context.DrawRectangle(Track, null, new RoundedRect(bar, barHeight / 2));
             context.DrawRectangle(Fill, null, new RoundedRect(bar.WithWidth(Math.Max(barHeight, barWidth * Fraction)), barHeight / 2));
 
-            var step = display.Step;
-            var line = Text($"{LoadingProgress.Label(step)}…  {LoadingProgress.Number(step)} of {LoadingProgress.Steps}", 11, FontWeight.Normal, Dim);
+            var line = Text(display.Line, 11, FontWeight.Normal, Dim);
             context.DrawText(line, new Point(centre.X - line.Width / 2, bar.Bottom + 12));
         }
 

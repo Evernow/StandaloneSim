@@ -99,11 +99,11 @@ internal static class Program
             return null;
         }
 
-        using var progress = LoadingProgress.Create(progressFile);
+        var settings = Path.Combine(gameData, "dalamud", "pluginConfigs", "AnoMech");
+        using var progress = LoadingProgress.Create(progressFile, PlayerPluginFiles.Read<PickedPlugins>(settings, PlayerPluginFiles.Picked) is { On: true, Names.Count: > 0 });
         Gui.Start();
         int? opened = null;
         SteamInputWatch? steamInput = null;
-        var settings = Path.Combine(gameData, "dalamud", "pluginConfigs", "AnoMech");
         PlayerPluginFiles.EndRestartOffer(settings);
         using var window = new LoadingWindow(progress, install.UserFolder, () =>
         {

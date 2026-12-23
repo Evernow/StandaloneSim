@@ -3,7 +3,7 @@ using AnoMech.PlayerPlugins;
 namespace AnoMech.Tests;
 
 // The app turns the brought plugins on in the inn, one at a time. One that fails or takes the game
-// down with it costs the player that plugin, not the app.
+// down with it costs the player that plugin, not the app. The loading screen hides the stutter.
 public class PlayerPluginLoaderTests
 {
     private string folder = null!;
@@ -29,7 +29,7 @@ public class PlayerPluginLoaderTests
     public void EachPluginWaitsForTheOneBefore()
     {
         var loader = Start("Splatoon", "ChibiChaos");
-        loader.Tick(inWorld: false);
+        loader.Tick(inWorld: false, screenUp: true);
         Assert.That(turnedOn, Is.Empty, "not before the inn");
         Tick(loader, 3);
         Assert.That(turnedOn, Is.EqualTo(new[] { "Splatoon" }));
@@ -56,12 +56,83 @@ public class PlayerPluginLoaderTests
 
         var next = Load();
         Tick(next, 1);
+        Assert.That(said, Is.Empty, "nobody reads the chat behind the loading screen");
+        loaded.Add("Splatoon");
+        Tick(next, 5);
         Assert.Multiple(() =>
         {
             Assert.That(said.Single(), Does.Contain("ChibiChaos"));
             Assert.That(turnedOn, Is.EqualTo(new[] { "Splatoon" }));
             Assert.That(next.StateOf("ChibiChaos"), Is.Not.EqualTo(PlayerPluginState.On));
         });
+    }
+
+    [Test]
+    public void TheLoadingScreenStaysUpUntilEveryPluginIsInAndTheGameRunsSmoothly()
+    {
+        var loader = Start("Splatoon", "ChibiChaos");
+        Assert.That(loader.HoldsScreen, "from the first frame in the inn");
+        Tick(loader, 3);
+        Assert.That(loader.Loading, Is.EqualTo("Splatoon"), "named on the loading screen");
+        loaded.Add("Splatoon");
+        Tick(loader, 3);
+        Assert.That(loader.Loading, Is.EqualTo("ChibiChaos"));
+        loaded.Add("ChibiChaos");
+        Frame(loader, 1.0 / 60);
+        Assert.That(loader.HoldsScreen, "the game hasn't settled yet");
+        // A plugin's own start, and then its scripts one after another.
+        Frame(loader, 2);
+        for (var script = 0; script < 3; script++)
+        {
+            for (var i = 0; i < 40; i++) Frame(loader, 1.0 / 60);
+            Assert.That(loader.HoldsScreen, $"before script {script}");
+            Frame(loader, 0.2);
+        }
+        Assert.That(loader.HoldsScreen, "right after a stutter");
+        Assert.That(SecondsUntilShown(loader, _ => 1.0 / 60), Is.InRange(1, 2));
+    }
+
+    [Test]
+    public void OnceAwayTheLoadingScreenNeverComesBack()
+    {
+        var loader = Start("Splatoon");
+        loaded.Add("Splatoon");
+        SecondsUntilShown(loader, _ => 1.0 / 60);
+        Frame(loader, 3);
+        Tick(loader, 60);
+        Assert.That(loader.HoldsScreen, Is.False);
+    }
+
+    [Test]
+    public void WithNothingToLoadTheLoadingScreenIsAsShortAsEver()
+    {
+        Write(new PickedPlugins(), ("Splatoon", true));
+        Assert.That(Load().HoldsScreen, Is.False, "plugins are off");
+        Assert.That(Start().HoldsScreen, Is.False, "none picked");
+        var again = Start("Splatoon");
+        loaded.Add("Splatoon");
+        Assert.That(SecondsUntilShown(again, _ => 1.0 / 60), Is.LessThan(0.1), "already loaded");
+    }
+
+    [TestCase(1.0 / 60, 1.0 / 60, 2)]
+    [TestCase(1.0 / 15, 1.0 / 15, 2, TestName = "ALowFrameRateIsNoStutter")]
+    [TestCase(1.0 / 60, 0.2, 11, TestName = "AGameThatNeverRunsSmoothlyIsShownAnyway")]
+    public void HowTheGameRunsDecidesWhenItIsShown(double usual, double everyThirtieth, double most)
+    {
+        var loader = Start("Splatoon");
+        Frame(loader, usual);
+        loaded.Add("Splatoon");
+        Assert.That(SecondsUntilShown(loader, i => i % 30 == 29 ? everyThirtieth : usual), Is.LessThan(most));
+    }
+
+    [Test]
+    public void APluginThatHangsHoldsTheLoadingScreenForHalfAMinuteAtMost()
+    {
+        var loader = Start("Splatoon", "ChibiChaos");
+        Assert.That(SecondsUntilShown(loader, _ => 1.0 / 60), Is.InRange(29, 31));
+        Assert.That(loader.Loading, Is.EqualTo("Splatoon"), "goes on loading behind the game");
+        Tick(loader, 40);
+        Assert.That(turnedOn, Is.EqualTo(new[] { "Splatoon", "ChibiChaos" }));
     }
 
     [Test]
@@ -145,11 +216,21 @@ public class PlayerPluginLoaderTests
 
     private void Tick(PlayerPluginLoader loader, int seconds)
     {
-        for (var i = 0; i < seconds * 10; i++)
-        {
-            now += TimeSpan.FromSeconds(0.1);
-            loader.Tick(inWorld: true);
-        }
+        for (var i = 0; i < seconds * 10; i++) Frame(loader, 0.1);
+    }
+
+    private void Frame(PlayerPluginLoader loader, double seconds)
+    {
+        now += TimeSpan.FromSeconds(seconds);
+        loader.Tick(inWorld: true, screenUp: loader.HoldsScreen);
+    }
+
+    // Runs until the loading screen is away: how long that took.
+    private double SecondsUntilShown(PlayerPluginLoader loader, Func<int, double> frame)
+    {
+        var from = now;
+        for (var i = 0; loader.HoldsScreen && now - from < TimeSpan.FromMinutes(2); i++) Frame(loader, frame(i));
+        return (now - from).TotalSeconds;
     }
 
     private void Write(PickedPlugins picked, params (string Name, bool On)[] found)
