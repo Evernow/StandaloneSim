@@ -15,8 +15,9 @@ public class ForcedMoveKindsTests
 {
     private const PartyRole Player = PartyRole.MainTank;
     private const PartyRole Bot = PartyRole.OffTank;
-    private const float At = 3f;
-    private const float Settled = 6f;
+    // While everyone waits on their clock spot: a walking player would walk on once it is over.
+    private const float At = 9f;
+    private const float Settled = 12f;
     private const float Distance = 10f;
     private const float Tolerance = 1f;
     // Direction 6: the one kind of row the server sends as a push.

@@ -35,9 +35,8 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
     public static Vector3 Point(float octant, float radius)
         => new(MathF.Sin(octant * MathF.PI / 4) * radius, 0, -MathF.Cos(octant * MathF.PI / 4) * radius);
 
-    // UNVERIFIED: no pull has anyone in a live puddle. Retail players are still within 6y of one
-    // up to 1.23s after it shows, unhurt, so it arms no sooner than that.
-    private const float PuddleArmsAfterShowing = 1.5f;
+    // Whoever is still inside gets Bleeding from here on; until then it can be walked through.
+    public const float PuddleArmsAfterShowing = 1.75f;
     private const float PuddleLastsAfterShowing = 14.1f;
 
     private SimWorld world = null!;
@@ -256,7 +255,7 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
     public MpMessage? BuildReplayStateMessage()
         => lastRolls is { } r
             ? new FruP2DiamondDustAiReplayStateMessage(r.FirstIcicle.Index(), r.FrigidStones == RoleGroup.Supports, r.Kick == DiamondDustKick.Axe,
-                r.Mirror.Index(), r.Twin == DiamondDustTwin.Stillness, r.Gaze.Index())
+                r.Mirror.Index(), r.Twin == DiamondDustTwin.Stillness, r.Gaze.Index(), r.BotPacing)
             : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
@@ -271,6 +270,7 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
             [FruP2DiamondDustRolls.FirstIcicle] = Direction.All[msg.FirstIcicle],
             [FruP2DiamondDustRolls.Mirror] = Direction.All[msg.MirrorOctant],
             [FruP2DiamondDustRolls.Gaze] = Direction.All[msg.GazeOctant],
+            [FruP2DiamondDustRolls.BotPacing] = msg.BotPacing,
         });
         ((IScenarioAi<Rolls<FruP2DiamondDustRolls>>)AiStrats[aiIndex]).Run(shadow, replayWorld);
         return shadow;

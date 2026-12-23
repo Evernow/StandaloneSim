@@ -37,6 +37,10 @@ public sealed class FruP2DiamondDustRolls : RollsDefinition<FruP2DiamondDustRoll
     public static readonly Roll<Direction> Mirror = Roll.AnyDirection().Ui("Mirror");
 
     public static readonly Roll<Direction> Gaze = Roll.AnyDirection().Ui("Gaze");
+
+    // How the bots time their steps, so a peer's bot times its seat's as the host's does. Last, so
+    // it never shifts the rolls above.
+    public static readonly Roll<int> BotPacing = Roll.OneOf(Enumerable.Range(0, 1000).ToArray());
 }
 
 public static class FruP2DiamondDustRollsExtensions
@@ -49,6 +53,7 @@ public static class FruP2DiamondDustRollsExtensions
         public Direction FirstIcicle => rolls.Get(FirstIcicle);
         public Direction Mirror => rolls.Get(Mirror);
         public Direction Gaze => rolls.Get(Gaze);
+        public int BotPacing => rolls.Get(BotPacing);
 
         public Vector3 MirrorPosition => Point(rolls.Mirror.Index(), 10);
         public Vector3 GazePosition => Point(rolls.Gaze.Index(), 20);

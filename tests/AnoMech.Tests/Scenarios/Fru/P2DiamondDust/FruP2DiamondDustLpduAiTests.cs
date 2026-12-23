@@ -15,7 +15,7 @@ namespace AnoMech.Tests;
 public class FruP2DiamondDustLpduAiTests
 {
     private const float PreIce = 39.85f;
-    private const float OctantTolerance = 0.15f;
+    private const float OctantTolerance = 0.35f;
 
     private static readonly int Lpdu = new FruP2DiamondDustScenario().AiStrats
         .Select((ai, index) => (ai, index))

@@ -517,7 +517,7 @@ public sealed record UltimatePredationAiReplayStateMessage(
 
 // The whole FruP2DiamondDustState roll.
 public sealed record FruP2DiamondDustAiReplayStateMessage(
-    int FirstIcicle, bool SupportsMarked, bool Axe, int MirrorOctant, bool Stillness, int GazeOctant) : MpMessage, IScenarioReplayStateMessage;
+    int FirstIcicle, bool SupportsMarked, bool Axe, int MirrorOctant, bool Stillness, int GazeOctant, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP2LightRampantAi reads: the conga's eight slots, which orbs go first and Banish's
 // kind. Lightsteeped stacks it reads off the party as this client shows them.
