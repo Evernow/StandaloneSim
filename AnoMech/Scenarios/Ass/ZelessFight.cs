@@ -129,12 +129,13 @@ public sealed class ZelessFight
 
     public static void LightBeacon(SimEnemy beacon) => beacon.SetAnimationState(BeaconLitSlot, 1);
 
-    // A lit beacon turns a cone on each of its two nearest.
+    // A lit beacon turns a cone on each of its two nearest. The cone's helper only faces the player:
+    // the client draws the cone from whoever the effect targets, so it can't name them.
     public void FireBeacon(SimEnemy beacon)
     {
         var targets = LivingMembers().OrderBy(m => Vector3.DistanceSquared(m.Position, beacon.Position)).Take(2).ToList();
         foreach (var target in targets)
-            Boss?.CastFromHelper(Actions.InfernWaveCone, target, at: new Placement(beacon.Position, 0f).Face(target.Position));
+            beacon.CastFromHelper(Actions.InfernWaveCone, at: new Placement(beacon.Position, 0f).Face(target.Position));
         beacon.SetAnimationState(BeaconLitSlot, 0);
         beacon.RemoveStatus(StatusId.Counter);
     }
