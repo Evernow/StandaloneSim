@@ -219,6 +219,7 @@ public class PlayerPluginCopiesTests
         var profile = DalamudProfile.Write(app, @"C:\plugin.dll", @"C:\boot.dll", [], "15.0.4.2", path);
         var config = JsonNode.Parse(File.ReadAllText(profile.ConfigurationPath))!;
         Assert.That((bool)config["IsDisableViewport"]!, Is.EqualTo(!leave));
+        Assert.That((bool)config["DoButtonsSystemMenu"]!, Is.False, "Dalamud's own entries in the Esc menu");
     }
 
     private IReadOnlyList<BroughtPlugin> Bring() => new PlayerPluginCopies(real, app, ApiLevel, path => path).Bring();

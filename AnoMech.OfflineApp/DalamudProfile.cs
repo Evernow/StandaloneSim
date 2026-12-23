@@ -26,6 +26,7 @@ internal sealed record DalamudProfile(string ConfigurationPath, string PluginDir
             ["DevMode"] = true,
             ["AutoUpdatePlugins"] = false,
             ["ShowTsm"] = false,
+            ["DoButtonsSystemMenu"] = false,
             ["IsDisableViewport"] = !WindowsLeaveTheGame(playersConfig),
             // Holds the game until the startup plugin, which asks to load before it, is in place.
             ["IsResumeGameAfterPluginLoad"] = true,
