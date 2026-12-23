@@ -417,9 +417,8 @@ public class TeaI2TemporalStasisScenarioTests
     [Test]
     public void LpduDpsTakesTheWestRestrainingOrder()
     {
-        const int lpdu = 1;
         Vector2? mainTank = null, secondMelee = null;
-        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), lpdu, 1, new ScenarioRunOptions
+        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), StratNamed("LPDU"), 1, new ScenarioRunOptions
         {
             PlayerRole = RegenHealer,
             Overrides = o =>
@@ -452,15 +451,46 @@ public class TeaI2TemporalStasisScenarioTests
 
     private static int StratNamed(string name) => new TeaI2TemporalStasisScenario().AiStrats
         .Select((ai, index) => (ai, index))
-        .Single(s => s.ai.Name.StartsWith(name) && s.ai.Group == "JP")
+        .Single(s => s.ai.Name == name || s.ai.Name.StartsWith(name + " ·"))
         .index;
 
-    // Mana / Gaia sends House Arrest east and no debuff west, Elemental the other way round, whichever robot
-    // comes back there, supports north of it and DPS south. Both send the Restraining Order's support west and
-    // its DPS east, out at Brute Justice's wall but in at the waymark on Cruise Chaser's side, and Aggravated
-    // Assault to Brute Justice's wall. Every support and every DPS gets each debuff.
+    // NAUR sets no sides: M1 gathers west of OT and MT west of M2, and whoever is further west goes west.
+    [TestCase(OffTank, MeleeDpsA, MeleeDpsA)]
+    [TestCase(MainTank, MeleeDpsB, MainTank)]
+    public void NaurSendsWhicheverIsFurtherWestToTheWestEnd(PartyRole support, PartyRole dps, PartyRole west)
+    {
+        var held = new Dictionary<PartyRole, float>();
+        var run = ScenarioRun.Execute(typeof(TeaI2TemporalStasisScenario), StratNamed("NAUR"), 1, new ScenarioRunOptions
+        {
+            PlayerRole = RegenHealer,
+            Overrides = o =>
+            {
+                var pins = (TeaI2TemporalStasisStateOverrides)o;
+                pins.Debuff[support] = StasisDebuff.RestrainingOrder;
+                pins.Debuff[dps] = StasisDebuff.RestrainingOrder;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(16.6f)) return;
+                foreach (var role in new[] { support, dps })
+                    if (p.Member(role) is { } member) held[role] = member.Position.X;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held[west], Is.LessThan(-10f));
+            Assert.That(held[west == support ? dps : support], Is.GreaterThan(10f));
+        });
+    }
+
+    // NAUR (DPS blue tether right) and Mana / Gaia send House Arrest east and no debuff west, Elemental the other
+    // way round, whichever robot comes back there, supports north of it and DPS south. All three send the
+    // Restraining Order's support west and its DPS east, out at Brute Justice's wall but in at the waymark on
+    // Cruise Chaser's side, and Aggravated Assault to Brute Justice's wall. Every support and every DPS gets each debuff.
     [Test]
-    public void JpStratsHoldTheirSidesForEveryDebuff([Values("JP Mana / Gaia", "JP Elemental")] string strat, [Values] bool bruteJusticeEast,
+    public void FixedSideStratsHoldTheirSidesForEveryDebuff(
+        [Values("NAUR (DPS blue tether right)", "JP Mana / Gaia", "JP Elemental")] string strat, [Values] bool bruteJusticeEast,
         [Values(0, 1, 2, 3)] int supportsTurn, [Values(0, 1, 2, 3)] int dpsTurn)
     {
         var dealt = Enum.GetValues<StasisDebuff>();

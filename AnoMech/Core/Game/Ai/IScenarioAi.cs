@@ -21,6 +21,10 @@ public interface IScenarioAi
     // IScenario.StratGroups. Null = ungrouped (scenario shows no region row).
     string? Group => null;
 
+    // Optional: why to pick this strat over its region's others, shown on an info icon beside the
+    // strat picker. Null = no icon.
+    string? Note => null;
+
     // Optional name of the zone waymark preset this strat's party lays down (one of the zone's
     // WaymarkPresets). A run of the strat places it in place of the player's own pick. Null = the
     // player's pick.

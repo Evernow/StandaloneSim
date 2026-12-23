@@ -53,7 +53,7 @@ The strat names are pretty much what you'll see in the menu. "Same as NA" means 
 | P1 Living Liquid | Living Liquid APT | LPDU | - | Yes |
 | I1 Limit Cut | 1256 | LPDU | - | Yes |
 | P2 BJ/CC | NAUR<br>NAUR (third lightning on OT) | LPDU | - | Yes |
-| I2 Temporal Stasis | NAUR | LPDU | Mana / Gaia (House Arrest east)<br>Elemental (House Arrest west) | Yes |
+| I2 Temporal Stasis | NAUR (DPS blue tether right)<br>NAUR | LPDU | Mana / Gaia (House Arrest east)<br>Elemental (House Arrest west) | Yes |
 | P3 Alexander Prime | NAUR | LPDU (OT flame first, tanks right of the heart) | - | Yes |
 | P4 Perfect Alexander | NAUR | LPDU | - | Yes |
 

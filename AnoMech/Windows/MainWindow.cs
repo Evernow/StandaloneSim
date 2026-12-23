@@ -1137,6 +1137,8 @@ public unsafe class MainWindow : Window, IDisposable
         ImGui.EndDisabled();
         if (mpGuest && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip("Only the host's selection is used in multiplayer.");
+        if (_selectedStrat >= 0 && _selectedStrat < strats.Count && strats[_selectedStrat].Note is { } note)
+            ImGuiComponents.HelpMarker(note);
     }
 
     // Region buttons + a region-filtered strat dropdown, over the pick ReconcileStrat keeps valid.
