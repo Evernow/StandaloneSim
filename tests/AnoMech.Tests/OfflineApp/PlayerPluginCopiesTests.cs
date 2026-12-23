@@ -195,7 +195,7 @@ public class PlayerPluginCopiesTests
     {
         Install("Splatoon", "1.0.0.0");
         Pick("Splatoon");
-        var profile = DalamudProfile.Write(app, @"C:\plugin.dll", @"C:\boot.dll", Bring(), "15.0.4.2");
+        var profile = DalamudProfile.Write(app, @"C:\plugin.dll", @"C:\boot.dll", Bring(), "15.0.4.2", Path.Combine(real, "dalamudConfig.json"));
         var config = JsonNode.Parse(File.ReadAllText(profile.ConfigurationPath))!;
         var plugins = config["DefaultProfile"]!["Plugins"]!.AsArray();
         Assert.Multiple(() =>
@@ -205,6 +205,20 @@ public class PlayerPluginCopiesTests
             Assert.That(plugins.Select(p => ((string?)p!["InternalName"], (bool)p["IsEnabled"]!)),
                 Is.EqualTo(new[] { ("AnoMech", true), ("AnoMechOfflineBoot", true), ("Splatoon", false) }));
         });
+    }
+
+    [TestCase("""{ "IsDisableViewport": false }""", true)]
+    [TestCase("""{ "IsDisableViewport": true }""", false)]
+    [TestCase("{ }", false)]
+    [TestCase("not json", false)]
+    [TestCase(null, false)]
+    public void DalamudsWindowsLeaveTheGameOnlyIfTheyDoInThePlayersNormalGame(string? playersConfig, bool leave)
+    {
+        var path = Path.Combine(real, "dalamudConfig.json");
+        if (playersConfig is not null) Write(path, playersConfig);
+        var profile = DalamudProfile.Write(app, @"C:\plugin.dll", @"C:\boot.dll", [], "15.0.4.2", path);
+        var config = JsonNode.Parse(File.ReadAllText(profile.ConfigurationPath))!;
+        Assert.That((bool)config["IsDisableViewport"]!, Is.EqualTo(!leave));
     }
 
     private IReadOnlyList<BroughtPlugin> Bring() => new PlayerPluginCopies(real, app, ApiLevel, path => path).Bring();

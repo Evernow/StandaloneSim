@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace AnoMech.OfflineApp;
@@ -9,7 +10,7 @@ internal sealed record DalamudProfile(string ConfigurationPath, string PluginDir
     private static readonly Guid PluginId = new("6f1f5b0e-3c1b-4a53-9a55-0a3f6a1d4c11");
     private static readonly Guid BootPluginId = new("9b0d6a52-8c4f-4f0e-9d1e-5f2c7a3b8e44");
 
-    public static DalamudProfile Write(string folder, string plugin, string bootPlugin, IReadOnlyList<BroughtPlugin> brought, string dalamudVersion)
+    public static DalamudProfile Write(string folder, string plugin, string bootPlugin, IReadOnlyList<BroughtPlugin> brought, string dalamudVersion, string playersConfig)
     {
         (string Name, string Path, Guid Id)[] plugins =
             [("AnoMech", plugin, PluginId), ("AnoMechOfflineBoot", bootPlugin, BootPluginId)];
@@ -25,6 +26,7 @@ internal sealed record DalamudProfile(string ConfigurationPath, string PluginDir
             ["DevMode"] = true,
             ["AutoUpdatePlugins"] = false,
             ["ShowTsm"] = false,
+            ["IsDisableViewport"] = !WindowsLeaveTheGame(playersConfig),
             // Holds the game until the startup plugin, which asks to load before it, is in place.
             ["IsResumeGameAfterPluginLoad"] = true,
             ["DevPluginLoadLocations"] = new JsonArray([.. plugins.Select(p => new JsonObject
@@ -61,6 +63,20 @@ internal sealed record DalamudProfile(string ConfigurationPath, string PluginDir
         var path = Path.Combine(folder, "dalamudConfig.json");
         File.WriteAllText(path, config.ToJsonString(new() { WriteIndented = true }));
         return new DalamudProfile(path, installed);
+    }
+
+    // Whether the player's own Dalamud lets its windows out onto other monitors; off unless turned on.
+    private static bool WindowsLeaveTheGame(string playersConfig)
+    {
+        try
+        {
+            using var config = JsonDocument.Parse(File.ReadAllText(playersConfig));
+            return config.RootElement.TryGetProperty("IsDisableViewport", out var kept) && kept.ValueKind == JsonValueKind.False;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static JsonObject Entry(string internalName, Guid id, bool on) => new()

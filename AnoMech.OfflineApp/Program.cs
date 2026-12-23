@@ -143,7 +143,8 @@ internal static class Program
         var dalamud = Path.Combine(data, "dalamud");
         var apiLevel = Version.TryParse(install.DalamudVersion, out var version) ? version.Major : 0;
         var brought = new PlayerPluginCopies(install.XivLauncher, dalamud, apiLevel, install.ForGame).Bring();
-        var profile = DalamudProfile.Write(dalamud, install.ForGame(plugin), install.ForGame(bootPlugin), brought, install.DalamudVersion);
+        var profile = DalamudProfile.Write(dalamud, install.ForGame(plugin), install.ForGame(bootPlugin), brought, install.DalamudVersion,
+                                           Path.Combine(install.XivLauncher, "dalamudConfig.json"));
         SeedOfflineChoices(install.PluginConfigs, Path.Combine(dalamud, "pluginConfigs"));
         logs = Directory.CreateDirectory(Path.Combine(data, "logs")).FullName;
 
