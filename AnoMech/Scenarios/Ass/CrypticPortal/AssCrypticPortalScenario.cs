@@ -20,6 +20,7 @@ public sealed class AssCrypticPortalScenario : IScenario<AssCrypticPortalRolls>,
 {
     public string Name => "Cryptic Portal";
     public IPhase Phase => AssZone.Zeless;
+    public FightMoment? Moment { get; } = new(AssZone.Opening, 0, 18.5f, 18, new(ActionId.InfernBrand, 5));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new AssCrypticPortalAi()];

@@ -19,6 +19,7 @@ public sealed class TopP5SigmaScenario : IMultiplayerReplayable
 {
     public string Name => "Sigma";
     public IPhase Phase => TopZone.P5;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 113.8f, 642, new(ActionId.RunMiSigmaVersion, 3.8f));
     public bool SupportsMultiplayer => true;
     // The real track starts 102.03s before the Run: ****mi* cast.
     public float BgmSecondsAtStart => 98.28f;

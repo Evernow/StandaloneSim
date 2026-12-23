@@ -34,6 +34,8 @@ public sealed class Game : IDisposable
     
     // bool: a local run, not a multiplayer one.
     public event Action<RunScenarioParams, bool>? RunStarted;
+    // However it ended, a restart included.
+    public event Action? RunEnded;
     public event Action<bool>? RunFinished;
     public event Action? RunFailed;
     public event Action<string>? MechanicFailed;
@@ -199,6 +201,7 @@ public sealed class Game : IDisposable
             ending.FailureSettled -= OnRunFailed;
             ending.MechanicFailed -= OnMechanicFailed;
             ending.End();
+            RunEnded?.Invoke();
         }
     }
 

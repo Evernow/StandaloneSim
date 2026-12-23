@@ -311,9 +311,10 @@ public static class UmadConstants
         public const ushort TelePortentRightSecondary = (ushort)0x13D9;
         public const ushort TelePortentLeftSecondary  = (ushort)0x13DA;
         public const ushort SpellsTrouble             = (ushort)0x13DB;
-        public const ushort Unknown13DC               = (ushort)0x13DC;
-        public const ushort Unknown13DD               = (ushort)0x13DD;
-        public const ushort Unknown13DE               = (ushort)0x13DE;
+        // Hidden: the spell a player's Forsaken marker shows, for as long as it does.
+        public const ushort ForsakenStack             = (ushort)0x13DC;
+        public const ushort ForsakenChariot           = (ushort)0x13DD;
+        public const ushort ForsakenCone              = (ushort)0x13DE;
         public const ushort Unbecoming                = (ushort)0x154C;
         public const ushort MeanestExistence          = (ushort)0x154D;
         public const ushort PrimordialCrust           = (ushort)0x154E;

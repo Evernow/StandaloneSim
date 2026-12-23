@@ -12,6 +12,7 @@ namespace AnoMech.Scenarios.Tea;
 public sealed class TeaZone : IZone
 {
     public static readonly TeaZone Instance = new();
+    public static readonly FightOpening Opening = new(BNpcBaseId.LivingLiquid);
 
     // The first intermission, Limit Cut, runs to the P1 track; P2's own starts with J Kick.
     public static readonly Phase P1 = new(Instance, "P1", Weather.FairSkies, Bgm.P1);
@@ -73,6 +74,15 @@ public sealed class TeaZone : IZone
             world.Map.AddEffect(((uint)state << 16) | state, (byte)(i + 1));
         }
     }
+
+    public IReadOnlyList<EnemySpawnConfig> StandingActors { get; } =
+    [
+        new(BNpcBaseId.BruteJustice, BNpcNameId.BruteJustice, TeaConstants.Level, LayoutId: BNpcLayoutId.BruteJustice, Placement: new(new Vector3(-3f, 0f, 0f), 0f)),
+        new(BNpcBaseId.CruiseChaser, BNpcNameId.CruiseChaser, TeaConstants.Level, LayoutId: BNpcLayoutId.CruiseChaser, Placement: new(new Vector3(3f, 0f, 0f), 0f)),
+        new(BNpcBaseId.AlexanderPrime, BNpcNameId.AlexanderPrime, TeaConstants.Level, LayoutId: BNpcLayoutId.AlexanderPrime, Placement: new(new Vector3(-2.6f, 0f, 8.37f), 0f)),
+        new(BNpcBaseId.PerfectAlexander, BNpcNameId.PerfectAlexander, TeaConstants.Level, LayoutId: BNpcLayoutId.PerfectAlexander, Placement: new(new Vector3(-0.02f, 0f, -3.75f), 0f)),
+        new(BNpcBaseId.AlexanderPrimeCutscene, BNpcNameId.AlexanderPrime, TeaConstants.Level, LayoutId: BNpcLayoutId.AlexanderPrimeCutscene, Placement: new(new Vector3(-10.96f, 0f, -2.89f), 0f)),
+    ];
 
     // 0-6 the jails in landing order, 7 the whole arena's.
     public SimEventObject? ArenaFeature(int index) => arenaFeatures[index];

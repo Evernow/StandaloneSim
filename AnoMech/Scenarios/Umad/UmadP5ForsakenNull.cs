@@ -26,6 +26,7 @@ public sealed class UmadP5ForsakenNull : IScenario
 {
     public string Name => "Forsaken Null";
     public IPhase Phase => UmadZone.P5;
+    public FightMoment? Moment { get; } = new(UmadZone.Opening, 4, 177.6f, 1035, new(Constants.ActionId.Forsaken, 3.2f));
 
     private SimWorld world = null!;
     private SimParty party = null!;

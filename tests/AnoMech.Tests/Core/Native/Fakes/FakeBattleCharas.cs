@@ -153,6 +153,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
             HitboxRadius = NativeHitboxRadius(modelChara, bnpc.Scale),
             MaxHealth = config.Pet?.MaxHealth ?? EnemyMaxHealth,
             Health = config.Pet?.Health ?? EnemyMaxHealth,
+            ListedHealth = config.Pet?.Health ?? EnemyMaxHealth,
             OwnerId = config.Pet?.OwnerId ?? 0xE0000000,
             SubKind = config.Pet is not null ? (byte)2 : config.Part is not null ? (byte)1 : (byte)5,
             ObjectType = config.Pet?.ObjectType ?? config.Part?.WholeEntityId ?? 0,

@@ -29,6 +29,10 @@ public interface IScenario : IWorldEventListener
     // How far into the phase's track the real fight is when this scenario starts.
     float BgmSecondsAtStart => 0f;
 
+    // Where in the real fight a run starts, for the player's own plugins. Null: they are left to
+    // take the run for a fresh pull.
+    FightMoment? Moment => null;
+
     // False for a scenario that casts from its own ScenarioHelperPools, which leaves the client's
     // actor slots to those.
     bool UsesZoneHelperPool => true;

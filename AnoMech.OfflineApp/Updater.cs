@@ -25,7 +25,7 @@ internal static class Updater
 
     // Whatever the player named it. On Linux, the AppImage the app runs from, which its runtime names;
     // the app itself runs from a read-only copy mounted out of it.
-    private static string Exe => OperatingSystem.IsWindows() ? Environment.ProcessPath! : Environment.GetEnvironmentVariable("APPIMAGE")!;
+    public static string Exe => OperatingSystem.IsWindows() ? Environment.ProcessPath! : Environment.GetEnvironmentVariable("APPIMAGE")!;
 
     private static string Replaced => Exe + ReplacedSuffix;
 

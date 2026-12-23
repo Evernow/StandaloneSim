@@ -124,6 +124,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
 
     public string Name => "Perfect Alexander";
     public IPhase Phase => TeaZone.P4;
+    public FightMoment? Moment => new FightMoment(TeaZone.Opening, 3, 71.6f, 729, new(ActionId.TheFinalWord, 12)).After(Practiced.Start);
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP4PerfectAlexanderAi(), new TeaP4PerfectAlexanderAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
@@ -236,6 +237,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
         // Fate Projection α and Fate Calibration α.
         Helpers(74.87f, 103.04f, 12);
         At(57.79f, Leap);
+        At(57.79f, SpawnClones);
         At(60.36f, FaceSouth);
         At(60.58f, () =>
         {
@@ -284,6 +286,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
         // Fate Projection β and Fate Calibration β.
         Helpers(155.58f, 197.90f, 10);
         At(132.67f, Leap);
+        At(132.67f, SpawnClones);
         At(135.25f, FaceSouth);
         At(135.46f, () => BossCast(TeaActions.FateProjectionBeta));
         At(141.59f, ShowClones);
@@ -484,12 +487,20 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
             boss.SetVisibleInEnemyList(targetable);
             boss.Provoked += OnProvoked;
         }
+        return perfectAlexander;
+    }
+
+    // Not before they're needed: BossMod takes the first Perfect Alexander it sees for the boss.
+    private void SpawnClones()
+    {
         for (var k = 0; k < clones.Length; k++)
+        {
+            if (clones[k] is { IsActive: true }) continue;
             state.Objects.Clones[k] = clones[k] = world.SpawnEnemy(new EnemySpawnConfig(
                 BNpcBaseId: BNpcBaseId.PerfectAlexander, NameId: BNpcNameId.PerfectAlexander, Level: Level,
                 Targetable: false, EnemyList: EnemyListMode.Never, Visibility: SpawnVisibility.HiddenUntilShown,
                 Placement: new Placement(CloneHome, 0f)));
-        return perfectAlexander;
+        }
     }
 
     private void PerfectAlexanderTurnsTargetable()

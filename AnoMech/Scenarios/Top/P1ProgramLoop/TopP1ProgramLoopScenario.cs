@@ -17,6 +17,7 @@ public sealed class TopP1ProgramLoopScenario : IMultiplayerReplayable
 {
     public string Name => "Program Loop";
     public IPhase Phase => TopZone.P1;
+    public FightMoment? Moment { get; } = FightMoment.Pull(TopZone.Opening);
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TopP1ProgramLoopAi(automarkers: false), new TopP1ProgramLoopAi(automarkers: true), new TopP1ProgramLoopAi(automarkers: false, lpdu: true)];

@@ -11,8 +11,9 @@ using Dalamud.Hooking;
 
 namespace AnoMech.Offline;
 
-// While armed, nothing in the process can change the game's user folder, character folders or
-// saved appearance data: not the game, not Dalamud, not another plugin. The hooks sit on
+// While armed, nothing in the process can change the game's user folder, character folders, saved
+// appearance data or, in the app, the plugins of the player's normal game: not the game, not
+// Dalamud, not another plugin. The hooks sit on
 // KernelBase's own implementations, which every module's file calls end in; reads and every
 // other path pass straight through.
 internal sealed unsafe class OfflineFileGuard : IDisposable
@@ -55,8 +56,8 @@ internal sealed unsafe class OfflineFileGuard : IDisposable
     private static readonly List<object> KeepAlive = [];
 
     private readonly string userFolder;
-    private readonly string shortUserFolder;
-    private readonly string finalUserFolder;
+    // Every spelling of each guarded folder.
+    private readonly string[] guarded;
     private readonly List<IDisposable> hooks = [];
     private readonly List<Action> enables = [];
     private CreateFileDelegate createFile = null!;
@@ -89,8 +90,8 @@ internal sealed unsafe class OfflineFileGuard : IDisposable
         {
             userFolder = "";
         }
-        shortUserFolder = userFolder.Length == 0 ? "" : ShortPath(userFolder);
-        finalUserFolder = userFolder.Length == 0 ? "" : FinalPath(userFolder);
+        guarded = [.. OfflineApp.PlayerFiles.Select(f => Path.TrimEndingDirectorySeparator(f) + Path.DirectorySeparatorChar).Prepend(userFolder)
+            .Where(f => f.Length > 0).SelectMany(f => new[] { f, ShortPath(f), FinalPath(f) }).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
     // Where the folder really is, when a junction or redirect leads to it.
@@ -165,7 +166,7 @@ internal sealed unsafe class OfflineFileGuard : IDisposable
                 DiagnosticLog.Warn($"[Offline] File guard failed its check: {failed}.");
                 return false;
             }
-            DiagnosticLog.Info($"[Offline] File guard armed and checked: nothing in the process can change {userFolder}, FFXIV_CHR folders or saved appearance data.");
+            DiagnosticLog.Info($"[Offline] File guard armed and checked: nothing in the process can change {string.Join(", ", guarded)}, FFXIV_CHR folders or saved appearance data.");
             return true;
         }
         catch (Exception e)
@@ -365,7 +366,9 @@ internal sealed unsafe class OfflineFileGuard : IDisposable
         if (name.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) name = (@"\\" + name[8..].ToString()).AsSpan();
         else if (name.StartsWith(@"\\?\") || name.StartsWith(@"\??\") || name.StartsWith(@"\\.\")) name = name[4..];
         if (name.Contains("..", StringComparison.Ordinal) && Normalized(name) is { } full) name = full;
-        return Under(name, userFolder) || Under(name, shortUserFolder) || Under(name, finalUserFolder);
+        foreach (var folder in guarded)
+            if (Under(name, folder)) return true;
+        return false;
     }
 
     private static string? Normalized(ReadOnlySpan<char> name)

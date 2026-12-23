@@ -120,6 +120,23 @@ public sealed class SimWorld : ISimObject, IDisposable
         children.SetSingleton(new SimHelperPool(helpers));
     }
 
+    private readonly Dictionary<uint, SimEnemy> standingActors = [];
+
+    // Hidden, untargetable and never listed, whatever `actors` says of it.
+    internal void SpawnStandingActors(IReadOnlyList<EnemySpawnConfig> actors)
+    {
+        foreach (var actor in actors)
+        {
+            if (children.OfType<SimEnemy>().Any(e => e.BNpcBaseId == actor.BNpcBaseId)) continue;
+            var config = actor with { Targetable = false, EnemyList = EnemyListMode.Never, Visibility = SpawnVisibility.HiddenUntilShown };
+            if (SpawnEnemy(config) is { } standing) standingActors[actor.BNpcBaseId] = standing;
+        }
+    }
+
+    // The zone's standing actor of that base, for a scenario that brings it in: spawning its own
+    // would leave two. Null when the scenario spawned one at the start.
+    public SimEnemy? StandingActor(uint bnpcBaseId) => standingActors.GetValueOrDefault(bnpcBaseId);
+
     // A pooled cast dropped because every helper was still busy: the zone's pool is too small for
     // what the scenario casts at once.
     public event Action<uint>? HelperPoolExhausted;
@@ -253,7 +270,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     public void ApplyParty(IReadOnlyList<PartySlot?> roster)
     {
         SeatParty(roster);
-        Party.SetInCombat(true);
+        Party.EnterCombat();
     }
 
     // ApplyParty without entering combat: the party standing in the zone before a run starts.
@@ -273,6 +290,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     {
         SimEvents.Clear();
         children.Despawn();
+        standingActors.Clear();
         enemyList.Clear();
         Obstacles.Clear();
         limitBreakRules.Clear();

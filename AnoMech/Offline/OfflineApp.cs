@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using AnoMech.PlayerPlugins;
 
 namespace AnoMech.Offline;
 
@@ -10,6 +11,10 @@ internal static class OfflineApp
     private static readonly string? ownUserFolder = Environment.GetEnvironmentVariable("ANOMECH_OFFLINE_APP");
 
     public static bool Active => !string.IsNullOrEmpty(ownUserFolder);
+
+    // The plugins and plugin settings of the player's normal game, which the app only copies from.
+    public static string[] PlayerFiles => !Active ? [] :
+        [.. (Environment.GetEnvironmentVariable("ANOMECH_OFFLINE_KEEP") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries), SharedPluginFolder.Real];
 
     private static LoadingProgress? loading = Active ? LoadingProgress.Open() : null;
 

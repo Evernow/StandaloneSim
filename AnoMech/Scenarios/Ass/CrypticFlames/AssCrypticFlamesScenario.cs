@@ -19,6 +19,7 @@ public sealed class AssCrypticFlamesScenario : IScenario<AssCrypticFlamesRolls>,
 {
     public string Name => "Cryptic Flames";
     public IPhase Phase => AssZone.Zeless;
+    public FightMoment? Moment { get; } = new(AssZone.Opening, 0, 71.8f, 71, new(ActionId.InfernBrand, 5));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new AssCrypticFlamesAi()];

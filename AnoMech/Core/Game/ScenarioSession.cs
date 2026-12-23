@@ -182,6 +182,8 @@ public sealed class ScenarioSession
                 throw;
             }
             if (Plugin.Config.EnableMechanicResultMarks) markHelper = world.SpawnEnemy(MarkHelper);
+            // Behind the spawns the scenario itself schedules for its start.
+            world.Events.Add(0f, () => world.SpawnStandingActors(zone.StandingActors));
         }
         // Both host and peer: RunInstanceEvents carries no RNG/AI/damage-check dependency.
         Scenario.RunInstanceEvents(world);

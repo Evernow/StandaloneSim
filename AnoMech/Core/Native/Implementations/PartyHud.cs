@@ -109,7 +109,7 @@ internal sealed unsafe class PartyHud : IPartyHud
         entry->CurrentMP = (ushort)bc->Mana;
         entry->MaxMP = (ushort)bc->MaxMana;
         entry->HomeWorld = bc->HomeWorld;
-        entry->TerritoryType = (ushort)Plugin.ClientState.TerritoryType;
+        entry->TerritoryType = (ushort)PluginTerritory.Server;
         entry->Valid = 1;
         entry->ClassJob = bc->ClassJob;
         entry->Sex = bc->DrawData.CustomizeData.Sex;

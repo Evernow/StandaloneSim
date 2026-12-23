@@ -224,7 +224,7 @@ internal sealed class MultiplayerUi
     }
 
     // Wraps at the window's width, so a long message doesn't widen the auto-sized window.
-    private static void Wrapped(Vector4 color, string text)
+    internal static void Wrapped(Vector4 color, string text)
     {
         ImGui.PushTextWrapPos(0f);
         ImGui.TextColored(color, text);

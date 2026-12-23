@@ -21,6 +21,7 @@ public sealed class TopP5DeltaScenario : IMultiplayerReplayable
 {
     public string Name => "Delta";
     public IPhase Phase => TopZone.P5;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 33.3f, 561, new(ActionId.RunMiDeltaVersion, 2));
     public bool SupportsMultiplayer => true;
     // The real track starts 19.92s before Run: ****mi*.
     public float BgmSecondsAtStart => 17.92f;
@@ -84,7 +85,7 @@ public sealed class TopP5DeltaScenario : IMultiplayerReplayable
         world.Events.Add(10f, () => omega?.PlayActionTimeline(ActionTimelineId.WarpStart));
         world.Events.Add(10f, () => omega?.SetTargetable(false));
         world.Events.Add(10.1f, ApplyDeltaTethers);
-        world.Events.Add(10.1f, SpawnOpticalUnit);
+        world.Events.Add(10.1f, PlaceOpticalUnit);
         world.Events.Add(10.2f, RevealDeltaAdds);
         world.Events.Add(17.3f, () => beetle?.Cast(ActionId.PeripheralSynthesis, animationLock: 3.1f));
         world.Events.Add(18.25f, SpawnRocketPunches);
@@ -209,16 +210,10 @@ public sealed class TopP5DeltaScenario : IMultiplayerReplayable
         finalHelper?.PlayActionTimeline(ActionTimelineId.WarpEnd);
     }
 
-    private void SpawnOpticalUnit()
+    private void PlaceOpticalUnit()
     {
-        opticalUnit = world.SpawnEnemy(new EnemySpawnConfig(
-            BNpcBaseId: BNpcBaseId.OpticalUnit,
-            NameId: BNpcNameId.OpticalUnit,
-            Level: 90,
-            Targetable: false,
-            EnemyList: EnemyListMode.Never,
-            LayoutId: BNpcLayoutId.OpticalUnit,
-            Placement: state.EyeSpawn.Apply(new Placement(new Vector3(0f, 0f, -45f), 0f))));
+        opticalUnit = world.StandingActor(BNpcBaseId.OpticalUnit);
+        opticalUnit?.SetPosition(state.EyeSpawn.Apply(new Placement(new Vector3(0f, 0f, -45f), 0f)));
     }
 
     private void ApplyDeltaTethers()

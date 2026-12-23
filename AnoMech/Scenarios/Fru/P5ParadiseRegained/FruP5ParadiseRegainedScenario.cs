@@ -19,6 +19,7 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
 {
     public string Name => "Paradise Regained";
     public IPhase Phase => FruZone.P5;
+    public FightMoment? Moment { get; } = new(FruZone.Opening, 3, 118.3f, 907, new(ActionId.ParadiseRegained, 1.3f));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new FruP5ParadiseRegainedAi(), new FruP5ParadiseRegainedJpAi(), new FruP5ParadiseRegainedAi(lpdu: true)];

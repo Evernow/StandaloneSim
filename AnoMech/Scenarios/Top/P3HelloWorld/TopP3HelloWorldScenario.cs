@@ -20,6 +20,7 @@ public sealed class TopP3HelloWorldScenario : IMultiplayerReplayable
 {
     public string Name => "Hello World";
     public IPhase Phase => TopZone.P3;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 2, 33.8f, 310, new(ActionId.HelloWorld, 3));
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public float BgmSecondsAtStart => 21.29f;

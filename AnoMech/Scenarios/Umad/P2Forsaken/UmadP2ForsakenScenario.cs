@@ -34,6 +34,7 @@ public sealed class UmadP2ForsakenScenario : IMultiplayerReplayable
 {
     public string Name => "Forsaken";
     public IPhase Phase => UmadZone.P2;
+    public FightMoment? Moment { get; } = new(UmadZone.Opening, 1, 28.5f, 226, new(ActionId.Forsaken, 2.5f));
     public bool SupportsMultiplayer => true;
 
     public void DrawSettings() => settingsWindow.Draw();
@@ -129,7 +130,7 @@ public sealed class UmadP2ForsakenScenario : IMultiplayerReplayable
     {
         
         world.Events.Add(11.04f, () => party.ForEachActive(p => p.AddStatus(StatusId.SpellsTrouble, duration: 999f, statusParam: 4)));
-        world.Events.Add(11.04f, () => party.ForEachActive(p => p.AddStatus(StatusId.Unknown13DC)));
+        world.Events.Add(11.04f, () => party.ForEachActive(p => p.AddStatus(SpellStatus(state.Lockons[((ISimPartyMember)p).Role]))));
     }
 
     private void Run_PlayerLockons()
@@ -215,12 +216,25 @@ public sealed class UmadP2ForsakenScenario : IMultiplayerReplayable
     private void ReassignLockon(SimCharacter soaker, uint lockon)
     {
         var role = ((ISimPartyMember)soaker).Role;
+        var spent = state.Lockons[role];
         soaker.RemoveStatus(StatusId.SpellsTrouble, stacks: 1);
         state.Lockons[role] = soaker.HasStatus(StatusId.SpellsTrouble) ? lockon : 0;
+        if (state.Lockons[role] != spent)
+        {
+            soaker.RemoveStatus(SpellStatus(spent));
+            if (state.Lockons[role] != 0) soaker.AddStatus(SpellStatus(lockon));
+        }
         if (state.Lockons[role] != 0) soaker.AttachLockonVfx(lockon);
         DiagnosticLog.Info($"Lockon reassignment {role}={state.Lockons[role]}");
     }
     
+    private static ushort SpellStatus(uint lockon) => lockon switch
+    {
+        LockonId.ForsakenStack => StatusId.ForsakenStack,
+        LockonId.ForsakenChariot => StatusId.ForsakenChariot,
+        _ => StatusId.ForsakenCone,
+    };
+
     private void ResolveTower(SimCharacter character)
     {
         var lockon = state.Lockons[((ISimPartyMember)character).Role];

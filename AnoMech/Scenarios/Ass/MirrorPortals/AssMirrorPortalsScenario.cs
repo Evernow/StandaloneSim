@@ -20,6 +20,7 @@ public sealed class AssMirrorPortalsScenario : IScenario<AssMirrorPortalsRolls>,
 {
     public string Name => "Mirror Portals";
     public IPhase Phase => AssZone.Zeless;
+    public FightMoment? Moment { get; } = new(AssZone.Opening, 0, 195.7f, 195, new(ActionId.InfernBrand, 5));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new AssMirrorPortalsAi()];

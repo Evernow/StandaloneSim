@@ -10,6 +10,7 @@ namespace AnoMech.Scenarios.Umad;
 public sealed class UmadZone : IZone
 {
     public static readonly UmadZone Instance = new();
+    public static readonly FightOpening Opening = new(0x4C30);
 
 
     private static readonly Dictionary<byte, ushort> P3ArenaMapEffectOverrides = new() { [0x00] = 0x200, [0x13] = 4 };

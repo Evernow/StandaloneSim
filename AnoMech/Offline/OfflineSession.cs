@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using AnoMech.Core;
+using AnoMech.PlayerPlugins;
 using AnoMech.Core.Native.Implementations;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin;
@@ -123,11 +124,27 @@ internal sealed unsafe class OfflineSession : IDisposable
     // The offline app's character menu, opened over the inn.
     public bool ChoosingCharacter { get; set; }
 
+    // Only in the app: in the normal game the player's plugins are already there.
+    public PlayerPluginLoader? PlayerPlugins { get; }
+    private readonly SharedPluginFolder? sharedPluginFolder;
+
     public OfflineSession(Action openMainWindow)
     {
         this.openMainWindow = openMainWindow;
         Store = new OfflineStore(Plugin.PluginInterface.ConfigDirectory.FullName);
         Panel = new OfflinePanel(this);
+        if (OfflineApp.Active)
+        {
+            var settings = Plugin.PluginInterface.ConfigDirectory;
+            var shared = sharedPluginFolder = new SharedPluginFolder(settings.Parent!.FullName);
+            PlayerPlugins = new PlayerPluginLoader(settings.FullName, OfflinePlugins.IsLoaded, TurnOn, text => Plugin.ChatGui.Print($"[AnoMech] {text}"));
+
+            void TurnOn(string internalName)
+            {
+                shared.Prepare(internalName);
+                OfflinePlugins.TurnOn(internalName);
+            }
+        }
         Current = this;
         closedLastTime = Store.TakeCloseRecord();
         if (closedLastTime != null) DiagnosticLog.Info($"[Offline] {closedLastTime}");
@@ -143,6 +160,8 @@ internal sealed unsafe class OfflineSession : IDisposable
     {
         Plugin.ClientState.Logout -= OnLogout;
         Plugin.PluginInterface.ActivePluginsChanged -= OnPluginsChanged;
+        PlayerPlugins?.Closing();
+        sharedPluginFolder?.Dispose();
         innActions.Dispose();
         serverBar.Dispose();
         bootstrap?.Dispose();
@@ -367,6 +386,7 @@ internal sealed unsafe class OfflineSession : IDisposable
         if (Phase == OfflinePhase.InWorld || Phase == OfflinePhase.Starting && bootstrap is { ZoneEntered: true }) bootstrap?.TickWeather();
         if (Phase != OfflinePhase.Idle) OfflinePlugins.HoldAutoUpdate();
         innActions.Tick(Phase == OfflinePhase.InWorld);
+        PlayerPlugins?.Tick(Phase == OfflinePhase.InWorld && !CoversTitle);
 
         if (Phase == OfflinePhase.Leaving)
         {
@@ -627,6 +647,7 @@ internal sealed unsafe class OfflineSession : IDisposable
         try
         {
             DiagnosticLog.Info($"[Offline] Closing the game: {why}");
+            Current?.PlayerPlugins?.Closing();
             DiagnosticLog.Shutdown();
         }
         catch

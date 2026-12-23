@@ -318,6 +318,12 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     {
         if (Actor is not { } a) return;
         WriteStatusSlots(a, statuses.Select((s, slot) => (slot, s)), recordList: EntityId >> 28 != 1);
+        // Against the last list's: a peer catching up can get a hit's result before the lists ahead of it.
+        if (EntityId >> 28 != 1 && a.ListedHealth != health)
+        {
+            Record("hp", health.ToString(), detail: $"max={a.MaxHealth}");
+            a.ListedHealth = health;
+        }
         a.Health = health;
         a.Mana = mana;
     }

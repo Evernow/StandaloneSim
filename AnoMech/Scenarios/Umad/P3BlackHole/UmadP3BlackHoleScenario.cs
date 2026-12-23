@@ -25,6 +25,7 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
 {
     public string Name => "Black Hole";
     public IPhase Phase => UmadZone.P3;
+    public FightMoment? Moment { get; } = new(UmadZone.Opening, 2, 172, 553, new(ActionId.ThunderIII_Cast, 37.6f));
     public bool SupportsMultiplayer => true;
 
     public void DrawSettings() => settingsWindow.Draw();

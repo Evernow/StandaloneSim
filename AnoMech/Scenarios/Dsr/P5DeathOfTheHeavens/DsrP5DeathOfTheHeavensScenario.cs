@@ -23,6 +23,7 @@ public sealed class DsrP5DeathOfTheHeavensScenario : IScenario<DsrP5DeathOfTheHe
 {
     public string Name => "Death of the Heavens";
     public IPhase Phase => DsrZone.P5;
+    public FightMoment? Moment { get; } = new(DsrZone.Opening, 4, 98.8f, 587, new(ActionId.DeathOfTheHeavens, 2));
     public bool SupportsMultiplayer => true;
     public float BgmSecondsAtStart => 84.4f;
 

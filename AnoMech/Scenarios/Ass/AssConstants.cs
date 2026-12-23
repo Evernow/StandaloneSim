@@ -40,7 +40,7 @@ public static class AssConstants
         // The fire around the arena: retail raises it as the room seals, 7.4 s before the first
         // Infern Brand, so every scenario starts with it up.
         public const byte FireWall = 2;
-        public const ushort FireWallUp = 4;
+        public const uint FireWallUp = 0x00080004;
     }
 
     public static class BNpcBaseId

@@ -19,6 +19,7 @@ public sealed class TopP3MonitorsScenario : IMultiplayerReplayable
 {
     public string Name => "Monitors";
     public IPhase Phase => TopZone.P3;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 2, 152, 428);
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public float BgmSecondsAtStart => 139.2f;

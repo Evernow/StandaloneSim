@@ -63,6 +63,7 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
 
     public string Name => "BJ/CC";
     public IPhase Phase => TeaZone.P2;
+    public FightMoment? Moment { get; } = new(TeaZone.Opening, 1, 29.1f, 169, new(ActionId.Whirlwind, 10.2f));
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP2BjCcAi(lightningThreeToOffTank: false), new TeaP2BjCcAi(lightningThreeToOffTank: true), new TeaP2BjCcAi(lightningThreeToOffTank: true, lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();

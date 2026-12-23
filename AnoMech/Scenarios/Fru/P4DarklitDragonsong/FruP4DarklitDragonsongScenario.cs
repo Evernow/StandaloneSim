@@ -21,6 +21,7 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
 {
     public string Name => "Darklit Dragonsong";
     public IPhase Phase => FruZone.P4;
+    public FightMoment? Moment { get; } = new(FruZone.Opening, 2, 208.2f, 621, new(ActionId.DarklitDragonsong, 16.1f));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats =>

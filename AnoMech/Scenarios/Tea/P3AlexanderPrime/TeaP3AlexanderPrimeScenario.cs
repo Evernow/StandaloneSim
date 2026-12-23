@@ -94,6 +94,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
 
     public string Name => "Alexander Prime";
     public IPhase Phase => TeaZone.P3;
+    public FightMoment? Moment => new FightMoment(TeaZone.Opening, 2, 24.8f, 384, new(ActionId.ChasteningHeat, 7.2f)).After(Practiced.Start);
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP3AlexanderPrimeAi(), new TeaP3AlexanderPrimeAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();

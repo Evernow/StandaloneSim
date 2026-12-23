@@ -1,4 +1,6 @@
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
+using AnoMech.Scenarios;
 using AnoMech.Scenarios.Ass.Banishment;
 using AnoMech.Scenarios.Ass.CrypticFlames;
 using AnoMech.Scenarios.Ass.CrypticPortal;
@@ -32,6 +34,7 @@ public class AssArenaTests
         });
         var arenas = shown.Of("map_effect_snapshot").Select(row => row["detail"]["states=".Length..].Split(',')).ToList();
         var exits = shown.Of("eobj_spawn", ExitEObj).ToList();
+        var opening = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenario).Moment!.Opening;
         // Leaving the zone after the run takes everything away, with the clock back at 0.
         var rows = shown.Rows.ToList();
         var during = rows.Take(rows.FindLastIndex(row => ShownRun.Time(row) > 0f) + 1);
@@ -39,6 +42,7 @@ public class AssArenaTests
         {
             Assert.That(arenas, Is.Not.Empty, "the arena's MapEffects were never given");
             Assert.That(arenas.Select(states => states[FireWallSlot]), Is.All.EqualTo(FireWallUp), "the fire around the arena");
+            Assert.That(opening.ArenaChanges, Does.Contain(new ArenaChange(FireWallSlot, 0x00080004)), "BossMod Reborn's room shrinks as the fire goes up");
             Assert.That(exits, Has.Count.EqualTo(1), "the exit's spawn");
             Assert.That(exits.Select(row => row["detail"]), Is.All.Contains("event_state=7 "), "the exit's state at spawn");
             Assert.That(during.Where(row => exits.Any(e => e["actor"] == row["actor"]) && row["kind"] != "eobj_spawn")

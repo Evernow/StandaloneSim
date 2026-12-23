@@ -35,6 +35,10 @@ public interface IZone
     // The seats in the order the fight's strats name them MT OT H1 H2 M1 M2 R1 R2.
     IReadOnlyList<PartyRole> SeatOrder => PerRole.All;
 
+    // Bosses of the fight's other phases, which retail spawns hidden at every pull: those the
+    // player's own plugins look for. A run gets each one it doesn't spawn itself (SimWorld.StandingActor).
+    IReadOnlyList<EnemySpawnConfig> StandingActors => [];
+
     // When a tank LB3's status lands; null: on its recipients at the press.
     StatusLanding? TankLimitBreakLanding => null;
 

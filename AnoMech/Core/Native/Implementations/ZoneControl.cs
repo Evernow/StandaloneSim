@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using AnoMech.Core.Native.Implementations.Interop;
 using AnoMech.Core.Native.Implementations.Pointers;
@@ -124,7 +123,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
     public static bool IsInInn()
     {
         var row = Plugin.DataManager.GetExcelSheet<TerritoryType>()
-            ?.GetRowOrDefault(Plugin.ClientState.TerritoryType);
+            ?.GetRowOrDefault(PluginTerritory.Server);
         return row?.TerritoryIntendedUse.RowId == InnIntendedUse;
     }
 
@@ -212,7 +211,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         }
         var localPlayer = Plugin.ObjectTable.LocalPlayer!;
 
-        sessionSave.TerritoryId = Plugin.ClientState.TerritoryType;
+        sessionSave.TerritoryId = PluginTerritory.Server;
         sessionSave.Position = localPlayer.Position;
         sessionSave.Rotation = localPlayer.Rotation;
         levelSync.Capture();
@@ -680,8 +679,8 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         Plugin.Log.Information("[ZoneControl] Step 6: SetupTerritoryType");
         eventFramework->SetTerritoryTypeId((ushort)territory);
 
-        Plugin.Log.Information("[ZoneControl] Step 7: SyncClientState");
-        SyncClientStateTerritoryType((ushort)territory);
+        Plugin.Log.Information("[ZoneControl] Step 7: Tell plugins the zone");
+        PluginTerritory.Follow(territory, backToInn: unloading);
 
         Plugin.Log.Information("[ZoneControl] Step 8: SetPosition");
         SetLocalPlayerPosition(playerPos, rotation);
@@ -731,30 +730,6 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         }
 
         return rowRef.Value;
-    }
-
-    private static void SyncClientStateTerritoryType(ushort territory)
-    {
-        try
-        {
-            var type = Plugin.ClientState.GetType();
-            var prop = type.GetProperty("TerritoryType",
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            if (prop?.CanWrite == true)
-            {
-                prop.SetValue(Plugin.ClientState, territory);
-                return;
-            }
-            var field = type.GetField("territoryType",
-                BindingFlags.NonPublic | BindingFlags.Instance)
-                ?? type.GetField("TerritoryType",
-                BindingFlags.NonPublic | BindingFlags.Instance);
-            field?.SetValue(Plugin.ClientState, territory);
-        }
-        catch (Exception e)
-        {
-            Plugin.Log.Warning($"[ZoneControl] Could not sync ClientState.TerritoryType: {e.Message}");
-        }
     }
 
     // ── Packet firewall detours (mirrored from Hyperborea Memory.cs) ──────────

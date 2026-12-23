@@ -17,6 +17,7 @@ public class ConfigWindow : Window, IDisposable
     private string customRelayUrl;
     private string relayPassword;
     private bool askedForLocations;
+    private PlayerPluginsWindow? playerPlugins;
 
     public ConfigWindow(Plugin plugin) : base("AnoMech Settings###AnoMechConfig")
     {
@@ -34,6 +35,9 @@ public class ConfigWindow : Window, IDisposable
     }
 
     public void Dispose() { }
+
+    // Only the app has any to offer.
+    internal void Offer(PlayerPluginsWindow window) => playerPlugins = window;
 
     public override void Draw()
     {
@@ -121,6 +125,12 @@ public class ConfigWindow : Window, IDisposable
         ImGui.SameLine();
         if (ImGui.Button("Open logs folder"))
             Plugin.LogManager.OpenLogsFolder();
+
+        if (playerPlugins != null)
+        {
+            ImGui.Separator();
+            playerPlugins.DrawSetting();
+        }
 
         ImGui.Separator();
         DrawMultiplayerServer();

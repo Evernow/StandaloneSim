@@ -21,6 +21,7 @@ public sealed class FruP5FulgentBladeScenario : IMultiplayerReplayable
 {
     public string Name => "Fulgent Blade";
     public IPhase Phase => FruZone.P5;
+    public FightMoment? Moment { get; } = new(FruZone.Opening, 3, 80.9f, 870, new(ActionId.FulgentBlade, 1.5f));
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
 
