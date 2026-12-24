@@ -7,6 +7,7 @@ using AnoMech.Scenarios.Fru.P2DiamondDust;
 using AnoMech.Scenarios.Fru.P2LightRampant;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
+using AnoMech.Scenarios.Fru.P5ParadiseRegained;
 
 namespace AnoMech.Tests;
 
@@ -45,6 +46,8 @@ public class EveryWipeExplainedTests
     [TestCase(typeof(FruP2DiamondDustScenario), 0, 3002842)]
     [TestCase(typeof(FruP2DiamondDustScenario), 1, 2002050)]
     [TestCase(typeof(FruP2DiamondDustScenario), 0, 500339)]
+    // Ranged 2 cuts across the first dark line as it hits, which leaves them unable to take the second.
+    [TestCase(typeof(FruP5ParadiseRegainedScenario), 0, 520004)]
     public void NarrowMissesAreExplainedAndNamed(Type scenario, int strat, int seed)
         => Assert.That(Wander(scenario, strat, pulls: 1, firstSeed: seed), Is.EqualTo(1), "the strat changed, and this pull no longer goes wrong");
 

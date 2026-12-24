@@ -59,6 +59,36 @@ public class FruP5ParadiseRegainedReviewTests
         });
     }
 
+    // A line is aimed at whoever is closest to her, and a moment later whoever is furthest forward in it can't take that colour again.
+    [Test]
+    public void CrossingInFrontAsALineHitsIsWhatKilledThemInTheNext([Range(0, 2)] int strat, [Values] bool west)
+        => AheadInTheLine(strat, 0, west, LinesAt(0) - 0.55f, "stepped in front of", "just as", "You were already in the right spot, so stay there: ");
+
+    [Test]
+    public void StandingTooFarForwardInALineIsWhatKilledThemInTheNext([Range(0, 2)] int strat, [Range(0, Rounds - 2)] int round, [Values] bool west)
+        => AheadInTheLine(strat, round, west, LinesAt(round) - (round == 0 ? 3.5f : 1.9f), "were in front of", "when", "You had the correct side, but you were too far forward. ");
+
+    private static void AheadInTheLine(int strat, int round, bool west, float from, string did, string when, string fix)
+    {
+        string[] nth = ["first", "second", "third", "fourth"];
+        var (colour, side) = (west ? "light" : "dark", Right(strat, round).Lines.Where(l => l.Value.X < 0f == west).OrderBy(l => l.Value.Length()).ToList());
+        var turn = side[0];
+        var ahead = Vector2.Transform(turn.Value * 1.04f, Matrix3x2.CreateRotation(MathF.Sign(turn.Value.X) * MathF.PI / 8f));
+        foreach (var (seat, mine) in side.Skip(1))
+        {
+            var wrong = WrongPull.Play(typeof(FruP5ParadiseRegainedScenario), strat, 1, seat, from, LinesAt(round) + 0.35f, _ => ahead);
+            Assert.That(wrong, Is.Not.Null, "nobody died");
+            Assert.Multiple(() =>
+            {
+                Assert.That(wrong!.Mistake.By, Is.EqualTo(new[] { seat }));
+                Assert.That(wrong.Told, Does.StartWith($"You {did} {Named(turn.Key)} (").And.Contain($") {when} the {nth[round]} {colour} line hit.").And.Contain($"so the {nth[round + 1]} {colour} line killed you. It goes by how far along the line you were, "));
+                Assert.That(wrong.Tip, Does.StartWith(fix).And.Contain($"{(west ? "southwest, toward waymark 4" : "southeast, toward waymark 3")}, ").And.Contain($"behind {Named(turn.Key)} ("));
+                Assert.That(Vector2.Distance(wrong.Fix.Pictures[0].At.At, mine), Is.LessThan(Close), "for the lines");
+                Assert.That(Vector2.Distance(wrong.X, ahead), Is.LessThan(Close), "the X");
+            });
+        }
+    }
+
     // A line came in crooked, and they dodged to where the gap usually is. The gap is where the lines really left one.
     [Test]
     public void ACrookedLineSendsThemToTheGapItReallyLeft([Range(0, 2)] int strat, [Range(0, Rounds - 1)] int round, [Values] bool west, [Values] bool outOfTurn)

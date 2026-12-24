@@ -243,6 +243,15 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             with { Pictures = [.. LinePictures(role, round, At(role, when), inTheEcho: false)] };
     }
 
+    // They were on their own side, but ahead of whoever's turn it was.
+    private Fix StayBehind(PartyRole role, int round, float when)
+    {
+        var place = $"{Out(role, round)}, toward {WaymarkOut(role, round)}, {(strat.BaitsRound(role) > round ? "a step or two" : "at the back,")} behind {You(InFrontOf(role, round))}";
+        var fix = LeftEarly(role, when) ? $"You were already in the right spot, so stay there: {place}. Don't cross in front of them until the lines have hit."
+            : $"You had the correct side, but you were too far forward. {(round == 0 ? "When the last tower has gone off" : "When the echo of the pair before has hit")}, go all the way out: {place}. Stay behind them until the lines have hit.";
+        return LineMove(role, round, when) with { Instead = $"{fix} The moment they hit, step into the gap between them, straight south of her. {AfterTheEcho(role, round)}" };
+    }
+
     private string AfterTheEcho(PartyRole role, int round) => round + 1 == Rounds ? "Wait there until the echo has hit too."
         : strat.BaitsRound(role) == round ? "When the echo has hit too, step out on the other side, at the back."
         : strat.BaitsRound(role) == round + 1 ? "The next pair is yours, so be the closest one to her in the gap, and when the echo has hit too, step out in front."
@@ -413,6 +422,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         if (by.Count == 0)
             return Enumerable.Range(0, round).Where(n => f.Victims.Any(v => strat.BaitsRound(v) != n && InFront(n, r => At(r, AimedAt(n))).Contains(v)))
                     .Select(n => WrongPersonInFront(n, $"Whoever is in front can't take that colour again right away, so the {Nth(round)} pair killed {You(f.Victims)}.")).FirstOrDefault(found => found is not null)
+                ?? InFrontAsItHit(f, round)
                 ?? WrongPersonInFront(round, f.Hit.Hits.Count < LineNeeds ? $"Each line goes toward whoever is in front, and this one got {People(f.Hit.Hits.Count)} and needs {LineNeeds}." : "Each line goes toward whoever is in front.")
                 ?? AimedBeforeGettingThere(f, round)
                 ?? (DeadBy(f.HitTime) is { Count: > 0 } dead ? Follows(dead, $"That left too few people for the {Nth(round)} pair of lines, which need 4 each.") : null);
@@ -450,6 +460,23 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             early.Count > 0 && late.Count > 0 ? $"{You(early)} {Was(early)} in front for the {Nth(round)} pair of lines instead of {You(late)}."
                 : early.Count > 0 ? $"{You(by)} {Was(by)} in front for the {Nth(round)} pair of lines, and it wasn't {Their(by)} turn."
                 : $"{You(by)} {Verb(by, "weren't", "wasn't")} in front for the {Nth(round)} pair of lines, so one went to {You(instead)}.", how, by.Select(r => LineMove(r, round, aimedAt))));
+    }
+
+    // Who a line is aimed at is settled a moment before it hits. Who can't take that colour again is whoever is in front in it when it does.
+    private Finding? InFrontAsItHit(Failure f, int round)
+    {
+        var dark = InTheDark(f.Hit);
+        for (var n = round - 1; n >= 0; n--)
+        {
+            if (LinesOf(n).FirstOrDefault(h => InTheDark(h) == dark) is not { Hits: [var front, ..] } line || !f.Victims.Contains(front)
+                || strat.BaitsRound(front) == n || LightSide(front, n) == dark || Off(front, line.Time) <= OnSpot) continue;
+            var (turn, which) = (InFrontOf(front, n), $"the {Nth(n)} {Colour(dark)} line");
+            var forward = Vector2.Normalize(At(turn, AimedAt(n)));
+            var already = Vector2.Dot(At(front, AimedAt(n)), forward) < Vector2.Dot(At(turn, AimedAt(n)), forward);
+            return In($"Lines {n + 1}", Blame(line.Time, [front], already ? $"{You(front)} {Was(front)} in front of {You(turn)} when {which} hit." : $"{You(front)} stepped in front of {You(turn)} just as {which} hit.",
+                $"Whoever is in front when a line hits can't take that colour again right away, so the {Nth(round)} {Colour(dark)} line killed {You(front)}. It goes by how far along the line {You(front)} {Was(front)}, so you can be in front even from off to the side.", StayBehind(front, n, line.Time)));
+        }
+        return null;
     }
 
     // A line goes where its bait stood just before it hit, however they stand when it does.
