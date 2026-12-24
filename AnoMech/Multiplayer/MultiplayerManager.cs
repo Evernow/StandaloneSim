@@ -418,7 +418,7 @@ public sealed partial class MultiplayerManager : IDisposable
         disconnectedSinceMs = null;
         hostFallbacks.Clear();
         joinRedirected = false;
-        if (IsHost) Plugin.Game.PartyMemberKilled -= OnPartyMemberKilledHost;
+        if (IsHost) StopSendingHostEvents();
         chatClaimed = Natives.Chat.Claim(false);
 
         // Dispose only after the SessionEnded send completes, or it usually aborts before
@@ -1203,6 +1203,7 @@ public sealed partial class MultiplayerManager : IDisposable
             if (peerId != MyPeerId)
                 peerLastSeenMs[peerId] = nowMs;
         Plugin.Game.PartyMemberKilled += OnPartyMemberKilledHost;
+        Plugin.Game.RunReviewed += OnRunReviewedHost;
         // scenario.Run schedules the Ai against every role; this lets it move the host's own
         // character.
         if (debugBotControlled)

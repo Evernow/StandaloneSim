@@ -79,27 +79,29 @@ internal sealed class FruP2DiamondDustIceAi(SimWorld world, Rng noise, SeenHolyP
 
     private bool FirstCleaveIsSafeBehind => rolls.Twin == DiamondDustTwin.Stillness;
 
-    private SimCharacter? Bot(PartyRole role)
-        => world.Party.Get(role) is { } member && member.IsAlive() && world.Party.IsDrivenHere(member) ? member : null;
+    private SimCharacter? Slider(PartyRole role)
+        => world.Party.Get(role) is { } member && member.IsAlive() && world.Party.StratMoves(member) ? member : null;
+
+    private Vector3 SpotOf(SimCharacter member) => world.Party.StratPosition(member);
 
     private void FaceAwayFromGaze(PartyRole role, bool onlyIfStanding)
     {
-        if (Bot(role) is not { } bot || onlyIfStanding && bot.MoveDestination is not null) return;
-        bot.StopMoving();
-        bot.Face(2 * bot.Position - rolls.GazePosition);
+        if (Slider(role) is not { } member || onlyIfStanding && (!world.Party.IsDrivenHere(member) || member.MoveDestination is not null)) return;
+        member.StopMoving();
+        member.Face(2 * SpotOf(member) - rolls.GazePosition);
     }
 
     private void SlideTwiceEarlyIfOnceIsNotEnough(PartyRole role)
     {
-        if (Bot(role) is not { } bot || slidesUntil.ContainsKey(role)) return;
+        if (Slider(role) is not { } member || slidesUntil.ContainsKey(role)) return;
         var live = puddles.Live();
-        if (CanSlideFrom(bot.Position, live, JustEnoughRoom) || EarlyLanding(bot.Position, end => CanSlideFrom(end, live, JustEnoughRoom), live, JustEnoughRoom) is not null) return;
-        if (EarlyLanding(bot.Position, end => LeadsOnAfterASecondEarlySlide(end, live), live, JustEnoughRoom) is { } landing) Slide(bot, role, landing);
+        if (CanSlideFrom(SpotOf(member), live, JustEnoughRoom) || EarlyLanding(SpotOf(member), end => CanSlideFrom(end, live, JustEnoughRoom), live, JustEnoughRoom) is not null) return;
+        if (EarlyLanding(SpotOf(member), end => LeadsOnAfterASecondEarlySlide(end, live), live, JustEnoughRoom) is { } landing) Slide(member, role, landing);
     }
 
     private void SlideEarlyIfATwinNeedsIt(PartyRole role)
     {
-        if (Bot(role) is not { } bot) return;
+        if (Slider(role) is not { } member) return;
         if (slidesUntil.TryGetValue(role, out var until) && world.Events.Elapsed < until)
         {
             world.Events.Add(until - world.Events.Elapsed + 0.05f, () => SlideEarlyIfATwinNeedsIt(role));
@@ -108,9 +110,9 @@ internal sealed class FruP2DiamondDustIceAi(SimWorld world, Rng noise, SeenHolyP
         var live = puddles.Live();
         foreach (var room in new[] { PlentyOfRoom, JustEnoughRoom })
         {
-            if (CanSlideFrom(bot.Position, live, room)) return;
-            if (EarlyLanding(bot.Position, end => CanSlideFrom(end, live, room), live, room) is not { } landing) continue;
-            Slide(bot, role, landing);
+            if (CanSlideFrom(SpotOf(member), live, room)) return;
+            if (EarlyLanding(SpotOf(member), end => CanSlideFrom(end, live, room), live, room) is not { } landing) continue;
+            Slide(member, role, landing);
             return;
         }
         if (world.Events.Elapsed < LatestEarlySlide) world.Events.Add(0.2f, () => SlideEarlyIfATwinNeedsIt(role));
@@ -124,16 +126,16 @@ internal sealed class FruP2DiamondDustIceAi(SimWorld world, Rng noise, SeenHolyP
             .Where(leadsOn).Cast<Vector3?>().FirstOrDefault();
     }
 
-    private void Slide(SimCharacter bot, PartyRole role, Vector3 landing)
+    private void Slide(SimCharacter member, PartyRole role, Vector3 landing)
     {
         slidesUntil[role] = world.Events.Elapsed + SlideSeconds;
-        DiagnosticLog.Info($"[DiamondDust] {role} slides ({bot.Position.X:F1},{bot.Position.Z:F1}) -> ({landing.X:F1},{landing.Z:F1}).");
-        bot.IceSlideTo(landing, SlideSeconds);
+        if (world.Party.IsDrivenHere(member)) DiagnosticLog.Info($"[DiamondDust] {role} slides ({SpotOf(member).X:F1},{SpotOf(member).Z:F1}) -> ({landing.X:F1},{landing.Z:F1}).");
+        member.IceSlideTo(landing, SlideSeconds);
     }
 
     private void SlideTo(PartyRole role, bool behind, float latest)
     {
-        if (Bot(role) is not { } bot) return;
+        if (Slider(role) is not { } member) return;
         if (slidesUntil.TryGetValue(role, out var until) && world.Events.Elapsed < until)
         {
             world.Events.Add(until - world.Events.Elapsed + 0.01f, () => SlideTo(role, behind, latest));
@@ -142,17 +144,17 @@ internal sealed class FruP2DiamondDustIceAi(SimWorld world, Rng noise, SeenHolyP
         var live = puddles.Live();
         var now = world.Events.Elapsed;
         var isFirst = now < SecondSlide - 1f;
-        var isSafeHere = BehindMirror(bot.Position) == behind;
-        if (isSafeHere && (!isFirst || CanReach(bot.Position, !behind, SecondSlide, live, JustEnoughRoom))) return;
-        var landings = EveryLanding(bot.Position, now, live, HeadingsToSlideOn, JustEnoughRoom, behind)
-            .OrderByDescending(end => float.Min(20f - end.Length(), float.Min(PuddleGap(bot.Position, end, now, live, JustEnoughRoom), ConeMargin(end, behind)))).ToList();
+        var isSafeHere = BehindMirror(SpotOf(member)) == behind;
+        if (isSafeHere && (!isFirst || CanReach(SpotOf(member), !behind, SecondSlide, live, JustEnoughRoom))) return;
+        var landings = EveryLanding(SpotOf(member), now, live, HeadingsToSlideOn, JustEnoughRoom, behind)
+            .OrderByDescending(end => float.Min(20f - end.Length(), float.Min(PuddleGap(SpotOf(member), end, now, live, JustEnoughRoom), ConeMargin(end, behind)))).ToList();
         var onwards = isFirst
             ? landings.Where(end => CanReach(end, !behind, SecondSlide, live, PlentyOfRoom)).Concat(landings.Where(end => CanReach(end, !behind, SecondSlide, live, JustEnoughRoom)))
             : [];
         var landing = onwards.Concat(isSafeHere ? [] : landings).Cast<Vector3?>().FirstOrDefault();
-        if (landing is { } spot) Slide(bot, role, spot);
+        if (landing is { } spot) Slide(member, role, spot);
         else if (now < latest) world.Events.Add(float.Min(0.1f, latest - now + 0.01f), () => SlideTo(role, behind, latest));
-        else DiagnosticLog.Info($"[DiamondDust] {role} has no slide to {(behind ? "behind" : "in front of")} the mirror from ({bot.Position.X:F1},{bot.Position.Z:F1}); puddles: "
+        else if (world.Party.IsDrivenHere(member)) DiagnosticLog.Info($"[DiamondDust] {role} has no slide to {(behind ? "behind" : "in front of")} the mirror from ({SpotOf(member).X:F1},{SpotOf(member).Z:F1}); puddles: "
             + string.Join(" ", live.Select(p => $"({p.Center.X:F1},{p.Center.Z:F1}) until {p.FadesAt:F1}")) + ".");
     }
 

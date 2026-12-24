@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
@@ -69,6 +70,10 @@ public interface IScenario : IWorldEventListener
     // Per-player settings the fight can't produce together (see SettingsConflicts). A start is
     // refused while this is non-empty, rather than running something the host didn't ask for.
     IReadOnlyList<string> SettingsConflicts => [];
+
+    // The replay window's analysis of the run that just played, by its own rolls and strat; null while
+    // this mechanic has none, and for a run without a strat.
+    MechanicReview? Review(Pull pull) => null;
 
     // Deterministic instance-progress replay (native DirectorUpdate/AddEffect calls) with no
     // host-only dependency, so ScenarioSession.Start schedules it for a peer too.

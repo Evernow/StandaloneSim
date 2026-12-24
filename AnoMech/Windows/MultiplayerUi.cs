@@ -545,7 +545,7 @@ internal sealed class MultiplayerUi
             ? $"⚠ You can't start a run yet: {blocked}."
             : null;
 
-    private string? StartBlockedReason(ScenarioSelection? selection)
+    internal string? StartBlockedReason(ScenarioSelection? selection)
     {
         if (!mp.IsConnected) return "Not connected to the server.";
         if (selection is not { Scenario: { SupportsMultiplayer: true } scenario })

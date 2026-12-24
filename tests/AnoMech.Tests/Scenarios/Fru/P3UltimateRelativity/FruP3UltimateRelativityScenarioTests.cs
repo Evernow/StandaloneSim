@@ -107,12 +107,37 @@ public class FruP3UltimateRelativityScenarioTests
             .TeleportAt(22.6f, to: new(8, -4))
             .ShouldKill(ActionId.UnholyDarkness, RegenHealer, ShieldHealer, CasterDps, OffTank);
 
+    // M1's fire still lands clear of everyone, further off its spot than R1 is and then closer to it.
+    [TestCase(-16f, 3f)]
+    [TestCase(-11.5f, 10f)]
+    public void SomeoneOffTheirSpotWithoutHarmIsntBlamedForTheStack(float x, float z)
+        => Relativity(PhysRangedDps)
+            .TeleportAt(22.6f, to: new(7, -3))
+            .MoveBotAt(22.75f, MeleeDpsA, to: new(x, z))
+            .BlamedOn(PhysRangedDps)
+            .ShouldKill(ActionId.UnholyDarkness, RegenHealer, ShieldHealer, CasterDps, OffTank);
+
     // Baited from the outside, the beam leaves the arena instead of crossing the centre.
     [Test]
     public void FireHolderBaitingLaserDies()
         => Relativity(MainTank)
             .TeleportAt(27.8f, to: new(7.5f, -7.5f))
             .ShouldKill(ActionId.SinboundMeltdownFirst, MainTank);
+
+    // Behind RH as they bait theirs.
+    [Test]
+    public void StandingInAnothersLaserDies()
+        => Relativity(MainTank)
+            .TeleportAt(27.8f, to: new(11f, -3.5f))
+            .ShouldKill(ActionId.SinboundMeltdownFirst, MainTank)
+            .WindowSays("You stood in the way of");
+
+    // Baited from between the hourglass and the stack, so the beam goes through everyone in the middle.
+    [Test]
+    public void BaitingFromInFrontOfTheHourglassHitsTheStack()
+        => Relativity(RegenHealer)
+            .TeleportAt(27.8f, to: new(-4f, -4f))
+            .ShouldKillSomeone(ActionId.SinboundMeltdownFirst);
 
     // On the line of the NE hourglass's first sweep, facing 1.17 at 30.0.
     [Test]
@@ -148,10 +173,69 @@ public class FruP3UltimateRelativityScenarioTests
             .Seed(seed)
             .ShouldKillNoOneElse();
 
+    // The wipe comes 27 seconds after the Return was set in the wrong place.
+    [Test]
+    public void SettingAReturnTooCloseToAnothersKillsBothAtTheRewind()
+        => TurnedRelativity()
+            .StrayFrom(24f, 28.4f, home => Turned(home, 26f))
+            .ShouldKill(ActionId.DarkEruption, MeleeDpsA, OffTank)
+            .ShouldKill(ActionId.ShellCrusher, AllBut(MeleeDpsA, OffTank));
+
+    // Baited from its inner side, the beam sweeps through the middle instead of out of the arena.
+    [Test]
+    public void BaitingFromTheWrongSideOfTheHourglassSweepsTheMiddle()
+        => TurnedRelativity()
+            .StrayFrom(34.2f, 38.3f, home => Mirrored(home, clock: 5))
+            .ShouldKill(ActionId.SinboundMeltdownRest, ShieldHealer);
+
+    // Somebody else ends up closest to SH's hourglass, and the laser sweeps from there into the bots.
+    [Test]
+    public void DyingBeforeALaserSendsItIntoTheOthers()
+        => Negative<FruP3UltimateRelativityScenario>(ShieldHealer, strat: 1)
+            .Seed(700019)
+            .TeleportAt(27.1f, to: new(15.3f, -13f))
+            .ShouldKill(TheEnvironment, ShieldHealer)
+            .ShouldKill(ActionId.SinboundMeltdownRest, OffTank);
+
+    private static NegativeRun<FruP3UltimateRelativityScenario> TurnedRelativity()
+        => Relativity(MeleeDpsA, o =>
+        {
+            o.North = TurnedNorth;
+            o.ClockwiseMask = 0b01100101;
+        }).Seed(1);
+
+    private const int TurnedNorth = 6;
+
+    private static Vector2 Turned(Vector2 at, float degrees) => Vector2.Transform(at, Matrix3x2.CreateRotation(degrees * MathF.PI / 180f));
+
+    private static Vector2 Mirrored(Vector2 at, int clock)
+    {
+        var angle = (clock + TurnedNorth) * MathF.PI / 4f;
+        var line = new Vector2(MathF.Sin(angle), -MathF.Cos(angle));
+        return 2f * Vector2.Dot(at, line) * line - at;
+    }
+
+    [Test]
+    public void StayingInTheStackWithFireKillsTheStack()
+        => Relativity(MeleeDpsA)
+            .TeleportAt(22.6f, to: new(0, 1))
+            .ShouldKill(ActionId.UnholyDarkness, AllBut(MeleeDpsB, MainTank));
+
     [Test]
     public void LookingAtShadoweyeDies()
         => Relativity(MainTank)
             .TeleportAt(54.6f, to: new(-0.2f, -8.8f), facing: 0f)
+            .ShouldKill(ActionId.Shadoweye, MainTank);
+
+    // MT faces out like everyone else, and that's where RH comes back to with Shadoweye.
+    [Test]
+    public void AReturnSetInFrontOfSomebodyIsWhatMakesThemLookAtShadoweye()
+        => Relativity(RegenHealer)
+            .TeleportAt(37.7f, to: new(0, -16))
+            .TeleportAt(37.9f, to: new(1.4f, 0.2f))
+            .StrayFrom(39f, 39f, home => home)
+            .BlamedOn(RegenHealer)
+            .ShouldKill(ActionId.DarkWater, ShieldHealer, PhysRangedDps, CasterDps)
             .ShouldKill(ActionId.Shadoweye, MainTank);
 
     [Test]

@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Motion;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
@@ -59,7 +60,9 @@ public abstract class SimCharacter : ISimObject, IPositioned
         FlushStatusList();
         RunRanOut();
         Casting.Tick(deltaSeconds);
-        Motion.Tick(deltaSeconds, new MotionGates(this.IsAlive(), MovementLocked, AnimationLock, SpeedFactor()));
+        var gates = new MotionGates(this.IsAlive(), MovementLocked, AnimationLock, SpeedFactor());
+        Motion.Tick(deltaSeconds, gates);
+        StratPath?.Tick(deltaSeconds, gates);
         confusedChaseHold = MathF.Max(0f, confusedChaseHold - deltaSeconds);
     }
 
@@ -105,10 +108,19 @@ public abstract class SimCharacter : ISimObject, IPositioned
     public void SetPosition(Placement placement) => Motion.SetPlacement(placement);
     public void SetRotation(float rotation) => Motion.SetPlacement(new Placement(Position, rotation));
 
-    public void TurnTo(float rotation) => Motion.TurnTo(rotation);
+    // Set on a party seat for the length of a run (SimParty.TraceStratPaths).
+    internal StratPath? StratPath { get; set; }
+
+    public void TurnTo(float rotation)
+    {
+        Motion.TurnTo(rotation);
+        StratPath?.TurnTo(rotation);
+    }
     public void Face(Vector3? target)
     {
-        if (target is { } t) Motion.Face(t);
+        if (target is not { } t) return;
+        Motion.Face(t);
+        StratPath?.Face(t);
     }
     public void Face(IPositioned? target) => Face(target?.Position);
 
@@ -116,14 +128,22 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // is dropped, not deferred.
     public void MoveTo(Vector3 target, float speed = 6f, float? finalRotation = null)
     {
-        if (this.IsAlive() && !MovementLocked) Motion.MoveTo(target, speed, finalRotation);
+        if (!this.IsAlive() || MovementLocked) return;
+        Motion.MoveTo(target, speed, finalRotation);
+        StratPath?.MoveTo(target, speed, finalRotation);
     }
     public void MoveTo(Placement p) => MoveTo(p.Position);
-    public void StopMoving() => Motion.Stop();
+    public void StopMoving()
+    {
+        Motion.Stop();
+        StratPath?.Stop();
+    }
 
     public void Intercept(SimTether? tether, float margin = 3f)
     {
-        if (!MovementLocked) Motion.Intercept(tether, margin);
+        if (MovementLocked) return;
+        Motion.Intercept(tether, margin);
+        StratPath?.Intercept(tether, margin);
     }
     public bool IsIntercepting => Motion.IsIntercepting;
     public Vector3? MoveDestination => Motion.Destination;
@@ -133,6 +153,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
     {
         if (MovementLocked && target.IsAlive()) return;
         Motion.Follow(target, speed);
+        StratPath?.Follow(target, speed);
     }
 
     // Forced movement says what the mechanic does; the motion sends what retail shows for this kind
@@ -186,7 +207,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
 
     // A mechanic's snap, which a remote player's own client has to make; SetPosition is the
     // engine-side one. Replay and sim: ActorSetPos.
-    public void TeleportTo(Placement placement) => Motion.Force(new ForcedMove.Teleport(placement));
+    public void TeleportTo(Placement placement) => ForceNow(new ForcedMove.Teleport(placement));
 
     // Replay (TEA's Ordained statuses): ActorControlSelf 0x602 to the marched player about every
     // 0.25s, the next point on a straight line with its heading and speed, then 0x603 at the end;
@@ -202,10 +223,23 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // bot - ActorMoves of the navigator's chase.
     public void ForceFollow(SimCharacter? target, float speed = 6f)
     {
-        if (this.IsAlive() || target is null) Motion.Force(new ForcedMove.Follow(target.IsAlive() ? target : null, speed));
+        if (this.IsAlive() || target is null) ForceNow(new ForcedMove.Follow(target.IsAlive() ? target : null, speed));
     }
 
     private void Force(ForcedMove move)
+    {
+        if (this.IsAlive()) ForceNow(move);
+    }
+
+    private void ForceNow(ForcedMove move)
+    {
+        Motion.Force(move);
+        StratPath?.Force(move);
+    }
+
+    // An action's knockback or push, which moves the strat path only where the action would have caught it
+    // (EnemyActionHandler).
+    internal void TakePush(ForcedMove move)
     {
         if (this.IsAlive()) Motion.Force(move);
     }

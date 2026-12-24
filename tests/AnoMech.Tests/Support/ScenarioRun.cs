@@ -1,6 +1,8 @@
 using System.Numerics;
+using System.Text.RegularExpressions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -44,6 +46,9 @@ internal sealed record ScenarioRunOptions
     // In time order.
     public IReadOnlyList<Takeover> Takeovers { get; init; } = [];
 
+    // Deaths are only reported, as with the god mode checkbox on.
+    public bool GodMode { get; init; }
+
     // Hits check a human player's mitigation only with the UserActions module on.
     public bool UserActionsEnabled { get; init; }
 
@@ -82,13 +87,121 @@ internal sealed record Takeover(float At, Vector2? TeleportTo, float? Facing = n
 
 // One headless scenario run: every seat (the player's included) on the strat's AI, on a fresh
 // fake game, ticked at a fixed rate until it ends.
-internal sealed record ScenarioRun(
+internal sealed partial record ScenarioRun(
     Type ScenarioType, int Strat, int Seed, PartyRole PlayerRole, float Elapsed, IReadOnlyList<Death> Deaths,
     IReadOnlyList<MechanicFailure> MechanicFailures, string? Failure, IReadOnlyList<string> Warnings, string? ArtifactDirectory)
 {
     public const float FrameSeconds = 1f / 60f;
     public const float TimeoutSeconds = 600f;
     private const float AoeCheckWindowSeconds = 1f;
+
+    // What the replay window would show; null for a clean run, and for a scenario without an analysis.
+    public PullReview? Review { get; init; }
+    // The one shown soon after the first mistake.
+    public PullReview? FirstReview { get; init; }
+
+    // A tip opens with what they had, what the attack was, or what they wait for. One that opens with only the place says nothing about the next pull.
+    [GeneratedRegex(@"^(Be|Go|Stand|Stay|Stack|Wait|Run)( out)? (in the middle|north|south|east|west)(?![^.]*\b(until|when|once|as)\b)")]
+    private static partial Regex OpensWithThePlace();
+
+    [GeneratedRegex(@"players in stack|debuff\)")]
+    private static partial Regex SimulatorTerms();
+
+    private static List<string> Sentences(string text) => text.Split(". ").Select(s => s.TrimEnd('.', ' ')).Where(s => s.Length > 0).ToList();
+
+    [GeneratedRegex(@"needs (all )?(?<needs>\d+)( people)?[,.]?[\w ]* got (?<got>\d+)|got (?<got>\d+) \w+ and needs (?<needs>\d+)")]
+    private static partial Regex NeedsAndGot();
+
+    [GeneratedRegex(@"\b(they|you) was\b|\b0 yalms|^You .*\b(with|onto|from) you\b")]
+    private static partial Regex WrongPerson();
+
+    // Nobody fights with a stopwatch, so a text says what to watch for.
+    [GeneratedRegex(@"\b\d+(\.\d+)?( ?s| seconds?)\b")]
+    private static partial Regex ClockTime();
+
+    // Places that only mean something to whoever wrote them.
+    [GeneratedRegex(@"\bone (spot )?over\b|\busual (spot|place)\b|\bpocket\b|\b(fast|normal|slow) pair\b|\bspot \d", RegexOptions.IgnoreCase)]
+    private static partial Regex MadeUp();
+
+    [GeneratedRegex(@" [IVX]+$")]
+    private static partial Regex Numeral();
+
+    private static readonly Dictionary<Type, Regex?> namesOfFights = [];
+
+    // Every action and status name the fight's constants list, without the numeral: the texts say Dark Fire for Dark Fire III.
+    private Regex? NamesOfTheFight()
+    {
+        var fight = ScenarioType.Namespace!.Split('.')[..3];
+        if (ScenarioType.Assembly.GetType($"{string.Join('.', fight)}.{fight[2]}Constants") is not { } constants) return null;
+        if (namesOfFights.TryGetValue(constants, out var known)) return known;
+        IEnumerable<string> Of(string kind, Func<object, string> name)
+            => constants.GetNestedType(kind)?.GetFields().Where(f => f.IsLiteral && f.FieldType.IsPrimitive).Select(f => name(f.GetRawConstantValue()!)) ?? [];
+        var names = Of("ActionId", id => Natives.Data.ActionName(Convert.ToUInt32(id))).Concat(Of("StatusId", id => Natives.Data.StatusName(Convert.ToUInt16(id))))
+            .Select(n => Numeral().Replace(n, "")).Where(n => n.Length > 3 && char.IsUpper(n[0]) && !n.StartsWith('#')).Distinct().OrderByDescending(n => n.Length).Select(Regex.Escape).ToList();
+        return namesOfFights[constants] = names.Count == 0 ? null : new Regex($@"\b(?:{string.Join('|', names)})(?:e?s)?\b");
+    }
+
+    // A name is explained when hovering any of it says what it is: with Dark Fire off the list, "fire" is still underlined in it.
+    private string? Unexplained(ReviewView view, string text)
+    {
+        var explained = new List<(int From, int To)>();
+        var at = 0;
+        foreach (var (said, name) in view.Parts(text))
+        {
+            if (name is not null) explained.Add((at, at + said.Length));
+            at += said.Length;
+        }
+        return NamesOfTheFight()?.Matches(text).FirstOrDefault(m => !explained.Any(e => e.From <= m.Index && m.Index + m.Length <= e.To))?.Value;
+    }
+
+    // The rules every text in the replay window follows, for everyone who reads it.
+    private string? BadlyWorded(PullReview review)
+    {
+        foreach (var reader in review.Seats.OfType<PullSeat>().Select(s => s.Role))
+        {
+            var view = new ReviewView(review, reader);
+            var texts = review.Mistakes.SelectMany(m => new[] { m.What, m.How }).Select(view.Say)
+                .Concat(review.Mistakes.SelectMany(m => m.Fixes).Where(f => f.Role == reader).SelectMany(f => new[] { f.Instead, f.Why }).Select(view.Say))
+                .Concat(view.Facts.Select(f => view.Say(f.Text)))
+                .Concat(review.Steps.Select(s => view.Say(s.What))).Concat(Enumerable.Range(0, review.Steps.Count).Select(view.Result));
+            foreach (var text in texts)
+            {
+                if (ClockTime().Match(text) is { Success: true } time) return $"a text tells {reader} to read a clock (\"{time.Value}\"): \"{text}\"";
+                if (MadeUp().Match(text) is { Success: true } word) return $"a text for {reader} uses \"{word.Value}\", which says nothing to them: \"{text}\"";
+                if (Unexplained(view, text) is { } name) return $"nothing explains \"{name}\" to {reader}: \"{text}\"";
+            }
+        }
+        return review.Mistakes.SelectMany(m => m.Fixes).FirstOrDefault(f => f.Instead.Length == 0 || f.Why.Length == 0) is { } bare
+            ? $"a tip for {bare.Role} doesn't say how to work it out: \"{bare.Instead}\"" : null;
+    }
+
+    // What it says that soon has to be what it still says once the pull is over.
+    public string? FirstReviewProblem()
+    {
+        if (Review is not { Mistakes.Count: > 0 } all) return null;
+        if (BadlyWorded(all) is { } badly) return badly;
+        foreach (var mistake in all.Mistakes)
+        {
+            if (SimulatorTerms().IsMatch(mistake.How)) return $"the review shows the simulator's own wording: \"{mistake.How}\"";
+            var heads = Voice.Render($"{mistake.What} {mistake.How}", PlayerRole, all.Seats).Split(". ").Select(s => s.TrimEnd('.').Split(", and ")[0]).ToList();
+            if (NeedsAndGot().Matches(mistake.How).Any(m => int.Parse(m.Groups["got"].Value) >= int.Parse(m.Groups["needs"].Value))) return $"the review says enough people were there: \"{mistake.How}\"";
+            if (heads.GroupBy(s => s).FirstOrDefault(g => g.Count() > 1) is { } twice) return $"the review says \"{twice.Key}\" twice.";
+        }
+        foreach (var (mistake, fix) in all.Mistakes.SelectMany(m => m.Fixes.Select(f => (m, f))))
+        {
+            var tip = Voice.Render(fix.Instead, fix.Role, all.Seats);
+            var told = Voice.Render(mistake.What, fix.Role, all.Seats);
+            if (WrongPerson().IsMatch($"{told} {Voice.Render(mistake.How, fix.Role, all.Seats)}")) return $"the review doesn't read right to {fix.Role}: \"{told}\"";
+            if (told.Contains("wasn't your turn") && tip.Contains("this one was yours")) return $"the review says it wasn't {fix.Role}'s turn, and the tip that it was: \"{tip}\"";
+            if (OpensWithThePlace().IsMatch(tip)) return $"a tip only says where to be: \"{tip}\"";
+            var above = Sentences(Voice.Render($"{mistake.What} {mistake.How}", fix.Role, all.Seats));
+            if (Sentences($"{tip} {Voice.Render(fix.Why, fix.Role, all.Seats)}").FirstOrDefault(above.Contains) is { } again) return $"a tip repeats \"{again}\" from the mistake above it.";
+        }
+        if (FirstReview is not { Mistakes.Count: > 0 } first) return "the review says nothing until the pull is over.";
+        var (early, late) = (first.Mistakes[0], all.Mistakes[0]);
+        return early.What == late.What && early.By.SequenceEqual(late.By) && early.Step == late.Step ? null
+            : $"the review first said \"{Voice.Render(early.What, PlayerRole, first.Seats)}\" and then \"{Voice.Render(late.What, PlayerRole, all.Seats)}\"";
+    }
 
     public bool Passed => Failure is null && Deaths.Count == 0 && MechanicFailures.Count == 0;
 
@@ -112,6 +225,8 @@ internal sealed record ScenarioRun(
         var nextTakeover = 0;
         string? failure = null;
         IScenario? scenario = null;
+        PullReview? review = null, firstReview = null;
+        var finished = false;
 
         void OnAoeEvaluated(AoeQuery query)
         {
@@ -136,7 +251,7 @@ internal sealed record ScenarioRun(
         DebugBotControl.Enabled = true;
         PerRole.ForceSeats = !options.Solo;
         AoeQuery.Evaluated += OnAoeEvaluated;
-        game = new Game();
+        game = new Game { GodMode = options.GodMode };
         DalamudServices.Install(nameof(Plugin.Game), game);
         var probe = new ScenarioProbe(game, log, RecentAoeChecks);
         try
@@ -147,6 +262,12 @@ internal sealed record ScenarioRun(
                 var snapshot = WorldSnapshot.Describe(game.World, RecentAoeChecks(), game.World.Party.Get(r), includeHidden: true);
                 deaths.Add(new Death(r, cause, actionId, statusId, game.World.Events.Elapsed, snapshot));
             };
+            game.RunReviewed += (r, _) =>
+            {
+                review = r;
+                firstReview ??= r;
+            };
+            game.RunFinished += _ => finished = true;
             game.MechanicFailed += reason => mechanicFailures.Add(new MechanicFailure(reason, game.World.Events.Elapsed));
             game.World.HelperPoolExhausted += actionId => failure ??=
                 $"helper pool exhausted at t={game.World.Events.Elapsed:F2}: {Natives.Data.ActionName(actionId)} ({actionId}) dropped";
@@ -161,7 +282,7 @@ internal sealed record ScenarioRun(
             if (game.Status < SessionStatus.Running)
                 failure = "did not start";
 
-            while (failure is null && game.Status is not (SessionStatus.Succeeded or SessionStatus.CompletedFailed or SessionStatus.Frozen))
+            while (failure is null && !finished && game.Status is not (SessionStatus.Succeeded or SessionStatus.CompletedFailed or SessionStatus.Frozen))
             {
                 if (elapsed >= TimeoutSeconds)
                 {
@@ -207,7 +328,7 @@ internal sealed record ScenarioRun(
             PerRole.ForceSeats = false;
             game.Dispose();
         }
-        return new ScenarioRun(scenarioType, strat, seed, role, endTime, deaths, mechanicFailures, failure, log.Warnings, artifacts);
+        return new ScenarioRun(scenarioType, strat, seed, role, endTime, deaths, mechanicFailures, failure, log.Warnings, artifacts) { Review = review, FirstReview = firstReview };
     }
 
     private static void TakeOver(SimWorld world, Takeover takeover, TraceLog log)
@@ -215,7 +336,11 @@ internal sealed record ScenarioRun(
         if (takeover.Bot is null) DebugBotControl.Enabled = false;
         var role = takeover.Bot ?? world.Party.PlayerRole;
         if (world.Party.Get(role) is not { } member) return;
+        // Only the member stops; the strat's own way for that seat goes on.
+        var path = member.StratPath;
+        member.StratPath = null;
         member.StopMoving();
+        member.StratPath = path;
         if (takeover.TeleportTo is { } to)
             member.SetPosition(new Vector3(to.X, takeover.Y, to.Y));
         if (takeover.Facing is { } facing)

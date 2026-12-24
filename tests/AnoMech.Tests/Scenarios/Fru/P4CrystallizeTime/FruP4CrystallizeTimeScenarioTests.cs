@@ -1,4 +1,6 @@
+using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
@@ -102,6 +104,32 @@ public class FruP4CrystallizeTimeScenarioTests
             .ShouldDieOfStatus(StatusId.Wyrmclaw, OffTank);
 
     [Test]
+    public void RedMissingTheSecondCatchLeavesABlueWithoutAPuddle()
+        => Crystallize(MeleeDpsA)
+            .StrayFrom(29f, 32f, home => home + new Vector2(0, 6))
+            .ShouldKill(ActionId.TidalLightRest, ShieldHealer);
+
+    // RH takes the puddle from MT's catch, which is R's, and R waits there until the strip hits it.
+    [Test]
+    public void TakingAnothersPuddleKillsThem()
+        => Crystallize(RegenHealer)
+            .TeleportAt(36.15f, to: new(-7.9f, 9.7f))
+            .TeleportAt(38.6f, to: new(-12.6f, -14f))
+            .ShouldKill(ActionId.TidalLightRest, PhysRangedDps);
+
+    [Test]
+    public void DarkEruptionOnAnotherDies()
+        => Crystallize(RegenHealer)
+            .TeleportAt(25.7f, to: new(8.6f, 12.5f))
+            .ShouldKill(ActionId.DarkEruption, RegenHealer, ShieldHealer, MeleeDpsA, PhysRangedDps, CasterDps);
+
+    [Test]
+    public void ReturnSetByTheWallThrowsYouIntoIt()
+        => Crystallize(OffTank)
+            .StrayFrom(43f, 45f, _ => new(-15, -5))
+            .ShouldKill(TheEnvironment, OffTank);
+
+    [Test]
     public void WyrmclawRunningOutKills()
         => Crystallize(MainTank)
             .At(31f, p => p.Member(MainTank)!.AddStatus(StatusId.Wyrmclaw, 51.82f - 31f))
@@ -136,7 +164,8 @@ public class FruP4CrystallizeTimeScenarioTests
     public void NonTankFrontOfWingDies()
         => Crystallize(CasterDps)
             .TeleportAt(53.8f, to: new(10.5f, -7.5f))
-            .ShouldKill(ActionId.HallowedWingsKnockback, CasterDps);
+            .ShouldKill(ActionId.HallowedWingsKnockback, CasterDps)
+            .StepSays("Puddles", "took the");
 
     [Test]
     public void WingKnockbackIntoWallDies()
@@ -150,18 +179,47 @@ public class FruP4CrystallizeTimeScenarioTests
     public void JpWithoutAKnockbackBlockHitsTheWall()
         => Crystallize(CasterDps, strat: Jp)
             .FreezeAt(49f)
-            .ShouldKill(TheEnvironment, CasterDps);
+            .ShouldKill(TheEnvironment, CasterDps)
+            .WindowSays("didn't have Arm's Length or Surecast up");
+
+    [Test]
+    public void JpBlockingTooEarlyHitsTheWall()
+        => Crystallize(CasterDps, strat: Jp)
+            .At(47f, p => p.Member(CasterDps)!.AddStatus(KnockbackImmunity.Surecast, KnockbackImmunity.Seconds))
+            .FreezeAt(49f)
+            .ShouldKill(TheEnvironment, CasterDps)
+            .WindowSays("had already run out");
 
     // The wings come from the east and then the north, so the OT, out in the northeast, is in front for both.
     [Test]
     public void JpTankInFrontForBothWingsDiesWithoutACooldown()
+        => JpTankAtTheWings()
+            .ShouldKill(ActionId.HallowedWingsKnockback, OffTank)
+            .WindowSays("didn't have your 40% cooldown up");
+
+    // Level with the MT, whoever is a hair ahead counts as first. This OT is well ahead.
+    [Test]
+    public void JpTankAheadOfTheOtherDiesWithoutACooldown()
+        => Crystallize(OffTank, strat: Jp)
+            .WithMitigationChecks()
+            .StrayFrom(43f, 45f, home => home + new Vector2(0, -1.5f))
+            .ShouldKill(ActionId.HallowedWingsKnockback, OffTank)
+            .WindowSays("didn't have your 40% cooldown up");
+
+    [Test]
+    public void JpTankPressingTheCooldownTooEarlyDies()
+        => JpTankAtTheWings()
+            .At(42f, p => p.Member(OffTank)!.AddStatus(Guardian, 15f))
+            .ShouldKill(ActionId.HallowedWingsKnockback, OffTank)
+            .WindowSays("had already run out when the second wing hit");
+
+    private const ushort Guardian = 3829;
+
+    private static NegativeRun<FruP4CrystallizeTimeScenario> JpTankAtTheWings()
         => Crystallize(OffTank, strat: Jp)
             .WithMitigationChecks()
             .FreezeAt(49f)
-            .At(49.6f, p => p.Member(OffTank)!.AddStatus(KnockbackImmunity.ArmsLength, KnockbackImmunity.Seconds))
-            .ShouldKill(ActionId.HallowedWingsKnockback, OffTank);
-
-    private const ushort Guardian = 3829;
+            .At(49.6f, p => p.Member(OffTank)!.AddStatus(KnockbackImmunity.ArmsLength, KnockbackImmunity.Seconds));
 
     [Test]
     public void JpOnlyTheTankInFrontForBothWingsNeedsACooldown([Values] PartyRole player, [Values(CrystallizeCorner.NW, CrystallizeCorner.NE)] CrystallizeCorner corner)
@@ -169,6 +227,9 @@ public class FruP4CrystallizeTimeScenarioTests
         var tank = corner == CrystallizeCorner.NW ? MainTank : OffTank;
         var run = JpWings(player, corner, cooldown: false);
         Assert.That(run.Deaths.Select(d => d.Role), Is.EqualTo(player == tank ? new[] { tank } : []), run.ToString);
+        if (player != tank) return;
+        var fact = run.Review!.Facts[(int)player].Single(f => f.Label == "Both wings").Text;
+        Assert.That(Voice.Render(fact, player, run.Review.Seats), Does.StartWith("you take them").IgnoreCase);
     }
 
     [TestCase(MainTank, CrystallizeCorner.NW)]
@@ -196,6 +257,13 @@ public class FruP4CrystallizeTimeScenarioTests
         Assert.That(run.Failure, Is.Null, run.ToString);
         return run;
     }
+
+    [Test]
+    public void JpReturnPastTheMiddleHitsTheWallOnTheSecondWing()
+        => Crystallize(CasterDps, strat: Jp)
+            .StrayFrom(43f, 45f, _ => new(0, 2))
+            .ShouldKill(TheEnvironment, CasterDps)
+            .WindowSays("a few steps north of the middle");
 
     [Test]
     public void SpiritTakerKnockbackIntoWallDies()
@@ -246,4 +314,11 @@ public class FruP4CrystallizeTimeScenarioTests
         => Crystallize(RegenHealer)
             .TeleportAt(25.7f, to: new(0, -13))
             .ShouldFail();
+
+    [Test]
+    public void SpiritTakerOnFragmentFails()
+        => Crystallize(PhysRangedDps)
+            .TeleportAt(48.3f, to: new(0, -12))
+            .ShouldFail()
+            .WindowSays("spread for Spirit Taker");
 }

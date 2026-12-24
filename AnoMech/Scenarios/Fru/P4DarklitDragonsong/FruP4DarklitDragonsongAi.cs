@@ -1,15 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Scenarios.Fru.P4DarklitDragonsong.FruP4DarklitDragonsongState;
 
 namespace AnoMech.Scenarios.Fru.P4DarklitDragonsong;
 
-public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool lpdu = false) : IScenarioAi<FruP4DarklitDragonsongState>
+public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool lpdu = false) : IScenarioAi<FruP4DarklitDragonsongState>, IDarklitStrat
 {
     public string Name => lpdu ? "LPDU" : playerBaitsSomberDance ? "NA · you take Somber Dance" : "NA";
     public string Group => lpdu ? "EU" : "NA";
@@ -31,6 +33,16 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool l
     private bool baitEast;
     private Vector3 farDanceLanding;
 
+    public IReadOnlyList<PartyRole> Seats => lineupOrder;
+    public IReadOnlyList<PartyRole> SeatsAfterTheWaterSwap => swapped;
+    public PartyRole SomberTank => somberTank;
+    public string ConePlace => "on the edge of her target ring";
+    public string LineOrder => lpdu ? "From west to east it's the healer, the tank and then the two DPS"
+        : "Tanks and healers take the outer place on their side, and DPS the inner one";
+    public string FreeCorners => lpdu
+        ? $"Without a chain, the healer goes northwest, the tank southwest and the two DPS east. From north to south they go in the order {string.Join(", ", LpduFreeDpsNorthFirst.Select(Voice.ShortName))}"
+        : "Without a chain, the healer goes northwest, the tank northeast and the two DPS south. From west to east they go in the order R2, R1, M1, M2";
+
     public void Run(FruP4DarklitDragonsongState stateParam, SimWorld worldParam)
     {
         state = stateParam;
@@ -47,8 +59,8 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool l
         ai.Move(33.1f, () => ByRole(SpiritTakerSpread), arrivalTime: 35.6f);
         ai.Move(35.65f, () => ByRole(WaterStack), arrivalTime: 40f);
         world.Events.Add(40.5f, BaitSomberDanceAwayFromOracle);
-        ai.Move(40.6f, () => ByRole(role => role == somberTank ? FromSim(0, baitEast ? 43 : -43) : null), arrivalTime: 43.8f);
-        ai.Move(42.4f, () => ByRole(role => role == somberTank ? null : DanceParty(role)), arrivalTime: 43.8f);
+        ai.Move(40.6f, () => ByRole(role => role == somberTank ? DanceSpot(role) : null), arrivalTime: 43.8f);
+        ai.Move(42.4f, () => ByRole(role => role == somberTank ? null : DanceSpot(role)), arrivalTime: 43.8f);
         world.Events.Add(43.8f, ExpectTheOracleToJumpShortOfTheFarthest);
         ai.Move(45f, () => ByRole(role => role == somberTank ? JustPastOracleFromCenter() : null), jitter: 0f, arrivalTime: 47f);
         ai.Move(50.15f, () => ByRole(lpdu ? LightPartyAkhMorn : AkhMorn), arrivalTime: 57.7f);
@@ -155,6 +167,10 @@ public sealed class FruP4DarklitDragonsongAi(bool playerBaitsSomberDance, bool l
         var index = Array.IndexOf(order, role);
         return index < 4 ? Quadrant(index, 19, 5.2f) : Quadrant(index, 6.7f, 14.6f);
     }
+
+    public Vector3? SpreadSpot(PartyRole role) => SpiritTakerSpread(role);
+    public Vector3? WaterSpot(PartyRole role) => WaterStack(role);
+    public Vector3? DanceSpot(PartyRole role) => role == somberTank ? FromSim(0, baitEast ? 43 : -43) : DanceParty(role);
 
     private Vector3? SpiritTakerSpread(PartyRole role)
     {

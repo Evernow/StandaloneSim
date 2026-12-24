@@ -5,6 +5,7 @@ using AnoMech.Core.Scenarios;
 using Dalamud.Game.Text;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 
@@ -40,6 +41,8 @@ public sealed class ScenarioSession
     // The dungeon's invisible helper, which casts both marks at each player.
     public const uint MarkHelperBNpcBase = 0x18D6;
     private const float FreezeDelaySeconds = 5f;
+    // From a mistake to its review: long enough for everyone the same hit kills.
+    private const float ReviewDelaySeconds = 0.5f;
     private static readonly EnemySpawnConfig MarkHelper = new(BNpcBaseId: MarkHelperBNpcBase, Level: 1,
         EnemyList: EnemyListMode.Never, Visibility: SpawnVisibility.InvisibleHelper);
 
@@ -61,7 +64,13 @@ public sealed class ScenarioSession
     private bool mechanicFailed;
     private readonly List<RunIssue> issues = [];
     private SimEnemy? markHelper;
+    private PullRecorder? recorder;
+    private float? reviewAt;
+    private readonly Func<bool> godMode;
 
+    // The run as it was asked for, with the seed it rolled.
+    public RunScenarioParams Run => run with { Seed = Seed };
+    public int Seed { get; private set; }
     public IScenario Scenario => run.Scenario;
     public IScenarioAi? Strat => run.SelectedAi is { } picked ? run.Scenario.AiStrats[picked] : null;
     public SessionMode Mode { get; }
@@ -88,9 +97,12 @@ public sealed class ScenarioSession
     // Raised once, when a failed run is over: frozen after a death, or its timeline ran dry.
     public event Action? FailureSettled;
     public event Action<string>? MechanicFailed;
+    // Raised soon after each death or failed mechanic, and once more, with all of it, as such a run is over.
+    public event Action<PullReview>? Reviewed;
 
-    private ScenarioSession(SimWorld world, InstanceSession instance, RunScenarioParams run, IReadOnlyList<PartySlot?> roster)
+    private ScenarioSession(SimWorld world, InstanceSession instance, RunScenarioParams run, IReadOnlyList<PartySlot?> roster, Func<bool> godMode)
     {
+        this.godMode = godMode;
         this.world = world;
         this.instance = instance;
         this.run = run;
@@ -100,10 +112,10 @@ public sealed class ScenarioSession
 
     // Null, with why, when the run can't start in `instance`. Touches nothing, so a refused restart
     // leaves the current run playing.
-    public static ScenarioSession? Create(SimWorld world, InstanceSession instance, RunScenarioParams run, out string? refusal)
+    public static ScenarioSession? Create(SimWorld world, InstanceSession instance, RunScenarioParams run, Func<bool> godMode, out string? refusal)
     {
         refusal = Refusal(instance, run, out var roster);
-        if (refusal is null) return new ScenarioSession(world, instance, run, roster!);
+        if (refusal is null) return new ScenarioSession(world, instance, run, roster!, godMode);
         Plugin.Log.Warning($"ScenarioSession: refusing to start {run.Scenario.Name} -- {refusal}.");
         return null;
     }
@@ -156,10 +168,10 @@ public sealed class ScenarioSession
         var phase = Scenario.Phase;
         var zone = phase.Zone;
         world.PlaceWaymarks(ResolveWaymarks(zone, run.SelectedWaymark));
-        var seed = run.Seed ?? Random.Shared.Next();
-        world.Reseed(seed);
+        Seed = run.Seed ?? Random.Shared.Next();
+        world.Reseed(Seed);
         world.Failed += OnMechanicFailed;
-        Plugin.Log.Info($"Game: {Scenario.Name} seed {seed}");
+        Plugin.Log.Info($"Game: {Scenario.Name} seed {Seed}");
         world.ApplyParty(roster);
         instance.ApplyPhase(phase);
         Natives.Director.Commence();
@@ -170,6 +182,8 @@ public sealed class ScenarioSession
             // Log-and-rethrow, so the exception reaches our own log too.
             world.SimEvents.Listener = Scenario;
             if (Scenario.UsesZoneHelperPool) world.SpawnHelperPool(zone.DutyInitData.HelperPool);
+            recorder = new PullRecorder(world);
+            recorder.Start();
             try
             {
                 zone.Run(world);
@@ -188,6 +202,7 @@ public sealed class ScenarioSession
         // Both host and peer: RunInstanceEvents carries no RNG/AI/damage-check dependency.
         Scenario.RunInstanceEvents(world);
         instance.PlacePlayer();
+        world.Party.Player?.StratPath?.PlaceOnSeat();
         Natives.UserActions.OnScenarioStart();
         StartMusic();
         Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Starting: {Scenario.FullName()}{(Mode != SessionMode.Peer && zone.SeatOrder.Any(seat => roster[(int)seat] is null) ? " (Solo)" : "")}" });
@@ -197,8 +212,10 @@ public sealed class ScenarioSession
     {
         if (Mode == SessionMode.Peer) return;
         elapsed += deltaSeconds;
+        recorder?.Tick(godMode());
         Scenario.Tick(deltaSeconds, elapsed);
         UpdateMechanicResult(deltaSeconds);
+        if (elapsed >= reviewAt) RaiseReview();
     }
 
     // Infers a clean run from Events running dry and staying empty, rather than needing each
@@ -221,12 +238,14 @@ public sealed class ScenarioSession
         }
         var clean = lastMistakeElapsed is null;
         if (clean) PlayMark(MechanicSuccessActionId);
+        FinishReview();
         Finished?.Invoke(clean);
     }
 
     // A death reported in this run, godmode or not: the first one's overlay, and the mistake mark.
-    public void OnDeathReported(string describedTarget, string cause)
+    public void OnDeathReported(PartyRole role, string describedTarget, string cause, uint? actionId, ushort? statusId)
     {
+        if (recorder?.Died(role, cause, actionId, statusId) == true) reviewAt ??= elapsed + ReviewDelaySeconds;
         issues.Add(new RunIssue(elapsed, $"{describedTarget} died: {cause}"));
         if (!firstDeathShown)
         {
@@ -239,6 +258,8 @@ public sealed class ScenarioSession
     private void OnMechanicFailed(string reason, bool freeze)
     {
         mechanicFailed = true;
+        recorder?.Failed(reason);
+        reviewAt ??= elapsed + ReviewDelaySeconds;
         issues.Add(new RunIssue(elapsed, reason));
         DiagnosticLog.Warn($"[ScenarioSession] Mechanic failed at t={elapsed:F2}: {reason}");
         Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Mechanic failed: {reason}" });
@@ -258,7 +279,39 @@ public sealed class ScenarioSession
     {
         var lines = string.Join("; ", issues.Select(i => $"{i.Description} ({i.Time:F1}s)"));
         Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Run failed: {lines}" });
+        FinishReview();
         FailureSettled?.Invoke();
+    }
+
+    private void FinishReview()
+    {
+        if (recorder is null) return;
+        recorder.Stop();
+        RaiseReview();
+        recorder = null;
+    }
+
+    private void RaiseReview()
+    {
+        reviewAt = null;
+        try
+        {
+            if (BuildReview() is { } review) Reviewed?.Invoke(review);
+        }
+        catch (Exception e)
+        {
+            DiagnosticLog.Warn($"[ScenarioSession] No review of this run: {e}");
+        }
+    }
+
+    // Null for a run nothing went wrong in, one without a strat, or a mechanic nobody has written the
+    // analysis of.
+    internal PullReview? BuildReview()
+    {
+        if (recorder?.Pull is not { } pull || pull.Deaths.Count + pull.Failures.Count == 0 || Strat is not { } strat) return null;
+        var zone = Scenario.Phase.Zone;
+        return Scenario.Review(pull)?.Build(Scenario.DisplayName(), strat.Name,
+            ResolveWaymarks(zone, run.SelectedWaymark).Select(w => new ReviewWaymark(w.Slot, w.Offset.X, w.Offset.Z)).ToList());
     }
 
     private void PlayMark(uint actionId)
@@ -291,6 +344,7 @@ public sealed class ScenarioSession
     public void End()
     {
         Ended = true;
+        FinishReview();
         world.Failed -= OnMechanicFailed;
         world.Events.Clear();
         world.Despawn();

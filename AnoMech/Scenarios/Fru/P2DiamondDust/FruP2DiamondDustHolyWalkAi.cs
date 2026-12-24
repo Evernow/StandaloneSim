@@ -53,6 +53,7 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
     private readonly Dictionary<PartyRole, List<(float At, Vector3 Position)>> healerTrail = [];
     private readonly Dictionary<PartyRole, float> healerProgress = [];
     private readonly Dictionary<PartyRole, float> healerProgressAtHit = [];
+    private readonly Dictionary<PartyRole, float> leadersProgress = [];
     private readonly List<Walker> walkers = [];
 
     private sealed class Walker(PartyRole role, HolyParty party)
@@ -87,6 +88,7 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
             healerTrail[party.Healer] = [];
             healerProgress[party.Healer] = 0f;
             healerProgressAtHit[party.Healer] = 0f;
+            leadersProgress[party.Healer] = 0f;
             foreach (var role in party.Members)
                 walkers.Add(new Walker(role, party)
                 {
@@ -133,6 +135,7 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
             trail.Add((Now, healer.Position));
             if (trail.Count > 15) trail.RemoveAt(0);
             healerProgress[party.Healer] = Progress(party, healer.Position, healerProgress[party.Healer]);
+            leadersProgress[party.Healer] = Progress(party, world.Party.StratPosition(healer), leadersProgress[party.Healer]);
         }
         world.Events.Add(0.05f, WatchHealers);
     }
@@ -156,14 +159,15 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
 
     private float LookAndWalk(Walker walker)
     {
-        if (Alive(walker.Role) is not { } bot || !world.Party.IsDrivenHere(bot)) return Poll;
+        if (Alive(walker.Role) is not { } member || !world.Party.StratMoves(member)) return Poll;
+        var from = world.Party.StratPosition(member);
         var live = puddles.Live();
-        var spot = Now >= HolyAt(HolyWaves - 1) + walker.LeavesAfterHit[^1] || Alive(walker.Party.Healer) is null || MustHurryAfterTheLastHit(walker, bot.Position, live)
-            ? FinishSpot(walker, bot.Position, live)
-            : walker.Leads ? LeadersSpot(walker, bot.Position) : FollowersSpot(walker, bot.Position);
-        if (Vector3.Distance(spot, bot.Position) < CloseEnough && !MayStand(walker, bot.Position, Now, live)) spot = FurtherAlong(walker, bot.Position, live);
-        var to = Toward(walker, bot.Position, spot, live);
-        return Walk(walker, bot, to, aroundACorner: to != spot, exactly: spot == walker.Finish, live);
+        var spot = Now >= HolyAt(HolyWaves - 1) + walker.LeavesAfterHit[^1] || Alive(walker.Party.Healer) is null || MustHurryAfterTheLastHit(walker, from, live)
+            ? FinishSpot(walker, from, live)
+            : walker.Leads ? LeadersSpot(walker, from) : FollowersSpot(walker, from);
+        if (Vector3.Distance(spot, from) < CloseEnough && !MayStand(walker, from, Now, live)) spot = FurtherAlong(walker, from, live);
+        var to = Toward(walker, from, spot, live);
+        return Walk(walker, member, from, to, aroundACorner: to != spot, exactly: spot == walker.Finish, live);
     }
 
     private bool MustHurryAfterTheLastHit(Walker walker, Vector3 from, IReadOnlyList<SeenHolyPuddles.Puddle> live)
@@ -184,10 +188,10 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
     private Vector3 LeadersSpot(Walker walker, Vector3 from)
     {
         var party = walker.Party;
-        var progress = healerProgress[party.Healer];
-        var way = WayTheyGo(party);
+        var progress = leadersProgress[party.Healer];
+        var way = WayTheyGo(party, progress);
         if (Now < HolyAt(0) + walker.LeavesAfterHit[0]) return Rim(party, party.Way * walker.HeadStart, walker.LandingRadius);
-        if (SomeoneFallsBehind(party, from)) return from;
+        if (IsBot(party.Healer) && SomeoneFallsBehind(party, from)) return from;
         var target = way * party.FinishOctants;
         if (!party.Walk.WithoutStopping)
         {
@@ -262,9 +266,14 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
         return offset.Length() <= distance ? spot : around + Vector3.Normalize(offset) * distance;
     }
 
-    private int WayTheyGo(HolyParty party)
+    private int WayTheyGo(Walker walker)
+        => WayTheyGo(walker.Party, walker.Leads ? leadersProgress[walker.Role] : healerProgress[walker.Party.Healer]);
+
+    private int WayTheyGo(HolyParty party) => WayTheyGo(party, healerProgress[party.Healer]);
+
+    private int WayTheyGo(HolyParty party, float progress)
     {
-        if (float.Abs(healerProgress[party.Healer]) > 0.4f && Now > HolyAt(0) + 0.5f) return float.Sign(healerProgress[party.Healer]);
+        if (float.Abs(progress) > 0.4f && Now > HolyAt(0) + 0.5f) return float.Sign(progress);
         var others = party.Members.Where(role => role != party.Healer).Select(Alive).OfType<SimCharacter>().ToList();
         return others.Count > 1 && others.Count(member => Progress(party, member.Position, 0f) * party.Way < -0.25f) * 2 > others.Count ? -party.Way : party.Way;
     }
@@ -275,7 +284,7 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
         if (Now < walker.LooksForAFinishAgainAt) return chosen ?? FurtherAlong(walker, from, live);
         walker.LooksForAFinishAgainAt = Now + LooksAgainEvery;
         var party = walker.Party;
-        var way = WayTheyGo(party);
+        var way = WayTheyGo(walker);
         var wanted = way * party.FinishOctants + walker.FinishOffset;
         var speed = walker.SprintSpent ? Speed(walker) : AiManager.SprintSpeed;
         var floor = new WalkableFloor(from, Now, speed, live);
@@ -336,7 +345,7 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
     private Vector3 FurtherAlong(Walker walker, Vector3 from, IReadOnlyList<SeenHolyPuddles.Puddle> live)
     {
         var party = walker.Party;
-        var way = WayTheyGo(party);
+        var way = WayTheyGo(walker);
         var octant = OctantOf(from) - party.LandingOctant;
         return Enumerable.Range(0, 40).Select(i => Rim(party, octant + way * i * 0.06f, float.Clamp(from.Length(), SmallestFinishRadius, WalkableFloor.RimLimit)))
             .Where(spot => IsClear(spot, live, FinishClearance)).DefaultIfEmpty(from).First();
@@ -346,40 +355,42 @@ internal sealed class FruP2DiamondDustHolyWalkAi(SimWorld world, Rng noise, Seen
 
     private float Speed(Walker walker) => Now < walker.SprintsUntil ? AiManager.SprintSpeed : AiManager.RunSpeed;
 
-    private float Walk(Walker walker, SimCharacter bot, Vector3 to, bool aroundACorner, bool exactly, IReadOnlyList<SeenHolyPuddles.Puddle> live)
+    private float Walk(Walker walker, SimCharacter member, Vector3 from, Vector3 to, bool aroundACorner, bool exactly, IReadOnlyList<SeenHolyPuddles.Puddle> live)
     {
-        var distance = Vector3.Distance(bot.Position, to);
+        var distance = Vector3.Distance(from, to);
         if (distance < (aroundACorner || exactly ? ExactlyThere : AtTheSpot))
         {
-            if (walker.Ordered is not null && Vector3.Distance(walker.Ordered.Value, to) > 0.3f) bot.StopMoving();
+            if (walker.Ordered is not null && Vector3.Distance(walker.Ordered.Value, to) > 0.3f) member.StopMoving();
             walker.Ordered = null;
             return Poll;
         }
-        if (NeedsToSprint(walker, bot, live)) Sprint(walker, bot);
+        if (NeedsToSprint(walker, from, live)) Sprint(walker, member);
         walker.Ordered = to;
-        bot.MoveTo(to, Speed(walker));
+        member.MoveTo(to, Speed(walker));
         return aroundACorner ? float.Min(Poll, distance / Speed(walker)) : Poll;
     }
 
-    private void Sprint(Walker walker, SimCharacter bot)
+    private void Sprint(Walker walker, SimCharacter member)
     {
         if (!walker.SprintSpent)
         {
             walker.SprintSpent = true;
             walker.SprintsUntil = Now + SprintSeconds;
-            (bot as ISimPartyMember)?.UseAction(JobActions.Sprint);
+            (member as ISimPartyMember)?.UseAction(JobActions.Sprint);
         }
         else if (hasSprinted(walker.Role) && Now < SprintFromTheEdgeRunsOut) walker.SprintsUntil = SprintFromTheEdgeRunsOut;
     }
 
-    private bool NeedsToSprint(Walker walker, SimCharacter bot, IReadOnlyList<SeenHolyPuddles.Puddle> live)
+    private bool NeedsToSprint(Walker walker, Vector3 from, IReadOnlyList<SeenHolyPuddles.Puddle> live)
     {
         if (Now >= HolyAt(0) && Now < HolyAt(HolyWaves - 1) && !walker.Leads && Alive(walker.Party.Healer) is { } healer
-            && (Vector3.Distance(healer.Position, bot.Position) > FallingBehind + 0.5f || IsSprinting(walker.Party.Healer, walker.Reaction))) return true;
-        return walker.MustSprintToFinish || live.Any(p => Now > LatestLeave(p, bot.Position) + 0.1f);
+            && (Vector3.Distance(healer.Position, from) > FallingBehind + 0.5f || IsSprinting(walker.Party.Healer, walker.Reaction))) return true;
+        return walker.MustSprintToFinish || live.Any(p => Now > LatestLeave(p, from) + 0.1f);
     }
 
     private bool IsSprinting(PartyRole healer, float secondsAgo) => Seen(healer, secondsAgo) is { } seen && seen.Velocity.Length() > AiManager.RunSpeed + 0.8f;
+
+    private bool IsBot(PartyRole role) => world.Party.Get(role) is { } member && world.Party.IsDrivenHere(member);
 
     private SimCharacter? Alive(PartyRole role) => world.Party.Get(role) is { } member && member.IsAlive() ? member : null;
 

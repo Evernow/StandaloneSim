@@ -16,6 +16,8 @@ public static class KnockbackImmunity
 
     public static bool IsImmunity(ushort statusId) => statusId is ArmsLength or Surecast or InnerStrength;
 
+    public static bool IsImmunityAction(uint actionId) => actionId is ArmsLengthActionId or SurecastActionId;
+
     public static bool Has(SimCharacter character)
         => character.FindStatus(ArmsLength) is not null || character.FindStatus(Surecast) is not null
            || character.FindStatus(InnerStrength) is not null;

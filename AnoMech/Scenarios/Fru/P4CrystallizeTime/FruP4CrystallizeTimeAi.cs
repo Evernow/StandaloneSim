@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Scenarios.Fru.P4CrystallizeTime.FruP4CrystallizeTimeRoutes;
@@ -11,9 +12,9 @@ using static AnoMech.Scenarios.Fru.P4CrystallizeTime.FruP4CrystallizeTimeState;
 
 namespace AnoMech.Scenarios.Fru.P4CrystallizeTime;
 
-internal enum CrystallizeTimeAssignment { AeroWest, IceWest, Eruption, Ice, Darkness, Water, AeroEast, IceEast }
+public enum CrystallizeTimeAssignment { AeroWest, IceWest, Eruption, Ice, Darkness, Water, AeroEast, IceEast }
 
-public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP4CrystallizeTimeState>
+public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP4CrystallizeTimeState>, ICrystallizeStrat
 {
     public string Name => lpdu ? "LPDU 4-4 Akh Morn" : "NA priority / 7-1 Akh Morn (MT solo)";
     public string Group => lpdu ? "EU" : "NA";
@@ -37,6 +38,7 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
     private readonly Dictionary<PartyRole, CrystallizeTimeAssignment> assignments = new();
     private readonly Dictionary<PartyRole, CrystallizeTimeAssignment> puddleTargets = new();
     private readonly Dictionary<PartyRole, Vector3> spreadSpots = new();
+    private readonly Dictionary<PartyRole, Vector3> spreadSpotsForPlayers = new();
     private readonly HashSet<PartyRole> knockedByAero = [];
     private readonly HashSet<PartyRole> holdingClaw = [];
     private readonly HashSet<PartyRole> holdingFang = [];
@@ -47,7 +49,7 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
         state = stateParam;
         world = worldParam;
         puddleTargets.Clear();
-        spreadSpots.Clear();
+        ForgetSpreadSpots();
         knockedByAero.Clear();
         holdingClaw.Clear();
         holdingFang.Clear();
@@ -78,18 +80,18 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
             CrystallizeCorner.SE => POST_EXA_4_SE,
             _ => POST_EXA_4_SW,
         }, arriveBy: 40.5f));
-        world.Events.Add(StopCleansingAt, () => MoveEveryBot(RewindSpot, arriveBy: 42.5f));
-        world.Events.Add(SpiritTakerSpreadAt, spreadSpots.Clear);
-        world.Events.Add(61.7f, () => MoveEveryBot(lpdu ? LightPartyAkhMornSpot : AkhMornSpot, arriveBy: 68.9f));
+        world.Events.Add(StopCleansingAt, () => MoveEveryone(RewindSpot, arriveBy: 42.5f));
+        world.Events.Add(SpiritTakerSpreadAt, ForgetSpreadSpots);
+        world.Events.Add(61.7f, () => MoveEveryone(AkhMornSpot, arriveBy: 68.9f));
     }
 
     public void Tick(FruP4CrystallizeTimeState stateParam, SimWorld worldParam, float delta)
     {
-        foreach (var bot in Bots())
+        foreach (var member in world.Party.ActiveMembers().ToList())
         {
-            var role = ((ISimPartyMember)bot).Role;
-            ReactToClawCaught(bot, role);
-            ReactToFangCleansed(bot, role);
+            var role = ((ISimPartyMember)member).Role;
+            ReactToClawCaught(member, role);
+            ReactToFangCleansed(member, role);
         }
         ChasePuddles();
         if (Elapsed >= SpiritTakerSpreadAt && Elapsed < 48.5f) SpreadAwayFromPlayersForSpiritTaker();
@@ -110,6 +112,20 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
             };
     }
 
+    public CrystallizeTimeAssignment RouteOf(PartyRole role) => assignments[role];
+    public string WhoGoesWest => $"The first in the order {string.Join(", ", Priority.Select(Voice.ShortName))} goes west";
+    public bool HasSpiritTakerSpots => false;
+    public bool BlocksFirstWing => false;
+    public string ReturnPlace(PartyRole role) => (lpdu, role.IsTank()) switch
+    {
+        (true, true) => "past that corner, in the center of the round pattern on the outer part of the floor",
+        (true, false) => "past that corner, on the edge of the round pattern on the outer part of the floor, with your tank in front of you in its center",
+        (false, true) => "a couple of steps past that corner, toward the wall",
+        _ => "right at that corner, with your tank a couple of steps farther out",
+    };
+    public string SpiritTakerOrder => "There are no set spots for this in this strat, so everyone takes whatever space is free";
+    public Vector3 AkhMornSpot(PartyRole role) => lpdu ? LightPartyAkhMornSpot(role) : SoloMainTankAkhMornSpot(role);
+
     private bool IsWestOfPair(PartyRole role) => Priority.First(r => state.Debuff(r) == state.Debuff(role)) == role;
 
     private PartyRole RoleOf(CrystallizeTimeAssignment assignment) => assignments.First(a => a.Value == assignment).Key;
@@ -126,7 +142,7 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
         {
             var role = RoleOf(assignment);
             puddleTargets.Remove(role);
-            if (world.Party.Get(role) is not { } bot || !bot.IsAlive() || !world.Party.IsBotDriven(bot)) continue;
+            if (world.Party.Get(role) is not { } member || !member.IsAlive()) continue;
             if (destination.Puddle is { } source)
             {
                 CancelPendingMove(role);
@@ -135,41 +151,42 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
             else
             {
                 var leaveNoSoonerThan = knockedByAero.Contains(role) ? AeroKnockbackEndsAt : 0f;
-                MoveLeavingAsLateAsPossible(bot, role, destination.Position, arriveBy, leaveNoSoonerThan);
+                MoveLeavingAsLateAsPossible(member, role, destination.Position, arriveBy, leaveNoSoonerThan);
             }
         }
     }
 
-    private void MoveEveryBot(Func<PartyRole, Vector3> spot, float arriveBy)
+    private void MoveEveryone(Func<PartyRole, Vector3> spot, float arriveBy)
     {
         puddleTargets.Clear();
-        foreach (var bot in Bots())
+        foreach (var member in world.Party.ActiveMembers().ToList())
         {
-            var role = ((ISimPartyMember)bot).Role;
-            MoveLeavingAsLateAsPossible(bot, role, spot(role), arriveBy);
+            var role = ((ISimPartyMember)member).Role;
+            MoveLeavingAsLateAsPossible(member, role, spot(role), arriveBy);
         }
     }
 
-    private void MoveLeavingAsLateAsPossible(SimCharacter bot, PartyRole role, Vector3 destination, float? arriveBy, float leaveNoSoonerThan = 0f)
+    private void MoveLeavingAsLateAsPossible(SimCharacter member, PartyRole role, Vector3 destination, float? arriveBy, float leaveNoSoonerThan = 0f)
     {
-        var walk = Vector2.Distance(new Vector2(bot.Position.X, bot.Position.Z), new Vector2(destination.X, destination.Z)) / RunSpeed;
+        var from = world.Party.StratPosition(member);
+        var walk = Vector2.Distance(new Vector2(from.X, from.Z), new Vector2(destination.X, destination.Z)) / RunSpeed;
         var leaveAt = MathF.Max(leaveNoSoonerThan, arriveBy is { } deadline ? deadline - ArrivalMargin - walk : 0f);
         var order = CancelPendingMove(role);
         if (leaveAt <= Elapsed)
         {
-            bot.MoveTo(destination, RunSpeed);
+            member.MoveTo(destination, RunSpeed);
             return;
         }
         world.Events.Add(leaveAt - Elapsed, () =>
         {
-            if (moveOrders[role] == order && bot.IsAlive()) bot.MoveTo(destination, RunSpeed);
+            if (moveOrders[role] == order && member.IsAlive()) member.MoveTo(destination, RunSpeed);
         });
     }
 
-    private void MoveNow(SimCharacter bot, PartyRole role, Vector3 destination)
+    private void MoveNow(SimCharacter member, PartyRole role, Vector3 destination)
     {
         CancelPendingMove(role);
-        bot.MoveTo(destination, RunSpeed);
+        member.MoveTo(destination, RunSpeed);
     }
 
     private int CancelPendingMove(PartyRole role) => moveOrders[role] = moveOrders.GetValueOrDefault(role) + 1;
@@ -178,26 +195,26 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
     {
         var aeros = state.Holders(CrystallizeDebuff.RedAero).Select(world.Party.Get).OfType<SimCharacter>().ToList();
         foreach (var member in world.Party.ActiveMembers())
-            if (member is ISimPartyMember slot && aeros.Any(a => a != member && Vector3.Distance(a.Position, member.Position) <= 15f))
+            if (member is ISimPartyMember slot && aeros.Any(a => a != member && Vector3.Distance(a.Position, world.Party.StratPosition(member)) <= 15f))
                 knockedByAero.Add(slot.Role);
     }
 
-    private void ReactToClawCaught(SimCharacter bot, PartyRole role)
+    private void ReactToClawCaught(SimCharacter member, PartyRole role)
     {
-        var holds = bot.HasStatus(StatusId.Wyrmclaw);
+        var holds = member.HasStatus(StatusId.Wyrmclaw);
         if (holds) { holdingClaw.Add(role); return; }
         if (!holdingClaw.Remove(role) || state.Debuff(role) != CrystallizeDebuff.RedAero) return;
         var escape = state.East ? POST_EARLY_SOAK_E : POST_EARLY_SOAK_W;
-        MoveNow(bot, role, escape[assignments[role]].Position);
+        MoveNow(member, role, escape[assignments[role]].Position);
     }
 
-    private void ReactToFangCleansed(SimCharacter bot, PartyRole role)
+    private void ReactToFangCleansed(SimCharacter member, PartyRole role)
     {
-        var holds = bot.HasStatus(StatusId.Wyrmfang);
+        var holds = member.HasStatus(StatusId.Wyrmfang);
         if (holds) { holdingFang.Add(role); return; }
         if (!holdingFang.Remove(role) || Elapsed >= StopCleansingAt) return;
         puddleTargets.Remove(role);
-        if (AfterCleanse.TryGetValue(assignments[role], out var next)) MoveNow(bot, role, next.Position);
+        if (AfterCleanse.TryGetValue(assignments[role], out var next)) MoveNow(member, role, next.Position);
     }
 
     private IReadOnlyDictionary<CrystallizeTimeAssignment, CrystallizeTimeDestination> AfterCleanse => state.Corner switch
@@ -211,12 +228,12 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
     private void ChasePuddles()
     {
         foreach (var (role, source) in puddleTargets)
-            if (world.Party.Get(role) is { } bot && bot.IsAlive()
+            if (world.Party.Get(role) is { } member && member.IsAlive()
                 && state.DragonPuddles.TryGetValue(RoleOf(source), out var puddle))
-                bot.MoveTo(puddle, RunSpeed);
+                member.MoveTo(puddle, RunSpeed);
     }
 
-    private Vector3 RewindSpot(PartyRole role)
+    public Vector3 RewindSpot(PartyRole role)
     {
         var groupOne = role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps;
         var tank = role.IsTank();
@@ -228,7 +245,7 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
         return new Vector3(east, 0, -north);
     }
 
-    private static Vector3 AkhMornSpot(PartyRole role) => role == PartyRole.MainTank ? new Vector3(-9.3f, 0, 0) : Vector3.Zero;
+    private static Vector3 SoloMainTankAkhMornSpot(PartyRole role) => role == PartyRole.MainTank ? new Vector3(-9.3f, 0, 0) : Vector3.Zero;
 
     private static Vector3 LightPartyAkhMornSpot(PartyRole role)
         => role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps
@@ -247,6 +264,12 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
         return spots.ToArray();
     }
 
+    private void ForgetSpreadSpots()
+    {
+        spreadSpots.Clear();
+        spreadSpotsForPlayers.Clear();
+    }
+
     private void SpreadAwayFromPlayersForSpiritTaker()
     {
         var players = world.Party.ActiveMembers().Where(m => !world.Party.IsBotDriven(m)).ToList();
@@ -262,5 +285,20 @@ public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP
             spreadSpots[role] = chosen;
             bot.MoveTo(chosen, RunSpeed);
         }
+        foreach (var player in players) SpreadIntoTheSpaceTheBotsLeft(player, players);
+    }
+
+    private void SpreadIntoTheSpaceTheBotsLeft(SimCharacter player, List<SimCharacter> players)
+    {
+        var role = ((ISimPartyMember)player).Role;
+        bool Clear(Vector3 spot) =>
+            spreadSpots.Values.All(s => Vector3.Distance(spot, s) >= SpreadClearance)
+            && players.All(p => p == player || Vector3.Distance(spot, p.Position) >= SpreadClearance);
+        if (spreadSpotsForPlayers.TryGetValue(role, out var current) && Clear(current)) return;
+        var from = world.Party.StratPosition(player);
+        var spot = SpreadCandidates.Where(Clear).OrderBy(c => Vector3.DistanceSquared(from, c)).Cast<Vector3?>().FirstOrDefault();
+        if (spot is not { } chosen) return;
+        spreadSpotsForPlayers[role] = chosen;
+        player.MoveTo(chosen, RunSpeed);
     }
 }

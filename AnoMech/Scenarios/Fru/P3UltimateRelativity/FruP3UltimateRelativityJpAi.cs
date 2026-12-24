@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -11,7 +12,7 @@ using static AnoMech.Scenarios.Fru.P3UltimateRelativity.FruP3UltimateRelativityS
 
 namespace AnoMech.Scenarios.Fru.P3UltimateRelativity;
 
-public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelativityState>, ISelfMarkingStrat
+public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelativityState>, ISelfMarkingStrat, IRelativityStrat
 {
     public string Name => "JP · Mana";
     public string Group => "JP";
@@ -125,7 +126,7 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
     private void FaceOutwardForShadoweye(SimWorld world)
     {
         foreach (var role in Enum.GetValues<PartyRole>())
-            if (world.Party.Get(role) is { } member && member.IsAlive() && world.Party.IsBotDriven(member))
+            if (world.Party.Get(role) is { } member && member.IsAlive())
             {
                 member.StopMoving();
                 member.Face(member.Position + Direction(role) * 100f);
@@ -134,7 +135,11 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
 
     private static int HourglassClockFromSingleYellowTetherNorth(int manaClock) => (manaClock + 4) % 8;
 
-    private int HourglassClock(PartyRole role) => HourglassClockFromSingleYellowTetherNorth(Hourglasses.Clocks[SignOf(role)]);
+    public int NorthClock => HourglassClockFromSingleYellowTetherNorth(0);
+    public string WhichIsNorth => "New north is the hourglass with a yellow tether that's on its own";
+    public string WhyHourglass(PartyRole role) => $"the sign over your head was {Voice.SignName(SignOf(role))}, and each sign has an hourglass of its own";
+
+    public int HourglassClock(PartyRole role) => HourglassClockFromSingleYellowTetherNorth(Hourglasses.Clocks[SignOf(role)]);
 
     private Vector3 Direction(PartyRole role) => state.Direction(HourglassClock(role));
     private Vector3 At(PartyRole role, float radius) => Direction(role) * radius;
@@ -146,14 +151,16 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
         return direction * (23f * S) + tangent * (state.Clockwise(HourglassClock(role)) ? -1f : 1f) * (4.1f * S);
     }
 
-    private Vector3? FireSpot(PartyRole role, int wave, bool intermediate = false)
+    public Vector3? FireSpot(PartyRole role, int wave) => FireSpot(role, wave, intermediate: false);
+
+    private Vector3? FireSpot(PartyRole role, int wave, bool intermediate)
     {
         var fireWave = FruP3UltimateRelativityState.FireWave(state.Debuff(role));
         if (wave == 0 && state.Debuff(role) == RelativityDebuff.ShortSupport && !state.DpsIce) return At(role, 20.5f * S);
         return At(role, fireWave == wave ? (intermediate ? 20.5f : 32.5f) * S : 3f * S);
     }
 
-    private Vector3? BaitSpot(PartyRole role, int wave)
+    public Vector3? BaitSpot(PartyRole role, int wave)
     {
         if (BaitedLaser(role, wave)) return Bait(role);
         if (wave == 0) return At(role, state.DarkEruption(role) ? 20.5f * S : 3f * S);

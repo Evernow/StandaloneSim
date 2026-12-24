@@ -6,6 +6,7 @@ using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
@@ -51,6 +52,7 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
 
     private SimWorld world = null!;
     private FruP4DarklitDragonsongState state = null!;
+    private IScenarioAi<FruP4DarklitDragonsongState>? strat;
     // Polled by the multiplayer host; null until Run has rolled it.
     public FruP4DarklitDragonsongState? LastState { get; private set; }
     private SimEnemy? usurper, oracle, wyrm, fragment, gaia, ryne;
@@ -68,8 +70,8 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
         fragmentBroken = false;
         towers.Clear();
         akhRhaiPuddles.Clear();
-        if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<FruP4DarklitDragonsongState>)AiStrats[idx]).Run(state, world);
+        strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP4DarklitDragonsongState>)AiStrats[idx] : null;
+        strat?.Run(state, world);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(1f, () => usurper?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false));
@@ -370,6 +372,9 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
     {
         foreach (var tower in towers) tower.Tick(world.Party);
     }
+
+    public MechanicReview? Review(Pull pull)
+        => strat is IDarklitStrat ran ? new FruP4DarklitDragonsongReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s

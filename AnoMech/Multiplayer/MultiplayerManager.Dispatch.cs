@@ -425,6 +425,9 @@ public sealed partial class MultiplayerManager
             case RoleKilledMessage killed when !IsHost:
                 OnRoleKilledReceived(killed);
                 break;
+            case PullReviewMessage reviewed when !IsHost:
+                OnPullReviewReceived(reviewed);
+                break;
             case KnockbackMessage kb when !IsHost:
                 OnKnockbackReceived(kb);
                 break;

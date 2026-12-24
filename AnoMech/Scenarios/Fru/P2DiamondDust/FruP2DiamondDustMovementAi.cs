@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
@@ -11,7 +12,7 @@ using static AnoMech.Scenarios.Fru.P2DiamondDust.FruP2DiamondDustScenario;
 
 namespace AnoMech.Scenarios.Fru.P2DiamondDust;
 
-public abstract class FruP2DiamondDustMovementAi : IScenarioAi<Rolls<FruP2DiamondDustRolls>>
+public abstract class FruP2DiamondDustMovementAi : IScenarioAi<Rolls<FruP2DiamondDustRolls>>, IDiamondDustStrat
 {
     private const float NeedleCircleRadius = 5f;
     private const float NeedleLineHalfWidth = 2.5f;
@@ -42,6 +43,14 @@ public abstract class FruP2DiamondDustMovementAi : IScenarioAi<Rolls<FruP2Diamon
     protected bool Cursed => (Rolls.Mirror.Index() - Rolls.FirstIcicle.Index() + 8) % 4 == 0;
     protected bool Marked(PartyRole role) => Rolls.FrigidStones.Contains(role);
     private bool Axe => Rolls.Kick == DiamondDustKick.Axe;
+
+    public int ClockOf(PartyRole role) => ClockOctant(role);
+    public int KnockbackOctant(PartyRole role) => LandingOctant(role);
+    public bool WalksClockwise(PartyRole role) => HolyWalkOf(role).Octants > 0f;
+    public bool WalksWithoutStopping => Cursed;
+    public abstract string WhyClock(PartyRole role);
+    public abstract string WhichIcicle { get; }
+    public abstract string WhyThatWay { get; }
 
     public void Run(Rolls<FruP2DiamondDustRolls> rolls, SimWorld simWorld)
     {

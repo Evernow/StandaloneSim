@@ -3,12 +3,13 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Fru.P3UltimateRelativity.FruP3UltimateRelativityState;
 
 namespace AnoMech.Scenarios.Fru.P3UltimateRelativity;
 
-public sealed class FruP3UltimateRelativityAi(bool lpdu = false) : IScenarioAi<FruP3UltimateRelativityState>
+public sealed class FruP3UltimateRelativityAi(bool lpdu = false) : IScenarioAi<FruP3UltimateRelativityState>, IRelativityStrat
 {
     public string Name => lpdu ? "LPDU" : "NA";
     public string Group => lpdu ? "EU" : "NA";
@@ -53,7 +54,7 @@ public sealed class FruP3UltimateRelativityAi(bool lpdu = false) : IScenarioAi<F
     private void FaceOutwardForShadoweye(SimWorld world)
     {
         foreach (var role in Enum.GetValues<PartyRole>())
-            if (world.Party.Get(role) is { } member && member.IsAlive() && world.Party.IsBotDriven(member))
+            if (world.Party.Get(role) is { } member && member.IsAlive())
             {
                 member.StopMoving();
                 member.Face(member.Position + Direction(role) * 100f);
@@ -74,6 +75,23 @@ public sealed class FruP3UltimateRelativityAi(bool lpdu = false) : IScenarioAi<F
         };
     }
 
+    public int NorthClock => 0;
+    public string WhichIsNorth => "New north is between the two hourglasses with a yellow tether that are close together";
+    public int HourglassClock(PartyRole role) => Clock(role);
+
+    public string WhyHourglass(PartyRole role) => state.Debuff(role) switch
+    {
+        RelativityDebuff.ShortDps => WhyInPair(role, DpsPriority, "short fire DPS"),
+        RelativityDebuff.LongSupport => WhyInPair(role, SupportPriority, "long fire tanks and healers"),
+        RelativityDebuff.ShortSupport => "the tank or healer with short fire, or with Dark Blizzard in its place, always takes it",
+        RelativityDebuff.MediumDps => "the medium fire DPS always takes it",
+        RelativityDebuff.MediumSupport => "the medium fire tank or healer always takes it",
+        _ => "the DPS with long fire, or with Dark Blizzard in its place, always takes it",
+    };
+
+    private string WhyInPair(PartyRole role, PartyRole[] priority, string pair)
+        => $"{Voice.You(role)}{Voice.Verb(role, "'re", " is")} the {(IsWestOfPair(role, priority) ? "first" : "second")} of the two {pair} in the {Name} order ({string.Join(", ", priority.Select(Voice.ShortName))})";
+
     private bool IsWestOfPair(PartyRole role, PartyRole[] priority)
         => priority.First(r => state.Debuff(r) == state.Debuff(role)) == role;
 
@@ -87,10 +105,12 @@ public sealed class FruP3UltimateRelativityAi(bool lpdu = false) : IScenarioAi<F
         return direction * (23f * S) + tangent * (state.Clockwise(Clock(role)) ? -1f : 1f) * (4.1f * S);
     }
 
-    private Vector3? FireSpot(PartyRole role, int wave, bool intermediate = false)
+    public Vector3? FireSpot(PartyRole role, int wave) => FireSpot(role, wave, intermediate: false);
+
+    private Vector3? FireSpot(PartyRole role, int wave, bool intermediate)
         => At(role, state.HasFire(role, wave) ? (intermediate ? 20.5f : 32.5f) * S : 3f * S);
 
-    private Vector3? BaitSpot(PartyRole role, int wave)
+    public Vector3? BaitSpot(PartyRole role, int wave)
     {
         if (BaitedLaser(role, wave)) return Bait(role);
         if (wave == 0) return At(role, state.DarkEruption(role) ? EruptionRewind(role) : 3f * S);

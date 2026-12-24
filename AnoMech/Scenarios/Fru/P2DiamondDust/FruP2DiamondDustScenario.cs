@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
@@ -37,10 +38,12 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
 
     // Whoever is still inside gets Bleeding from here on; until then it can be walked through.
     public const float PuddleArmsAfterShowing = 1.75f;
+    public const float PuddleArmsAfterHoly = PuddleShowsAfterHoly + PuddleArmsAfterShowing;
     private const float PuddleLastsAfterShowing = 14.1f;
 
     private SimWorld world = null!;
     private Rolls<FruP2DiamondDustRolls> rolls = null!;
+    private IScenarioAi<Rolls<FruP2DiamondDustRolls>>? strat;
     // Polled by the multiplayer host; null until Run has rolled it.
     private Rolls<FruP2DiamondDustRolls>? lastRolls;
     private SimEnemy? usurper, mirror;
@@ -52,8 +55,8 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
         rolls = rollsParam;
         lastRolls = rolls;
         puddles.Clear();
-        if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<Rolls<FruP2DiamondDustRolls>>)AiStrats[idx]).Run(rolls, world);
+        strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<Rolls<FruP2DiamondDustRolls>>)AiStrats[idx] : null;
+        strat?.Run(rolls, world);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(0.6f, () => usurper?.SetModelState(4));
@@ -251,6 +254,9 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
     {
         puddles.BleedWhoeverStandsIn(world, elapsed, "stepped in a Sinbound Holy puddle");
     }
+
+    public MechanicReview? Review(Pull pull)
+        => strat is IDiamondDustStrat ran ? new FruP2DiamondDustReview(pull, rolls, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => lastRolls is { } r

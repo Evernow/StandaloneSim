@@ -3,13 +3,14 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Scenarios.Fru.P3Apocalypse.FruP3ApocalypseState;
 
 namespace AnoMech.Scenarios.Fru.P3Apocalypse;
 
-public sealed class FruP3ApocalypseJpAi : IScenarioAi<FruP3ApocalypseState>
+public sealed class FruP3ApocalypseJpAi : IScenarioAi<FruP3ApocalypseState>, IApocalypseStrat
 {
     public string Name => "JP · Mana";
     public string Group => "JP";
@@ -70,6 +71,10 @@ public sealed class FruP3ApocalypseJpAi : IScenarioAi<FruP3ApocalypseState>
         .Select(duration => Enumerable.Range(start, 4).First(i => state.WaterDurations[i] == duration))
         .ToArray();
 
+    public PartyRole PlaceOf(PartyRole role) => (PartyRole)slots[(int)role];
+    public string WhichLine => $"The tank and healer group goes one step back from the first explosion between west and northeast, and the DPS group from the one across. In each group the first two in {string.Join(", ", ZOrder.Select(Voice.ShortName))} stand halfway out and the other two at the wall. Looking out from the middle, whoever comes first of each two takes the right one of their two places.";
+    public string SpreadRule => $"In each group the first two in {string.Join(", ", ZOrder.Select(Voice.ShortName))} go near the middle and the other two well past the waymarks. If you swapped for Dark Water, you stay swapped.";
+
     private bool InTankHealerGroup(PartyRole role, bool afterSwaps = true) => (afterSwaps ? slots[(int)role] : (int)role) < 4;
 
     private int ZRank(PartyRole role, bool afterSwaps = true)
@@ -114,6 +119,8 @@ public sealed class FruP3ApocalypseJpAi : IScenarioAi<FruP3ApocalypseState>
     private int TankHealerLight => state.Rotation <= 1 ? state.Rotation : state.Rotation + 4;
 
     private int ReferenceSpoke(PartyRole role) => TankHealerLight + AgainstTheLights + (InTankHealerGroup(role) ? 0 : 4);
+
+    public Vector3? EruptionSpot(PartyRole role) => ApocalypseSpread(role);
 
     private Vector3? ApocalypseSpread(PartyRole role)
     {

@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -30,6 +31,7 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
 
     private SimWorld world = null!;
     private FruP5ParadiseRegainedState state = null!;
+    private IScenarioAi<FruP5ParadiseRegainedState>? strat;
     // Polled by the multiplayer host; null until Run has rolled it.
     public FruP5ParadiseRegainedState? LastState { get; private set; }
     private SimEnemy? pandora;
@@ -45,8 +47,8 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
         state = new FruP5ParadiseRegainedState(world.Rng, settingsWindow.Overrides);
         LastState = state;
         Array.Clear(lineAims);
-        if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<FruP5ParadiseRegainedState>)AiStrats[idx]).Run(state, world);
+        strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP5ParadiseRegainedState>)AiStrats[idx] : null;
+        strat?.Run(state, world);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(1f, () => pandora?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false));
@@ -190,6 +192,9 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
         pandora?.CastFromHelper(Actions.CruelPathOfLightEcho, at: new Placement(Vector3.Zero, aim.Light));
         pandora?.CastFromHelper(Actions.CruelPathOfDarknessEcho, at: new Placement(Vector3.Zero, aim.Dark));
     }
+
+    public MechanicReview? Review(Pull pull)
+        => strat is IParadiseStrat ran ? new FruP5ParadiseRegainedReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s ? new FruP5ParadiseRegainedAiReplayStateMessage(s.Rotation, s.DarkFirst) : null;

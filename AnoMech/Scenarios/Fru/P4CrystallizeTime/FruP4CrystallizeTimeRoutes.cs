@@ -15,6 +15,15 @@ internal static class FruP4CrystallizeTimeRoutes
     private static CrystallizeTimeDestination At(float north, float east) => new(new(east * ReferenceScale, 0, -north * ReferenceScale));
     private static CrystallizeTimeDestination Puddle(CrystallizeTimeAssignment source) => new(default, source);
 
+    // Whose catch leaves the puddle a blue takes, in every route below.
+    public static CrystallizeTimeAssignment PuddleOf(CrystallizeTimeAssignment blue) => blue switch
+    {
+        CrystallizeTimeAssignment.Eruption => CrystallizeTimeAssignment.IceWest,
+        CrystallizeTimeAssignment.Ice => CrystallizeTimeAssignment.AeroWest,
+        CrystallizeTimeAssignment.Darkness => CrystallizeTimeAssignment.IceEast,
+        _ => CrystallizeTimeAssignment.AeroEast,
+    };
+
     public static readonly IReadOnlyDictionary<CrystallizeTimeAssignment, CrystallizeTimeDestination> PRE_HG_1_NW = new Dictionary<CrystallizeTimeAssignment, CrystallizeTimeDestination>
     {
         [CrystallizeTimeAssignment.AeroWest] = At(-36.3f, -28.4f),

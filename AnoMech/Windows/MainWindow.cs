@@ -177,7 +177,10 @@ public unsafe class MainWindow : Window, IDisposable
     private bool RunPlayingInZone => Plugin.Game.World.Map.IsInInstance
         && (Plugin.Multiplayer.SessionCode != null ? Plugin.Multiplayer.IsRunning : RunLive(Plugin.Game));
 
-    internal bool Compact => Plugin.Config.CompactWhileRunning && !_expandedThisRun && RunPlayingInZone
+    // One with something to say about how it ended stays small once it's over.
+    private bool RunStillShown => RunPlayingInZone || Plugin.Game.World.Map.IsInInstance && Plugin.Pulls is { LatestIsOnScreen: true };
+
+    internal bool Compact => Plugin.Config.CompactWhileRunning && !_expandedThisRun && RunStillShown
         && !ShowingMultiplayerSetup && !ShowingOfflineSetup;
 
     // In a session the run counts from the start handshake, before Game has one.
@@ -585,6 +588,7 @@ public unsafe class MainWindow : Window, IDisposable
 
         DrawScenarioHeader(game);
         if (inSession) DrawSession();
+        DrawLatestPull();
         DrawPrimaryActions(game, inSession);
         if (!inSession) DrawSoloOption(game);
         DrawLocationHint();
@@ -755,7 +759,7 @@ public unsafe class MainWindow : Window, IDisposable
 
         DrawScenarioPanelToggle();
         ImGui.SameLine();
-        if (Plugin.Config.CompactWhileRunning && RunPlayingInZone)
+        if (Plugin.Config.CompactWhileRunning && RunStillShown)
         {
             if (DrawQuietIconButton("compact-window", FontAwesomeIcon.CompressAlt)) _expandedThisRun = false;
             if (ImGui.IsItemHovered()) ImGui.SetTooltip("Shrink to the run controls");
@@ -843,10 +847,12 @@ public unsafe class MainWindow : Window, IDisposable
             ImGui.TextUnformatted(scenario.DisplayName());
             DrawRunStatus(game);
         }
+        DrawLatestPull();
 
         var actionSize = new Vector2(96f * uiScale, 26f * uiScale);
         DrawPrimaryActions(game, inSession, actionSize);
-        if (!inSession)
+        // Once it's over the actions have a Leave of their own.
+        if (!inSession && RunLive(game))
         {
             ImGui.SameLine();
             if (DrawSemanticButton("Leave###leave-instance", actionSize, StopColor))
@@ -854,6 +860,16 @@ public unsafe class MainWindow : Window, IDisposable
         }
         if (inSession) multiplayerUi.DrawSessionMessages(Selection);
         DrawRunOptions(game, Plugin.Practice, inSession);
+    }
+
+    private void DrawLatestPull()
+    {
+        if (Plugin.Pulls?.Latest is not { } pull) return;
+        ImGui.AlignTextToFramePadding();
+        if (Plugin.Pulls.LatestIsOnScreen) ImGui.TextColored(pull.View.Review.Wiped ? FailedColor : MistakeColor, pull.View.Line);
+        else ImGui.TextDisabled(pull.Earlier);
+        ImGui.SameLine();
+        if (ImGui.Button("See what happened")) plugin.PullReviewWindow.Show(pull);
     }
 
     private static bool DrawQuietIconButton(string id, FontAwesomeIcon icon, bool active = false)
@@ -939,9 +955,22 @@ public unsafe class MainWindow : Window, IDisposable
         if (ImGui.Button("Multiplayer", size)) _showMultiplayerSetup = true;
     }
 
-    private bool SoloSelected => _selectedScenario is { SupportsSolo: true } && _soloMode;
+    internal bool SoloSelected => _selectedScenario is { SupportsSolo: true } && _soloMode;
 
     internal AnoMech.Core.Game.RunScenarioParams? Picks => Selection is { } selection ? RunController.Params(selection, SoloSelected) : null;
+
+    // Null when `selection` can start now, for a window other than this one.
+    internal string? StartRefusal(ScenarioSelection? selection, bool solo)
+        => IsGuest ? "Only the host can start a pull."
+            : !InSession ? plugin.Runs.StartRefusal(selection, solo)
+            : RunActive ? "Stop the run first."
+            : multiplayerUi.StartBlockedReason(selection);
+
+    internal void Start(ScenarioSelection? selection, bool solo)
+    {
+        if (InSession) Plugin.Multiplayer.StartScenario(selection);
+        else plugin.Runs.Start(selection, solo);
+    }
 
     // A start replaces whatever run is standing, so it needs no Stop first.
     private void DrawStartButton(AnoMech.Core.Game.Game game, Vector2 size)

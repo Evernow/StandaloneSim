@@ -6,6 +6,7 @@ using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -388,7 +389,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
                 oracle?.CastFromHelper(Actions.Quietus, at: carrier.Placement());
     }
 
-    private EnemyAction Wing => ai is FruP4CrystallizeTimeJpAi ? Actions.HallowedWingsKnockbackMitigated : Actions.HallowedWingsKnockback;
+    private EnemyAction Wing => ai is ICrystallizeStrat { BlocksFirstWing: true } ? Actions.HallowedWingsKnockbackMitigated : Actions.HallowedWingsKnockback;
 
     private void SaveReturns()
     {
@@ -396,6 +397,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
         {
             if (member is not ISimPartyMember slot) continue;
             returns[slot.Role] = member.Position;
+            member.StratPath?.SaveReturn();
             member.AddStatus(StatusId.Return, StunAt - ReturnSavedAt);
             world.PlaceGroundVfx(VfxId.ReturnMarker, member.Position);
         }
@@ -546,6 +548,9 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     }
 
     private sealed record Replay(FruP4CrystallizeTimeState State, IScenarioAi<FruP4CrystallizeTimeState> Ai, SimWorld World);
+
+    public MechanicReview? Review(Pull pull)
+        => ai is ICrystallizeStrat ran ? new FruP4CrystallizeTimeReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s

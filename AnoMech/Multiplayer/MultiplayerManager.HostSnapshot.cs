@@ -4,8 +4,10 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using AnoMech.Core;
+using AnoMech.Core.Game;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 
@@ -94,6 +96,12 @@ public sealed partial class MultiplayerManager
 
     private void OnPartyMemberKilledHost(PartyRole role, string cause, uint? actionId, ushort? statusId)
         => _ = Send(new RoleKilledMessage(role, cause));
+
+    // The host's own seat holds their character's name, which they may not be playing under here.
+    private void OnRunReviewedHost(PullReview review, RunScenarioParams run) => _ = Send(new PullReviewMessage(review with
+    {
+        Seats = review.Seats.Select(s => s is not null && s.Role == Session.RoleOf(MyPeerId) ? s with { Name = Session.NameOf(MyPeerId) } : s).ToList(),
+    }));
 
     // The host reads its own bookkeeping; a peer reads what the host relayed (PeerStatusMessage).
     public bool IsPeerStale(Guid peerId) => IsHost

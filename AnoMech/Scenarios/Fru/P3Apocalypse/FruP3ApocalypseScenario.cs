@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
@@ -32,6 +33,7 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
 
     private SimWorld world = null!;
     private FruP3ApocalypseState state = null!;
+    private IScenarioAi<FruP3ApocalypseState>? strat;
     // Polled by the multiplayer host; null until Run has rolled it.
     public FruP3ApocalypseState? LastState { get; private set; }
     private SimEnemy? oracle;
@@ -55,8 +57,8 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
         world = worldParam;
         state = new FruP3ApocalypseState(world.Rng, world.Party.PlayerRole, settingsWindow.Overrides);
         LastState = state;
-        if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<FruP3ApocalypseState>)AiStrats[idx]).Run(state, world);
+        strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP3ApocalypseState>)AiStrats[idx] : null;
+        strat?.Run(state, world);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(1f, () => oracle?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false));
@@ -217,6 +219,9 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
         boss.Cast(Actions.DarkestDance, target);
         danceLanding = DanceLanding(boss.Position, target.Position);
     }
+
+    public MechanicReview? Review(Pull pull)
+        => strat is IApocalypseStrat ran ? new FruP3ApocalypseReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s ? new FruP3ApocalypseAiReplayStateMessage(s.WaterDurations.ToArray(), s.Rotation, s.Clockwise) : null;

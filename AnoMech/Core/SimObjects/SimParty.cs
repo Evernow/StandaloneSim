@@ -4,7 +4,9 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects.Pets;
@@ -160,6 +162,29 @@ public sealed class SimParty : ISimObject
     public bool IsDrivenHere(SimCharacter member)
         => member is not SimNetworkPuppet && (!ReferenceEquals(member, Player) || DebugBotControl.Enabled);
 
+    internal void TraceStratPaths(ObstacleField obstacles)
+    {
+        foreach (var member in AllMembers())
+        {
+            member.StratPath = new StratPath(member, obstacles);
+            member.StratPath.PlaceOnSeat();
+        }
+    }
+
+    internal void EndStratPaths()
+    {
+        foreach (var member in AllMembers()) member.StratPath = null;
+    }
+
+    // Whether an order from the strat goes anywhere: to a bot driven here, or to where a review says
+    // a person should have been.
+    public bool StratMoves(SimCharacter member) => IsDrivenHere(member) || member.StratPath is not null;
+
+    // Where the strat has a seat, for working out its next order: a person's own spot isn't on the
+    // strat's way.
+    public Vector3 StratPosition(SimCharacter member)
+        => IsDrivenHere(member) ? member.Position : member.StratPath?.Position ?? member.Position;
+
     internal IEnumerable<SimCharacter> ActiveMembers()
     {
         for (int i = 0; i < slots.Length; i++)
@@ -304,6 +329,7 @@ public sealed class SimParty : ISimObject
         ClearMarks();
         SetInCombat(false);
         LimitBreak.Restore();
+        EndStratPaths();
         foreach (var member in AllMembers()) member.ClearRunState();
         confusedChases.Clear();
     }

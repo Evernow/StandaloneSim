@@ -7,7 +7,7 @@ using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Scenarios.Fru.P5FulgentBlade;
 
-public sealed class FruP5FulgentBladeAi : IScenarioAi<FruP5FulgentBladeState>
+public sealed class FruP5FulgentBladeAi : IScenarioAi<FruP5FulgentBladeState>, IFulgentStrat
 {
     public string Name => "Standard";
     public string Group => "NA";
@@ -28,8 +28,11 @@ public sealed class FruP5FulgentBladeAi : IScenarioAi<FruP5FulgentBladeState>
             var dodge = step;
             ai.Move(19.6f + step * 2.05f, () => ByRole(_ => Dodge(dodge)), jitter: 0f, arrivalTime: BeforeStripsRoll(dodge));
         }
-        ai.Move(31.9f, () => ByRole(LightPartyStack), arrivalTime: 34f);
+        ai.Move(31.9f, () => ByRole(role => LightPartyStack(role)), arrivalTime: 34f);
     }
+
+    public Vector3 DodgeSpot(int dodge) => Dodge(dodge);
+    public Vector3 AkhMornSpot(PartyRole role) => LightPartyStack(role);
 
     private static float BeforeStripsRoll(int dodge) => FruP5FulgentBladeState.HitAt(0, dodge + 1) - 0.2f;
 
@@ -47,7 +50,7 @@ public sealed class FruP5FulgentBladeAi : IScenarioAi<FruP5FulgentBladeState>
         return state.Place(state.Pocket + Vector3.Transform(offset * FruSimUnitsToYalms, Quaternion.CreateFromAxisAngle(Vector3.UnitY, state.Rotation)));
     }
 
-    private Vector3? LightPartyStack(PartyRole role)
+    private Vector3 LightPartyStack(PartyRole role)
     {
         var outward = Vector3.Normalize(state.Origin);
         var bossLeft = new Vector3(outward.Z, 0f, -outward.X);

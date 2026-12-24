@@ -374,6 +374,18 @@ public sealed partial class MultiplayerManager
             DiagnosticLog.Debug($"[Multiplayer] RoleKilled for {msg.Role} but that slot isn't an ISimPartyMember locally -- dropping.");
     }
 
+    // Not PeerInRun: a run the host ends is reviewed as it goes.
+    private void OnPullReviewReceived(PullReviewMessage msg)
+    {
+        if (MyClaimedRole is not { } role) return;
+        if (ReviewGuard.Checked(msg.Review) is not { } review)
+        {
+            DiagnosticLog.Warn("[Multiplayer] Peer: the host's review of the pull is malformed -- dropping it.");
+            return;
+        }
+        Plugin.Pulls.Add(review, role, run: null);
+    }
+
     // The hit's ActionEffect already carried the knockback entry, which this client's own player
     // acts on; the forced move holds a debug bot's walk for it, or pushes for a row the client
     // leaves to the server.

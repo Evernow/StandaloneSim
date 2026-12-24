@@ -5,6 +5,7 @@ using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
@@ -41,6 +42,7 @@ public sealed class FruP5FulgentBladeScenario : IMultiplayerReplayable
 
     private SimWorld world = null!;
     private FruP5FulgentBladeState state = null!;
+    private IScenarioAi<FruP5FulgentBladeState>? strat;
     // Polled by the multiplayer host; null until Run has rolled it.
     public FruP5FulgentBladeState? LastState { get; private set; }
     private SimEnemy? pandora;
@@ -54,8 +56,8 @@ public sealed class FruP5FulgentBladeScenario : IMultiplayerReplayable
         state = new FruP5FulgentBladeState(world.Rng, settingsWindow.Overrides);
         LastState = state;
         var solo = selectedAi is null;
-        if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<FruP5FulgentBladeState>)AiStrats[idx]).Run(state, world);
+        strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP5FulgentBladeState>)AiStrats[idx] : null;
+        strat?.Run(state, world);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(1f, () => pandora?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false));
@@ -195,6 +197,9 @@ public sealed class FruP5FulgentBladeScenario : IMultiplayerReplayable
         if (akhMornLeftTarget is { } left) pandora?.CastFromHelper(Actions.AkhMornPandoraLeft, left);
         if (akhMornRightTarget is { } right) pandora?.CastFromHelper(Actions.AkhMornPandoraRight, right);
     }
+
+    public MechanicReview? Review(Pull pull)
+        => strat is IFulgentStrat ran ? new FruP5FulgentBladeReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s ? new FruP5FulgentBladeAiReplayStateMessage(s.PositionIndex, s.RotationIndex, s.Mirrored) : null;
