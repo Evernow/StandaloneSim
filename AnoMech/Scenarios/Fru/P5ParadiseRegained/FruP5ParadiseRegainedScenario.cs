@@ -47,6 +47,7 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
         state = new FruP5ParadiseRegainedState(world.Rng, settingsWindow.Overrides);
         LastState = state;
         Array.Clear(lineAims);
+        Array.Clear(towers);
         strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP5ParadiseRegainedState>)AiStrats[idx] : null;
         strat?.Run(state, world);
 

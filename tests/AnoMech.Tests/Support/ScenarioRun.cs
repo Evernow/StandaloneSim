@@ -64,6 +64,10 @@ internal sealed record ScenarioRunOptions
     // Seats on another job than the standard party's, the player's included.
     public IReadOnlyDictionary<PartyRole, JobId> Jobs { get; init; } = new Dictionary<PartyRole, JobId>();
 
+    // Runs of the scenario played before this one in the same stay, each stopped that many seconds in. Everyone
+    // is back where that run found them for the next.
+    public IReadOnlyList<(int Seed, float CutAt)> Before { get; init; } = [];
+
     // How many frames the engine takes to create a spawned actor; none by default.
     public (int Min, int Max) PacketSpawnFrames { get; init; }
 }
@@ -93,6 +97,8 @@ internal sealed partial record ScenarioRun(
 {
     public const float FrameSeconds = 1f / 60f;
     public const float TimeoutSeconds = 600f;
+    // The client finishes a ride or a knockback it had started when the run was stopped.
+    private const float BetweenRuns = 2f;
     private const float AoeCheckWindowSeconds = 1f;
 
     // What the replay window would show; null for a clean run, and for a scenario without an analysis.
@@ -296,10 +302,24 @@ internal sealed partial record ScenarioRun(
             if (options.Overrides is { } setOverrides)
                 setOverrides(scenario.Pins ?? scenario.SettingsOverrides
                              ?? throw new InvalidOperationException($"{scenarioType.Name} has no settings overrides."));
+            void Start(int runSeed) => game.StartScenario(new RunScenarioParams(scenario, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone }, options.Jobs),
+                options.PlayerAlone ? null : strat, 0, runSeed));
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
+            foreach (var (earlier, cutAt) in options.Before)
+            {
+                Start(earlier);
+                fake.Frame(FrameSeconds, game.Tick);
+                var stood = PerRole.All.Select(game.World.Party.Get).OfType<SimCharacter>().Select(m => (Member: m, m.Position, m.Rotation)).ToList();
+                while (game.World.Events.Elapsed < cutAt && game.Status is SessionStatus.Running or SessionStatus.RunningWithMistake or SessionStatus.Failed) fake.Frame(FrameSeconds, game.Tick);
+                game.Reset();
+                for (var rested = 0f; rested < BetweenRuns; rested += FrameSeconds) fake.Frame(FrameSeconds, game.Tick);
+                foreach (var (member, at, facing) in stood) member.SetPosition(new Placement(at, facing));
+            }
+            deaths.Clear();
+            mechanicFailures.Clear();
+            (failure, finished, review, firstReview) = (null, false, null, null);
             Plugin.Framework.Run(() => fake.Timeline.StartRun());
-            game.StartScenario(new RunScenarioParams(scenario, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone }, options.Jobs),
-                options.PlayerAlone ? null : strat, 0, seed));
+            Start(seed);
             fake.Frame(FrameSeconds, game.Tick);
             if (game.Status < SessionStatus.Running)
                 failure = "did not start";
