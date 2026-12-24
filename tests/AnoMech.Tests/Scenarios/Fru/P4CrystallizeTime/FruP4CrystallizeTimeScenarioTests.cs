@@ -1,5 +1,6 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Fru.FruConstants;
@@ -26,6 +27,7 @@ namespace AnoMech.Tests;
 //   69.0  Akh Morn: MT alone at (-9.3,0.1), the OT having soloed Darklit's.
 public class FruP4CrystallizeTimeScenarioTests
 {
+    private const int Jp = 1;
     private const int Lpdu = 2;
 
     private static NegativeRun<FruP4CrystallizeTimeScenario> Crystallize(PartyRole player, int strat = 0)
@@ -141,6 +143,59 @@ public class FruP4CrystallizeTimeScenarioTests
         => Crystallize(MainTank)
             .TeleportAt(53.8f, to: new(-5, -8))
             .ShouldKill(TheEnvironment, MainTank);
+
+    // JP sets Return by the middle, where only Arm's Length or Surecast keeps the first wing from
+    // pushing you into the wall.
+    [Test]
+    public void JpWithoutAKnockbackBlockHitsTheWall()
+        => Crystallize(CasterDps, strat: Jp)
+            .FreezeAt(49f)
+            .ShouldKill(TheEnvironment, CasterDps);
+
+    // The wings come from the east and then the north, so the OT, out in the northeast, is in front for both.
+    [Test]
+    public void JpTankInFrontForBothWingsDiesWithoutACooldown()
+        => Crystallize(OffTank, strat: Jp)
+            .WithMitigationChecks()
+            .FreezeAt(49f)
+            .At(49.6f, p => p.Member(OffTank)!.AddStatus(KnockbackImmunity.ArmsLength, KnockbackImmunity.Seconds))
+            .ShouldKill(ActionId.HallowedWingsKnockback, OffTank);
+
+    private const ushort Guardian = 3829;
+
+    [Test]
+    public void JpOnlyTheTankInFrontForBothWingsNeedsACooldown([Values] PartyRole player, [Values(CrystallizeCorner.NW, CrystallizeCorner.NE)] CrystallizeCorner corner)
+    {
+        var tank = corner == CrystallizeCorner.NW ? MainTank : OffTank;
+        var run = JpWings(player, corner, cooldown: false);
+        Assert.That(run.Deaths.Select(d => d.Role), Is.EqualTo(player == tank ? new[] { tank } : []), run.ToString);
+    }
+
+    [TestCase(MainTank, CrystallizeCorner.NW)]
+    [TestCase(OffTank, CrystallizeCorner.NE)]
+    public void JpTankInFrontForBothWingsLivesOnACooldown(PartyRole tank, CrystallizeCorner corner)
+        => Assert.That(JpWings(tank, corner, cooldown: true).Deaths, Is.Empty);
+
+    private static ScenarioRun JpWings(PartyRole player, CrystallizeCorner corner, bool cooldown)
+    {
+        var run = ScenarioRun.Execute(typeof(FruP4CrystallizeTimeScenario), Jp, 1, new ScenarioRunOptions
+        {
+            PlayerRole = player,
+            UserActionsEnabled = true,
+            StopAt = 62f,
+            WriteArtifactsOnFailure = false,
+            Takeovers = [new Takeover(49f, null)],
+            Overrides = o => ((FruP4CrystallizeTimeStateOverrides)o).Corner = corner,
+            Probe = p =>
+            {
+                if (!p.Crossed(49.6f)) return;
+                p.Member(player)!.AddStatus(KnockbackImmunity.ArmsLength, KnockbackImmunity.Seconds);
+                if (cooldown) p.Member(player)!.AddStatus(Guardian, 15f);
+            },
+        });
+        Assert.That(run.Failure, Is.Null, run.ToString);
+        return run;
+    }
 
     [Test]
     public void SpiritTakerKnockbackIntoWallDies()

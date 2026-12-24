@@ -12,7 +12,11 @@ namespace AnoMech.Scenarios.Fru;
 
 public static class FruActions
 {
+    // What a tank in front for both of Crystallize Time's wings needs up for the second.
+    public const float WingsMitigation = 0.40f;
+
     private static readonly VulnSpec VulnToMagic = VulnerableTo(StatusId.MagicVulnerabilityUp);
+    private static readonly VulnSpec VulnToMagicUnmitigated = VulnerableTo(StatusId.MagicVulnerabilityUp, requiredMitigation: WingsMitigation);
     private static readonly VulnSpec VulnToMagicFire = VulnToMagic.VulnerableTo(StatusId.FireResistanceDownII);
 
     public static readonly EnemyAction Lightsteep = new(ActionId.Lightsteep)
@@ -509,24 +513,30 @@ public static class FruActions
     };
 
     // Hits and pushes everyone in its 40y x 50y rectangle, in order of distance along the Usurper's
-    // facing. The front four take the wing, the first as a tank buster, die to it if they still
-    // carry the first wing's Magic Vuln Up, and gain it; the rest take a lighter hit. Retail tanks
-    // have survived the vulnerable hit under heavy cooldowns, which the sim doesn't model.
-    public static readonly EnemyAction HallowedWingsKnockback = new(ActionId.HallowedWingsKnockback)
+    // facing. The front four take the wing, the first as a tank buster, and gain Magic Vuln Up; the
+    // rest take a lighter hit.
+    private static EnemyAction HallowedWingsPush(params IEnemyActionEffect[] onFrontFour) => new(ActionId.HallowedWingsKnockback)
     {
         Cast = new() { AnimationLock = 2.1f },
         Effects =
         [
-            On(Front(4), 
-                    Damage(VulnToMagic, split: WildCharge(front: 1, frontHit: TankBuster)), 
-                    ApplyMagicVuln(6f, atImpact: true, inActionEffect: false)
-            ),
+            On(Front(4), [.. onFrontFour, ApplyMagicVuln(6f, atImpact: true, inActionEffect: false)]),
             On(BehindFront(4), Damage()),
             Knockback(KnockbackId.HallowedWings, 1.36f, ignoresKbi: false),
             DamageFragment,
         ],
         Timing = new() { ImpactDelay = 1.8f },
     };
+
+    // Whoever still carries the first wing's Magic Vuln Up dies to the second.
+    public static readonly EnemyAction HallowedWingsKnockback = HallowedWingsPush(
+        Damage(VulnToMagic, split: WildCharge(front: 1, frontHit: TankBuster)));
+
+    // For a strat with the same people in front for both wings, as retail parties do under heavy
+    // mitigation: a tank has to bring their 40% cooldown, everyone else's share is taken for granted.
+    public static readonly EnemyAction HallowedWingsKnockbackMitigated = HallowedWingsPush(
+        On(Front(1), Damage(VulnToMagicUnmitigated, TankBuster)),
+        On(BehindFront(1), On(Tanks, Damage(VulnToMagicUnmitigated)), On(NonTanks, Damage())));
 
     // -- P5 --
 

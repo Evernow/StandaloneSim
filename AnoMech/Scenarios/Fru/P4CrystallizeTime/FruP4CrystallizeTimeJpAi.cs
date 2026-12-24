@@ -17,12 +17,12 @@ public sealed class FruP4CrystallizeTimeJpAi : IScenarioAi<FruP4CrystallizeTimeS
     public string Group => "JP";
 
     private const float RunSpeed = 6f;
-    private const float ReferenceScale = 10f / 23.74f;
     private const float AeroKnockbackEndsAt = 27.45f;
     private const float StopCleansingAt = 41.1f;
     private const float ArrivalMargin = 0.25f;
     private const float SpiritTakerSpreadAt = 44.9f;
     private const float SpiritTakerLandsAt = 48.3f;
+    private const float KnockbackImmunityAt = 49.6f;
     private const float MarkerRadius = 10f;
 
     private static readonly PartyRole[] WestToEast =
@@ -77,6 +77,7 @@ public sealed class FruP4CrystallizeTimeJpAi : IScenarioAi<FruP4CrystallizeTimeS
         }, arriveBy: 40.5f));
         world.Events.Add(StopCleansingAt, () => MoveEveryBot(RewindSpot, arriveBy: 42.5f));
         world.Events.Add(SpiritTakerSpreadAt, () => MoveEveryBot(SpiritTakerMarkerSpread, arriveBy: SpiritTakerLandsAt));
+        new AiManager(world).Kbi(KnockbackImmunityAt);
         world.Events.Add(61.7f, () => MoveEveryBot(SevenToOneAkhMornWithTheOffTankSolo, arriveBy: 68.9f));
     }
 
@@ -211,14 +212,13 @@ public sealed class FruP4CrystallizeTimeJpAi : IScenarioAi<FruP4CrystallizeTimeS
 
     private Vector3 RewindSpot(PartyRole role)
     {
-        var groupOne = role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps;
-        var tank = role.IsTank();
-        var leadEast = state.Corner is CrystallizeCorner.NW or CrystallizeCorner.SE ? groupOne : !groupOne;
-        var front = tank ? 22.7f : 20.5f;
-        var back = tank ? 18.2f : 15.4f;
-        var north = (state.North ? 1 : -1) * (leadEast ? back : front);
-        var east = (state.East ? 1 : -1) * (leadEast ? front : back);
-        return new Vector3(east * ReferenceScale, 0, -north * ReferenceScale);
+        var (right, forward) = role switch
+        {
+            PartyRole.MainTank => (-11.2f, 13.9f),
+            PartyRole.OffTank => (11.2f, 13.9f),
+            _ => (0f, 3.5f),
+        };
+        return state.North ? new Vector3(right, 0, -forward) : new Vector3(-right, 0, forward);
     }
 
     private static Vector3 SevenToOneAkhMornWithTheOffTankSolo(PartyRole role) => role == PartyRole.OffTank ? new Vector3(9.3f, 0, 0) : Vector3.Zero;
