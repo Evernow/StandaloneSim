@@ -2105,13 +2105,20 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
         var conflicted = Conflict(role, course, now, urgent, dodgingFrom ?? seat.Ignoring, Pressed(gait, urgent, from, goal, now));
         if (gait.ClearOf is { } hazard && Vector2.Distance(from, hazard.Where) < hazard.Reach
             && Vector2.Distance(goal[^1], hazard.Where) >= hazard.Reach
-            && (conflicted is not null && now >= hazard.By - 1.5f || Vector2.Distance(CourseAt(course, hazard.By), hazard.Where) < hazard.Reach - 0.05f)
-            && Escape(role, from, hazard.Where, hazard.Reach) is { } exit)
+            && (conflicted is not null && now >= hazard.By - 1.5f || Nearest(course, hazard) < hazard.Reach - 0.05f))
         {
-            var then = gait with { ClearOf = null };
             var onward = goal.Where((g, k) => k == goal.Length - 1 || Vector2.Distance(g, hazard.Where) >= hazard.Reach).ToArray();
-            Head(role, Stroll with { Shaped = false, Settle = 0f, Due = hazard.By }, () => Head(role, then, arrived, onward), [exit]);
-            return;
+            if (Escape(role, from, hazard.Where, hazard.Reach) is { } exit)
+            {
+                var then = gait with { ClearOf = null };
+                Head(role, Stroll with { Shaped = false, Settle = 0f, Due = hazard.By }, () => Head(role, then, arrived, onward), [exit]);
+                return;
+            }
+            if (onward.Length < goal.Length)
+            {
+                Head(role, gait, arrived, onward);
+                return;
+            }
         }
         if (conflicted is { } conflict && !(conflict.Gap >= PassingGap && Moving(conflict.Who) && !YieldsTo(role, conflict.Who))
             && !((seat.Halts >= MostYields || Leaving(gait, from, now)) && Moving(conflict.Who) && !Wary(conflict.Who) && conflict.Gap >= UrgentNearest))
@@ -2393,6 +2400,9 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
         }
         return course[^1].At;
     }
+
+    private static float Nearest(IReadOnlyList<(Vector2 At, float Eta)> course, (Vector2 Where, float By, float Reach) hazard)
+        => Enumerable.Range(0, (int)(LateJudged / 0.05f) + 1).Min(k => Vector2.Distance(CourseAt(course, hazard.By + k * 0.05f), hazard.Where));
 
     private static bool Urgent(IReadOnlyList<(Vector2 At, float Eta)> course, Gait gait)
         => course.Count > 0 && (course[^1].Eta > gait.Due - 0.4f

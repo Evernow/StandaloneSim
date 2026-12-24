@@ -456,26 +456,34 @@ public class TeaP2BjCcScenarioTests
     public void NoBotIsInReachOfASettlingTornado(int strat)
     {
         var tooClose = new List<string>();
-        for (var i = 0; i < 30; i++)
-        {
-            var run = ScenarioRun.Execute(typeof(TeaP2BjCcScenario), strat, Random.Shared.Next(), new ScenarioRunOptions
-            {
-                StopAt = 118f,
-                Probe = p =>
-                {
-                    foreach (var (k, wakes) in new[] { (0, 58.0f), (1, 87.7f), (2, 117.45f) })
-                    {
-                        if (!p.Crossed(wakes) || State(p).Objects.Tornadoes.ElementAtOrDefault(k) is not { } rage) continue;
-                        foreach (var role in PerRole.All)
-                            if (p.Member(role) is { } member && member.IsAlive()
-                                && Vector2.Distance(Flat(member.Position), Flat(rage.Position)) is var distance and < 10.5f)
-                                tooClose.Add($"{role} {distance:F2}y from tornado {k + 1} at {wakes}");
-                    }
-                },
-            });
-            Assert.That(run.Passed, run.ToString);
-        }
+        for (var i = 0; i < 30; i++) tooClose.AddRange(InReachOfASettlingTornado(strat, Random.Shared.Next()));
         Assert.That(tooClose, Is.Empty);
+    }
+
+    // The ranged is in the caster's way out of the second tornado. That sends them around by the wall, too late to still pass south of B, which is in its reach.
+    [TestCase(2, 1646343983)]
+    public void NoBotTurnsBackIntoASettlingTornado(int strat, int seed) => Assert.That(InReachOfASettlingTornado(strat, seed), Is.Empty);
+
+    private static List<string> InReachOfASettlingTornado(int strat, int seed)
+    {
+        var tooClose = new List<string>();
+        var run = ScenarioRun.Execute(typeof(TeaP2BjCcScenario), strat, seed, new ScenarioRunOptions
+        {
+            StopAt = 118f,
+            Probe = p =>
+            {
+                foreach (var (k, wakes) in new[] { (0, 58.0f), (1, 87.7f), (2, 117.45f) })
+                {
+                    if (!p.Crossed(wakes) || State(p).Objects.Tornadoes.ElementAtOrDefault(k) is not { } rage) continue;
+                    foreach (var role in PerRole.All)
+                        if (p.Member(role) is { } member && member.IsAlive()
+                            && Vector2.Distance(Flat(member.Position), Flat(rage.Position)) is var distance and < 10.5f)
+                            tooClose.Add($"{role} {distance:F2}y from tornado {k + 1} at {wakes}");
+                }
+            },
+        });
+        Assert.That(run.Passed, run.ToString);
+        return tooClose;
     }
 
     // H2 holds the first water this far in from D, so its tornado settles there, then leaves; the
