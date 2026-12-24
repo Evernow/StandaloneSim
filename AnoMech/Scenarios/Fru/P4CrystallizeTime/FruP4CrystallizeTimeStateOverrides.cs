@@ -5,8 +5,8 @@ using AnoMech.Core.Game.Party;
 
 namespace AnoMech.Scenarios.Fru.P4CrystallizeTime;
 
-// What a player can ask to hold: Ice, Water and Eruption on blue are one pick.
-public enum CrystallizeDebuffChoice { RedIce, RedAero, BlueDarkness, BlueIceWaterEruption }
+// What a player can ask to hold: Eruption is the blue that starts north alone, and the three that start south are one pick.
+public enum CrystallizeDebuffChoice { RedIce, RedAero, BlueEruption, BlueIceUnholyWater }
 
 // User-forced rolls for FruP4CrystallizeTimeState; null leaves a field randomized.
 public sealed class FruP4CrystallizeTimeStateOverrides
@@ -25,16 +25,16 @@ public sealed class FruP4CrystallizeTimeStateOverrides
     {
         CrystallizeDebuffChoice.RedIce => [CrystallizeDebuff.RedIce],
         CrystallizeDebuffChoice.RedAero => [CrystallizeDebuff.RedAero],
-        CrystallizeDebuffChoice.BlueDarkness => [CrystallizeDebuff.BlueDarkness],
-        _ => [CrystallizeDebuff.BlueIce, CrystallizeDebuff.BlueWater, CrystallizeDebuff.BlueEruption],
+        CrystallizeDebuffChoice.BlueEruption => [CrystallizeDebuff.BlueEruption],
+        _ => [CrystallizeDebuff.BlueIce, CrystallizeDebuff.BlueDarkness, CrystallizeDebuff.BlueWater],
     };
 
     public static string Label(CrystallizeDebuffChoice choice) => choice switch
     {
         CrystallizeDebuffChoice.RedIce => "Red + Ice",
         CrystallizeDebuffChoice.RedAero => "Red + Aero",
-        CrystallizeDebuffChoice.BlueDarkness => "Blue + Darkness",
-        _ => "Blue + Ice / Water / Eruption",
+        CrystallizeDebuffChoice.BlueEruption => "Blue + Eruption",
+        _ => "Blue + Ice / Unholy / Water",
     };
 
     // Each pick has as many places as the deal has matching debuffs.

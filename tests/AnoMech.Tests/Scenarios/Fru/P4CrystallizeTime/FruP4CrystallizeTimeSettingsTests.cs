@@ -24,8 +24,8 @@ public class FruP4CrystallizeTimeSettingsTests
     {
         RedIce => (StatusId.Wyrmclaw, [StatusId.DarkBlizzardWaiting]),
         RedAero => (StatusId.Wyrmclaw, [StatusId.DarkAeroWaiting]),
-        BlueDarkness => (StatusId.Wyrmfang, [StatusId.UnholyDarknessWaiting]),
-        _ => (StatusId.Wyrmfang, [StatusId.DarkBlizzardWaiting, StatusId.DarkWaterWaiting, StatusId.DarkEruptionWaiting]),
+        BlueEruption => (StatusId.Wyrmfang, [StatusId.DarkEruptionWaiting]),
+        _ => (StatusId.Wyrmfang, [StatusId.DarkBlizzardWaiting, StatusId.UnholyDarknessWaiting, StatusId.DarkWaterWaiting]),
     };
 
     private static string? Wrong(IReadOnlySet<ushort> shown, CrystallizeDebuffChoice choice)
@@ -38,11 +38,11 @@ public class FruP4CrystallizeTimeSettingsTests
             : $"shows {string.Join(", ", shown.Select(id => Natives.Data.StatusName(id)))}";
     }
 
-    // A full table: two of each red, Darkness and the three other blues.
+    // A full table: two of each red, Eruption and the three other blues.
     private static readonly Dictionary<PartyRole, CrystallizeDebuffChoice> Full = new()
     {
-        [MainTank] = RedIce, [OffTank] = BlueDarkness, [RegenHealer] = BlueIceWaterEruption, [ShieldHealer] = RedAero,
-        [MeleeDpsA] = BlueIceWaterEruption, [MeleeDpsB] = RedAero, [PhysRangedDps] = RedIce, [CasterDps] = BlueIceWaterEruption,
+        [MainTank] = RedIce, [OffTank] = BlueEruption, [RegenHealer] = BlueIceUnholyWater, [ShieldHealer] = RedAero,
+        [MeleeDpsA] = BlueIceUnholyWater, [MeleeDpsB] = RedAero, [PhysRangedDps] = RedIce, [CasterDps] = BlueIceUnholyWater,
     };
 
     [TestCase(1)]
@@ -63,7 +63,7 @@ public class FruP4CrystallizeTimeSettingsTests
     [TestCase(3)]
     public void SeatsLeftOnRandomFillTheRest(int seed)
     {
-        var forced = new Dictionary<PartyRole, CrystallizeDebuffChoice> { [MeleeDpsA] = BlueDarkness, [CasterDps] = RedIce, [MainTank] = RedIce };
+        var forced = new Dictionary<PartyRole, CrystallizeDebuffChoice> { [MeleeDpsA] = BlueEruption, [CasterDps] = RedIce, [MainTank] = RedIce };
         var shown = Play(seed, o => { foreach (var (role, choice) in forced) o.PlayerDebuffs[role] = choice; });
         foreach (var (role, choice) in forced)
             Assert.That(Wrong(shown[role], choice), Is.Null, $"{role} asked for {FruP4CrystallizeTimeStateOverrides.Label(choice)}");
@@ -79,9 +79,9 @@ public class FruP4CrystallizeTimeSettingsTests
         Assert.That(shown.Values.Count(s => s.Contains(StatusId.Wyrmfang)), Is.EqualTo(4));
     }
 
-    [TestCase(RegenHealer, BlueDarkness)]
+    [TestCase(RegenHealer, BlueEruption)]
     [TestCase(MeleeDpsB, RedAero)]
-    [TestCase(OffTank, BlueIceWaterEruption)]
+    [TestCase(OffTank, BlueIceUnholyWater)]
     public void SoloThePlayerShowsTheDebuffsTheyPicked(PartyRole player, CrystallizeDebuffChoice choice)
     {
         var shown = Play(1, o => o.PlayerDebuffs.Mine = choice, player);
@@ -94,12 +94,12 @@ public class FruP4CrystallizeTimeSettingsTests
         var problems = Problems(o =>
         {
             foreach (var role in new[] { MainTank, OffTank, MeleeDpsA }) o.PlayerDebuffs[role] = RedAero;
-            foreach (var role in new[] { RegenHealer, ShieldHealer }) o.PlayerDebuffs[role] = BlueDarkness;
+            foreach (var role in new[] { RegenHealer, ShieldHealer }) o.PlayerDebuffs[role] = BlueEruption;
         });
         Assert.That(problems, Is.EqualTo(new[]
         {
             "MT, OT, M1 all want Red + Aero, but only 2 players get it.",
-            "H1, H2 all want Blue + Darkness, but only one player gets it.",
+            "H1, H2 all want Blue + Eruption, but only one player gets it.",
         }));
     }
 

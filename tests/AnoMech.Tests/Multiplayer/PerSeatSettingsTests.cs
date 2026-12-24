@@ -28,8 +28,8 @@ public class PerSeatSettingsTests
             (StatusId.DarkFireWaiting, FruP3UltimateRelativityState.FireAt(2) - 13), (StatusId.ShadoweyeWaiting, null));
         yield return Case<FruP3ApocalypseScenario, FruP3ApocalypseStateOverrides>("Apocalypse", "long Dark Water", 13.5,
             (o, solo) => Pick(o.DarkWater, ApocalypseWater.Long, solo), (StatusId.DarkWaterWaiting, FruP3ApocalypseState.WaterAt(3) - 13.5f));
-        yield return Case<FruP4CrystallizeTimeScenario, FruP4CrystallizeTimeStateOverrides>("Crystallize Time", "Blue + Darkness", 13,
-            (o, solo) => Pick(o.PlayerDebuffs, CrystallizeDebuffChoice.BlueDarkness, solo), (StatusId.Wyrmfang, null), (StatusId.UnholyDarknessWaiting, null));
+        yield return Case<FruP4CrystallizeTimeScenario, FruP4CrystallizeTimeStateOverrides>("Crystallize Time", "Blue + Eruption", 13,
+            (o, solo) => Pick(o.PlayerDebuffs, CrystallizeDebuffChoice.BlueEruption, solo), (StatusId.Wyrmfang, null), (StatusId.DarkEruptionWaiting, null));
         yield return Case<FruP4CrystallizeTimeScenario, FruP4CrystallizeTimeStateOverrides>("Crystallize Time", "Red + Ice", 13,
             (o, solo) => Pick(o.PlayerDebuffs, CrystallizeDebuffChoice.RedIce, solo), (StatusId.Wyrmclaw, null), (StatusId.DarkBlizzardWaiting, null));
         yield return Case<FruP4DarklitDragonsongScenario, FruP4DarklitDragonsongStateOverrides>("Darklit Dragonsong", "chained with Dark Water", 22.5, (o, solo) =>
