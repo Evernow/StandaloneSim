@@ -20,6 +20,7 @@ public sealed class AssFinalBrandScenario : IScenario<AssFinalBrandRolls>, IMult
 {
     public string Name => "Final Brand";
     public IPhase Phase => AssZone.Zeless;
+    public FightMoment? Moment { get; } = new(AssZone.Opening, 0, 248.7f, 248, new(ActionId.InfernBrand, 5));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new AssFinalBrandAi()];

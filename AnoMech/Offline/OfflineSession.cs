@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using AnoMech.Core;
+using AnoMech.PlayerPlugins;
 using AnoMech.Core.Native.Implementations;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Plugin;
@@ -92,7 +93,8 @@ internal sealed unsafe class OfflineSession : IDisposable
     private bool switching;
 
     // The offline app never shows the title screen: its buttons lead nowhere without a login.
-    public bool CoversTitle => OfflineApp.Active && (Phase != OfflinePhase.InWorld || ArrivalFadeUp());
+    // Its cover stays up in the inn while the player's plugins load, which makes the game stutter.
+    public bool CoversTitle => OfflineApp.Active && (Phase != OfflinePhase.InWorld || ArrivalFadeUp() || PlayerPlugins is { HoldsScreen: true });
 
     // The walk in ends under the game's own fade, which lifts a few seconds after the inn is up.
     private bool ArrivalFadeUp()
@@ -109,7 +111,7 @@ internal sealed unsafe class OfflineSession : IDisposable
     {
         OfflinePhase.Failed => LoadingStep.Done,
         OfflinePhase.Starting => LoadingStep.EnteringInn,
-        OfflinePhase.InWorld => CoversTitle ? LoadingStep.Arriving : LoadingStep.Done,
+        OfflinePhase.InWorld => ArrivalFadeUp() ? LoadingStep.Arriving : CoversTitle ? LoadingStep.LoadingPlugins : LoadingStep.Done,
         // Loaded with the game's first frames, AnoMech is ready long before the game first draws.
         _ => OffersMenu ? LoadingStep.Done : GameDraws ? LoadingStep.LoadingAnoMech : LoadingStep.LoadingGraphics,
     };
@@ -123,11 +125,27 @@ internal sealed unsafe class OfflineSession : IDisposable
     // The offline app's character menu, opened over the inn.
     public bool ChoosingCharacter { get; set; }
 
+    // Only in the app: in the normal game the player's plugins are already there.
+    public PlayerPluginLoader? PlayerPlugins { get; }
+    private readonly SharedPluginFolder? sharedPluginFolder;
+
     public OfflineSession(Action openMainWindow)
     {
         this.openMainWindow = openMainWindow;
         Store = new OfflineStore(Plugin.PluginInterface.ConfigDirectory.FullName);
         Panel = new OfflinePanel(this);
+        if (OfflineApp.Active)
+        {
+            var settings = Plugin.PluginInterface.ConfigDirectory;
+            var shared = sharedPluginFolder = new SharedPluginFolder(settings.Parent!.FullName);
+            PlayerPlugins = new PlayerPluginLoader(settings.FullName, OfflinePlugins.IsLoaded, TurnOn, text => Plugin.ChatGui.Print($"[AnoMech] {text}"));
+
+            void TurnOn(string internalName)
+            {
+                shared.Prepare(internalName);
+                OfflinePlugins.TurnOn(internalName);
+            }
+        }
         Current = this;
         closedLastTime = Store.TakeCloseRecord();
         if (closedLastTime != null) DiagnosticLog.Info($"[Offline] {closedLastTime}");
@@ -143,6 +161,8 @@ internal sealed unsafe class OfflineSession : IDisposable
     {
         Plugin.ClientState.Logout -= OnLogout;
         Plugin.PluginInterface.ActivePluginsChanged -= OnPluginsChanged;
+        PlayerPlugins?.Closing();
+        sharedPluginFolder?.Dispose();
         innActions.Dispose();
         serverBar.Dispose();
         bootstrap?.Dispose();
@@ -359,8 +379,10 @@ internal sealed unsafe class OfflineSession : IDisposable
         }
         if (exitAfterReturn && Phase == OfflinePhase.Idle) ExitFromTitle();
         if (OfflineApp.Active && !OfflineProcessState.AutoEntered) OfflineLogoSkip.Tick();
-        OfflineApp.ReachLoading(LoadingNow());
-        if (OfflineFrameCap.Lifted && Phase != OfflinePhase.Starting && !CoversTitle) OfflineFrameCap.Restore();
+        PlayerPlugins?.Tick(Phase == OfflinePhase.InWorld, screenUp: CoversTitle);
+        var step = LoadingNow();
+        OfflineApp.ReachLoading(step, step == LoadingStep.LoadingPlugins ? PlayerPlugins?.Loading ?? "" : "");
+        if (OfflineFrameCap.Lifted && Phase != OfflinePhase.Starting && (!CoversTitle || step == LoadingStep.LoadingPlugins)) OfflineFrameCap.Restore();
         if (OfflineApp.Active && Phase == OfflinePhase.Idle && !OfflineProcessState.AutoEntered) TickAutoEnter();
         if (Phase == OfflinePhase.InWorld) bootstrap?.Menus.Apply();
         // From the zone-in until the logout, as a zone connection would.
@@ -627,6 +649,7 @@ internal sealed unsafe class OfflineSession : IDisposable
         try
         {
             DiagnosticLog.Info($"[Offline] Closing the game: {why}");
+            Current?.PlayerPlugins?.Closing();
             DiagnosticLog.Shutdown();
         }
         catch

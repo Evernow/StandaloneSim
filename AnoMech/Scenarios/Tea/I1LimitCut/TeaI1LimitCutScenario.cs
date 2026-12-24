@@ -31,6 +31,7 @@ public sealed class TeaI1LimitCutScenario : IMultiplayerReplayable
 
     public string Name => "Limit Cut";
     public IPhase Phase => TeaZone.I1;
+    public FightMoment? Moment { get; } = new(TeaZone.Opening, 1, 0.1f, 140);
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaI1LimitCutAi(), new TeaI1LimitCutAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();

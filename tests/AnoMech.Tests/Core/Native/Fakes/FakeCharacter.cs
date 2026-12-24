@@ -38,6 +38,8 @@ internal sealed class FakeCharacter(uint entityId, string name)
     public float HitboxRadius { get; set; }
 
     public uint Health { get; set; }
+    // An enemy's, as its last status list gave it.
+    public uint ListedHealth { get; set; }
     public uint MaxHealth { get; set; }
     public uint Mana { get; set; }
     public uint MaxMana { get; set; }

@@ -314,7 +314,9 @@ public sealed class SimEnemy : SimNpc
 
     public void SetHpFraction(float fraction)
     {
-        if (Proxy is { Exists: true } chara) SendHealth((uint)(chara.MaxHealth * Math.Clamp(fraction, 0f, 1f)));
+        if (Proxy is not { Exists: true } chara) return;
+        // 0 reads as dead.
+        SendHealth(Math.Max(fraction > 0f ? 1u : 0u, (uint)(chara.MaxHealth * Math.Clamp(fraction, 0f, 1f))));
     }
 
     // AnimLock (8) is the mode the client holds an actor in while an action animation plays.

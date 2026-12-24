@@ -23,6 +23,7 @@ public sealed class UmadP5ExaflaresScenario : IMultiplayerReplayable
 {
     public string Name => "Exaflares";
     public IPhase Phase => UmadZone.P5;
+    public FightMoment? Moment { get; } = new(UmadZone.Opening, 4, 127.5f, 985, new(ActionId.ChaosEnd1, 3));
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
 

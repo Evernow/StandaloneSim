@@ -31,7 +31,14 @@ public sealed class InstanceSession
     // False once the native zone went away without a Leave.
     public bool IsLoaded => Natives.Zone.IsActive;
 
+    // The zone takes packets; the client may still be loading it.
     public bool IsReady => Natives.Zone.IsReady(mapEffects: Zone.DutyInitData.MapEffectSnapshot.Count > 0);
+
+    public bool HasLoaded => IsReady && Natives.Zone.HasLoaded;
+
+    // Since the zone-in, and since the client finished loading the zone.
+    public float SecondsIn { get; private set; }
+    public float SecondsLoaded { get; private set; }
 
     private InstanceSession(SimWorld world, IZone zone, Vector3 playerSpawnLocal, SessionMode mode)
     {
@@ -140,6 +147,12 @@ public sealed class InstanceSession
 
     public void Tick(float deltaSeconds)
     {
+        SecondsIn += deltaSeconds;
+        if (HasLoaded)
+        {
+            if (SecondsLoaded == 0f) Plugin.Log.Information($"Game: {Zone.Name} finished loading after {SecondsIn:F1}s.");
+            SecondsLoaded += deltaSeconds;
+        }
         if (fallCloseIn >= 0f && (fallCloseIn -= deltaSeconds) < 0f) CloseFall();
         if (entranceBarrierOpenIn < 0 || (entranceBarrierOpenIn -= deltaSeconds) >= 0) return;
         if (entranceBarrierOpenState is { } state) entranceBarrier?.ActorControl(DirectorEObjModCategory, state);

@@ -43,6 +43,7 @@ public class UcobConstants
     public class BNpcBaseId
     {
         public const uint BahamutPrime = 0x1FE8;
+        public const uint NaelDeusDarnus = 0x1FE1;
         // The fight's generic invisible caster (x42 in the instance): AOE source for
         // everything the boss doesn't cast from its own body.
     }
@@ -50,11 +51,13 @@ public class UcobConstants
     public class BNpcNameId
     {
         public const uint BahamutPrime = 3210;
+        public const uint NaelDeusDarnus = 2612;
     }
 
     public class BNpcLayoutId
     {
         public const uint BahamutPrime = 0x6BDC32;
+        public const uint NaelDeusDarnus = 0x6BDC30;
     }
 
     public class StatusId

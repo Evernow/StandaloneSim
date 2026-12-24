@@ -11,6 +11,7 @@ namespace AnoMech.Scenarios.Uwu;
 public sealed class UwuZone : IZone
 {
     public static readonly UwuZone Instance = new();
+    public static readonly FightOpening Opening = new(UwuConstants.BNpcBaseId.Garuda, FirstBossStays: true);
     // Titan uses his trial arena's weather; Ultimania is Ultima's.
     private const byte EruptionsWeather = 29;
     public static readonly Phase Titan = new(Instance, "P3", EruptionsWeather, 546, init: SpawnTitanArenas);
@@ -27,6 +28,9 @@ public sealed class UwuZone : IZone
         [new WaymarkLayout("Standard", UwuConstants.StandardWaymarks), new WaymarkLayout("Naur", UwuConstants.NaurWaymarks), UwuConstants.LpduWaymarks];
 
     public DutyInitData DutyInitData => UwuReplayData.DutyInitData;
+
+    public IReadOnlyList<EnemySpawnConfig> StandingActors { get; } =
+        [new(UwuConstants.BNpcBaseId.Garuda, UwuConstants.BNpcNameId.Garuda, 70, LayoutId: UwuConstants.BNpcLayoutId.Garuda, Placement: new(new Vector3(0f, 0f, -10f), 0f))];
 
     public void Run(SimWorld world)
     {

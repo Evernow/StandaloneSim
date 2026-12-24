@@ -142,7 +142,7 @@ public class FruP2DiamondDustScenarioTests
     [Test]
     public void BothHolyStacksOnOneGroupKillIt()
         => DiamondDust(ShieldHealer)
-            .TeleportAt(31.5f, to: new(4.6f, -17.5f))
+            .TeleportAt(31.5f, to: new(0f, -17.5f))
             .ShouldKill(ActionId.SinboundHoly, MainTank, RegenHealer, ShieldHealer, MeleeDpsA, PhysRangedDps);
 
     [Test]

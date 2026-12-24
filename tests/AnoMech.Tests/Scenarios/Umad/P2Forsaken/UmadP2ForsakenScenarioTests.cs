@@ -55,6 +55,41 @@ public class UmadP2ForsakenScenarioTests
                 tweak?.Invoke(o);
             });
 
+    // Splatoon's Forsaken scripts read these, not the markers. In real pulls a player holds exactly the
+    // marker's own from the moment it shows, and none once Spells' Trouble has run out.
+    private static readonly Dictionary<string, string> HiddenStatusOfMarker = new() { ["0x2CB"] = "5084", ["0x2CC"] = "5085", ["0x2CD"] = "5086" };
+
+    [Test]
+    public void EveryMarkerComesWithItsHiddenStatus([Values(1, 2, 3)] int seed)
+    {
+        FakeGame? game = null;
+        var run = ScenarioRun.Execute(typeof(UmadP2ForsakenScenario), 0, seed, new ScenarioRunOptions { Finished = f => game = f });
+        Assert.That(run.Failure, Is.Null);
+        var expected = new Dictionary<string, string>();
+        var held = new Dictionary<string, HashSet<string>>();
+        var shown = new HashSet<string>();
+        Assert.Multiple(() =>
+        {
+            foreach (var frame in game!.Timeline.Rows.GroupBy(r => r["t"]))
+            {
+                foreach (var row in frame)
+                {
+                    var (kind, actor, id) = (row["kind"], row["actor"], row["id"]);
+                    if (kind is "ac" or "ac_self" && id == "0x22" && HiddenStatusOfMarker.TryGetValue(row["p"].Split(' ', ',')[0], out var status)) shown.Add(expected[actor] = status);
+                    else if (kind == "status_lose" && id == "5083") expected.Remove(actor);
+                    if (!HiddenStatusOfMarker.ContainsValue(id)) continue;
+                    if (!held.TryGetValue(actor, out var statuses)) statuses = held[actor] = [];
+                    if (kind == "status_gain") statuses.Add(id);
+                    else if (kind == "status_lose") statuses.Remove(id);
+                }
+                foreach (var actor in expected.Keys.Union(held.Keys))
+                    Assert.That(held.GetValueOrDefault(actor, []), Is.EquivalentTo(expected.TryGetValue(actor, out var one) ? [one] : Array.Empty<string>()), $"{frame.Key} s, {actor}");
+            }
+            Assert.That(shown, Has.Count.EqualTo(3), "all three markers");
+            Assert.That(held, Has.Count.EqualTo(8), "all eight players");
+        });
+    }
+
     // A soaker steps out to Kefka just before its tower resolves, after any All Things Ending
     // snapshot just ahead of it, which would catch anyone standing on Kefka.
     [TestCase(22.66f, MainTank)]

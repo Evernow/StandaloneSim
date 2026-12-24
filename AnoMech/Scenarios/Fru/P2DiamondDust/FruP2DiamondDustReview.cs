@@ -22,17 +22,18 @@ public interface IDiamondDustStrat
     int KnockbackOctant(PartyRole role);
     // Which group is thrown to which of the first ice circles.
     string WhichIcicle { get; }
-    // What the mirror's place changes, if the strat looks at it.
-    string? MirrorNote { get; }
-    // The way round the edge its group walks, and why.
+    // The way round the edge its group walks.
     bool WalksClockwise(PartyRole role);
+    // The mirror is in line with the first ice circles, so everyone goes clockwise in one go. Otherwise WhyThatWay.
+    bool WalksWithoutStopping { get; }
     string WhyThatWay { get; }
 }
 
 public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRolls> rolls, IDiamondDustStrat strat) : FruReview(pull)
 {
     private const float KickAt = 20.7f, ConesAt = 21.7f, StonesAt = 23.3f, StrikeAt = 27.6f, StarsAt = 30.1f, GazeAt = 40.05f, FirstTwinAt = 46.2f, SecondTwinAt = 48.67f;
-    private const float FirstSlideAt = 44.2f, SecondSlideAt = 46.6f;
+    // Just before anyone slides for it.
+    private const float BeforeFirstSlide = 43.7f, BeforeSecondSlide = 46.25f;
     private const float KickOut = 16f, KickIn = 4f, IcicleReach = 10f, StarReach = 5f, MirrorShowsAt = 25.15f;
     private static readonly float[] IciclesAt = [23.38f, 27.43f, 31.43f];
 
@@ -73,7 +74,7 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
         Fact("Frigid Stone markers", rolls.FrigidStones == RoleGroup.Supports ? "tanks and healers" : "DPS");
         Fact("Your direction", Direction);
         Fact("Your stack", r => $"with {You(HolyGroup(r))}");
-        Fact("Mirror copy", $"{Toward(Mirror)}{(strat.MirrorNote is { } note ? $", {note}" : "")}");
+        Fact("Mirror copy", $"{Toward(Mirror)}{(strat.WalksWithoutStopping ? ", in line with the first ice circles, so everyone walks clockwise without stopping" : "")}");
         Fact("Boss at the edge", TrueDir(Gaze));
         Fact("Twin", $"{TwinName}, so {SideOfTheMirror(BehindFirst(Stillness, first: true))} first");
 
@@ -86,7 +87,7 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
         for (var wave = 0; wave < HolyWaves; wave++)
         {
             var w = wave;
-            Step($"Holy {w + 1}", HolyAt(w), "A stack for four on each healer. It leaves a puddle, so walk on along the wall after every hit.", r => HolyResult(r, w));
+            Step($"Holy {w + 1}", HolyAt(w), $"A stack for four on each healer. It leaves a puddle, so {(strat.WalksWithoutStopping ? "keep walking along the wall the whole time" : "walk on along the wall after every hit")}.", r => HolyResult(r, w));
         }
         Step("Gaze", GazeAt, "Look away from the boss at the edge. The floor freezes right after.", r => Pull.HitsOf(ActionId.ShiningArmor).Any(h => h.Killed.Contains(r)) ? $"{You(r)} {Was(r)} facing her." : $"{You(r)} {Was(r)} looking away.");
         Step("First Twin", FirstTwinAt, $"{TwinName}: be {SideOfTheMirror(BehindFirst(Stillness, first: true))}.", r => $"{You(r)} {Was(r)} {SideOfTheMirror(BehindMirror(At(r, FirstTwinAt)))}.");
@@ -174,15 +175,15 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
 
     protected override Finding? Explain(Failure f)
     {
-        if (f.StatusId == StatusId.Bleeding) return Bled(f, Puddles, "Sinbound Holy", PuddleFix, StackMove);
+        if (f.StatusId == StatusId.Bleeding) return Bled(f, Puddles, "Sinbound Holy", PuddleFix, StackMove) ?? LedIntoAPuddle(f);
         if (f.Is(0)) return ThrownIntoTheWall(f) ?? Wall(f);
         if (f.Hits.Count == 0) return null;
         if (f.Is(ActionId.AxeKick, ActionId.ScytheKick)) return Kicked(f);
         if (f.Is(ActionId.IcicleImpact)) return UnderAnIcicle(f);
         if (f.Is(ActionId.HouseOfLightDiamondDust)) return TwoCones(f);
-        if (f.Is(ActionId.FrigidStone)) return OnTopOfAStone(f) ?? ConeBeforeTheStone(f);
+        if (f.Is(ActionId.FrigidStone)) return OnTopOfAStone(f) ?? ConeBeforeTheStone(f) ?? WentToTheirSide(f, Everyone.Where(o => Marked(o) && f.Victims.Any(v => Apart(o, v, f.HitTime) <= f.Hit.Radius)), "Frigid Stone", StoneMove);
         if (f.Is(ActionId.FrigidNeedleCircle, ActionId.FrigidNeedleCross)) return ThrownTheWrongWay(f) ?? OutsideTheGap(f) ?? StarOnTheWrongSpot(f);
-        if (f.Is(ActionId.SinboundHoly)) return SharedHit(f, 4, $"the {Nth(WaveAt(f.HitTime))} Sinbound Holy", r => StackMove(r, f.HitTime));
+        if (f.Is(ActionId.SinboundHoly)) return LeftTheirGroup(f) ?? SharedHit(f, 4, $"the {Nth(WaveAt(f.HitTime))} Sinbound Holy", r => StackMove(r, f.HitTime));
         if (f.Is(ActionId.ShiningArmor)) return LookedAtTheGaze(f);
         if (f.Is(rolls.Twin.First.ActionId)) return OnTheWrongSideOfTheMirror(f, first: true);
         return f.Is(rolls.Twin.Second.ActionId) ? OnTheWrongSideOfTheMirror(f, first: false) : null;
@@ -228,15 +229,19 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
         var place = Ground(SpotOf(role, HolyAt(wave)));
         return Do(role, HolyAt(wave), wave == 0
                 ? $"When the ice stars have burst, stack with {You(HolyGroup(role))} where the knockback put you, {place}. Don't start walking before the first Sinbound Holy hits you."
+                : strat.WalksWithoutStopping
+                ? $"Your stack is with {You(HolyGroup(role))}. The moment the first Sinbound Holy hits you, start walking clockwise along the wall together. Don't stop for the other three, they hit you on the way. The {Nth(wave)} one was {place}."
                 : $"Your stack is with {You(HolyGroup(role))}. Each time a Sinbound Holy hits you, walk on {Way(role)} along the wall together, about half the way to the next waymark, and stop for the next one. The {Nth(wave)} one was {place}.",
             wave == 0 ? strat.WhichIcicle : WhyWay);
     }
 
     private string Way(PartyRole role) => strat.WalksClockwise(role) ? "clockwise" : "counterclockwise";
-    private string WhyWay => $"The mirror copy was {TrueDir(Mirror)}. {strat.WhyThatWay}";
+    private string WhyWay => $"The mirror copy was {TrueDir(Mirror)}. {(strat.WalksWithoutStopping ? "That's in line with where the first two ice circles landed, so everyone goes clockwise and nobody stops." : strat.WhyThatWay)}";
 
     private Fix PuddleFix(PartyRole role, float time)
-        => time < IceStart
+        => time < IceStart && strat.WalksWithoutStopping
+            ? Do(role, time, $"Every Sinbound Holy leaves a puddle where your group was, and this time you have a long way to go. The moment the first one hits you, start walking clockwise along the wall with {You(HolyGroup(role))}. Don't stop at any of the four hits, and never turn back. You end a little past the third waymark from where the knockback put you.", WhyWay)
+            : time < IceStart
             ? Do(role, time, $"Every Sinbound Holy leaves a puddle where your group stood. So each time one hits you, walk on {Way(role)} along the wall with {You(HolyGroup(role))}, about half the way to the next waymark, and never turn back. After the fourth one, keep going the same way until you're clear of its puddle too.", WhyWay)
             : Do(role, time, $"The puddles are still there when the floor freezes, and a slide goes straight ahead almost all the way across. Before each slide, look at where it ends, and aim past the puddles. This time {Ground(SpotOf(role, time))} was clear.", "The puddles disappear one at a time, in the order they were dropped, so the last ones are the ones to look out for.");
 
@@ -245,10 +250,10 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
     private Fix TwinMove(PartyRole role, bool first)
     {
         var behind = BehindFirst(Stillness, first);
-        var nextToIt = first && Vector2.Distance(SpotOf(role, IceStart), SpotOf(role, FirstSlideAt - 0.2f)) > 10f;
+        var nextToIt = first && Vector2.Distance(SpotOf(role, IceStart), SpotOf(role, BeforeFirstSlide)) > 10f;
         return Do(role, first ? FirstTwinAt : SecondTwinAt, first
                 ? (nextToIt ? "Your group's walk ended next to the mirror copy, so slide across the arena once, right after the floor freezes. " : "")
-                    + (BehindMirror(SpotOf(role, FirstSlideAt - 0.2f)) == behind
+                    + (BehindMirror(SpotOf(role, BeforeFirstSlide)) == behind
                         ? $"{(nextToIt ? "Then watch" : "Watch")} the mirror copy's cast bar. It said {TwinName}, so you stay {AroundTheMirror(behind)}. When that cast bar finishes, slide to its other side."
                         : $"{(nextToIt ? "Then watch" : "Watch")} the mirror copy's cast bar. It said {TwinName}, so as soon as you've read it, slide {AroundTheMirror(behind)}. When that cast bar finishes, slide back to the other side.")
                 : $"{TwinName} hits twice. The moment its cast bar finishes and the first cleave hits, slide {AroundTheMirror(behind)}. Everyone goes at the same time.",
@@ -278,7 +283,7 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
         IReadOnlyList<PartyRole> Baits(Func<PartyRole, Vector2> p) => living.OrderBy(r => p(r).Length()).Take(4).ToList();
         IReadOnlyList<PartyRole> On(PartyRole victim, Func<PartyRole, Vector2> p) => Baits(p).Where(b => f.Hit.CoversFrom(p(b), p(victim))).ToList();
         var by = WhoseFault(f.HitTime, living, p => f.Victims.Any(v => On(v, p).Count > 1));
-        if (by.Count == 0) return null;
+        if (by.Count == 0) return WentToTheirSide(f, f.Victims.SelectMany(v => On(v, r => At(r, f.HitTime))), "House of Light", ConeMove);
         var who = by[0];
         var tookACone = Baits(r => At(r, f.HitTime));
         var instead = tookACone.Where(r => Marked(r) && !by.Contains(r)).ToList();
@@ -288,6 +293,16 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
                 : !by.Any(Marked) && !by.Any(tookACone.Contains) && instead.Count > 0 ? $"{You(by)} {(OnTheWay(who, f.HitTime) ? $"{Was(by)} still running in" : $"{Was(by)} too far out")} for House of Light, so {You(instead)} took {Their(by)} cone."
                 : others.Count > 0 ? $"{You(by)} {Was(by)} in line with {You(others)} for House of Light." : $"{You(by)} {Was(by)} in line with each other for House of Light.",
             $"Two cones hit {You(f.Victims)}, and the second one kills.", by.Select(ConeMove));
+    }
+
+    // A bot moves over for whoever comes to its side, so sending them back at the last moment wouldn't undo it.
+    private Finding? WentToTheirSide(Failure f, IEnumerable<PartyRole> owners, string what, Func<PartyRole, Fix> fix)
+    {
+        var involved = owners.Concat(f.Victims).Distinct().ToList();
+        if (involved.Count < 2 || involved.MaxBy(r => FarthestOff(r, f.HitTime)) is var who && FarthestOff(who, f.HitTime) <= OnSpot) return null;
+        var other = involved.Where(r => r != who).MinBy(r => Apart(who, r, f.HitTime));
+        return Blame(f.HitTime, [who], $"{You(who)} went over to {Your(other)} side before {what}, so {They(other)} had to move.",
+            $"{You(f.Victims)} {Was(f.Victims)} still in two at once, and the second one kills.", fix(who));
     }
 
     private Finding? OnTopOfAStone(Failure f)
@@ -325,7 +340,11 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
     {
         var owner = Everyone.Where(Marked).MinBy(r => Vector2.Distance(At(r, StonesAt), f.Hit.Centre));
         var by = WhoseFault(StonesAt, [owner], p => f.Victims.Any(v => f.Hit.CoversFrom(p(owner), At(v, f.HitTime))));
-        return by.Count == 0 ? null : Blame(StonesAt, by, $"{You(by)} dropped {Their(by)} Frigid Stone in the wrong place, {Ground(At(owner, StonesAt))}.", $"The ice star it left burst over the gap {You(f.Victims)} had to stand in.", by.Select(StoneMove));
+        if (by.Count > 0) return Blame(StonesAt, by, $"{You(by)} dropped {Their(by)} Frigid Stone in the wrong place, {Ground(At(owner, StonesAt))}.", $"The ice star it left burst over the gap {You(f.Victims)} had to stand in.", by.Select(StoneMove));
+        // Another star hit them, where they went because this one had closed their gap.
+        var who = Everyone.Where(Marked).MaxBy(r => Off(r, StonesAt));
+        return Off(who, StonesAt) <= OnSpot ? null : Blame(StonesAt, [who], $"{You(who)} dropped {Their(who)} Frigid Stone in the wrong place, {Ground(At(who, StonesAt))}.",
+            $"With an ice star there, the lines left no gap where {You(f.Victims)} landed.", StoneMove(who));
     }
 
     private Finding? ThrownIntoTheWall(Failure f)
@@ -336,6 +355,35 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
             thrown.By.Select(KnockbackMove));
     }
 
+    // A group walks with its healer wherever that is, so when the healer goes wrong, nobody else is ever off their own place.
+    private const float Astray = 2f, NotLongBefore = 4f;
+
+    private float FarthestOff(PartyRole role, float time) => Enumerable.Range(0, 14).Max(i => Off(role, time - NotLongBefore * i / 13f));
+    private bool WentAstray(PartyRole healer, float time) => FarthestOff(healer, time) > Astray;
+
+    private Finding? LeftTheirGroup(Failure f)
+    {
+        if (f.Hit.Aimed is not { } healer || f.Hit.Hits.Count >= 4 || DeadBy(f.HitTime).Count > 0 || !WentAstray(healer, f.HitTime)) return null;
+        var missing = HolyGroup(healer).Where(r => !f.Hit.Hits.Contains(r)).ToList();
+        if (missing.Count == 0 || missing.Any(r => Off(r, f.HitTime) > OnSpot)) return null;
+        return Blame(f.HitTime, [healer], $"{You(healer)} had the {Nth(WaveAt(f.HitTime))} Sinbound Holy and {Verb(healer, "weren't", "wasn't")} with {Their(healer)} group.",
+            $"It needs 4 people and got {f.Hit.Hits.Count}.", StackMove(healer, f.HitTime));
+    }
+
+    private Finding? LedIntoAPuddle(Failure f)
+    {
+        var who = f.Victim;
+        if (Pull.Statuses.LastOrDefault(s => s.Role == who && s.StatusId == StatusId.Bleeding && s.Stacks > 0 && s.Time <= f.Time) is not { Time: var stepped }) return null;
+        if (Puddles.FirstOrDefault(p => p.Covers(At(who, stepped), stepped)) is not { } puddle) return null;
+        const string kills = "Standing in one makes you bleed, and that kills about a second later.";
+        if (Off(puddle.By, puddle.DroppedAt) > OnSpot)
+            return Blame(puddle.DroppedAt, [puddle.By], $"{You(puddle.By)} dropped {Their(puddle.By)} {Nth(puddle.Drop)} Sinbound Holy puddle {(puddle.By == who ? $"in {Their(who)} own way" : $"where {You(who)} had to go")}.",
+                kills, StackMove(puddle.By, puddle.DroppedAt));
+        var healer = HolyGroup(who).Append(who).First(r => r is PartyRole.RegenHealer or PartyRole.ShieldHealer);
+        return !WentAstray(healer, stepped) ? null
+            : Blame(stepped, [healer], $"{You(healer)} {Verb(healer, "weren't", "wasn't")} with {Their(healer)} group between the Sinbound Holies, and that kept {You(who)} in {Your(puddle.By)} {Nth(puddle.Drop)} puddle.", kills, StackMove(healer, stepped));
+    }
+
     private Finding LookedAtTheGaze(Failure f)
         => Blame(f.HitTime, f.Victims, $"{You(f.Victims)} {Was(f.Victims)} facing the boss when Shining Armor went off.", "It kills anyone who's looking at her.",
             f.Victims.Select(r => Do(r, f.HitTime, $"When the fourth Sinbound Holy hits, finish your walk along the wall with your group, then stop and turn your back to the boss at the edge. She was {TrueDir(Gaze)}. Don't move again after that, because the floor freezes right after Shining Armor.",
@@ -344,10 +392,10 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
     private Finding? OnTheWrongSideOfTheMirror(Failure f, bool first)
     {
         var by = WhoseFault(f.HitTime, f.Victims, p => f.Victims.Any(v => f.Hit.Covers(p(v))));
-        var slideAt = first ? FirstSlideAt : SecondSlideAt;
+        var slideAt = first ? BeforeFirstSlide : BeforeSecondSlide;
         if (by.Count == 0) return PuddleInTheWay(f, first, slideAt);
         var who = by[0];
-        var moved = Vector2.Distance(At(who, slideAt - 0.1f), At(who, f.HitTime));
+        var moved = Vector2.Distance(At(who, slideAt), At(who, f.HitTime));
         var moving = Vector2.Distance(At(who, f.HitTime - 0.15f), At(who, f.HitTime)) > 0.8f;
         var cleave = $"{TwinName}'s {(first ? "first" : "second")} cleave";
         return Blame(f.HitTime, by,
@@ -363,13 +411,22 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
         var end = Vector2.Normalize(Mirror) * (behind ? 15f : -17f);
         bool Blocks(Vector2 puddle) => f.Victims.Any(v => FromTheLine(puddle, At(v, slideAt), end) < HolyPuddle.Radius + 0.35f);
         var inTheWay = Puddles.Where(p => p.Fades > slideAt && Blocks(p.At) && !Blocks(SpotOf(p.By, p.DroppedAt))).ToList();
-        if (inTheWay.Count == 0) return null;
+        if (inTheWay.Count == 0) return NoWayLeft(f, first, slideAt, behind);
         var puddle = inTheWay[^1];
         var all = f.Victims.Count == Living(f.HitTime).Count;
         var others = f.Victims.Where(v => v != puddle.By).ToList();
         return Blame(puddle.DroppedAt, [puddle.By],
             $"{You(puddle.By)} dropped {Their(puddle.By)} {Nth(puddle.Drop)} Sinbound Holy puddle {(all ? "where everyone had to slide" : others.Count > 0 ? $"where {You(others)} had to slide" : $"in {Their(puddle.By)} own way")}.",
             $"You can't slide through a puddle, so {(all ? "nobody could" : $"{You(f.Victims)} couldn't")} get {SideOfTheMirror(behind)} for {TwinName}'s {(first ? "first" : "second")} cleave.",
+            StackMove(puddle.By, puddle.DroppedAt));
+    }
+
+    // No single one lay across it, but one somewhere else would have left them a way.
+    private Finding? NoWayLeft(Failure f, bool first, float slideAt, bool behind)
+    {
+        if (Puddles.Where(p => p.Fades > slideAt && Off(p.By, p.DroppedAt) > OnSpot).MaxBy(p => Off(p.By, p.DroppedAt)) is not { } puddle) return null;
+        return Blame(puddle.DroppedAt, [puddle.By], $"{You(puddle.By)} dropped {Their(puddle.By)} {Nth(puddle.Drop)} Sinbound Holy puddle in the wrong place, {Ground(puddle.At)}.",
+            $"You can't slide through a puddle, and that left {You(f.Victims)} no way {SideOfTheMirror(behind)} for {TwinName}'s {(first ? "first" : "second")} cleave.",
             StackMove(puddle.By, puddle.DroppedAt));
     }
 

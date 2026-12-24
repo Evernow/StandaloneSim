@@ -10,6 +10,8 @@ internal static class OnScreen
 {
     public static void Keep(float dockedLeft = 0f, float dockedRight = 0f, float height = 0f)
     {
+        // The player lets windows out onto their other monitors; ImGui keeps those on one of them.
+        if (ImGui.GetIO().ConfigFlags.HasFlag(ImGuiConfigFlags.ViewportsEnable)) return;
         var screen = ImGui.GetMainViewport();
         var position = ImGui.GetWindowPos();
         var size = ImGui.GetWindowSize();

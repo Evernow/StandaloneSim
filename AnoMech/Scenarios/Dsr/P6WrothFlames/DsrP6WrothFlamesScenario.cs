@@ -21,6 +21,7 @@ public sealed class DsrP6WrothFlamesScenario : IMultiplayerReplayable
 {
     public string Name => "Wroth Flames";
     public IPhase Phase => DsrZone.P6;
+    public FightMoment? Moment { get; } = new(DsrZone.Opening, 5, 77.9f, 757, new(ActionId.WrothFlames, 2));
     public bool SupportsMultiplayer => true;
     public float BgmSecondsAtStart => 61.05f;
 

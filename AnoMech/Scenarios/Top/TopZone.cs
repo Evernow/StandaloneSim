@@ -13,6 +13,7 @@ namespace AnoMech.Scenarios.Top;
 public sealed class TopZone : IZone
 {
     public static readonly TopZone Instance = new();
+    public static readonly FightOpening Opening = new(0x3D5C);
     public static readonly Phase P1 = new(Instance, "P1", 77, BgmId.TopP1);
     public static readonly Phase P2 = new(Instance, "P2", 78, BgmId.TopP2,
         arenaMapEffectOverrides: new Dictionary<byte, ushort> { [0x0A] = 1 });
@@ -39,6 +40,9 @@ public sealed class TopZone : IZone
         [new WaymarkLayout("Ring", Core.Game.WaymarkPresets.Ring(13.63f))];
 
     public DutyInitData DutyInitData => TopReplayData.DutyInitData;
+
+    public IReadOnlyList<EnemySpawnConfig> StandingActors { get; } =
+        [new(BNpcBaseId.OpticalUnit, BNpcNameId.OpticalUnit, Level, LayoutId: BNpcLayoutId.OpticalUnit, Placement: new(new Vector3(0.15f, 0f, -0.6f), 0f))];
 
     // TOP's NA strats call the caster R1 and the physical ranged R2; the EU and JP ones say the opposite.
     public IReadOnlyList<PartyRole> SeatOrder { get; } =

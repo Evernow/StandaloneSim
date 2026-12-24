@@ -19,6 +19,7 @@ public sealed class DsrP7ExaflaresEdgeScenario : IMultiplayerReplayable
 {
     public string Name => "Exaflare's Edge";
     public IPhase Phase => DsrZone.P7;
+    public FightMoment? Moment { get; } = new(DsrZone.Opening, 6, 54.4f, 935, new(ActionId.ExaflaresEdge, 2));
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
 

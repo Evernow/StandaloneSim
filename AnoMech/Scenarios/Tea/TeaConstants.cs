@@ -47,6 +47,8 @@ public static class TeaConstants
         public const uint PerfectAlexander = 11349;
         public const uint FateProjection = 11350;
         public const uint GelidGaol = 11393;
+        // Never shown in the arena.
+        public const uint AlexanderPrimeCutscene = 11422;
         public const uint Helper = 9020;
     }
 
@@ -115,6 +117,15 @@ public static class TeaConstants
 
     // The arena pieces' layouts, in retail's spawn order. UNVERIFIED: the first seven are the jails
     // NE, E, SE, S, SW, W, NW, the last the whole arena's.
+    public static class BNpcLayoutId
+    {
+        public const uint BruteJustice = 0x7C2580;
+        public const uint CruiseChaser = 0x7C2582;
+        public const uint AlexanderPrime = 0x7C2586;
+        public const uint PerfectAlexander = 0x7C2588;
+        public const uint AlexanderPrimeCutscene = 0x7C6B2C;
+    }
+
     public static class ArenaFeatureLayoutId
     {
         public const uint NorthEastJail = 0x7C86C6;

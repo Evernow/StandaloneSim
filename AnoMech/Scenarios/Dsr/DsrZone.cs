@@ -10,6 +10,7 @@ namespace AnoMech.Scenarios.Dsr;
 public sealed class DsrZone : IZone
 {
     public static readonly DsrZone Instance = new();
+    public static readonly FightOpening Opening = new(0x313C, SplatoonPhase: 2);
     // The weather picks the arena: every phase's floor is in the one layout, each in an OB set shown
     // only under its own weathers. 66 shows P3's square r1fz_e00 floor.
     public static readonly Phase P3 = new(Instance, "P3", 66, DsrConstants.BgmId.Freefall,

@@ -20,6 +20,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
 {
     public string Name => "Ultimate Relativity";
     public IPhase Phase => FruZone.P3;
+    public FightMoment? Moment { get; } = new(FruZone.Opening, 2, 35, 449, new(ActionId.UltimateRelativity, 1));
     public bool SupportsMultiplayer => true;
     // The Stun holds everyone.
     public bool MirrorsHostStatuses => true;

@@ -37,9 +37,16 @@ public class EveryWipeExplainedTests
     // Melee 1 catches a head 3.6 yalms out, and Melee 2 is just short of its puddle when the route goes on.
     [TestCase(typeof(FruP4CrystallizeTimeScenario), 0, 91008)]
     // A healer drops a Sinbound Holy puddle across the slide behind the mirror copy: everyone's, then only some people's.
-    [TestCase(typeof(FruP2DiamondDustScenario), 0, 121004)]
-    [TestCase(typeof(FruP2DiamondDustScenario), 0, 154008)]
-    public void NarrowMissesAreExplainedAndNamed(Type scenario, int strat, int seed) => Wander(scenario, strat, pulls: 1, firstSeed: seed);
+    [TestCase(typeof(FruP2DiamondDustScenario), 0, 400778)]
+    [TestCase(typeof(FruP2DiamondDustScenario), 1, 300689)]
+    // The bots go by where their healer is, so the healer is the only one off their place: their stack comes apart,
+    // one of them is caught in a puddle, or the puddles leave the other group no way to slide.
+    [TestCase(typeof(FruP2DiamondDustScenario), 0, 300004)]
+    [TestCase(typeof(FruP2DiamondDustScenario), 0, 3002842)]
+    [TestCase(typeof(FruP2DiamondDustScenario), 1, 2002050)]
+    [TestCase(typeof(FruP2DiamondDustScenario), 0, 500339)]
+    public void NarrowMissesAreExplainedAndNamed(Type scenario, int strat, int seed)
+        => Assert.That(Wander(scenario, strat, pulls: 1, firstSeed: seed), Is.EqualTo(1), "the strat changed, and this pull no longer goes wrong");
 
     // For whoever writes or changes a review. ANOMECH_WANDER_SEED starts it somewhere else.
     [Explicit, TestCaseSource(nameof(Many))]
@@ -82,7 +89,8 @@ public class EveryWipeExplainedTests
         Assert.That(wrong, Is.Empty, () => string.Join(Environment.NewLine, wrong));
     }
 
-    private static void Wander(Type scenario, int strat, int pulls, int firstSeed, bool godMode = false, bool atAHit = false)
+    // How many went wrong.
+    private static int Wander(Type scenario, int strat, int pulls, int firstSeed, bool godMode = false, bool atAHit = false)
     {
         Pull? pull = null;
         var length = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { WriteArtifactsOnFailure = false, Probe = p => pull ??= p.World.SimEvents.Recorder?.Pull }).Elapsed;
@@ -101,6 +109,7 @@ public class EveryWipeExplainedTests
         }
         TestContext.Out.WriteLine($"{wipes} of {pulls} went wrong");
         Assert.That(wrong, Is.Empty, () => string.Join(Environment.NewLine, wrong));
+        return wipes;
     }
 
     internal static (ScenarioRun Run, PartyRole Role, string How) PlayWrong(Type scenario, int strat, int seed, float length, Action<ScenarioProbe>? watch = null, bool godMode = false, IReadOnlyList<float>? hits = null)

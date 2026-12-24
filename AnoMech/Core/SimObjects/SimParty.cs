@@ -176,6 +176,10 @@ public sealed class SimParty : ISimObject
         foreach (var member in AllMembers()) member.StratPath = null;
     }
 
+    // Whether an order from the strat goes anywhere: to a bot driven here, or to where a review says
+    // a person should have been.
+    public bool StratMoves(SimCharacter member) => IsDrivenHere(member) || member.StratPath is not null;
+
     // Where the strat has a seat, for working out its next order: a person's own spot isn't on the
     // strat's way.
     public Vector3 StratPosition(SimCharacter member)
@@ -272,16 +276,29 @@ public sealed class SimParty : ISimObject
                 slots[i] = null;
             }
         }
+        if (framesToCombat > 0 && --framesToCombat == 0) SetInCombat(true);
         Pets.Tick(deltaSeconds);
         Natives.PartyHud.Refresh(this);
     }
 
     public bool InCombat { get; private set; }
 
+    // A restart ends one fight and starts the next in the same frame. Other plugins look once a frame,
+    // and start a fight over only after seeing the player out of combat.
+    private const int FramesOutOfCombat = 3;
+    private int framesToCombat;
+
     // The whole party, the local player included, is in combat for the whole run.
+    internal void EnterCombat()
+    {
+        InCombat = true;
+        framesToCombat = FramesOutOfCombat;
+    }
+
     internal void SetInCombat(bool inCombat)
     {
         InCombat = inCombat;
+        framesToCombat = 0;
         foreach (var member in AllMembers()) member.ActorControl.SetInCombat(inCombat);
     }
 

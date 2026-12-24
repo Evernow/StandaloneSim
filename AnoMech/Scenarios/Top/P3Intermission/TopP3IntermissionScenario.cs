@@ -22,6 +22,7 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
 {
     public string Name => "Intermission";
     public IPhase Phase => TopZone.P3Intermission;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 1, 88.9f, 216, new(ActionId.LaserShower, 0.5f));
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public float BgmSecondsAtStart => 142.91f;
@@ -57,6 +58,7 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
     private SimEnemy? finalOmega;
     private SimEventObject? voidzone;
     private readonly SimEnemy?[] arms = new SimEnemy?[6];
+    private const float DownedHp = 1e-6f;
     private SimCharacter? armsTarget;
     private readonly HashSet<SimCharacter> doomed = [];
     private readonly HashSet<SimCharacter> jumpVictims = [];
@@ -189,6 +191,9 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
     {
         centreOmega?.SetModelState(0x0B);
         northOmega?.SetModelState(0x0B);
+        // P2 ends on both at 1 HP.
+        centreOmega?.SetHpFraction(DownedHp);
+        northOmega?.SetHpFraction(DownedHp);
     }
 
     private void StopLaserShower()

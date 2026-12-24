@@ -22,6 +22,7 @@ public sealed class DsrP3NidhoggScenario : IMultiplayerReplayable
 {
     public string Name => "Nidhogg";
     public IPhase Phase => DsrZone.P3;
+    public FightMoment? Moment { get; } = new(DsrZone.Opening, 1, 4, 201, new(ActionId.DiveFromGrace, 18.5f));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats =>

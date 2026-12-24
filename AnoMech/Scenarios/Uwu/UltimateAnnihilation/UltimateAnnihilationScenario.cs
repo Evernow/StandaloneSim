@@ -19,6 +19,7 @@ public sealed class UltimateAnnihilationScenario : IMultiplayerReplayable
 {
     public string Name => "Ultimate Annihilation";
     public IPhase Phase => UwuZone.Ultima;
+    public FightMoment? Moment { get; } = new(UwuZone.Opening, 3, 191.2f, 800, new(ActionId.UltimateAnnihilation, 2.5f));
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats =>
     [

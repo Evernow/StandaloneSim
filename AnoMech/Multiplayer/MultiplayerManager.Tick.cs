@@ -126,7 +126,7 @@ public sealed partial class MultiplayerManager
     }
 
     // Zone loads take seconds on a slow client; past this the run is called off.
-    private const float EnterTimeoutSeconds = 30f;
+    private const float EnterTimeoutSeconds = 60f;
 
     // As Game.EnterAndStart waits after seating: the doppels stand on every client before the
     // run talks to them.

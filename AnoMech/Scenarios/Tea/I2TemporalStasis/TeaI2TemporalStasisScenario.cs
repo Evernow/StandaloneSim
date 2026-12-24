@@ -35,6 +35,7 @@ public sealed class TeaI2TemporalStasisScenario : IMultiplayerReplayable
 
     public string Name => "Temporal Stasis";
     public IPhase Phase => TeaZone.I2;
+    public FightMoment? Moment { get; } = new(TeaZone.Opening, 2, 0.1f, 359, new(ActionId.TemporalStasis, 7.6f));
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaI2TemporalStasisAi(blueDpsRight: true), new TeaI2TemporalStasisAi(), new TeaI2TemporalStasisAi(lpdu: true), new TeaI2TemporalStasisAi(jpManaGaia: true), new TeaI2TemporalStasisAi(jpElemental: true)];
     public void DrawSettings() => settingsWindow.Draw();

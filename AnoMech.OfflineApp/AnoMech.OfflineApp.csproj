@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <Compile Include="..\AnoMech\Offline\LoadingProgress.cs" Link="LoadingProgress.cs" />
+    <Compile Include="..\AnoMech\PlayerPlugins\PlayerPluginFiles.cs" Link="PlayerPluginFiles.cs" />
   </ItemGroup>
 
   <ItemGroup>

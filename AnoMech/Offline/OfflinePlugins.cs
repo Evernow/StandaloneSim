@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using AnoMech.Core;
+using AnoMech.PlayerPlugins;
 using Dalamud.Plugin;
 
 namespace AnoMech.Offline;
@@ -12,9 +13,6 @@ namespace AnoMech.Offline;
 // returning to the title turns them back on.
 internal static class OfflinePlugins
 {
-    // Internal names. Each logs in, travels or keeps records of the character on its own.
-    private static readonly string[] Blacklist = ["AutoRetainer", "Lifestream", "Altoholic", "vsatisfy"];
-
     // Dalamud starts its plugin auto-update 20 s after it sees a login, which the offline player's
     // arrival is to it, and counts a client that isn't logged in as idle. Nothing public pauses it, so
     // its login time is kept unset while offline mode runs; a real login later starts it as usual.
@@ -42,6 +40,11 @@ internal static class OfflinePlugins
             Run("/xlenableplugintemp", plugin.InternalName);
     }
 
+    // Off again by itself at the next start; the launcher's profile names it as off.
+    public static void TurnOn(string internalName) => Run("/xlenableplugintemp", internalName);
+
+    public static bool IsLoaded(string internalName) => Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == internalName && p.IsLoaded);
+
     public static void HoldAutoUpdate()
     {
         if (AutoUpdate is not { } autoUpdate || autoUpdate.LoginTime.GetValue(autoUpdate.Manager) == null) return;
@@ -50,7 +53,7 @@ internal static class OfflinePlugins
     }
 
     private static IEnumerable<IExposedPlugin> Blacklisted()
-        => Plugin.PluginInterface.InstalledPlugins.Where(p => Blacklist.Contains(p.InternalName, StringComparer.OrdinalIgnoreCase));
+        => Plugin.PluginInterface.InstalledPlugins.Where(p => PlayerPluginFiles.OnlineOnly.Contains(p.InternalName, StringComparer.OrdinalIgnoreCase));
 
     // Dalamud queues these and works through them a frame at a time.
     private static void Run(string command, string internalName)

@@ -26,6 +26,7 @@ public sealed class UmadP5CelestriadScenario : IMultiplayerReplayable
 {
     public string Name => "Celestriad";
     public IPhase Phase => UmadZone.P5;
+    public FightMoment? Moment { get; } = new(UmadZone.Opening, 4, 84.6f, 942, new(ActionId.Celestriad, 1));
     public bool SupportsSolo => false;
     public bool SupportsMultiplayer => true;
 

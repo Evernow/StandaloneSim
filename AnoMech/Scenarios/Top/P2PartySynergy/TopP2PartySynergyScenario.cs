@@ -19,6 +19,7 @@ public sealed class TopP2PartySynergyScenario : IMultiplayerReplayable
 {
     public string Name => "Party Synergy";
     public IPhase Phase => TopZone.P2;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 1, 27.5f, 155, new(ActionId.PartySynergyM, 1.9f));
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
     public float BgmSecondsAtStart => 26.11f;

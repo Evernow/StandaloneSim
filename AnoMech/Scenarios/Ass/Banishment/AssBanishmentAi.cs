@@ -51,19 +51,19 @@ public sealed class AssBanishmentAi : IScenarioAi<Rolls<AssBanishmentRolls>>
 
     private Vector3? FirstWaveSpot(PartyRole role) => Own(role) switch
     {
-        var own when own == OwnPortal.NorthCw => WaymarkA,
-        var own when own == OwnPortal.SouthCw => WaymarkOne,
-        var own when own == OwnPortal.NorthCcw => WaymarkThree,
-        var own when own == OwnPortal.SouthCcw => WaymarkC,
+        var own when own == OwnPortal.NorthCw => WaymarkOne,
+        var own when own == OwnPortal.SouthCw => WaymarkA,
+        var own when own == OwnPortal.NorthCcw => WaymarkC,
+        var own when own == OwnPortal.SouthCcw => WaymarkThree,
         _ => null,
     };
 
     private Vector3? SecondWaveSpot(PartyRole role) => Own(role) switch
     {
-        var own when own == OwnPortal.NorthCw => WaymarkOne,
-        var own when own == OwnPortal.SouthCw => WaymarkA,
-        var own when own == OwnPortal.NorthCcw => WaymarkC,
-        var own when own == OwnPortal.SouthCcw => WaymarkThree,
+        var own when own == OwnPortal.NorthCw => WaymarkA,
+        var own when own == OwnPortal.SouthCw => WaymarkOne,
+        var own when own == OwnPortal.NorthCcw => WaymarkThree,
+        var own when own == OwnPortal.SouthCcw => WaymarkC,
         _ => null,
     };
 

@@ -4,6 +4,7 @@ using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AnoMech.Offline;
+using AnoMech.PlayerPlugins;
 
 namespace AnoMech.OfflineApp;
 
@@ -11,14 +12,19 @@ internal static class Program
 {
     private const string Title = AppFolder.Name;
     private const string AppModeVariable = "ANOMECH_OFFLINE_APP";
+    // What nothing in the game may change, besides the game's own settings (OfflineFileGuard).
+    private const string KeepVariable = "ANOMECH_OFFLINE_KEEP";
     private const string OfflineChoicesFile = "offline.json";
     private const string LoadStateKey = "LoadRequiredState";
     // Dalamud's PluginLoadState: 0 once drawing is up, 1 from the first framework tick, 2 any time.
     private const int FrameworkTick = 1;
     private static readonly TimeSpan InjectorTimeout = TimeSpan.FromMinutes(3);
     private const string LauncherLockFile = "launcher.lock";
-    // An updated launcher starts while the one that installed it is still closing.
-    private static readonly TimeSpan UpdatedHandover = TimeSpan.FromSeconds(10);
+    // An updated or restarted launcher starts while the one before it is still closing.
+    private static readonly TimeSpan Handover = TimeSpan.FromSeconds(10);
+    private const string RestartedArgument = "--restarted";
+
+    private sealed record OpenGame(int Process, SteamInputWatch? SteamInput, string Settings);
 
     [STAThread]
     private static int Main(string[] args)
@@ -27,7 +33,7 @@ internal static class Program
         var check = args.Contains("--check");
         try
         {
-            Run(check, args.Contains(Updater.UpdatedArgument));
+            Run(check, args.Contains(Updater.UpdatedArgument), args.Contains(RestartedArgument));
             return 0;
         }
         catch (Exception e)
@@ -39,32 +45,48 @@ internal static class Program
         }
     }
 
-    private static void Run(bool check, bool justUpdated)
+    private static void Run(bool check, bool justUpdated, bool restarted)
     {
         var data = Directory.CreateDirectory(AppFolder.Root).FullName;
-        SteamInputWatch? steamInput;
-        using (var launcher = ClaimLauncher(data, justUpdated) ?? throw new LaunchException($"{Title} is already starting."))
+        OpenGame? game;
+        using (var launcher = ClaimLauncher(data, justUpdated || restarted) ?? throw new LaunchException($"{Title} is already starting."))
         {
             var pidFile = Path.Combine(data, "game.pid");
             if (StillRunning(pidFile)) throw new LaunchException($"{Title} is already running.");
             try
             {
                 if (!check) Splash.Show();
-                if (!check && Updater.Offer(Title, justUpdated)) return;
+                if (!check && !restarted && Updater.Offer(Title, justUpdated)) return;
                 // Back after an update dialog the player said no to.
                 if (!check) Splash.Show();
-                steamInput = Launch(check, data, pidFile);
+                game = Launch(check, data, pidFile);
             }
             finally
             {
                 Splash.Close();
             }
         }
+        if (game == null) return;
         // Past the loading screen, until the game closes; a second launch meanwhile is told the game is running.
-        steamInput?.WaitForGame();
+        PlayerPluginFiles.OfferRestart(game.Settings);
+        WaitFor(game.Process);
+        game.SteamInput?.WaitForGame();
+        if (PlayerPluginFiles.EndRestartOffer(game.Settings) && Updater.Exe is { Length: > 0 } exe)
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, ArgumentList = { RestartedArgument } });
     }
 
-    private static SteamInputWatch? Launch(bool check, string data, string pidFile)
+    private static void WaitFor(int game)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(game);
+            process.WaitForExit();
+        }
+        // It has closed already.
+        catch (ArgumentException) { }
+    }
+
+    private static OpenGame? Launch(bool check, string data, string pidFile)
     {
         // Off the UI thread, so the start-up window keeps moving while the plugins are written out.
         var (install, gameData, plugin, bootPlugin) = Gui.Wait(Unpack);
@@ -77,16 +99,19 @@ internal static class Program
             return null;
         }
 
-        using var progress = LoadingProgress.Create(progressFile);
+        var settings = Path.Combine(gameData, "dalamud", "pluginConfigs", "AnoMech");
+        using var progress = LoadingProgress.Create(progressFile, PlayerPluginFiles.Read<PickedPlugins>(settings, PlayerPluginFiles.Picked) is { On: true, Names.Count: > 0 });
         Gui.Start();
+        int? opened = null;
         SteamInputWatch? steamInput = null;
+        PlayerPluginFiles.EndRestartOffer(settings);
         using var window = new LoadingWindow(progress, install.UserFolder, () =>
         {
             var start = Prepare(install, gameData, plugin, bootPlugin, progressFile, out var logs);
             progress.Reach(LoadingStep.StartingDalamud);
-            var game = Start(start, install, progressFile, pidFile, logs);
-            if (game is { } pid) steamInput = SteamInputWatch.Start(pid, logs);
-            return game;
+            opened = Start(start, install, progressFile, pidFile, logs);
+            if (opened is { } pid) steamInput = SteamInputWatch.Start(pid, logs);
+            return opened;
         });
         window.Run();
         if (window.Failure is { } failure)
@@ -94,7 +119,7 @@ internal static class Program
             steamInput?.Dispose();
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
-        return steamInput;
+        return opened is { } running ? new OpenGame(running, steamInput, settings) : null;
     }
 
     private static (XivLauncherInstall Install, string GameData, string Plugin, string BootPlugin) Unpack()
@@ -115,8 +140,12 @@ internal static class Program
     {
         var userFolder = Path.Combine(data, "game-user");
         GameUserData.Copy(install.UserFolder, userFolder);
-        var profile = DalamudProfile.Write(Path.Combine(data, "dalamud"), install.ForGame(plugin), install.ForGame(bootPlugin), install.DalamudVersion);
-        SeedOfflineChoices(install.PluginConfigs, Path.Combine(data, "dalamud", "pluginConfigs"));
+        var dalamud = Path.Combine(data, "dalamud");
+        var apiLevel = Version.TryParse(install.DalamudVersion, out var version) ? version.Major : 0;
+        var brought = new PlayerPluginCopies(install.XivLauncher, dalamud, apiLevel, install.ForGame).Bring();
+        var profile = DalamudProfile.Write(dalamud, install.ForGame(plugin), install.ForGame(bootPlugin), brought, install.DalamudVersion,
+                                           Path.Combine(install.XivLauncher, "dalamudConfig.json"));
+        SeedOfflineChoices(install.PluginConfigs, Path.Combine(dalamud, "pluginConfigs"));
         logs = Directory.CreateDirectory(Path.Combine(data, "logs")).FullName;
 
         string[] arguments =
@@ -141,6 +170,7 @@ internal static class Program
             ["DOTNET_ROOT"] = install.ForGame(install.Runtime),
             [AppModeVariable] = install.ForGame(userFolder),
             [LoadingProgress.Variable] = install.ForGame(progressFile),
+            [KeepVariable] = string.Join('|', install.PlayerFiles.Select(install.ForGame)),
         };
         var injector = Path.Combine(install.Dalamud, "Dalamud.Injector.exe");
         if (install.Wine != null)
@@ -239,7 +269,7 @@ internal static class Program
     }
 
     // A second launcher, opened while the first is still loading, would rewrite the folders it uses.
-    private static FileStream? ClaimLauncher(string data, bool justUpdated)
+    private static FileStream? ClaimLauncher(string data, bool takingOver)
     {
         var path = Path.Combine(data, LauncherLockFile);
         var waited = Stopwatch.StartNew();
@@ -249,7 +279,7 @@ internal static class Program
             {
                 return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException) when (justUpdated && waited.Elapsed < UpdatedHandover)
+            catch (IOException) when (takingOver && waited.Elapsed < Handover)
             {
                 Thread.Sleep(100);
             }

@@ -12,7 +12,7 @@ namespace AnoMech.Tests;
 // and (3,15)-(3,5); outer beacons first; own portals MT north cw, RH south cw, M1 north ccw, R south ccw.
 //
 //   36.69 MT (-13,-15) RH (-13,-5) M1 (3,5) R (3,15) ride their links.
-//   34.90-49.81 the walls at z -10 -1 1 10 are warded; M1 is at (0,18.4) at 40.5.
+//   34.90-49.81 the walls at z -10 -1 1 10 are warded; M1 is at (0,14.9) at 40.5.
 public class AssBanishmentScenarioTests
 {
     private static void Pin(RollPins o)

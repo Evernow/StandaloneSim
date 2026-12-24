@@ -10,6 +10,7 @@ namespace AnoMech.Scenarios.Ucob;
 public sealed class UcobZone : IZone
 {
     public static readonly UcobZone Instance = new();
+    public static readonly FightOpening Opening = new(0x1FDF);
     public static readonly Phase P5 = new(Instance, "P5", 32, 499,
         init: world =>
         {
@@ -32,6 +33,10 @@ public sealed class UcobZone : IZone
         [new WaymarkLayout("Aether Markers", UcobConstants.AetherWaymarks)];
 
     public DutyInitData DutyInitData => UcobReplayData.DutyInitData;
+
+    public IReadOnlyList<EnemySpawnConfig> StandingActors { get; } =
+        [new(UcobConstants.BNpcBaseId.NaelDeusDarnus, UcobConstants.BNpcNameId.NaelDeusDarnus, UcobConstants.Level,
+            LayoutId: UcobConstants.BNpcLayoutId.NaelDeusDarnus, Placement: new(new Vector3(0f, 0f, -15f), 0f))];
 
     // The zone loads with its default (P1/P3) arena geometry rather than the Golden Bahamut
     // floor — dressing each phase correctly means switching whole native layout layers, which

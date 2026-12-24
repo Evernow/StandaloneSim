@@ -5,19 +5,24 @@ using AnoMech.Core.Native.Interfaces;
 namespace AnoMech.Tests;
 
 // Starts in the inn; Enter puts the player at the spawn and loads in LoadSeconds, at once by
-// default; Revert puts them back.
+// default; Revert puts them back. As in the real client the zone takes packets from the start,
+// loaded or not.
 internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline) : IZoneControl
 {
     private Vector3 innPosition;
     private float innRotation;
 
-    private float readyAt;
+    private float loadedAt;
+    private bool loaded;
 
     public bool IsActive { get; private set; }
 
     public float LoadSeconds { get; set; }
 
-    public bool IsReady(bool mapEffects) => IsActive && timeline.Clock() >= readyAt;
+    public bool IsReady(bool mapEffects) => IsActive;
+
+    // Kept once reached: a run's start sets the clock back.
+    public bool HasLoaded => IsActive && (loaded |= timeline.Clock() >= loadedAt);
 
     public bool IsInInn() => !IsActive;
 
@@ -55,7 +60,8 @@ internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline
         innRotation = player.Rotation;
         player.Position = playerSpawn;
         IsActive = true;
-        readyAt = timeline.Clock() + LoadSeconds;
+        loadedAt = timeline.Clock() + LoadSeconds;
+        loaded = false;
         return true;
     }
 

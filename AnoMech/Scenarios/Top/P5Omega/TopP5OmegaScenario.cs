@@ -21,6 +21,7 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
 {
     public string Name => "Omega";
     public IPhase Phase => TopZone.P5;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 206, 734, new(ActionId.RunMiOmegaVersion, 1.2f));
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
     public float BgmSecondsAtStart => 190.62f;

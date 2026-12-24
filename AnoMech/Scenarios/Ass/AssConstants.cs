@@ -23,10 +23,10 @@ public static class AssConstants
     // The NA preset "Zeless": A, C, 1 and 3 only.
     public static IReadOnlyList<Waymark> ZelessWaymarks =>
     [
-        new(WaymarkSlot.A,     new Vector3(-7.2f,   0f,  -7.084f)),
-        new(WaymarkSlot.C,     new Vector3( 8.033f, 0f,   7.149f)),
-        new(WaymarkSlot.One,   new Vector3(-0.596f, 0f, -18.94f)),
-        new(WaymarkSlot.Three, new Vector3( 0.019f, 0f,  18.411f)),
+        new(WaymarkSlot.A,     new Vector3(-0.094f, 0f, -15.053f)),
+        new(WaymarkSlot.C,     new Vector3( 0.013f, 0f,  14.944f)),
+        new(WaymarkSlot.One,   new Vector3(-6.589f, 0f,  -8.344f)),
+        new(WaymarkSlot.Three, new Vector3( 6.582f, 0f,   8.15f)),
     ];
 
     public static class BgmId
@@ -40,7 +40,7 @@ public static class AssConstants
         // The fire around the arena: retail raises it as the room seals, 7.4 s before the first
         // Infern Brand, so every scenario starts with it up.
         public const byte FireWall = 2;
-        public const ushort FireWallUp = 4;
+        public const uint FireWallUp = 0x00080004;
     }
 
     public static class BNpcBaseId

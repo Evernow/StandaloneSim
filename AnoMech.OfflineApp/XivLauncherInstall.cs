@@ -13,6 +13,12 @@ internal sealed record XivLauncherInstall(
     // see it.
     public string GameData => SandboxedData ?? AppFolder.Root;
 
+    public string XivLauncher => Path.GetDirectoryName(PluginConfigs)!;
+
+    // The plugins and plugin settings of the player's normal game.
+    public IEnumerable<string> PlayerFiles
+        => new[] { "installedPlugins", "devPlugins", "pluginConfigs", "dalamudConfig.json" }.Select(name => Path.Combine(XivLauncher, name));
+
     // A path as the game sees it.
     public string ForGame(string path) => Wine != null ? Wine.WindowsPath(path) : path;
 

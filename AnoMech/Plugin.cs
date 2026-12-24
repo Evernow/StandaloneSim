@@ -72,6 +72,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 #endif
 
     private OpcodeUpdater? opcodeUpdater;
+    private PlayerPlugins.FightFollower? fightFollower;
 
     public Plugin()
     {
@@ -87,6 +88,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             GameNatives.Install();
             opcodeUpdater = new OpcodeUpdater();
             Game = new Game();
+            fightFollower = new PlayerPlugins.FightFollower(Game);
             Practice = new PracticeLoop(Game) { AutoDisableAutoRestart = Config.AutoDisableAutoRestart };
             Pulls = new PullHistory(Game);
             Multiplayer = new MultiplayerManager();
@@ -247,6 +249,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         TimelineDebug.Shutdown();
         Multiplayer?.Dispose();
         Game?.Dispose();
+        fightFollower?.Dispose();
         if (offlineTitleEntry != null) TitleScreenMenu.RemoveEntry(offlineTitleEntry);
         Offline?.Dispose();
         Natives.Dispose();
@@ -281,6 +284,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] Runs.Tick threw: {e}"); }
         try { Game.Tick(fw->FrameDeltaTime); }
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] Game.Tick threw: {e}"); }
+        try { fightFollower?.Tick(fw->FrameDeltaTime); }
+        catch (Exception e) { DiagnosticLog.Warn($"[Plugin] FightFollower.Tick threw: {e}"); }
 #if DEBUG
         try { DamageDebugWindow.Instance?.Tick(fw->FrameDeltaTime); }
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] DamageDebugWindow.Tick threw: {e}"); }
@@ -317,6 +322,10 @@ public sealed class Plugin : IAsyncDalamudPlugin
             Offline = new Offline.OfflineSession(() => MainWindow.IsOpen = true);
             var icon = TextureProvider.GetFromManifestResource(typeof(Plugin).Assembly, "AnoMech.OfflineIcon.png");
             offlineTitleEntry = TitleScreenMenu.AddEntry("AnoMech offline mode", icon, () => MainWindow.IsOpen = true);
+            if (Offline.PlayerPlugins is not { } plugins) return;
+            var window = new PlayerPluginsWindow(plugins);
+            windowSystem.AddWindow(window);
+            ConfigWindow.Offer(window);
         }
         catch (Exception e)
         {
@@ -326,6 +335,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     private void OnTerritoryChanged(uint territory)
     {
+        if (PluginTerritory.Following) return;
         ZoneControl.NoteTerritoryChanged(territory);
         var row = DataManager.GetExcelSheet<TerritoryType>()?.GetRowOrDefault(territory);
         var isInn = row?.TerritoryIntendedUse.RowId == 2; // TerritoryIntendedUse.Inn

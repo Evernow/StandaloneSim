@@ -313,7 +313,7 @@ public sealed unsafe partial class ZoneControl
     private static long tripsMutedUntil;
     private static string? lastMutedTrip;
 
-    // Dalamud's TerritoryType reads the inn during a stay.
+    // PluginTerritory.Server reads the inn during a stay.
     internal static uint LoadedTerritory => Current is { guardArmed: true } session ? session.loadedTerritory : 0;
 
     internal static void MuteTrips(TimeSpan duration)
@@ -322,7 +322,7 @@ public sealed unsafe partial class ZoneControl
         lastMutedTrip = null;
     }
 #endif
-    // Dalamud's territory follows real zone-ins only (the sim's own loads leave it on the inn),
+    // PluginTerritory.Server follows real zone-ins only (the sim's own loads leave it on the inn),
     // so anything else is one. GameMain's reads 0 after the sim's load, so it is only logged.
     private uint innClientTerritory;
     private uint loadedTerritory;
@@ -333,7 +333,7 @@ public sealed unsafe partial class ZoneControl
     private float armedRotation;
     private const float LiftPositionTolerance = 2f;
     // The territory the last zone load finished; 0 while one is under way or after one threw. The
-    // only proof the inn reload happened: Dalamud's reading never follows the sim's loads.
+    // only proof the inn reload happened: PluginTerritory.Server never follows the sim's loads.
     private uint completedLoad;
     private long lastHeartbeatAt;
     private const double HeartbeatSeconds = 30;
@@ -349,7 +349,7 @@ public sealed unsafe partial class ZoneControl
 
     private string? TerritoryDrift()
     {
-        var client = Plugin.ClientState.TerritoryType;
+        var client = PluginTerritory.Server;
         if (client != innClientTerritory && client != loadedTerritory)
             return $"the client's territory reads {client}, neither the inn ({innClientTerritory}) nor the loaded zone ({loadedTerritory})";
         return null;
@@ -435,7 +435,7 @@ public sealed unsafe partial class ZoneControl
     // sessionSave was filled from the live player one statement earlier in Enter.
     private void CaptureInnState()
     {
-        innClientTerritory = Plugin.ClientState.TerritoryType;
+        innClientTerritory = PluginTerritory.Server;
         lastNativeTerritory = NativeTerritory();
         armedPosition = sessionSave.Position;
         armedRotation = sessionSave.Rotation;
@@ -579,8 +579,8 @@ public sealed unsafe partial class ZoneControl
         Die(reason);
     }
 
-    // Dalamud's territory must read the inn again here: the reload has run, and only a real
-    // zone-in moves that reading.
+    // PluginTerritory.Server must read the inn here: the reload has run, and only a real zone-in
+    // moves that reading.
     private const string HookDisabled = "a firewall hook was found disabled";
 
     private string? LiftBlockedReason()
@@ -591,8 +591,8 @@ public sealed unsafe partial class ZoneControl
         var c = Plugin.Condition;
         if (c[ConditionFlag.BetweenAreas] || c[ConditionFlag.BetweenAreas51]) return "a zone transition is in progress";
         if (c[ConditionFlag.LoggingOut]) return "logging out";
-        if (Plugin.ClientState.TerritoryType != innClientTerritory)
-            return $"the client reports territory {Plugin.ClientState.TerritoryType}, not the inn ({innClientTerritory}) the firewall was armed in";
+        if (PluginTerritory.Server != innClientTerritory)
+            return $"the client reports territory {PluginTerritory.Server}, not the inn ({innClientTerritory}) the firewall was armed in";
         if (completedLoad != innClientTerritory || loadedInstanceContent != null)
             return $"the inn reload did not complete (last finished load {completedLoad}, sim duty {(loadedInstanceContent is { } content ? content.ToString() : "none")})";
         // The engine finishes the reload over the next second and then sends its post-load packet;

@@ -25,6 +25,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     // it leaves.
     public IPhase Phase => Practiced.Practice > P6Practice.CosmoMeteor ? TopZone.P6AfterCosmoMeteor
         : Practiced.Start > 0f ? TopZone.P6 : TopZone.P6Opening;
+    public FightMoment? Moment => new FightMoment(TopZone.Opening, 5, 55.9f, 884, new(ActionId.CosmoMemory, 7.2f)).After(Practiced.Start);
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;

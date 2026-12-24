@@ -22,6 +22,7 @@ public sealed class UmadP5FloodScenario : IMultiplayerReplayable
 {
     public string Name => "Flood";
     public IPhase Phase => UmadZone.P5;
+    public FightMoment? Moment { get; } = new(UmadZone.Opening, 4, 49.7f, 907, new(ActionId.FloodCast, 1));
     // The real track starts 39.83s before the Flood cast.
     public float BgmSecondsAtStart => 38.83f;
     public bool SupportsSolo => true;

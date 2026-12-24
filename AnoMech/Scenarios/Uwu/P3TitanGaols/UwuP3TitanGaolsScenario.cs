@@ -22,6 +22,7 @@ public sealed class UwuP3TitanGaolsScenario : IMultiplayerReplayable
 {
     public string Name => "Titan Gaols";
     public IPhase Phase => UwuZone.Titan;
+    public FightMoment? Moment { get; } = new(UwuZone.Opening, 2, 26.8f, 322, new(ActionId.GeocrushJump, 5.7f));
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats =>

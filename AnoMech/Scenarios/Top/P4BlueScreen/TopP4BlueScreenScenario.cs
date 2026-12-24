@@ -21,6 +21,7 @@ public sealed class TopP4BlueScreenScenario : IMultiplayerReplayable
 {
     public string Name => "Blue Screen";
     public IPhase Phase => TopZone.P4;
+    public FightMoment? Moment { get; } = new(TopZone.Opening, 3, -2, 462, new(ActionId.P4WaveCannonVisualStart, 18.7f));
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
     public float BgmSecondsAtStart => 169.16f;

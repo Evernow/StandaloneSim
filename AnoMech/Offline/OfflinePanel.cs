@@ -81,7 +81,7 @@ internal sealed class OfflinePanel(OfflineSession session)
         {
             if (session.Phase == OfflinePhase.Failed) DrawStrip();
             else if (session.OffersMenu) DrawCoverMenu(viewport.Size);
-            else if (OfflineApp.Loading is { } step and < LoadingStep.Done) DrawLoading(viewport.Size, step);
+            else if (OfflineApp.Loading is { Step: < LoadingStep.Done } state) DrawLoading(viewport.Size, state);
             else
             {
                 ImGui.SetCursorPos((viewport.Size - ImGui.CalcTextSize(CoverText)) / 2f);
@@ -93,9 +93,9 @@ internal sealed class OfflinePanel(OfflineSession session)
 
     // The launcher's loading screen, drawn by the game when the launcher's isn't up: clicked away,
     // or never shown over exclusive fullscreen.
-    private void DrawLoading(Vector2 screen, LoadingStep step)
+    private void DrawLoading(Vector2 screen, LoadingState state)
     {
-        var fraction = loading.Update(step);
+        var fraction = loading.Update(state);
         var scale = ImGuiHelpers.GlobalScale;
         var barWidth = MathF.Min(screen.X * 0.6f, 460f * scale);
         var barHeight = 6f * scale;
@@ -112,7 +112,7 @@ internal sealed class OfflinePanel(OfflineSession session)
         draw.AddRectFilled(bar, bar + new Vector2(barWidth, barHeight), ImGui.GetColorU32(BarTrack), barHeight / 2f);
         draw.AddRectFilled(bar, bar + new Vector2(MathF.Max(barHeight, barWidth * fraction), barHeight), ImGui.GetColorU32(BarFill), barHeight / 2f);
 
-        var line = $"{LoadingProgress.Label(step)}…  {LoadingProgress.Number(step)} of {LoadingProgress.Steps}";
+        var line = loading.Line;
         ImGui.SetCursorPos(new Vector2(centre.X - ImGui.CalcTextSize(line).X / 2f, centre.Y + barHeight + 12f * scale));
         ImGui.TextColored(StepColor, line);
     }

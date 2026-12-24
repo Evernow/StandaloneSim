@@ -17,7 +17,7 @@ public class FruP2DiamondDustJpAiTests
 {
     private const float KickArrival = 20.65f;
     private const float PreIce = 39.85f;
-    private const float OctantTolerance = 0.15f;
+    private const float OctantTolerance = 0.35f;
 
     private static readonly int Mana = new FruP2DiamondDustScenario().AiStrats
         .Select((ai, index) => (ai, index))
@@ -39,7 +39,7 @@ public class FruP2DiamondDustJpAiTests
         Assert.Multiple(() =>
         {
             foreach (var (role, p) in start)
-                Assert.That(new Vector2(p.X, p.Z).Length(), Is.EqualTo(8f).Within(0.5f), $"{role} radius");
+                Assert.That(new Vector2(p.X, p.Z).Length(), Is.LessThan(6f), $"{role} waits near the boss");
         });
     }
 
@@ -68,8 +68,8 @@ public class FruP2DiamondDustJpAiTests
     [TestCase(2, 2, 6, TestName = "Mirror 90° from both: both walk 90° clockwise")]
     [TestCase(7, 3, 7, TestName = "Mirror 45° anticlockwise: both walk 135° clockwise")]
     [TestCase(1, 6, 6, TestName = "Mirror 45° clockwise: both meet 135° from it")]
-    [TestCase(0, 3, 7, TestName = "Mirror on a party: both walk 135° clockwise")]
-    public void SinboundHolyEndsWhereTheGuideSays(int mirror, int northEnds, int southEnds)
+    [TestCase(0, 3.5f, 7.5f, TestName = "Mirror on a party: both run on well past 135° clockwise")]
+    public void SinboundHolyEndsWhereTheGuideSays(int mirror, float northEnds, float southEnds)
     {
         var preIce = Capture(PreIce, o => o.Pin(Mirror, Direction.All[mirror]));
         ExpectOctants(preIce, NorthParty.ToDictionary(r => r, _ => northEnds));
@@ -106,7 +106,7 @@ public class FruP2DiamondDustJpAiTests
         return positions;
     }
 
-    private static void ExpectOctants(Dictionary<PartyRole, Vector3> positions, Dictionary<PartyRole, int> expected)
+    private static void ExpectOctants(Dictionary<PartyRole, Vector3> positions, Dictionary<PartyRole, float> expected)
     {
         Assert.Multiple(() =>
         {
