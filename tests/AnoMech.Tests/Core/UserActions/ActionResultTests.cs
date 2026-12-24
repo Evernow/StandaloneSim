@@ -195,23 +195,26 @@ public class ActionResultTests
     [Test]
     public void AnAreaActionListsEveryEnemyHit()
     {
-        using var rig = new RotationRig(JobId.Reaper, 100);
-        using var watch = new Watch(rig);
-        var second = Spawn(rig, new Vector3(1f, 0f, 3.5f));
-        var far = Spawn(rig, new Vector3(30f, 0f, 30f));
-        rig.Press(Gluttony);
-        var effect = watch.Last(Gluttony);
-        var ids = effect.Targets!.Select(t => t.Id).ToList();
-        var main = Amount(EntriesOf(effect, rig.Dummy.GameObjectId).First(e => e.Type == DamageType));
-        var off = Amount(EntriesOf(effect, second.GameObjectId).First(e => e.Type == DamageType));
-        Assert.Multiple(() =>
+        for (var press = 0; press < 500; press++)
         {
+            using var rig = new RotationRig(JobId.Reaper, 100);
+            using var watch = new Watch(rig);
+            var second = Spawn(rig, new Vector3(1f, 0f, 3.5f));
+            var far = Spawn(rig, new Vector3(30f, 0f, 30f));
+            rig.Press(Gluttony);
+            var effect = watch.Last(Gluttony);
+            var ids = effect.Targets!.Select(t => t.Id).ToList();
             Assert.That(ids[0], Is.EqualTo(rig.Dummy.GameObjectId));
             Assert.That(ids, Does.Contain(second.GameObjectId));
             Assert.That(ids, Does.Not.Contain(far.GameObjectId));
-            // Falloff 25%, with crit, direct hit and variance between them.
-            Assert.That(off, Is.LessThan(main * 1.6));
-        });
+            var main = EntriesOf(effect, rig.Dummy.GameObjectId).First(e => e.Type == DamageType);
+            var off = EntriesOf(effect, second.GameObjectId).First(e => e.Type == DamageType);
+            // Compared on a press where neither hit crit or direct hit: 25% falloff, and each varies by 5% either way.
+            if (main.Param0 != 0 || off.Param0 != 0) continue;
+            Assert.That((double)Amount(off) / Amount(main), Is.InRange(0.75 * 95 / 105 - 0.001, 0.75 * 105 / 95 + 0.001));
+            return;
+        }
+        Assert.Fail("every press crit or direct hit");
     }
 
     [Test]
