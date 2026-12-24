@@ -6,6 +6,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Fru.P2DiamondDust;
@@ -64,7 +65,7 @@ public partial class ReviewLogTests
         foreach (var death in review.Deaths) Assert.That(log, Does.Contain($"died at t={death.Time.ToString("0.00", CultureInfo.InvariantCulture)}: {death.Cause}"));
         Assert.That(log, Does.Match($@"{Voice.ShortName(player)} \([-\d.]+,[-\d.]+\) spot \([-\d.]+,[-\d.]+\) off "), "where they stood and where they belonged");
         Assert.That(log, Does.Match(@"\n  (whose fault|stood in it|tip for|\w\w's slip)"), "how it was decided");
-        foreach (var name in review.Seats.Select(s => s?.Name).OfType<string>()) Assert.That(string.Concat(DiagnosticLog.Snapshot().Where(IsAReview)), Does.Not.Match($@"\b{Regex.Escape(name)}\b"));
+        Assert.That(NamesIn(review.Seats.Select(s => s?.Name)), Is.Empty);
         TestContext.Out.WriteLine($"{log.Length / 1024} KB, {DiagnosticLog.Snapshot().Count(l => l.Contains("=== Review of"))} times");
         TestContext.Out.WriteLine(log);
     }
@@ -99,7 +100,14 @@ public partial class ReviewLogTests
 
     private static float Length(Type scenario) => ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions { WriteArtifactsOnFailure = false }).Elapsed;
 
-    private static bool IsAReview(string line) => line.Contains("=== Review of") || line.Contains("[Review]");
+    // Which of these people any logged review names. The bots here are named after their jobs, and a player's job is logged on purpose.
+    internal static List<string> NamesIn(IEnumerable<string?> people)
+    {
+        var lines = DiagnosticLog.Snapshot().Where(l => l.Contains("=== Review of") || l.Contains("[Review]")).SelectMany(l => l.Split('\n'))
+            .Select(l => l.StartsWith("Players: ") ? Regex.Replace(l, @"\w+", word => Enum.TryParse<JobId>(word.Value, out _) ? "" : word.Value) : l).ToList();
+        return people.OfType<string>().Where(name => name.Length > 0 && lines.Any(l => Regex.IsMatch(l, $@"\b{Regex.Escape(name)}\b"))).ToList();
+    }
+
     private static string Newest() => DiagnosticLog.Snapshot().Last(l => l.Contains("=== Review of"));
 
     private static string Told(PullReview? review, PartyRole viewer)

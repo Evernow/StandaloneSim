@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using AnoMech.Core;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
@@ -36,9 +35,7 @@ public class PullReviewTests
             Assert.That(DiagnosticLog.Snapshot(), Has.Some.Match($@"as {Voice.ShortName(peer.Seat)}, [^\n]*from the host").And.Contains(told), $"{peer.Name}'s log");
         }
         // Every client here logs to the same place.
-        var logged = string.Concat(DiagnosticLog.Snapshot().Where(l => l.Contains("=== Review of") || l.Contains("[Review]")));
-        foreach (var name in run.Peers.Select(p => p.Multiplayer.DisplayName).Append(run.Host.Multiplayer.DisplayName).Concat(mine.View.Review.Seats.Select(s => s?.Name).OfType<string>()).Where(n => n.Length > 0))
-            Assert.That(logged, Does.Not.Match($@"\b{Regex.Escape(name)}\b"), "a name in the log");
+        Assert.That(ReviewLogTests.NamesIn([.. run.Peers.Append(run.Host).Select(c => c.Multiplayer.DisplayName), .. mine.View.Review.Seats.Select(s => s?.Name)]), Is.Empty);
         string Told(TestClient client) => Voice.Render(mine.View.Review.Mistakes[0].What, client.Seat, mine.View.Review.Seats);
         Assert.That(Told(run.Peers[0]), Does.StartWith("You "));
         Assert.That(Told(run.Peers[1]), Does.StartWith("Melee 1 (").And.Contains("Peer1"));
