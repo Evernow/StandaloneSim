@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Scenarios.Fru.P5ParadiseRegained;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
@@ -57,6 +58,43 @@ public class FruP5ParadiseRegainedReviewTests
             if (round + 1 < Rounds) Assert.That(Vector2.Distance(pictures[2].At.At, Right(strat, round + 1).Lines[seat]), Is.LessThan(Close), "for the next pair");
         });
     }
+
+    // A line came in crooked, and they dodged to where the gap usually is. The gap is where the lines really left one.
+    [Test]
+    public void ACrookedLineSendsThemToTheGapItReallyLeft([Range(0, 2)] int strat, [Range(0, Rounds - 1)] int round, [Values] bool west, [Values] bool outOfTurn)
+    {
+        var (lines, gap) = Right(strat, round);
+        var side = lines.Where(l => l.Value.X < 0f == west).OrderBy(l => l.Value.Length()).ToList();
+        var (turn, behind) = (side[0], side[^1].Key);
+        var aimedBy = outOfTurn ? behind : turn.Key;
+        var crooked = Vector2.Transform(turn.Value, Matrix3x2.CreateRotation(MathF.Sign(turn.Value.X) * MathF.PI / 10f));
+        var aimed = LinesAt(round) - 0.15f;
+        Takeover[] bots = outOfTurn ? [new(aimed, turn.Value * 1.5f, Bot: turn.Key), new(aimed, crooked, Bot: behind)] : [new(aimed, crooked, Bot: turn.Key)];
+        var died = 0;
+        foreach (var (seat, _) in side.Where(l => l.Key != turn.Key && l.Key != aimedBy))
+        {
+            if (WrongPull.Play(typeof(FruP5ParadiseRegainedScenario), strat, 1, seat, LinesAt(round) + 0.3f, EchoAt(round) + 0.2f, _ => gap[seat], bots: bots) is not { } wrong) continue;
+            died++;
+            var shown = wrong.Fix.Pictures[1];
+            var seen = shown.Marks.Where(m => m.Kind == MarkKind.Rect).ToList();
+            Assert.Multiple(() =>
+            {
+                Assert.That(wrong.Mistake.By, Is.EqualTo(new[] { seat }));
+                Assert.That(wrong.Told, Does.StartWith($"You went to the usual gap, but the {(west ? "light" : "dark")} line had gone through it, and its echo hit you.")
+                    .And.Contain(Named(aimedBy)).IgnoreCase.And.Contain(outOfTurn ? "was in front for that one, and it wasn't their turn." : "aimed that one from the wrong spot."));
+                Assert.That(wrong.Tip, Does.StartWith($"You were right to step into the gap, but this time the {(west ? "light" : "dark")} line came in crooked and covered part of it.")
+                    .And.Match($"This time that was a step or two farther (south)?{(west ? "east" : "west")}: "));
+                Assert.That(Vector2.Distance(shown.At.At, gap[seat]), Is.InRange(0.5f, 3f), "a step or two");
+                Assert.That(Vector2.Distance(wrong.X, gap[seat]), Is.LessThan(Close), "the X");
+                Assert.That(seen.Select(m => OffTheLine(m, shown.At.At)), Is.All.GreaterThan(0f), "clear of both lines");
+                Assert.That(seen.Select(m => OffTheLine(m, wrong.X)), Has.Some.LessThan(0f), "the X in one of them");
+            });
+        }
+        Assert.That(died, Is.GreaterThan(0), "nobody died");
+    }
+
+    private static float OffTheLine(MapMark line, Vector2 at)
+        => MathF.Abs(at.X * MathF.Cos(line.Angle) - at.Y * MathF.Sin(line.Angle)) - line.Width / 2f;
 
     private static string Named(PartyRole role) => role switch
     {

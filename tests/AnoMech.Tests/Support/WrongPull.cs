@@ -8,13 +8,13 @@ namespace AnoMech.Tests;
 // A pull one person gets wrong between two moments, what the replay window tells them about it, and where they stood when it went wrong. Null when nobody died of it.
 internal sealed record WrongPull(PullReview Review, Mistake Mistake, Fix Fix, string Told, string Tip, Vector2 StoodAt)
 {
-    public static WrongPull? Play(Type scenario, int strat, int seed, PartyRole player, float from, float until, Func<Vector2, Vector2> astray, Action<object>? overrides = null, Takeover? dash = null)
+    public static WrongPull? Play(Type scenario, int strat, int seed, PartyRole player, float from, float until, Func<Vector2, Vector2> astray, Action<object>? overrides = null, Takeover? dash = null, params IReadOnlyList<Takeover> bots)
     {
         var walk = Astray.Walk(player, from, until, astray);
         var trail = new List<(float Time, Vector2 At)>();
         var run = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
         {
-            PlayerRole = player, WriteArtifactsOnFailure = false, Overrides = overrides, Takeovers = dash is null ? [new Takeover(from - 1f, null)] : [new Takeover(from - 1f, null), dash],
+            PlayerRole = player, WriteArtifactsOnFailure = false, Overrides = overrides, Takeovers = [.. bots.Append(new Takeover(from - 1f, null)).Concat(dash is null ? [] : [dash]).OrderBy(t => t.At)],
             Probe = p =>
             {
                 walk(p);

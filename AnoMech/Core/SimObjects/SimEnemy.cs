@@ -167,6 +167,7 @@ public sealed class SimEnemy : SimNpc
     public bool IsCasting => Casting.IsCasting;
     public uint CastActionId => Casting.ActionId;
     public float CastProgress => Casting.Progress;
+    public float CastRotation => Casting.Rotation;
     public Vector3? CastTargetLocation => Casting.TargetLocation;
     public float CastTotalSeconds => Casting.Total;
 

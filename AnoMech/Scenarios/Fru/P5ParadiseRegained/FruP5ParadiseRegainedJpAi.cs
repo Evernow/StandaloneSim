@@ -21,6 +21,7 @@ public sealed class FruP5ParadiseRegainedJpAi : IScenarioAi<FruP5ParadiseRegaine
     {
         state = stateParam;
         var ai = new AiManager(world);
+        var paths = new SeenCruelPaths(world);
         ai.Move(2f, () => ByRole(StackUnderFirstTower), jitter: 0f, arrivalTime: 8.3f);
         ai.Move(10f, () => ByRole(role => WingSpot(role, 0)), jitter: 0f, arrivalTime: TowerHitAt(0));
         ai.Move(16.5f, () => ByRole(role => WingSpot(role, 1)), jitter: 0f, arrivalTime: TowerHitAt(1));
@@ -30,7 +31,8 @@ public sealed class FruP5ParadiseRegainedJpAi : IScenarioAi<FruP5ParadiseRegaine
         {
             var r = round;
             if (r > 0) ai.Move(LinesAt(r) - 1.4f, () => ByRole(role => LineSpot(role, r, dodged: false)), jitter: 0f, arrivalTime: LinesAimedAt(r));
-            ai.Move(LinesAt(r) + 1.2f, () => ByRole(role => LineSpot(role, r, dodged: true)), jitter: 0f, arrivalTime: EchoAt(r));
+            paths.Watch(r);
+            ai.Move(LinesAt(r) + 1.2f, () => ByRole(role => paths.ClearOfTheEcho(r, LineSpot(role, r, dodged: true))), jitter: 0f, arrivalTime: EchoAt(r));
         }
     }
 
@@ -95,7 +97,7 @@ public sealed class FruP5ParadiseRegainedJpAi : IScenarioAi<FruP5ParadiseRegaine
     private static Vector3? PolarizingPreposition(PartyRole role)
         => BaitOrder(role) == 0 ? new Vector3(0f, 0f, -3.5f) : LineSpot(role, 0, dodged: false);
 
-    private static Vector3? LineSpot(PartyRole role, int round, bool dodged)
+    private static Vector3 LineSpot(PartyRole role, int round, bool dodged)
     {
         var order = BaitOrder(role);
         var crossed = dodged ? order <= round : order < round;

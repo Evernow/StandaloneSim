@@ -62,7 +62,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         for (var wing = 0; wing < 2; wing++)
             if (time == WingAt(wing) || time == TetherAt(wing)) return Flat(strat.WingSpot(role, wing));
         for (var round = 0; round < Rounds; round++)
-            if (time == EchoAt(round)) return Flat(strat.GapSpot(role, round));
+            if (time == EchoAt(round)) return UsualGap(role, round);
         return null;
     }
 
@@ -248,20 +248,30 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         : strat.BaitsRound(role) == round + 1 ? "The next pair is yours, so be the closest one to her in the gap, and when the echo has hit too, step out in front."
         : "When the echo has hit too, step back out to the same side, behind whoever is in front.";
 
-    private Fix EchoMove(PartyRole role, int round)
-        => Do(role, EchoAt(round), $"{(LeftEarly(role, EchoAt(round)) ? "You were right to step into the gap, but don't leave it before the echo. It's" : "The moment the two lines hit, step into the gap between them:")} {Ground(SpotOf(role, EchoAt(round)))}. {AfterTheEcho(role, round)}", LinesRule)
-            with { Pictures = [.. LinePictures(role, round, At(role, EchoAt(round)), inTheEcho: true)] };
+    // `crooked`: the line that went through where they stood, which a straight pair leaves free.
+    private Fix EchoMove(PartyRole role, int round, string? crooked)
+    {
+        var spot = SpotOf(role, EchoAt(round));
+        var place = Ground(spot);
+        var fix = crooked is not null ? $"You were right to step into the gap, but this time {crooked} came in crooked and covered part of it. Look at where the two lines hit, and stand clear of both. This time that was a step or two farther {Dir(spot - At(role, EchoAt(round)))}: {place}."
+            : LeftEarly(role, EchoAt(round)) ? $"You were right to step into the gap, but don't leave it before the echo. It's {place}."
+            : $"The moment the two lines hit, step into the gap between them: {place}.";
+        return Do(role, EchoAt(round), $"{fix} {AfterTheEcho(role, round)}", LinesRule) with { Pictures = [.. LinePictures(role, round, At(role, EchoAt(round)), inTheEcho: true)] };
+    }
 
     // -- The pictures --
 
     private Vector2 LineSpot(PartyRole role, int round) => Flat(strat.LineSpot(role, round)) ?? Vector2.Zero;
+    private Vector2 UsualGap(PartyRole role, int round) => Flat(strat.GapSpot(role, round)) ?? Vector2.Zero;
 
     private IEnumerable<Picture> LinePictures(PartyRole role, int round, Vector2 stoodAt, bool inTheEcho)
     {
         const string you = "You were at the X.";
-        var (line, gap) = (LineSpot(role, round), Flat(strat.GapSpot(role, round)) ?? Vector2.Zero);
-        yield return SouthOfHer(stoodAt, "The lines hit", inTheEcho ? "Four people in each." : you, line, BothLines(round), Others(role, round), inTheEcho ? [] : [X(stoodAt)]);
-        yield return SouthOfHer(stoodAt, "Into the gap", inTheEcho ? you : "The echo hits the same two places.", gap, BothLines(round, Orange), StepFrom(line, gap), inTheEcho ? [X(stoodAt)] : []);
+        // The echo hits where the lines really went.
+        var (line, gap) = (LineSpot(role, round), inTheEcho ? SpotOf(role, EchoAt(round)) : UsualGap(role, round));
+        IEnumerable<MapMark> Both(uint? color = null) => inTheEcho ? LinesOf(round).Select(h => Shape(h, 0f, 0f, color ?? (InTheDark(h) ? Dark : Light))).OfType<MapMark>() : BothLines(round, color);
+        yield return SouthOfHer(stoodAt, "The lines hit", inTheEcho ? "Four people in each." : you, line, Both(), Others(role, round), inTheEcho ? [] : [X(stoodAt)]);
+        yield return SouthOfHer(stoodAt, "Into the gap", inTheEcho ? you : "The echo hits the same two places.", gap, Both(Orange), StepFrom(line, gap), inTheEcho ? [X(stoodAt)] : []);
         if (round + 1 < Rounds)
             yield return SouthOfHer(stoodAt, "Then step out", strat.BaitsRound(role) == round ? "To the other side, at the back." : strat.BaitsRound(role) == round + 1 ? "In front, for the next pair." : "To the same side, at the back.",
                 LineSpot(role, round + 1), Others(role, round + 1), StepFrom(gap, LineSpot(role, round + 1)));
@@ -456,27 +466,18 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
     private static string People(int n) => $"{n} {(n == 1 ? "person" : "people")}";
 
     private Finding? InTheEcho(Failure f)
-        => Stood(f, by => by.All(r => OnTheWay(r, f.HitTime)) ? $"{You(by)} stepped out of the {Colour(InTheDark(f.Hit))} line too late, and its echo hit {Them(by)}." : by.All(r => LeftEarly(r, f.HitTime)) ? $"{You(by)} stepped back into the {Colour(InTheDark(f.Hit))} line before its echo had hit." : $"{You(by)} {Was(by)} still where the {Colour(InTheDark(f.Hit))} line had been when its echo hit.", r => EchoMove(r, Enumerable.Range(0, Rounds).MinBy(n => MathF.Abs(EchoAt(n) - f.HitTime))),
-            "Both lines hit a second time in the same place.") ?? AimedOverTheDodge(f);
-
-    private Finding? AimedOverTheDodge(Failure f)
     {
         var round = Enumerable.Range(0, Rounds).MinBy(n => MathF.Abs(EchoAt(n) - f.HitTime));
+        var line = $"the {Colour(InTheDark(f.Hit))} line";
         var aimedAt = AimedAt(round);
-        var dark = InTheDark(f.Hit);
-        var living = Living(aimedAt);
-        PartyRole Front(Func<PartyRole, Vector2> p)
-        {
-            var baits = living.OrderBy(r => p(r).Length()).Take(2).OrderBy(r => p(r).X).ToList();
-            return dark ? baits[^1] : baits[0];
-        }
-        var by = WhoseFault(aimedAt, living, p => f.Victims.Any(v => f.Hit.CoversFrom(p(Front(p)), At(v, f.HitTime))));
-        if (by.Count == 0) return null;
-        var front = Front(r => At(r, aimedAt));
-        return In($"Lines {round + 1}", Blame(aimedAt, by,
-            by.Contains(front) && strat.BaitsRound(front) == round ? $"{You(front)} aimed the {Colour(dark)} line from the wrong spot."
-                : by.Contains(front) ? $"{You(front)} {Was(front)} in front for the {Nth(round)} pair of lines, and it wasn't {Their(front)} turn."
-                : $"{You(by)} {Was(by)} too far back to aim the {Colour(dark)} line, so it went to {You(front)}.",
-            $"The echo hits the same place again, and that was where {You(f.Victims)} had dodged to.", by.Select(r => LineMove(r, round, aimedAt))));
+        var front = InFront(round, r => At(r, aimedAt)).MaxBy(r => InTheDark(f.Hit) ? At(r, aimedAt).X : -At(r, aimedAt).X);
+        var aimed = strat.BaitsRound(front) == round ? $"{You(front)} aimed that one from the wrong spot." : $"{You(front)} {Was(front)} in front for that one, and it wasn't {Their(front)} turn.";
+        var crooked = f.Victims.Where(r => f.Hit.Covers(UsualGap(r, round)) && Vector2.Distance(At(r, f.HitTime), UsualGap(r, round)) < 1f).ToList();
+        return Stood(f, by => by.All(crooked.Contains) ? $"{You(by)} went to the usual gap, but {line} had gone through it, and its echo hit {Them(by)}."
+            : by.Any(crooked.Contains) ? $"{You(by)} were where {line} had been when its echo hit."
+            : by.All(r => OnTheWay(r, f.HitTime)) ? $"{You(by)} stepped out of {line} too late, and its echo hit {Them(by)}."
+            : by.All(r => LeftEarly(r, f.HitTime)) ? $"{You(by)} stepped back into {line} before its echo had hit."
+            : $"{You(by)} {Was(by)} still where {line} had been when its echo hit.",
+            r => EchoMove(r, round, crooked.Contains(r) ? line : null), $"Both lines hit a second time in the same place.{(crooked.Count > 0 ? $" {aimed}" : "")}");
     }
 }
