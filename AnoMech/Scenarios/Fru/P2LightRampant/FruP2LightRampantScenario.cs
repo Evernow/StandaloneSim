@@ -6,6 +6,7 @@ using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -56,6 +57,7 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
 
     private SimWorld world = null!;
     private FruP2LightRampantState state = null!;
+    private IScenarioAi<FruP2LightRampantState>? strat;
     // Polled by the multiplayer host; null until Run has rolled it.
     public FruP2LightRampantState? LastState { get; private set; }
     private SimEnemy? usurper;
@@ -70,8 +72,8 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
     public void Run(SimWorld worldParam, int? selectedAi)
     {
         world = worldParam;
-        var chainRing = selectedAi is { } strat && strat < AiStrats.Count && AiStrats[strat] is IFruP2LightRampantChainRing ring ? ring.ClockwiseRing : null;
-        state = new FruP2LightRampantState(world.Rng, world.Party.PlayerRole, settingsWindow.Overrides, chainRing);
+        strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP2LightRampantState>)AiStrats[idx] : null;
+        state = new FruP2LightRampantState(world.Rng, world.Party.PlayerRole, settingsWindow.Overrides, (strat as IFruP2LightRampantChainRing)?.ClockwiseRing);
         LastState = state;
         foreach (var wave in orbs) wave.Clear();
         links.Clear();
@@ -79,8 +81,7 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
         puddles.Clear();
         towers.Clear();
         centerTower = null;
-        if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<FruP2LightRampantState>)AiStrats[idx]).Run(state, world);
+        strat?.Run(state, world);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(0.6f, () => usurper?.SetModelState(4));
@@ -330,6 +331,9 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
         centerTower?.Tick(world.Party);
         puddles.BleedWhoeverStandsIn(world, elapsed, "stepped in a Luminous Hammer puddle");
     }
+
+    public MechanicReview? Review(Pull pull)
+        => strat is ILightRampantStrat ran ? new FruP2LightRampantReview(pull, state, ran, loop.ToList()) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s

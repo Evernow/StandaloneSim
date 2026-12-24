@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
@@ -39,6 +40,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(GamePacketsMessage), "packets")]
 [JsonDerivedType(typeof(RolesSnapshotMessage), "rolesSnapshot")]
 [JsonDerivedType(typeof(RoleKilledMessage), "killed")]
+[JsonDerivedType(typeof(PullReviewMessage), "pullReview")]
 [JsonDerivedType(typeof(KnockbackMessage), "knockback")]
 [JsonDerivedType(typeof(TeleportMessage), "teleport")]
 [JsonDerivedType(typeof(PushMessage), "push")]
@@ -294,6 +296,9 @@ public sealed record PartyChatLineMessage(Guid PeerId, string Text) : MpMessage,
 
 // One per Game.PartyMemberKilled; the recipient kills whatever holds that role locally.
 public sealed record RoleKilledMessage(PartyRole Role, string Cause) : MpMessage, IHostOnlyMessage;
+
+// One per Game.RunReviewed; each recipient reads it from its own seat.
+public sealed record PullReviewMessage(PullReview Review) : MpMessage, IHostOnlyMessage;
 
 // One per knockback on a SimNetworkPuppet, applied to whoever holds that role locally. Row: the
 // Knockback sheet row, whose ActionEffect entry that seat's own client applies itself.

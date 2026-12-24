@@ -6,6 +6,7 @@ using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
@@ -34,6 +35,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
 
     private SimWorld world = null!;
     private FruP3UltimateRelativityState state = null!;
+    private IScenarioAi<FruP3UltimateRelativityState>? strat;
     // Polled by the multiplayer host; null until Run has rolled it.
     public FruP3UltimateRelativityState? LastState { get; private set; }
     private SimEnemy? oracle;
@@ -49,8 +51,8 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
         LastState = state;
         speedTethers.Clear();
         returns.Clear();
-        if (selectedAi is { } idx && idx < AiStrats.Count)
-            ((IScenarioAi<FruP3UltimateRelativityState>)AiStrats[idx]).Run(state, world);
+        strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP3UltimateRelativityState>)AiStrats[idx] : null;
+        strat?.Run(state, world);
 
         world.Events.Add(0f, SpawnOracle);
         world.Events.Add(0.87f, StopTime);
@@ -226,6 +228,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
         {
             if (world.Party.Get(role) is not { } member || !member.IsAlive()) continue;
             returns[role] = member.Position;
+            member.StratPath?.SaveReturn();
             member.AddStatus(StatusId.Return, StunAt - ReturnAt(earlyReturn));
             world.PlaceGroundVfx(VfxId.ReturnMarker, member.Position);
         }
@@ -254,6 +257,9 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
     {
         if (world.Party.Get(state.ShellCrusherTarget) is { } target && target.IsAlive()) oracle?.Cast(Actions.ShellCrusher, target);
     }
+
+    public MechanicReview? Review(Pull pull)
+        => strat is IRelativityStrat ran ? new FruP3UltimateRelativityReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s

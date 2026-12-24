@@ -1,4 +1,5 @@
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios.Fru.P3Apocalypse;
 using static AnoMech.Core.Game.Party.PartyRole;
@@ -23,13 +24,15 @@ public class FruP3ApocalypseScenarioTests
 {
     private static NegativeRun<FruP3ApocalypseScenario> Apocalypse(PartyRole player)
         => Negative<FruP3ApocalypseScenario>(player)
-            .Overrides<FruP3ApocalypseStateOverrides>(o =>
-            {
-                o.Rotation = 0;
-                o.Clockwise = true;
-                o.SpiritTakerTarget = MeleeDpsA;
-                o.WaterDurations = [1, 0, 2, 3, 1, 2, 3, 0];
-            });
+            .Overrides<FruP3ApocalypseStateOverrides>(Pin);
+
+    private static void Pin(FruP3ApocalypseStateOverrides o)
+    {
+        o.Rotation = 0;
+        o.Clockwise = true;
+        o.SpiritTakerTarget = MeleeDpsA;
+        o.WaterDurations = [1, 0, 2, 3, 1, 2, 3, 0];
+    }
 
     // The one leaving is never the holder, whose stack would leave with them.
     [TestCase(ShieldHealer, 22.6f, -5f, -8f, MainTank, RegenHealer, OffTank)]
@@ -65,6 +68,47 @@ public class FruP3ApocalypseScenarioTests
         => Apocalypse(MeleeDpsA)
             .TeleportAt(43.8f, to: new(18, 5))
             .ShouldKill(ActionId.DarkestDance, MeleeDpsA);
+
+    [Test]
+    public void BaiterStayingInTheMiddleGivesDarkestDanceToSomeoneElse()
+        => Apocalypse(OffTank)
+            .TeleportAt(43.6f, to: new(0, 0))
+            .ShouldKillSomeone(ActionId.DarkestDance);
+
+    // MT lives through the dance, next to the others or away from them, and her knockback from there throws
+    // people into the wall.
+    [TestCase(-3f, 0f)]
+    [TestCase(0f, -14f)]
+    public void WhoeverTheOtherTanksDanceThrowsIsPutDownToTheBaiter(float x, float z)
+    {
+        var review = ScenarioRun.Execute(typeof(FruP3ApocalypseScenario), 0, 1, new ScenarioRunOptions
+        {
+            PlayerRole = OffTank, WriteArtifactsOnFailure = false, Overrides = o => Pin((FruP3ApocalypseStateOverrides)o),
+            Takeovers = [new Takeover(43.6f, new(0, 0)), new Takeover(43.9f, new(x, z), Bot: MainTank)],
+        }).Review!;
+        Assert.That(review.Deaths.Any(d => d.ActionId == TheEnvironment), "somebody hits the wall");
+        Assert.That(review.Mistakes.Select(m => (review.Steps[m.Step].Name, m.By.Single())), Is.EqualTo(new[] { ("Darkest Dance", OffTank) }));
+    }
+
+    // In god mode she goes on from wherever that dance took her. With these lights the baiter's spot is on the
+    // far side from their third stack, so not even the strat's own way gets there in time.
+    [Test]
+    public void WhatFollowsAMissedDanceBaitInGodModeIsPutDownToTheBaiter()
+    {
+        const int jpMana = 1;
+        var review = ScenarioRun.Execute(typeof(FruP3ApocalypseScenario), jpMana, 1, new ScenarioRunOptions
+        {
+            PlayerRole = OffTank, GodMode = true, WriteArtifactsOnFailure = false,
+            Overrides = o =>
+            {
+                Pin((FruP3ApocalypseStateOverrides)o);
+                ((FruP3ApocalypseStateOverrides)o).Clockwise = false;
+            },
+            Takeovers = [new Takeover(41f, null)], Probe = Astray.Walk(OffTank, 42f, 45f, _ => default),
+        }).Review!;
+        Assert.That(review.Deaths.Any(d => d.ActionId == ActionId.DarkWater && d.Time > 50f), "a third stack fails too");
+        Assert.That(review.Mistakes, Has.All.Matches<Mistake>(m => m.Explained && m.By.Contains(OffTank)));
+    }
 
     [Test]
     public void DarkestDanceKnockbackIntoWallDies()

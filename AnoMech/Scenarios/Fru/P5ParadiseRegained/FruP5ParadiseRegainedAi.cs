@@ -8,7 +8,7 @@ using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState
 
 namespace AnoMech.Scenarios.Fru.P5ParadiseRegained;
 
-public sealed class FruP5ParadiseRegainedAi(bool lpdu = false) : IScenarioAi<FruP5ParadiseRegainedState>
+public sealed class FruP5ParadiseRegainedAi(bool lpdu = false) : IScenarioAi<FruP5ParadiseRegainedState>, IParadiseStrat
 {
     public string Name => lpdu ? "LPDU" : "H first / M1-R1 NW / M2-R2 NE; lines T-M-R-H";
     public string Group => lpdu ? "EU" : "NA";
@@ -20,8 +20,8 @@ public sealed class FruP5ParadiseRegainedAi(bool lpdu = false) : IScenarioAi<Fru
         state = stateParam;
         var ai = new AiManager(world);
         ai.Move(2f, () => ByRole(StackUnderFirstTower), jitter: 0f, arrivalTime: 8.3f);
-        ai.Move(10f, () => ByRole(role => state.Rotate(FirstWingSpot(role))), jitter: 0f, arrivalTime: TowerHitAt(0));
-        ai.Move(16.5f, () => ByRole(role => state.Rotate(SecondWingSpot(role))), jitter: 0f, arrivalTime: TowerHitAt(1));
+        ai.Move(10f, () => ByRole(role => WingSpot(role, 0)), jitter: 0f, arrivalTime: TowerHitAt(0));
+        ai.Move(16.5f, () => ByRole(role => WingSpot(role, 1)), jitter: 0f, arrivalTime: TowerHitAt(1));
         ai.Move(25.5f, () => ByRole(PolarizingPreposition), jitter: 0f, arrivalTime: 30f);
         ai.Move(30f, () => ByRole(role => LineSpot(role, 0, dodged: false)), jitter: 0f, arrivalTime: LinesAimedAt(0));
         for (var round = 0; round < 4; round++)
@@ -32,9 +32,24 @@ public sealed class FruP5ParadiseRegainedAi(bool lpdu = false) : IScenarioAi<Fru
         }
     }
 
+    public string WhyTower(PartyRole role)
+        => "Healers take the first tower. M1 and R1 take the one ahead on the left and M2 and R2 the one ahead on the right, as you look at her from the first one";
+    public string FirstWingPlace => $"on the spot of the tower ahead on your {(state.DarkFirst ? "left" : "right")}";
+
+    public int? TowerOf(PartyRole role)
+        => Soaks(0, FirstWingSpot(role)) ? 0 : Soaks(1, SecondWingSpot(role)) ? 1 : Soaks(2, SecondWingSpot(role)) ? 2 : null;
+
+    private bool Soaks(int tower, Vector3 spot) => Vector3.Distance(state.Rotate(spot), state.TowerPosition(tower)) <= TowerRadius;
+
+    public int BaitsRound(PartyRole role) => BaitOrder(role);
+    public bool StandsWest(PartyRole role, int round) => StartsWest(role) == BaitOrder(role) >= round;
+
     private static float LinesAimedAt(int round) => LinesAt(round) - 0.1f;
 
     private Vector3? StackUnderFirstTower(PartyRole role) => state.Rotate(new Vector3(((int)role - 3.5f) * 0.35f, 0f, 7f));
+
+    public Vector3? WingSpot(PartyRole role, int wing) => state.Rotate(wing == 0 ? FirstWingSpot(role) : SecondWingSpot(role));
+    public Vector3? GapSpot(PartyRole role, int round) => LineSpot(role, round, dodged: true);
 
     private Vector3 FirstWingSpot(PartyRole role) => role switch
     {

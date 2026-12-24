@@ -74,7 +74,8 @@ public sealed class AiManager
             var target = Jitter(new Vector3(local.X, 0f, local.Y), jitter);
             var partyMember = member as ISimPartyMember;
             var role = partyMember?.Role.ToString() ?? $"slot{i}";
-            var dist = Vector2.Distance(new Vector2(member.Position.X, member.Position.Z), new Vector2(target.X, target.Z));
+            var from = world.Party.StratPosition(member);
+            var dist = Vector2.Distance(new Vector2(from.X, from.Z), new Vector2(target.X, target.Z));
             var (sprinting, delay) = arrivalTime is { } arrival
                 ? PlanArrival(dist, arrival - time - MoveDeadlineSafetyMargin)
                 : (sprint, 0f);
@@ -128,8 +129,15 @@ public sealed class AiManager
         if (world.Party.Get(role) is not ISimPartyMember member) return;
         var at = target?.Invoke();
         if (target is not null && at is null) return;
-        member.UseAction(actionForJob(member.ClassJob), at);
+        Press(member, actionForJob(member.ClassJob), at);
     }
+
+    private static void Press(ISimPartyMember member, uint actionId, SimCharacter? target = null)
+    {
+        (member as SimCharacter)?.StratPath?.Press(actionId);
+        member.UseAction(actionId, target);
+    }
+
     // Arm's Length or Surecast, whichever each one's job has. No roles = the whole party.
     public void Kbi(float time, IReadOnlyCollection<PartyRole>? roles = null, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
@@ -137,7 +145,7 @@ public sealed class AiManager
         {
             foreach (var role in roles ?? Enum.GetValues<PartyRole>())
                 if (world.Party.Get(role) is ISimPartyMember member)
-                    member.UseAction(Natives.Data.CanUse(member.ClassJob, JobActions.ArmsLength) ? JobActions.ArmsLength : JobActions.Surecast);
+                    Press(member, Natives.Data.CanUse(member.ClassJob, JobActions.ArmsLength) ? JobActions.ArmsLength : JobActions.Surecast);
         }, file, line);
     }
 

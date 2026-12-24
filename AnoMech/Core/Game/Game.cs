@@ -1,6 +1,7 @@
 using System;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -35,6 +36,8 @@ public sealed class Game : IDisposable
     public event Action<bool>? RunFinished;
     public event Action? RunFailed;
     public event Action<string>? MechanicFailed;
+    // A run's review and the run itself, to play again. Again as more goes wrong in it (ScenarioSession.Reviewed).
+    public event Action<PullReview, RunScenarioParams>? RunReviewed;
     // statusId names the status that killed, for a death no action dealt (DieOfStatus).
     public event Action<PartyRole, string, uint?, ushort?>? PartyMemberKilled;
     // Back in the inn: a Leave, or the native zone going away under the stay.
@@ -156,13 +159,14 @@ public sealed class Game : IDisposable
             return "not in a zone";
         }
         if (zoneLoad is not null) return $"{instance.Zone.Name} is still loading";
-        if (ScenarioSession.Create(World, instance, p, out var refusal) is not { } next) return refusal;
+        if (ScenarioSession.Create(World, instance, p, () => GodMode, out var refusal) is not { } next) return refusal;
 
         EndRun();
         run = next;
         run.Finished += OnRunFinished;
         run.FailureSettled += OnRunFailed;
         run.MechanicFailed += OnMechanicFailed;
+        run.Reviewed += OnRunReviewed;
         run.Start();
         RunStarted?.Invoke(p, instance.Mode == SessionMode.Local);
         return null;
@@ -178,6 +182,7 @@ public sealed class Game : IDisposable
             ending.FailureSettled -= OnRunFailed;
             ending.MechanicFailed -= OnMechanicFailed;
             ending.End();
+            ending.Reviewed -= OnRunReviewed;
         }
     }
 
@@ -245,7 +250,7 @@ public sealed class Game : IDisposable
         DiagnosticLog.Warn(
             $"[Game] Kill: {target.Role} died at ({(target as IPositioned)?.Position.X:F1},{(target as IPositioned)?.Position.Z:F1}) -- {cause}");
         Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] {DescribeName(target)} died: {cause}" });
-        run?.OnDeathReported(DescribeName(target), cause);
+        run?.OnDeathReported(target.Role, DescribeName(target), cause, actionId, statusId);
 
         if (GodMode)
         {
@@ -273,6 +278,7 @@ public sealed class Game : IDisposable
     private void OnRunFinished(bool clean) => RunFinished?.Invoke(clean);
     private void OnRunFailed() => RunFailed?.Invoke();
     private void OnMechanicFailed(string reason) => MechanicFailed?.Invoke(reason);
+    private void OnRunReviewed(PullReview review) => RunReviewed?.Invoke(review, (run ?? endedRun)!.Run);
     
 
     private static string DescribeName(ISimPartyMember target) => target switch

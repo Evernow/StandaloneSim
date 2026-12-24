@@ -9,7 +9,7 @@ using static AnoMech.Scenarios.Fru.P3Apocalypse.FruP3ApocalypseState;
 
 namespace AnoMech.Scenarios.Fru.P3Apocalypse;
 
-public sealed class FruP3ApocalypseAi : IScenarioAi<FruP3ApocalypseState>
+public sealed class FruP3ApocalypseAi : IScenarioAi<FruP3ApocalypseState>, IApocalypseStrat
 {
     public string Name => "NA priority / static spreads / OT bait";
     public string Group => "NA";
@@ -57,6 +57,9 @@ public sealed class FruP3ApocalypseAi : IScenarioAi<FruP3ApocalypseState>
         .ToArray();
 
     private int Slot(PartyRole role, bool adjusted = true) => adjusted ? slots[(int)role] : (int)role;
+    public PartyRole PlaceOf(PartyRole role) => (PartyRole)Slot(role);
+    public string WhichLine => "Tanks and healers take the end of it that's north, northwest, west or southwest, and DPS the other one, even after a Dark Water swap. Tanks and melee stand halfway out, healers and ranged at the wall. Looking out from the middle, MT, M1, H1 and R1 take the right one of the two places and the others the left one.";
+    public string SpreadRule => "Tanks and melee stay near the middle, on the intercardinals. Healers and ranged go out past the west and east waymarks. If you swapped for Dark Water, you stay swapped and take the place of the person you swapped with. You only go back to your own group when she has landed.";
     private bool SupportGroup(PartyRole role) => Slot(role) < 4;
 
     private float SpreadRotation => (state.Clockwise ? new[] { -45, 0, -135, -90 } : new[] { -135, -90, -45, 0 })[state.Rotation];
@@ -78,6 +81,8 @@ public sealed class FruP3ApocalypseAi : IScenarioAi<FruP3ApocalypseState>
     }
 
     private Vector3? FirstStack(PartyRole role) => Reference(0, SupportGroup(role) ? -12 : 12);
+
+    public Vector3? EruptionSpot(PartyRole role) => Spread(role);
 
     private Vector3? Spread(PartyRole role)
     {

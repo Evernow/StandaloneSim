@@ -52,6 +52,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     internal static Configuration Config { get; private set; } = null!;
     internal static Game Game { get; private set; } = null!;
     internal static PracticeLoop Practice { get; private set; } = null!;
+    internal static PullHistory Pulls { get; private set; } = null!;
     internal static MultiplayerManager Multiplayer { get; private set; } = null!;
     internal RunController Runs { get; private set; } = null!;
 
@@ -62,6 +63,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     internal static LogManager LogManager { get; private set; } = null!;
     private ConfigWindow ConfigWindow { get; init; }
     private MainWindow MainWindow { get; init; }
+    internal PullReviewWindow PullReviewWindow { get; private set; } = null!;
     private FailureBanner? FailureBanner { get; init; }
     internal Offline.OfflineSession? Offline { get; private set; }
     private Dalamud.Interface.IReadOnlyTitleScreenMenuEntry? offlineTitleEntry;
@@ -86,6 +88,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             opcodeUpdater = new OpcodeUpdater();
             Game = new Game();
             Practice = new PracticeLoop(Game) { AutoDisableAutoRestart = Config.AutoDisableAutoRestart };
+            Pulls = new PullHistory(Game);
             Multiplayer = new MultiplayerManager();
             Runs = new RunController(Game, Multiplayer);
             if (Config.EnableUserActions) Natives.UserActions.Enable();
@@ -97,6 +100,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(MainWindow);
             windowSystem.AddWindow(MainWindow.ScenarioPanel);
             windowSystem.AddWindow(MainWindow.PartyPanel);
+            PullReviewWindow = new PullReviewWindow(Pulls, MainWindow);
+            windowSystem.AddWindow(PullReviewWindow);
             FailureBanner = new FailureBanner();
             windowSystem.AddWindow(FailureBanner);
             windowSystem.AddWindow(new StartHoldNotice(Multiplayer));

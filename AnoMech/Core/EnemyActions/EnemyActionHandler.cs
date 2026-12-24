@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -197,10 +198,10 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         var ctx = new EnemyActionContext(action, caster, target, originator, origin, party, releaseDelay, world.Events);
 
         // A party member's own action never hits them.
-        IReadOnlyList<SimCharacter> hits = IsSingleTarget(action)
-            ? (target is { } aimed && aimed.IsAlive() ? [aimed] : [])
-            : AreaHits(action, origin, origin.Position == caster.Position ? caster.HitboxRadius : 0f, party)
-                .Where(h => h != caster).ToList();
+        AoeQuery? area = IsSingleTarget(action) ? null : Area(action, origin, origin.Position == caster.Position ? caster.HitboxRadius : 0f);
+        IReadOnlyList<SimCharacter> hits = area is { } query
+            ? AreaHits(query, party).Where(h => h != caster).ToList()
+            : target is { } aimed && aimed.IsAlive() ? [aimed] : [];
         if (action.Area.AdjustTargets is { } adjust) hits = adjust.Adjust(ctx, hits);
         if (!IsSingleTarget(action))
             ctx.NpcHits = NpcAreaHits(action, origin, origin.Position == caster.Position ? caster.HitboxRadius : 0f);
@@ -210,7 +211,9 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
 
         foreach (var effect in action.Effects)
             effect.Apply(ctx, hits);
-        world.SimEvents.Raise(new ActionResolved(action, caster, origin, hits, ctx.NpcHits, hits.Where(ctx.IsKilled).ToList(), releaseDelay));
+        var killed = hits.Where(ctx.IsKilled).ToList();
+        world.SimEvents.Recorder?.Resolved(action, area, caster, originator ?? target, hits, killed, ctx.NpcHits);
+        world.SimEvents.Raise(new ActionResolved(action, caster, origin, hits, ctx.NpcHits, killed, releaseDelay));
 
         delivery.Hits = hits;
         delivery.Outcomes = ctx.Outcomes;
@@ -227,6 +230,7 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         // hit lands on a living target.
         if (ctx.Outcomes.Any(o => o.Damage is not null || o.Instakilled || o.ChangedSlots.Count > 0) || ctx.CasterStates.Count > 0)
             Schedule(action.Timing.ImpactDelay, () => Impact(delivery));
+        PushStratPaths(action, area, hits, killed, ctx.Outcomes, party);
         foreach (var outcome in ctx.Outcomes)
         {
             var who = outcome.Target;
@@ -235,12 +239,8 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
                 // A player's client slides itself by the row; an NPC goes as far as the server lets it.
                 Schedule(push.Delay ?? action.Timing.ImpactDelay, () =>
                 {
-                    if (push.KnockbackRow is { } row && who is ISimPartyMember) who.Knockback(push.From, row);
-                    else if (push.Speed > 0f)
-                    {
-                        var distance = who is ISimPartyMember ? push.Distance : world.NpcPushDistance(who.Position, push.From, push.Distance);
-                        who.Push(push.From, distance, distance / push.Speed);
-                    }
+                    if (Move(push, who is ISimPartyMember ? push.Distance : world.NpcPushDistance(who.Position, push.From, push.Distance), who is ISimPartyMember) is { } move)
+                        who.TakePush(move);
                 });
             }
             if (outcome.Killed)
@@ -248,12 +248,41 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         }
     }
 
+    private static ForcedMove? Move(EnemyActionContext.Push push, float distance, bool byRow)
+    {
+        if (byRow && push.KnockbackRow is { } id)
+            return Natives.Data.Knockback(id) is { } row ? new ForcedMove.Knockback(push.From, row) : null;
+        return push.Speed > 0f ? new ForcedMove.PushAway(push.From, distance, distance / push.Speed) : null;
+    }
+
+    // By where the strat has each seat, whoever was really caught. A survivor the action caught without
+    // pushing (its target, a knockback immunity) isn't pushed on their path either.
+    private void PushStratPaths(EnemyAction action, AoeQuery? area, IReadOnlyList<SimCharacter> hits, IReadOnlyList<SimCharacter> killed,
+        IReadOnlyCollection<EnemyActionContext.TargetOutcome> outcomes, SimParty party)
+    {
+        if (outcomes.FirstOrDefault(o => o.Push is not null && o.Target is ISimPartyMember)?.Push is not { } push) return;
+        foreach (var member in party.ActiveMembers())
+        {
+            if (member.StratPath is not { } path) continue;
+            if (area is { } query ? query.SignedDistance(path.Position) > 0f : !hits.Contains(member)) continue;
+            if (hits.Contains(member) && !killed.Contains(member) && !Pushed(member)) continue;
+            if (path.KnockbackImmune && !push.IgnoresKbi) continue;
+            Schedule(push.Delay ?? action.Timing.ImpactDelay, () =>
+            {
+                if (member.IsAlive() && Move(push with { From = push.Heading is { } h ? path.Position - h : push.From }, push.Distance, byRow: true) is { } move) path.Force(move);
+            });
+        }
+        bool Pushed(SimCharacter member) => outcomes.Any(o => o.Target == member && o.Push is not null);
+    }
+
     // The ActionEffect's limit; damage, knockback and the marker take three.
     private const int MaxEffectsPerTarget = 8;
 
-    private static IReadOnlyList<SimCharacter> AreaHits(EnemyAction action, Placement origin, float casterHitboxRadius, SimParty party)
+    private static AoeQuery Area(EnemyAction action, Placement origin, float casterHitboxRadius)
+        => new(action.ActionId, origin, action.Cast.Rotation + action.Area.Rotation, action.Area.Size, action.Area.CastTypeOverride, casterHitboxRadius);
+
+    private static IReadOnlyList<SimCharacter> AreaHits(AoeQuery query, SimParty party)
     {
-        var query = new AoeQuery(action.ActionId, origin, action.Cast.Rotation + action.Area.Rotation, action.Area.Size, action.Area.CastTypeOverride, casterHitboxRadius);
 #if DEBUG
         AnoMech.Windows.DamageDebugWindow.Instance?.Record(query);
 #endif
@@ -263,7 +292,7 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
     // Unlike a player, whose center has to be inside, an NPC is hit anywhere on its hitbox.
     private IReadOnlyList<SimEnemy> NpcAreaHits(EnemyAction action, Placement origin, float casterHitboxRadius)
     {
-        var query = new AoeQuery(action.ActionId, origin, action.Cast.Rotation + action.Area.Rotation, action.Area.Size, action.Area.CastTypeOverride, casterHitboxRadius);
+        var query = Area(action, origin, casterHitboxRadius);
         return world.Children.OfType<SimEnemy>()
             .Where(e => e != caster && e.IsAlive() && query.SignedDistance(e.Position) <= e.HitboxRadius)
             .ToList();

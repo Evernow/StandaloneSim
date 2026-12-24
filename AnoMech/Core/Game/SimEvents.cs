@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using AnoMech.Core.EnemyActions;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.Game;
@@ -65,9 +66,22 @@ public sealed class SimEvents
     // The running scenario, host side; none on a peer, which runs no sim.
     internal IWorldEventListener? Listener { get; set; }
 
+    // Told as things happen, not at the end of the tick, so it sees everyone where they were.
+    internal PullRecorder? Recorder { get; set; }
+
     internal void Raise(ActionResolved e) => Enqueue(l => l.OnActionResolved(e));
-    internal void Raise(StatusAdded e) => Enqueue(l => l.OnStatusAdded(e));
-    internal void Raise(StatusLost e) => Enqueue(l => l.OnStatusLost(e));
+    internal void Raise(StatusAdded e)
+    {
+        Recorder?.StatusChanged(e.Holder, e.StatusId, e.Stacks);
+        Enqueue(l => l.OnStatusAdded(e));
+    }
+
+    internal void Raise(StatusLost e)
+    {
+        Recorder?.StatusChanged(e.Holder, e.StatusId, 0);
+        Enqueue(l => l.OnStatusLost(e));
+    }
+
     internal void Raise(TetherEnded e) => Enqueue(l => l.OnTetherEnded(e));
 
     // Events a hook raises are delivered in the same pass.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
@@ -9,7 +10,7 @@ using static AnoMech.Scenarios.Fru.P4DarklitDragonsong.FruP4DarklitDragonsongSta
 
 namespace AnoMech.Scenarios.Fru.P4DarklitDragonsong;
 
-public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragonsongState>
+public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragonsongState>, IDarklitStrat
 {
     public string Name => "JP · Mana";
     public string Group => "JP";
@@ -26,6 +27,13 @@ public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragons
     private bool baitEast;
     private Vector3 oracleBeforeTheSomberDance;
 
+    public IReadOnlyList<PartyRole> Seats => seats;
+    public IReadOnlyList<PartyRole> SeatsAfterTheWaterSwap => afterWaterSwap;
+    public PartyRole SomberTank => PartyRole.MainTank;
+    public string ConePlace => "a couple of steps inside her target ring";
+    public string LineOrder => "Tanks and healers take the outer place on their side, and DPS the inner one";
+    public string FreeCorners => "Without a chain, the healer goes northwest, the tank northeast and the two DPS south. From west to east they go in the order M1, M2, R1, R2";
+
     public void Run(FruP4DarklitDragonsongState stateParam, SimWorld worldParam)
     {
         state = stateParam;
@@ -41,8 +49,8 @@ public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragons
         ai.Move(33.1f, () => ByRole(SpiritTakerSpread), arrivalTime: 35.6f);
         ai.Move(35.65f, () => ByRole(IntercardMarkerOnTheSafeHalf), arrivalTime: 40f);
         world.Events.Add(40.5f, BaitSomberDanceAwayFromOracle);
-        ai.Move(40.6f, () => ByRole(role => role == PartyRole.MainTank ? FromSim(0, baitEast ? 43 : -43) : null), arrivalTime: 43.8f);
-        ai.Move(42.4f, () => ByRole(role => role == PartyRole.MainTank ? null : AwayFromTheSecondHit(role)), arrivalTime: 43.8f);
+        ai.Move(40.6f, () => ByRole(role => role == PartyRole.MainTank ? DanceSpot(role) : null), arrivalTime: 43.8f);
+        ai.Move(42.4f, () => ByRole(role => role == PartyRole.MainTank ? null : DanceSpot(role)), arrivalTime: 43.8f);
         ai.MoveOnceShown(45f, OracleJumpedAtTheSomberDanceBait, () => ByRole(role => role == PartyRole.MainTank ? JustPastOracleFromCenter() : null),
             jitter: 0f, arrivalTime: 47f);
         ai.Move(50.15f, () => ByRole(SevenToOneAkhMorn), arrivalTime: 57.7f);
@@ -129,6 +137,10 @@ public sealed class FruP4DarklitDragonsongJpAi : IScenarioAi<FruP4DarklitDragons
         var seat = Array.IndexOf(order, role);
         return seat < 4 ? Quadrant(seat, 19, 5.2f) : Quadrant(seat, 5.9f, 8.2f);
     }
+
+    public Vector3? SpreadSpot(PartyRole role) => SpiritTakerSpread(role);
+    public Vector3? WaterSpot(PartyRole role) => IntercardMarkerOnTheSafeHalf(role);
+    public Vector3? DanceSpot(PartyRole role) => role == PartyRole.MainTank ? FromSim(0, baitEast ? 43 : -43) : AwayFromTheSecondHit(role);
 
     private Vector3? SpiritTakerSpread(PartyRole role)
     {

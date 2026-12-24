@@ -4,13 +4,14 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Scenarios.Fru.P2LightRampant.FruP2LightRampantState;
 
 namespace AnoMech.Scenarios.Fru.P2LightRampant;
 
-public sealed class FruP2LightRampantJpAi : IScenarioAi<FruP2LightRampantState>, IFruP2LightRampantChainRing
+public sealed class FruP2LightRampantJpAi : IScenarioAi<FruP2LightRampantState>, IFruP2LightRampantChainRing, ILightRampantStrat
 {
     public string Name => "JP · Mana";
     public string Group => "JP";
@@ -60,6 +61,19 @@ public sealed class FruP2LightRampantJpAi : IScenarioAi<FruP2LightRampantState>,
         ai.Move(37.15f, () => ByRole(ClockSpot), arrivalTime: 45.9f);
     }
 
+    public string WhyTower(PartyRole role)
+        => $"the towers go in the order northwest, south, northeast, southwest, north, southeast to the six with chains, counted clockwise from H1: "
+           + string.Join(", ", Enumerable.Range(0, 6).Select(state.Slot).Select(Voice.ShortName));
+
+    public bool StacksNorth(PartyRole role) => state.NorthGroup(role);
+
+    public string LineupRule => $"Everyone stands in a ring around her. Clockwise from H1 it's {string.Join(", ", ClockwiseRing.Select(Voice.ShortName))}.";
+
+    public string HammerPath(PartyRole role)
+        => $"Start right next to the middle, on its {(state.Index(role) == 6 ? "southwest" : "northeast")} side, and wait there for the first hit. From then on keep walking and don't stop: straight out past the {(state.Index(role) == 6 ? "southwest" : "northeast")} waymark for the second puddle, then clockwise for the last three. The towers go off right after your third one.";
+
+    public string WhichHammerPath => $"Of the two with hammers, whoever comes first in {string.Join(", ", PuddlePriority.Select(Voice.ShortName))} takes the southwest side.";
+
     private static float HammerSnapshotAt(int wave) => HammerAt(wave) - FruHolyPuddles.SnapshotBeforeHit;
 
     private int Stacks(PartyRole role) => world.Party.Get(role)?.FindStatus(StatusId.Lightsteeped)?.Stacks ?? 0;
@@ -89,6 +103,10 @@ public sealed class FruP2LightRampantJpAi : IScenarioAi<FruP2LightRampantState>,
 
     private Vector3? NorthNortheastOrSouthSouthwest(PartyRole role) => FromSim(43, 10.8f) * (state.NorthGroup(role) ? 1 : -1);
 
+    public Vector3? TowerSpot(PartyRole role) => state.BaitsHammer(role) ? null : TowerAtTheArenaEdge(role);
+    public Vector3? StackSpot(PartyRole role) => NorthNortheastOrSouthSouthwest(role);
+    public Vector3? OrbSpot(PartyRole role, bool first) => OrbSafeSpot(role, first);
+
     private Vector3? OrbSafeSpot(PartyRole role, bool first)
     {
         var wideNorth = first == state.NorthOrbsFirst;
@@ -97,7 +115,7 @@ public sealed class FruP2LightRampantJpAi : IScenarioAi<FruP2LightRampantState>,
             : FromSim(wideNorth ? -42 : -36.2f, wideNorth ? -16.7f : -26.6f);
     }
 
-    private Vector3? BanishSpot(PartyRole role) => state.Pairs ? PairSpot(role) : ClockSpot(role);
+    public Vector3? BanishSpot(PartyRole role) => state.Pairs ? PairSpot(role) : ClockSpot(role);
 
     private static Vector3? PairSpot(PartyRole role) => AtOctant(role switch
     {
@@ -107,7 +125,7 @@ public sealed class FruP2LightRampantJpAi : IScenarioAi<FruP2LightRampantState>,
         _ => 5,
     }, PairRadius);
 
-    private static Vector3? ClockSpot(PartyRole role) => AtOctant(role switch
+    public Vector3? ClockSpot(PartyRole role) => AtOctant(role switch
     {
         PartyRole.MainTank => 0,
         PartyRole.CasterDps => 1,

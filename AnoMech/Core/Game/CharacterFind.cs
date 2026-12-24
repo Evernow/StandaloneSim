@@ -359,6 +359,8 @@ public readonly struct AoeQuery(uint actionId, Placement source,
     public CastType? CastTypeOverride { get; } = castTypeOverride;
     public float CasterHitboxRadius { get; } = casterHitboxRadius;
 
+    public AoeQuery From(Placement source) => new(ActionId, source, OmenRotate, Size, CastTypeOverride, CasterHitboxRadius);
+
     public IReadOnlyList<T> Run<T>(CharacterFind<T> find) where T : IPositioned =>
         find.InsideActionAoe(ActionId, Source, OmenRotate, Size, CastTypeOverride, CasterHitboxRadius);
 

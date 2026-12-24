@@ -21,7 +21,7 @@ public sealed class FruP2LightRampantState
     public const int HammerWaves = 5;
     public const float TowerRadius = 4f;
 
-    private static readonly PartyRole[] PuddlePriority =
+    public static readonly PartyRole[] PuddlePriority =
         [PartyRole.PhysRangedDps, PartyRole.RegenHealer, PartyRole.CasterDps, PartyRole.ShieldHealer,
          PartyRole.MeleeDpsA, PartyRole.MainTank, PartyRole.MeleeDpsB, PartyRole.OffTank];
 

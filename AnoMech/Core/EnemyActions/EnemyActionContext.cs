@@ -81,14 +81,12 @@ public sealed class EnemyActionContext
     {
         if (!ignoresKbi && Array.Exists(KnockbackImmunityStatuses, who.HasStatus)) return;
         var row = knockbackRow is { } id ? Natives.Data.Knockback(id) : null;
-        var from = row switch
-        {
-            { AwayFromTarget: true } when Target is not null => Target.Position,
-            // Pushed along the caster's facing: away from a point right behind the pushed one.
-            { Direction: 3 } => who.Position - new System.Numerics.Vector3(System.MathF.Sin(Caster.Rotation), 0f, System.MathF.Cos(Caster.Rotation)),
-            _ => Caster.Position,
-        };
-        Outcome(who).Push ??= new Push(from, distance, speed, delay, knockbackRow);
+        // Pushed along the caster's facing: away from a point right behind the pushed one.
+        System.Numerics.Vector3? heading = row is { Direction: 3 } && !(row.AwayFromTarget && Target is not null)
+            ? new System.Numerics.Vector3(System.MathF.Sin(Caster.Rotation), 0f, System.MathF.Cos(Caster.Rotation))
+            : null;
+        var from = row is { AwayFromTarget: true } && Target is not null ? Target.Position : heading is { } h ? who.Position - h : Caster.Position;
+        Outcome(who).Push ??= new Push(from, distance, speed, delay, knockbackRow, heading, ignoresKbi);
     }
 
     // Shown as a dodge, for one who escaped the action, e.g. by facing a gaze correctly.
@@ -173,5 +171,6 @@ public sealed class EnemyActionContext
         public List<SimStatus> ChangedSlots { get; } = [];
     }
 
-    internal sealed record Push(System.Numerics.Vector3 From, float Distance, float Speed, float? Delay, uint? KnockbackRow);
+    // Heading: set when everyone is pushed the same way, whatever From is.
+    internal sealed record Push(System.Numerics.Vector3 From, float Distance, float Speed, float? Delay, uint? KnockbackRow, System.Numerics.Vector3? Heading, bool IgnoresKbi);
 }

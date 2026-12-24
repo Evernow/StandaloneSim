@@ -17,7 +17,7 @@ namespace AnoMech.Tests;
 //         at (-4.3,6.1), each picked at 34.05 by bearing from Pandora.
 public class FruP5FulgentBladeScenarioTests
 {
-    private static NegativeRun<FruP5FulgentBladeScenario> FulgentBlade(PartyRole player)
+    private static NegativeRun<FruP5FulgentBladeScenario> FulgentBlade(PartyRole player, int westPick = 0)
         => Negative<FruP5FulgentBladeScenario>(player)
             .Overrides<FruP5FulgentBladeStateOverrides>(o =>
             {
@@ -26,7 +26,7 @@ public class FruP5FulgentBladeScenarioTests
                 o.Mirrored = false;
                 o.CardinalDarkInward = [true, true, true];
                 o.AkhMornLeftPick = 0;
-                o.AkhMornRightPick = 0;
+                o.AkhMornRightPick = westPick;
             });
 
     [TestCase(18f, -3f, 18.5f, ActionId.PathOfLightFirst)]
@@ -38,6 +38,36 @@ public class FruP5FulgentBladeScenarioTests
             .TeleportAt(at, to: new(x, z))
             .ShouldKill(strip, MainTank);
 
+    [Test]
+    public void TwoPeopleInOneStripAreBothNamed()
+        => FulgentBlade(MainTank)
+            .TeleportAt(18f, to: new(-3f, 18.5f))
+            .MoveBotAt(18f, CasterDps, to: new(-3f, 18f))
+            .BlamedOn(MainTank, CasterDps)
+            .ShouldKill(ActionId.PathOfLightFirst, MainTank, CasterDps);
+
+    [Test]
+    public void TwoPeopleAtDifferentTimesAreEachNamedForTheirOwn()
+        => FulgentBlade(MainTank)
+            .TeleportAt(18f, to: new(-3f, 18.5f))
+            .MoveBotAt(20.5f, CasterDps, to: new(-3f, 9.5f))
+            .BlamedOn(MainTank).ShouldKill(ActionId.PathOfLightFirst, MainTank)
+            .BlamedOn(CasterDps).ShouldKill(ActionId.PathOfDarknessRest, CasterDps);
+
+    // On the second spot, 2.5y from the third, when the strips hit at 24.75.
+    [Test]
+    public void StayingOnTheLastDodgeSpotDies()
+        => FulgentBlade(MainTank)
+            .StrayFrom(23.4f, 25.5f, _ => new(0.49f, 8.17f))
+            .ShouldKill(ActionId.PathOfDarknessRest, MainTank);
+
+    // On the fourth spot already when the strips for the third hit.
+    [Test]
+    public void CrossingToTheNextSpotEarlyDies()
+        => FulgentBlade(MainTank)
+            .StrayFrom(23.6f, 25.5f, _ => new(1.17f, 6.5f))
+            .ShouldKill(ActionId.PathOfDarknessRest, MainTank);
+
     // Each stack's target is whoever stands furthest round to that side, which a fraction of a yalm
     // decides within a group; SH is never the east one's.
     [Test]
@@ -45,6 +75,13 @@ public class FruP5FulgentBladeScenarioTests
         => FulgentBlade(ShieldHealer)
             .TeleportAt(34f, to: new(0, 15))
             .ShouldKill(ActionId.AkhMornPandoraLeft, OffTank, MeleeDpsB, CasterDps);
+
+    // With five east, the fourth from the west end is in the east group, so both stacks land there.
+    [Test]
+    public void JoiningTheOtherAkhMornStackCanBringBothToIt()
+        => FulgentBlade(PhysRangedDps, westPick: 3)
+            .TeleportAt(33.9f, to: new(4.2f, 6f))
+            .ShouldKill(ActionId.AkhMornPandoraRight, PhysRangedDps, OffTank, ShieldHealer, MeleeDpsB, CasterDps);
 
     // Out west, R is sure to be picked at 34.05, then carries that stack into the east one.
     [Test]

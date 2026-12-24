@@ -118,6 +118,29 @@ public class FruP2LightRampantScenarioTests
             .TeleportAt(21.5f, to: new(8, -5))
             .ShouldKill(ActionId.RefulgentFate, PerRole.All);
 
+    // Between OT and M2 as the chains go on, MT is linked to M2, whose tower is next to MT's.
+    [Test]
+    public void LiningUpBetweenTheWrongTwoBreaksAChain()
+        => LightRampant(MainTank)
+            .StrayFrom(7f, 9f, _ => new(9f, 0.5f))
+            .ShouldKill(ActionId.RefulgentFate, PerRole.All);
+
+    // MT has three stacks by then; the middle tower's is the fourth and House of Light's the fifth.
+    [Test]
+    public void ThirdStackHolderInTheMiddleTowerWipesLater()
+        => LightRampant(MainTank)
+            .StrayFrom(31f, 33.9f, _ => new(0f, 2f))
+            .ShouldKill(ActionId.Lightsteep, PerRole.All);
+
+    // RH steps into SH's tower with the hammers, so has three stacks and stays out of the middle one.
+    [Test]
+    public void TakingATowerWithTheHammersLeavesTheMiddleTowerShort()
+        => LightRampant(RegenHealer)
+            .TeleportAt(18.95f, to: new(10.8f, -6f))
+            .TeleportAt(19.08f, to: new(6.4f, 0f))
+            .StrayFrom(20f, 20f, home => home)
+            .ShouldKill(ActionId.BrightHunger, MeleeDpsA, MeleeDpsB, PhysRangedDps);
+
     private static void TopUpLightsteeped(SimCharacter member, int stacks)
         => member.AddStatus(StatusId.Lightsteeped, 30f, statusParam: (ushort)(stacks - (member.FindStatus(StatusId.Lightsteeped)?.Stacks ?? 0)));
 }

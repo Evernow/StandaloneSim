@@ -44,7 +44,38 @@ public class FruP4DarklitDragonsongScenarioTests
     public void StayingInAkhRhaiDies()
         => Darklit(MainTank)
             .FreezeAt(6.7f)
-            .ShouldKill(ActionId.AkhRhai, MainTank);
+            .ShouldKill(ActionId.AkhRhai, MainTank)
+            .StepSays("Akh Rhai", "still in a puddle");
+
+    [Test]
+    public void GoingBackIntoAkhRhaiDies()
+        => Darklit(MainTank)
+            .StrayFrom(10f, 14f, _ => new(0, 0))
+            .ShouldKill(ActionId.AkhRhai, MainTank)
+            .StepSays("Akh Rhai", "went back into a puddle");
+
+    // Midway between the two tanks' spots, so it covers both.
+    [Test]
+    public void LeavingBeforeTheWingsBloomDropsAkhRhaiOnSomeoneElsesSpot()
+        => Darklit(RegenHealer)
+            .TeleportAt(6.5f, to: new(5.6f, -5.6f))
+            .TeleportAt(7f, to: new(-6.96f, -4.28f))
+            .ShouldKill(ActionId.AkhRhai, MainTank, OffTank);
+
+    [Test]
+    public void LeavingBeforeTheWingsBloomDropsAkhRhaiOnTheFragment()
+        => Darklit(RegenHealer)
+            .TeleportAt(6.5f, to: new(0, -14))
+            .TeleportAt(7f, to: new(-6.96f, -4.28f))
+            .ShouldFail();
+
+    // Dead before the cones go out, so one meant for a chained person's neighbour lands on a tower soaker.
+    [Test]
+    public void DyingBeforePathOfLightIsWhatWipes()
+        => Darklit(ShieldHealer)
+            .TeleportAt(29f, to: new(-15, 15))
+            .ShouldKill(TheEnvironment, ShieldHealer)
+            .ShouldKill(ActionId.Lightsteep, AllBut(ShieldHealer));
 
     [Test]
     public void CurseTooShortWipes()
@@ -108,6 +139,25 @@ public class FruP4DarklitDragonsongScenarioTests
             .TeleportAt(46.9f, to: new(11.1f, 1.4f))
             .ShouldKill(ActionId.SomberDanceNear, MeleeDpsA);
 
+    [Test]
+    public void BaiterStayingInGivesTheFirstSomberDanceToSomeoneElse()
+        => Darklit(MainTank)
+            .TeleportAt(43.6f, to: new(0, -6.4f))
+            .ShouldKillSomeone(ActionId.SomberDanceFar);
+
+    [Test]
+    public void BaiterStayingOutGivesTheSecondSomberDanceToSomeoneElse()
+        => Darklit(MainTank)
+            .TeleportAt(46.8f, to: new(0, 19))
+            .ShouldKillSomeone(ActionId.SomberDanceNear);
+
+    // M1, whom she jumps on, stands at (-8,0).
+    [Test]
+    public void SpiritTakerKnockbackIntoWallDies()
+        => Darklit(MeleeDpsB)
+            .TeleportAt(35.4f, to: new(-5, 0))
+            .ShouldKill(TheEnvironment, MeleeDpsB);
+
     // Two in OT's stack is still under four, so it lands as a tank buster on each.
     [Test]
     public void NonTankJoiningSoloAkhMornDies()
@@ -138,6 +188,22 @@ public class FruP4DarklitDragonsongScenarioTests
                 Assert.That(held[role].Length(), Is.LessThan(1.5f), $"{role} at {held[role]}");
         });
     }
+
+    [Test]
+    public void DyingBeforeAkhMornLeavesTheStackShort()
+        => Darklit(MeleeDpsA, strat: Lpdu)
+            .TeleportAt(55f, to: new(0, 21))
+            .ShouldKill(TheEnvironment, MeleeDpsA)
+            .ShouldKill(ActionId.AkhMornUsurperHit, RegenHealer, PhysRangedDps);
+
+    // Both stacks still have four, but the two who changed places are weak to the one they joined.
+    [Test]
+    public void ChangingStacksDuringAkhMornDies()
+        => Darklit(MeleeDpsA, strat: Lpdu)
+            .TeleportAt(59.2f, to: new(3.5f, 0))
+            .MoveBotAt(59.2f, MeleeDpsB, to: new(-3.5f, 0))
+            .ShouldKill(ActionId.AkhMornOracleHit, MeleeDpsA)
+            .ShouldKill(ActionId.AkhMornUsurperHit, MeleeDpsB);
 
     // LPDU 4-4: MT, H1, M1 and R1 share the Usurper's; one short, it lands as a tank buster on the rest.
     [Test]

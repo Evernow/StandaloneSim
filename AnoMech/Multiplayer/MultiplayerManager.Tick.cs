@@ -22,8 +22,14 @@ public sealed partial class MultiplayerManager
         heldEntry = null;
         EndStartHold("the run ended");
         DebugBotControl.Enabled = false;
-        Plugin.Game.PartyMemberKilled -= OnPartyMemberKilledHost;
+        StopSendingHostEvents();
         Session.Started = false; // or the Start button stays disabled
+    }
+
+    private void StopSendingHostEvents()
+    {
+        Plugin.Game.PartyMemberKilled -= OnPartyMemberKilledHost;
+        Plugin.Game.RunReviewed -= OnRunReviewedHost;
     }
 
     // Tick()'s edge trigger fires once per run (hostScenarioStarted), so a Reset followed by

@@ -36,6 +36,7 @@ internal sealed class TestClient
     public Configuration Config => config;
     public FakeGame Fake { get; }
     public Game Game { get; }
+    public PullHistory Pulls { get; }
     public MultiplayerManager Multiplayer { get; }
     public TraceLog Log { get; }
     // After the work queued for the frame (a run's setup), before Plugin's update: how long that
@@ -59,6 +60,7 @@ internal sealed class TestClient
         Fake.Activate();
         InstallServices();
         Game = game = new Game();
+        Pulls = new PullHistory(game);
         Multiplayer = new MultiplayerManager { RelayFactory = relay.Connect, DisplayName = name, Time = relay.Time, NextSeed = () => seed };
         Multiplayer.ActorReplayed += (local, host) => Remember(local, $"actor 0x{host:X}", Now);
         Multiplayer.StreamSent += message => StreamSent.Add((Now, message, JsonSerializer.Serialize(message)));
@@ -141,6 +143,7 @@ internal sealed class TestClient
         DalamudServices.Install(nameof(Plugin.Config), config);
         DalamudServices.Install(nameof(Plugin.ObjectTable), NoObjects);
         if (Game != null) DalamudServices.Install(nameof(Plugin.Game), Game);
+        if (Pulls != null) DalamudServices.Install(nameof(Plugin.Pulls), Pulls);
         if (Multiplayer != null) DalamudServices.Install(nameof(Plugin.Multiplayer), Multiplayer);
     }
 

@@ -50,8 +50,8 @@ public sealed class PracticeLoop
     {
         if (!AutoRestart || lastRun is not { } p) return;
         // Only picks changed since the run started apply, so a loop started by command (/ano start solo) keeps its own.
-        if (Picks?.Invoke() is { } picks && picks != picksAtStart && picks.Scenario == p.Scenario)
-            p = picks;
+        if (Picks?.Invoke() is { } picks && picks.Scenario == p.Scenario)
+            p = picks != picksAtStart ? picks : p with { Seed = picks.Seed };
         game.StartScenario(p);
     }
 

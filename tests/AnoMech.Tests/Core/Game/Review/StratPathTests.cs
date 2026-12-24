@@ -1,0 +1,101 @@
+using System.Numerics;
+using AnoMech.Core.Game.Party;
+using AnoMech.Core.SimObjects;
+using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru;
+using AnoMech.Scenarios.Fru.P4CrystallizeTime;
+using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
+
+namespace AnoMech.Tests;
+
+// The replay window tells a person where they should have been. Somebody who does exactly that walks
+// the way the strat's own bot does in the same pull, and lives.
+public class StratPathTests
+{
+    private const float Tolerance = 0.75f;
+    // The local player's client slides them the moment a knockback goes out, a bot when it lands.
+    private const float LastsLongerThanAKnockback = 1.5f;
+
+    // Two seats of each strat; the explicit rest are for whoever changes a strat's movement.
+    private static IEnumerable<TestCaseData> Pulls()
+    {
+        var fru = ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone).ToList();
+        foreach (var scenario in fru)
+            for (var strat = 0; strat < scenario.AiStrats.Count; strat++)
+                foreach (var role in PerRole.All)
+                {
+                    var pull = new TestCaseData(scenario.GetType(), strat, role, 10 + (int)role)
+                        .SetArgDisplayNames(scenario.Name, scenario.AiStrats[strat].Name, role.ToString());
+                    yield return (int)role % 4 == (fru.IndexOf(scenario) + strat) % 4 ? pull : pull.Explicit();
+                }
+    }
+
+    [TestCaseSource(nameof(Pulls))]
+    public void DoingWhatTheWindowSaysIsWhatTheBotDoesAndLives(Type scenario, int strat, PartyRole role, int seed)
+    {
+        var bot = new List<Vector3>();
+        var driven = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
+        {
+            PlayerRole = role, WriteArtifactsOnFailure = false,
+            Probe = p => bot.Add(p.Member(role)!.Position),
+        });
+        Assert.That(driven.Passed, driven.ToString);
+
+        var off = new List<string>();
+        var offSince = -1f;
+        var frame = 0;
+        var press = Astray.PressesWithTheStrat(role);
+        var person = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
+        {
+            PlayerRole = role, WriteArtifactsOnFailure = false, Takeovers = [new Takeover(0f, null)],
+            Probe = p =>
+            {
+                var i = frame++;
+                press(p);
+                if (i >= bot.Count || p.Member(role) is not { StratPath: { } path } me) return;
+                me.SetPosition(path.Position);
+                me.SetRotation(path.Rotation);
+                var apart = Vector3.Distance(path.Position, bot[i]);
+                if (apart <= Tolerance || StratChoosesByWhoIsAPerson(scenario, role, p.Time)) offSince = -1f;
+                else if (offSince < 0f) offSince = p.Time;
+                else if (p.Time - offSince > LastsLongerThanAKnockback)
+                {
+                    off.Add($"from {offSince:F1}s, {apart:F1}y from the bot at {p.Time:F1}s: ({path.Position.X:F1},{path.Position.Z:F1}) and not ({bot[i].X:F1},{bot[i].Z:F1})");
+                    offSince = float.MaxValue;
+                }
+            },
+        });
+        Assert.That(person.Deaths, Is.Empty, person.ToString);
+        Assert.That(off, Is.Empty, () => string.Join("; ", off));
+    }
+
+    // JP blocks the first wing: whoever didn't is thrown, and the window still has them where they set Return.
+    [Test]
+    public void ThePathStaysPutThroughAPushOnlyThePersonTook()
+    {
+        const PartyRole tank = PartyRole.MainTank;
+        Vector3 set = default, path = default, person = default;
+        ScenarioRun.Execute(typeof(FruP4CrystallizeTimeScenario), strat: 1, seed: 1, new ScenarioRunOptions
+        {
+            PlayerRole = tank, WriteArtifactsOnFailure = false, StopAt = 57f, Takeovers = [new Takeover(49f, null)],
+            Overrides = o => ((FruP4CrystallizeTimeStateOverrides)o).Corner = CrystallizeCorner.NW,
+            Probe = p =>
+            {
+                if (p.Member(tank) is not { StratPath: { } strat } me) return;
+                if (p.Crossed(53.6f)) set = strat.Position;
+                if (p.Crossed(56.5f)) (path, person) = (strat.Position, me.Position);
+            },
+        });
+        Assert.Multiple(() =>
+        {
+            Assert.That(Vector3.Distance(person, set), Is.GreaterThan(15f));
+            Assert.That(Vector3.Distance(path, set), Is.LessThan(0.1f));
+        });
+    }
+
+    // Somber Dance goes to a bot tank while there is one, and Crystallize Time's bots spread around where
+    // people already stand.
+    private static bool StratChoosesByWhoIsAPerson(Type scenario, PartyRole role, float time)
+        => scenario == typeof(FruP4DarklitDragonsongScenario) && role.IsTank() && time > 40f
+           || scenario == typeof(FruP4CrystallizeTimeScenario) && time is > 45.1f and < 54f;
+}

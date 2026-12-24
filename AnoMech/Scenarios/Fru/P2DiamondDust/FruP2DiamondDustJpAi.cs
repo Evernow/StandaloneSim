@@ -4,13 +4,14 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Fru.P2DiamondDust.FruP2DiamondDustScenario;
 
 namespace AnoMech.Scenarios.Fru.P2DiamondDust;
 
-public sealed class FruP2DiamondDustJpAi : IScenarioAi<Rolls<FruP2DiamondDustRolls>>
+public sealed class FruP2DiamondDustJpAi : IScenarioAi<Rolls<FruP2DiamondDustRolls>>, IDiamondDustStrat
 {
     public string Name => "JP · Mana";
     public string Group => "JP";
@@ -61,6 +62,22 @@ public sealed class FruP2DiamondDustJpAi : IScenarioAi<Rolls<FruP2DiamondDustRol
         ai.Move(IceEnd + 0.3f, () => ByRole(_ => new Vector3(0, 0, 4)));
     }
 
+    public int ClockOf(PartyRole role) => SpreadClock(role);
+
+    public string WhyClock(PartyRole role)
+    {
+        var markers = SpreadClocks[rolls.FrigidStones == RoleGroup.Supports ? 0 : 4] % 2 == 0 ? "cardinals" : "intercardinals";
+        var starts = $"{Voice.You(role)} start from {Voice.Octants[SpreadClocks[(int)role]]}. ";
+        return starts + (StonesWouldLandOnTheFirstCircles
+            ? $"From there the Frigid Stone markers would be on {markers}, the same as the first two ice circles, so everyone goes one direction clockwise. For {Voice.Them(role)} that's {Voice.Octants[SpreadClock(role)]}."
+            : $"From there the Frigid Stone markers are on {markers} and the first two ice circles aren't, so nobody has to change. If both are cardinal or both intercardinal, everyone goes one direction clockwise.");
+    }
+
+    public string? MirrorNote => null;
+    public string WhichIcicle => "The two sides are where the first two ice circles landed. MT, H1, M1 and R1 take the one between west and northeast, going clockwise. OT, H2, M2 and R2 take the one across from it.";
+    public bool WalksClockwise(PartyRole role) => OctantsAroundTheRimForHoly(role) > 0;
+    public string WhyThatWay => "Everyone goes clockwise, unless the mirror copy is the next waymark clockwise from where their group landed. Then that group goes counterclockwise.";
+
     private static Vector3? PhaseOneSpread(PartyRole role) => Point(SpreadClocks[(int)role], PhaseOneSpreadRadius);
 
     private bool StonesWouldLandOnTheFirstCircles => (rolls.FirstIcicle.Index() + (rolls.FrigidStones == RoleGroup.Supports ? 1 : 0)) % 2 == 1;
@@ -79,7 +96,7 @@ public sealed class FruP2DiamondDustJpAi : IScenarioAi<Rolls<FruP2DiamondDustRol
 
     private int FirstCircleBetweenWestAndNortheast => rolls.FirstIcicle.Index() <= 1 ? rolls.FirstIcicle.Index() : rolls.FirstIcicle.Index() + 4;
 
-    private int KnockbackOctant(PartyRole role)
+    public int KnockbackOctant(PartyRole role)
         => (FirstCircleBetweenWestAndNortheast + (KnocksBackIntoTheWestToNortheastHalf(role) ? 0 : 4)) % 8;
 
     private Vector3? KnockbackSpot(PartyRole role) => Point(NeedleSafeEdgeOctant(role), 3);
@@ -137,15 +154,12 @@ public sealed class FruP2DiamondDustJpAi : IScenarioAi<Rolls<FruP2DiamondDustRol
     private IEnumerable<Vector3> PuddlesLiveAt(float time)
         => puddles.Where(p => PuddleFadesAt(p.Wave) > time).Select(p => p.Position);
 
-    private IEnumerable<SimCharacter> Bots()
-        => world.Party.ActiveMembers().Where(world.Party.IsBotDriven).ToList();
-
     private void FaceAwayFromGaze()
     {
-        foreach (var bot in Bots())
+        foreach (var member in world.Party.ActiveMembers().ToList())
         {
-            bot.StopMoving();
-            bot.Face(2 * bot.Position - rolls.GazePosition);
+            member.StopMoving();
+            member.Face(2 * world.Party.StratPosition(member) - rolls.GazePosition);
         }
     }
 
@@ -153,11 +167,12 @@ public sealed class FruP2DiamondDustJpAi : IScenarioAi<Rolls<FruP2DiamondDustRol
     {
         var now = world.Events.Elapsed;
         var slideBackAt = rolls.Twin == DiamondDustTwin.Stillness ? FirstTwinSlideAt : SecondTwinSlideAt;
-        foreach (var bot in Bots())
+        foreach (var member in world.Party.ActiveMembers().ToList())
         {
-            if (!IsBesideTheMirrorButNotBehind(bot.Position)
-                || SlideDestination(bot.Position, behind: false, now, slideBackAt) is not { } destination) continue;
-            bot.IceSlideTo(destination, SlideSeconds);
+            var from = world.Party.StratPosition(member);
+            if (!IsBesideTheMirrorButNotBehind(from)
+                || SlideDestination(from, behind: false, now, slideBackAt) is not { } destination) continue;
+            member.IceSlideTo(destination, SlideSeconds);
         }
     }
 
@@ -166,11 +181,12 @@ public sealed class FruP2DiamondDustJpAi : IScenarioAi<Rolls<FruP2DiamondDustRol
 
     private void SlideAcrossTheMirror(bool behind)
     {
-        foreach (var bot in Bots())
+        foreach (var member in world.Party.ActiveMembers().ToList())
         {
-            if (BehindMirror(bot.Position) == behind
-                || SlideDestination(bot.Position, behind, world.Events.Elapsed) is not { } destination) continue;
-            bot.IceSlideTo(destination, SlideSeconds);
+            var from = world.Party.StratPosition(member);
+            if (BehindMirror(from) == behind
+                || SlideDestination(from, behind, world.Events.Elapsed) is not { } destination) continue;
+            member.IceSlideTo(destination, SlideSeconds);
         }
     }
 
