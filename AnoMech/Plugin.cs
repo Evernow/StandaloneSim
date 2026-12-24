@@ -389,16 +389,16 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 Runs.Leave();
                 break;
             case "offline":
-                MainWindow.IsOpen = true;
+                MainWindow.Show();
                 break;
             default:
-                MainWindow.Toggle();
+                MainWindow.ShowOrPutAway();
                 break;
         }
     }
 
     public void ToggleConfigUi() => ConfigWindow.Toggle();
-    public void ToggleMainUi() => MainWindow.Toggle();
+    public void ToggleMainUi() => MainWindow.ShowOrPutAway();
 
     public void OpenSettings()
     {

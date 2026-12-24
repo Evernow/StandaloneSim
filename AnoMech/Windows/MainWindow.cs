@@ -20,6 +20,7 @@ using PracticeLoop = AnoMech.Core.Game.PracticeLoop;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Core.Game.Game;
 using AnoMech.Core.Native.Implementations;
+using AnoMech.Offline;
 
 namespace AnoMech.Windows;
 
@@ -170,6 +171,8 @@ public unsafe class MainWindow : Window, IDisposable
     private bool _wasScenarioActive;
     private SessionStatus _lastStatus;
     private bool _clearCollapsedRequest;
+    // Asked for outside PreOpenCheck, which drops a RequestCollapsed made before it.
+    private bool? _minimize;
     private bool _wasLive;
     private bool _expandedThisRun;
 
@@ -201,17 +204,32 @@ public unsafe class MainWindow : Window, IDisposable
     public override bool DrawConditions() => !HiddenByOfflineCover;
     private bool _wasInSession;
 
+    // The offline app has nothing but this menu, so there it only minimizes.
+    internal bool CanClose { get; init; } = !OfflineApp.Active;
+
+    internal void Show()
+    {
+        IsOpen = true;
+        if (!CanClose) _minimize = false;
+    }
+
+    internal void ShowOrPutAway()
+    {
+        if (CanClose) Toggle();
+        else _minimize = !IsActuallyCollapsed;
+    }
+
     // Arriving in the inn always shows the whole menu, whatever was collapsed or hidden before.
     internal void OpenForInn()
     {
-        IsOpen = true;
+        Show();
         RequestCollapsed(false);
         ScenarioPanel.Open();
     }
 
     internal void OpenMultiplayer()
     {
-        IsOpen = true;
+        Show();
         if (!InSession) _showMultiplayerSetup = true;
     }
 
@@ -284,11 +302,17 @@ public unsafe class MainWindow : Window, IDisposable
         }
         else
         {
-            ShowCloseButton = true;
-            RespectCloseHotkey = true;
+            ShowCloseButton = CanClose;
+            RespectCloseHotkey = CanClose;
             Flags &= ~ImGuiWindowFlags.NoCollapse;
             if (_wasInInstance)
                 OpenForInn();
+        }
+        if (!CanClose) IsOpen = true;
+        if (_minimize is { } minimize && DrawConditions())
+        {
+            RequestCollapsed(minimize);
+            _minimize = null;
         }
 
         _wasScenarioActive = scenarioActive;
@@ -324,6 +348,8 @@ public unsafe class MainWindow : Window, IDisposable
     {
         var window = ImGuiP.FindWindowByName(WindowName);
         IsActuallyCollapsed = !window.IsNull && window.Collapsed;
+        // Dalamud's gamepad close ignores RespectCloseHotkey; the side panels read IsOpen next.
+        if (!CanClose) IsOpen = true;
     }
 
     public override void Draw()
