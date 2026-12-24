@@ -13,10 +13,10 @@ namespace AnoMech.Scenarios.Fru.P4CrystallizeTime;
 
 internal enum CrystallizeTimeAssignment { AeroWest, IceWest, Eruption, Ice, Darkness, Water, AeroEast, IceEast }
 
-public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : IScenarioAi<FruP4CrystallizeTimeState>
+public sealed class FruP4CrystallizeTimeAi(bool lpdu = false) : IScenarioAi<FruP4CrystallizeTimeState>
 {
-    public string Name => lightPartyAkhMorn ? "LPDU 4-4 Akh Morn (rest as NA)" : "NA priority / 7-1 Akh Morn (MT solo)";
-    public string Group => lightPartyAkhMorn ? "EU" : "NA";
+    public string Name => lpdu ? "LPDU 4-4 Akh Morn" : "NA priority / 7-1 Akh Morn (MT solo)";
+    public string Group => lpdu ? "EU" : "NA";
 
     private const float RunSpeed = 6f;
     private const float ReferenceScale = 10f / 23.74f;
@@ -79,8 +79,8 @@ public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : ISc
             _ => POST_EXA_4_SW,
         }, arriveBy: 40.5f));
         world.Events.Add(StopCleansingAt, () => MoveEveryBot(RewindSpot, arriveBy: 42.5f));
-        world.Events.Add(45.9f, spreadSpots.Clear);
-        world.Events.Add(61.7f, () => MoveEveryBot(lightPartyAkhMorn ? LightPartyAkhMornSpot : AkhMornSpot, arriveBy: 68.9f));
+        world.Events.Add(SpiritTakerSpreadAt, spreadSpots.Clear);
+        world.Events.Add(61.7f, () => MoveEveryBot(lpdu ? LightPartyAkhMornSpot : AkhMornSpot, arriveBy: 68.9f));
     }
 
     public void Tick(FruP4CrystallizeTimeState stateParam, SimWorld worldParam, float delta)
@@ -92,7 +92,7 @@ public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : ISc
             ReactToFangCleansed(bot, role);
         }
         ChasePuddles();
-        if (Elapsed is >= 45.9f and < 48.5f) SpreadAwayFromPlayersForSpiritTaker();
+        if (Elapsed >= SpiritTakerSpreadAt && Elapsed < 48.5f) SpreadAwayFromPlayersForSpiritTaker();
     }
 
     private void AssignSidesByPriority()
@@ -115,6 +115,8 @@ public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : ISc
     private PartyRole RoleOf(CrystallizeTimeAssignment assignment) => assignments.First(a => a.Value == assignment).Key;
 
     private float Elapsed => world.Events.Elapsed;
+
+    private float SpiritTakerSpreadAt => lpdu ? 45.1f : 45.9f;
 
     private IEnumerable<SimCharacter> Bots() => world.Party.ActiveMembers().Where(world.Party.IsBotDriven).ToList();
 
@@ -219,11 +221,11 @@ public sealed class FruP4CrystallizeTimeAi(bool lightPartyAkhMorn = false) : ISc
         var groupOne = role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps;
         var tank = role.IsTank();
         var leadEast = state.Corner is CrystallizeCorner.NW or CrystallizeCorner.SE ? groupOne : !groupOne;
-        var front = tank ? 22.7f : 20.5f;
-        var back = tank ? 18.2f : 15.4f;
+        var (front, back) = lpdu ? tank ? (13.6f, 8.9f) : (11.7f, 7.3f)
+            : tank ? (22.7f * ReferenceScale, 18.2f * ReferenceScale) : (20.5f * ReferenceScale, 15.4f * ReferenceScale);
         var north = (state.North ? 1 : -1) * (leadEast ? back : front);
         var east = (state.East ? 1 : -1) * (leadEast ? front : back);
-        return new Vector3(east * ReferenceScale, 0, -north * ReferenceScale);
+        return new Vector3(east, 0, -north);
     }
 
     private static Vector3 AkhMornSpot(PartyRole role) => role == PartyRole.MainTank ? new Vector3(-9.3f, 0, 0) : Vector3.Zero;

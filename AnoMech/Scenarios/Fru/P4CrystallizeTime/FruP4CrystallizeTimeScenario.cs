@@ -26,7 +26,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     public bool MirrorsHostStatuses => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => strats;
-    private readonly IReadOnlyList<IScenarioAi> strats = [new FruP4CrystallizeTimeAi(), new FruP4CrystallizeTimeJpAi(), new FruP4CrystallizeTimeAi(lightPartyAkhMorn: true)];
+    private readonly IReadOnlyList<IScenarioAi> strats = [new FruP4CrystallizeTimeAi(), new FruP4CrystallizeTimeJpAi(), new FruP4CrystallizeTimeAi(lpdu: true)];
 
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
@@ -151,11 +151,11 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
         world.Events.Add(StunAt, () => world.Party.ActiveMembers().ToList().ForEach(m => m.AddStatus(StatusId.Stun, StunEndsAt - StunAt)));
         world.Events.Add(52.8f, Rewind);
         world.Events.Add(53.6f, () => PositionUsurperForWaves(second: false));
-        world.Events.Add(53.7f, () => usurper?.Cast(Actions.HallowedWingsKnockback));
+        world.Events.Add(53.7f, () => usurper?.Cast(Wing));
         world.Events.Add(56.3f, () => usurper?.Cast(Actions.HallowedWingsSwap));
         world.Events.Add(56.6f, VanishHungryHeads);
         world.Events.Add(58.1f, () => PositionUsurperForWaves(second: true));
-        world.Events.Add(58.3f, () => usurper?.Cast(Actions.HallowedWingsKnockback));
+        world.Events.Add(58.3f, () => usurper?.Cast(Wing));
         world.Events.Add(60.7f, PunishHungryHeads);
         world.Events.Add(62.5f, () => world.Map.SetWeather(WeatherId.Oracle, 0f));
         world.Events.Add(62.5f, () => world.Map.AddEffect(MapEffect.ThawFloor, MapEffect.OracleStage));
@@ -386,6 +386,8 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
             if (world.Party.Get(role) is { } carrier)
                 oracle?.CastFromHelper(Actions.Quietus, at: carrier.Placement());
     }
+
+    private EnemyAction Wing => ai is FruP4CrystallizeTimeJpAi ? Actions.HallowedWingsKnockbackMitigated : Actions.HallowedWingsKnockback;
 
     private void SaveReturns()
     {

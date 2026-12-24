@@ -11,6 +11,8 @@ public static class KnockbackImmunity
     public const ushort ArmsLength = 1209;
     public const ushort Surecast = 160;
     public const ushort InnerStrength = 2663;
+    // What Arm's Length and Surecast last.
+    public const float Seconds = 6f;
 
     public static bool IsImmunity(ushort statusId) => statusId is ArmsLength or Surecast or InnerStrength;
 

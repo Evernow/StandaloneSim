@@ -34,6 +34,10 @@ public static class Targets
 
     public static ITargetAdjustment Designated(Designation designation) => Where((_, h) => h.IsDesignated(designation));
 
+    public static readonly ITargetAdjustment Tanks = Where((_, h) => DamageCheck.IsTank(h));
+
+    public static readonly ITargetAdjustment NonTanks = Where((_, h) => !DamageCheck.IsTank(h));
+
     // The first `count` in the area's order: nearest the origin, or furthest up a line (the front of
     // a wild charge).
     public static ITargetAdjustment Front(int count) => new Pick((_, hits) => hits.Take(count));
