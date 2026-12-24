@@ -34,8 +34,14 @@ jobs:
 
     - name: Download Dalamud
       run: |
-        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
         Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+    - name: Keep the game's sheets between runs
+      uses: actions/cache@v5
+      with:
+        path: tests/AnoMech.Tests/obj/datamining
+        key: datamining-${{ hashFiles('tests/AnoMech.Tests/AnoMech.Tests.csproj') }}
 
     - name: Build the plugin, relay and tests
       run: dotnet build AnoMech.sln -c Release -p:Platform=x64
@@ -51,7 +57,8 @@ jobs:
         path: TestResults
 
   # The real-connection fights, a few to a runner, one at a time (see .github/run-tests.ps1); the
-  # parts come from the build, so a new fight gets played without touching this file.
+  # parts come from the build, so a new fight gets played without touching this file. After a change to
+  # the test project, this job's cached sheets also spare every part from downloading them.
   real-connection-list:
     name: Real connections
     runs-on: windows-2022
@@ -69,8 +76,14 @@ jobs:
 
     - name: Download Dalamud
       run: |
-        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
         Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+    - name: Keep the game's sheets between runs
+      uses: actions/cache@v5
+      with:
+        path: tests/AnoMech.Tests/obj/datamining
+        key: datamining-${{ hashFiles('tests/AnoMech.Tests/AnoMech.Tests.csproj') }}
 
     - name: Build the plugin, relay and tests
       run: dotnet build AnoMech.sln -c Release -p:Platform=x64
@@ -99,8 +112,14 @@ jobs:
 
     - name: Download Dalamud
       run: |
-        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
         Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+
+    - name: Keep the game's sheets between runs
+      uses: actions/cache@v5
+      with:
+        path: tests/AnoMech.Tests/obj/datamining
+        key: datamining-${{ hashFiles('tests/AnoMech.Tests/AnoMech.Tests.csproj') }}
 
     - name: Build the plugin, relay and tests
       run: dotnet build AnoMech.sln -c Release -p:Platform=x64
@@ -134,7 +153,7 @@ jobs:
 
     - name: Download Dalamud
       run: |
-        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
         Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
 
     - name: Build the startup plugin

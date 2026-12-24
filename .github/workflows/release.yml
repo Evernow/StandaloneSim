@@ -64,7 +64,7 @@ jobs:
 
     - name: Download Dalamud
       run: |
-        Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
         Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
 
     - name: Build the plugin

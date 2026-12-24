@@ -40,7 +40,9 @@
 
   <!-- Real sheet data for DataminingGameData, from xivapi/ffxiv-datamining at a pinned commit. Each
        commit gets its own cache folder, so the network is only touched after a bump or a new sheet.
-       Downloads land in partial/ first so an interrupted fetch is never mistaken for a cached file. -->
+       Downloads land in partial/ first so an interrupted fetch is never mistaken for a cached file.
+       curl because the DownloadFile task gives up on a 503, whatever its Retries. Its messages about
+       a try that failed look like build errors, so MSBuild only goes by the exit code. -->
   <PropertyGroup>
     <DataminingCommit>d9582a624eaec69d45649366dee801c2f3a6e9b3</DataminingCommit>
     <DataminingDir>$(BaseIntermediateOutputPath)datamining\$(DataminingCommit)\</DataminingDir>
@@ -51,10 +53,9 @@
   </ItemGroup>
 
   <Target Name="DownloadDataminingSheets" BeforeTargets="BeforeBuild">
-    <DownloadFile SourceUrl="https://raw.githubusercontent.com/xivapi/ffxiv-datamining/$(DataminingCommit)/csv/en/%(DataminingSheet.Identity).csv"
-                  DestinationFolder="$(DataminingDir)partial\"
-                  Retries="3"
-                  Condition="!Exists('$(DataminingDir)%(DataminingSheet.Identity).csv')" />
+    <Exec Command="curl --fail --silent --show-error --location --retry 6 --retry-all-errors --create-dirs --output &quot;$(DataminingDir)partial\%(DataminingSheet.Identity).csv&quot; https://raw.githubusercontent.com/xivapi/ffxiv-datamining/$(DataminingCommit)/csv/en/%(DataminingSheet.Identity).csv"
+          IgnoreStandardErrorWarningFormat="true"
+          Condition="!Exists('$(DataminingDir)%(DataminingSheet.Identity).csv')" />
     <Move SourceFiles="$(DataminingDir)partial\%(DataminingSheet.Identity).csv"
           DestinationFolder="$(DataminingDir)"
           Condition="!Exists('$(DataminingDir)%(DataminingSheet.Identity).csv')" />
