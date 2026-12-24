@@ -190,7 +190,7 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
         if (f.Is(ActionId.BrightHunger)) return MiddleTowerShort();
         if (f.Is(ActionId.RefulgentFate)) return ChainTooShort(f);
         if (f.Is(ActionId.Lightsteep)) return StackThatWasntTheirs(f);
-        if (f.Is(ActionId.PowerfulLight)) return SharedHit(f, 4, "Powerful Light", StackMove);
+        if (f.Is(ActionId.PowerfulLight)) return SharedHit(f, 4, "Powerful Light", r => StackMove(r, f.HitTime, LeftEarly(r, f.HitTime) ? Slip.LeftEarly : StoodStill(r, f.HitTime) ? Slip.StayedInOne : Slip.NotThere));
         if (f.Is(ActionId.Burst)) return NextToAnOrb(f);
         if (f.Is(ActionId.BanishPairs)) return WithoutTheirPartner(f) ?? SharedHit(f, 2, "Banish", BanishMove);
         if (f.Is(ActionId.BanishSpread)) return TwoOnOne(f, "Banish", BanishMove);
@@ -227,15 +227,37 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
 
     private Fix HammerMove(PartyRole role, float time)
     {
-        if (!Baits(role)) return time < TowerAt ? TowerMove(role) : StackMove(role);
+        if (!Baits(role)) return time < TowerAt ? TowerMove(role) : StackMove(role, time);
         var drop = Enumerable.Range(0, HammerWaves).MinBy(w => MathF.Abs(HammerAt(w) - time));
         return Do(role, time, $"You had the hammers, five hits in a row. {strat.HammerPath(role)} The {Nth(drop)} one goes {Ground(SpotOf(role, HammerAt(drop)))}.",
             $"A puddle only shows up a moment after its hit, right where you were, so if you stop to look for it you're standing in it. {strat.WhichHammerPath}");
     }
 
-    private Fix StackMove(PartyRole role) => Do(role, PowerfulLightAt,
-        $"When your {(Baits(role) ? "fifth hammer hit lands" : "tower goes off")}, run along the wall to the {Side(role)} stack right away, {Ground(SpotOf(role, PowerfulLightAt))}. {You(Everyone.Where(o => o != role && NorthStack(o) == NorthStack(role)))} go there too. Go around the puddles and never cut through the middle, because the chains still kill here. Powerful Light goes off when the Weight of Light timer on the two people with a ball of light over their head runs out.",
-        NorthStack(role) ? "The north, northwest and northeast towers stack north, together with whoever drops their last puddle there." : "The south, southwest and southeast towers stack south, together with whoever drops their last puddle there.");
+    private enum Slip { NotThere, LeftEarly, CutAcross, WrongWay, PastTheStack, IntoAPuddle, StayedInOne, InBothStacks }
+
+    private Fix StackMove(PartyRole role, float time, Slip slip = Slip.NotThere)
+    {
+        NoteKind(role, slip);
+        var (group, place) = (You(StackGroup(role)), Ground(SpotOf(role, PowerfulLightAt)));
+        var signal = Baits(role) ? "your fifth hammer hit lands" : "your tower goes off";
+        var run = $"As soon as {signal}, run along the wall to the {Side(role)} stack, {place}. Stay there with {group} until Powerful Light goes off.";
+        return Do(role, PowerfulLightAt, slip switch
+            {
+                Slip.LeftEarly => $"You were in the right stack, so just stay in it until Powerful Light goes off: the {Side(role)} one, {place}, with {group}. It goes off when the Weight of Light timer on the two people with a ball of light over their head runs out.",
+                Slip.CutAcross => $"Keep to the wall on the way to your stack, and never cut through the middle. {run}",
+                Slip.WrongWay => $"Go the other way around the wall: {(Turned(TowerSpotOf(role), SpotOf(role, PowerfulLightAt)) > 0f ? "clockwise from your tower, not counterclockwise" : "counterclockwise from your tower, not clockwise")}. {run}",
+                Slip.PastTheStack => $"Stop at your own stack, and don't run on to the other one. {run}",
+                Slip.StayedInOne => $"Don't stand still where a hammer hits, because its puddle comes up right there. {run}",
+                Slip.IntoAPuddle => $"Go around the hammer puddles on the way to your stack. They stay on the floor until after the orbs. {run}",
+                Slip.InBothStacks => $"Stand in one stack only. Yours was the {Side(role)} one, {place}, with {group}. Run there along the wall as soon as {signal}, and stay until Powerful Light goes off.",
+                _ => $"{run} Go around the hammer puddles on the way{(Baits(role) ? "" : ", and never cut through the middle")}.",
+            },
+            $"{(Baits(role) ? "You have no chain and no tower, so you go to the stack closest to your last puddle." : "Your two chains stay on after the towers, and until the stacks are over, one that gets too short kills everyone. Both people you're chained to go to the other stack, so " + (slip is Slip.WrongWay or Slip.PastTheStack ? "your chains only stay long on your own stack's side. Run the other way, or too far, and you meet one of them." : "along the wall your chains stay long, and through the middle they don't."))} "
+            + $"Then comes Powerful Light, which is two stacks of four. It's on two people, one in each group: they have a ball of light over their head, and it goes off when their Weight of Light timer runs out. {(NorthStack(role) ? "The north, northwest and northeast towers stack north" : "The south, southwest and southeast towers stack south")}, together with whoever drops their last puddle there.")
+            with { Pictures = [.. StackPictures(role, time, slip)] };
+    }
+
+    private IReadOnlyList<PartyRole> StackGroup(PartyRole role) => Everyone.Where(o => o != role && NorthStack(o) == NorthStack(role)).ToList();
 
     private Fix OrbMove(PartyRole role, bool first)
     {
@@ -262,12 +284,45 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
         $"When Banish goes off, go to your own direction, {Ground(SpotOf(role, HouseAt))}. Stay there alone until House of Light's cast bar finishes.",
         $"There's a cone from the middle at every person, so two people in the same direction hit each other however far apart they are. The directions are {Places(HouseAt)}.");
 
+    private Vector2 TowerSpotOf(PartyRole role) => Flat(strat.TowerSpot(role)) ?? TowerOf(role);
+
+    // On the way from the tower with a chain that got too short: farther in than around, or around on the wrong side.
+    private Slip Strayed(PartyRole role, float time)
+    {
+        var (tower, at) = (TowerSpotOf(role), At(role, time));
+        var around = Turned(tower, at);
+        return tower.Length() - at.Length() > MathF.Abs(around) * at.Length() ? Slip.CutAcross : around * Turned(tower, SpotOf(role, PowerfulLightAt)) < 0f ? Slip.WrongWay : Slip.PastTheStack;
+    }
+
+    private bool StoodStill(PartyRole role, float time) => Puddles.Any(p => p.Covers(At(role, time), time) && StayedIn(p, role, time));
+
     private Fix PuddleFix(PartyRole role, float time)
     {
         if (Baits(role) && time < TowerAt + 3.5f) return HammerMove(role, time);
-        var next = time < TowerAt ? TowerMove(role) : time < PowerfulLightAt ? StackMove(role) : time < FirstOrbsAt ? OrbMove(role, first: true) : time < SecondOrbsAt ? OrbMove(role, first: false) : BanishMove(role);
-        return next with { Instead = $"The hammer puddles stay on the floor until after the orbs, so look where they are and go around them. {next.Instead}", Where = SpotOf(role, time) };
+        if (time >= TowerAt && time < PowerfulLightAt)
+            return StackMove(role, time, StoodStill(role, time) ? Slip.StayedInOne : Slip.IntoAPuddle) with { Where = SpotOf(role, time) };
+        var next = time < TowerAt ? TowerMove(role) : time < FirstOrbsAt ? OrbMove(role, first: true) : time < SecondOrbsAt ? OrbMove(role, first: false) : BanishMove(role);
+        return next with { Instead = $"Go around the hammer puddles. They stay on the floor until after the orbs. {next.Instead}", Where = SpotOf(role, time) };
     }
+
+    // -- The pictures --
+
+    private IEnumerable<Picture> StackPictures(PartyRole role, float time, Slip slip)
+    {
+        var you = slip switch { Slip.CutAcross => "You cut through at the X.", Slip.StayedInOne => "You stayed at the X.", _ => "You were at the X." };
+        var onTheWay = slip is Slip.CutAcross or Slip.WrongWay or Slip.PastTheStack or Slip.IntoAPuddle or Slip.StayedInOne;
+        var (from, stack, x) = (Baits(role) ? SpotOf(role, HammerAt(HammerWaves - 1)) : TowerSpotOf(role), SpotOf(role, PowerfulLightAt), BigX(At(role, time)));
+        var leaves = Baits(role) ? HammerAt(HammerWaves - 1) : TowerAt;
+        yield return WholeFloor(Baits(role) ? "Your fifth hammer hit" : "Your tower goes off", Baits(role) ? "That was your last one." : "Your chains stay on.", from, ChainsTo(role, TowerOf), PuddlesAt(leaves));
+        yield return WholeFloor("Run along the wall", onTheWay ? you : $"To the {Side(role)} stack.", stack, PuddlesAt(slip is Slip.IntoAPuddle or Slip.StayedInOne ? time : leaves + 1.5f), WalkAround(from, stack), onTheWay ? [x] : []);
+        yield return WholeFloor("Powerful Light", onTheWay ? "Four people in each stack." : you, stack, ChainsTo(role, r => SpotOf(r, PowerfulLightAt)),
+            [new MapMark(MarkKind.Circle, 0f, 0f, stack, Yellow) { Size = 4f }, new MapMark(MarkKind.Circle, 0f, 0f, -stack, Yellow) { Size = 4f }], onTheWay ? [] : [x]);
+    }
+
+    private IEnumerable<MapMark> ChainsTo(PartyRole role, Func<PartyRole, Vector2> at)
+        => Baits(role) ? [] : ChainedTo(role).SelectMany(o => (MapMark[])[new(MarkKind.Line, 0f, 0f, at(role), Light) { To = at(o) }, new(MarkKind.Circle, 0f, 0f, at(o), White) { Size = 0.9f, Label = ShortName(o) }]);
+
+    private IEnumerable<MapMark> PuddlesAt(float time) => Puddles.Where(p => p.Shows <= time && time <= p.Fades).Select(p => Shown(p, Light));
 
     // -- Which mistake it was --
 
@@ -310,9 +365,17 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
         var by = WhoseFault(f.HitTime, loop, p => Chains.Any(c => Vector2.Distance(p(c.A), p(c.B)) < CurseMinLength + 0.05f));
         if (by.Count == 0) return null;
         var atTheTower = f.HitTime < TowerAt + 0.2f;
-        return Blame(f.HitTime, by, atTheTower ? LetTheChainShrink(by, Chains, f.HitTime) : $"{You(by)} cut through the middle on the way to {Their(by)} stack.",
-            $"{You(by)} {Was(by)} {Ground(At(by[0], f.HitTime))}. Once the chains change look, one shorter than {CurseMinLength:0} yalms kills everyone, and it stays that way until after Powerful Light.",
-            by.Select(r => atTheTower ? TowerMove(r) : StackMove(r)));
+        var how = Strayed(by[0], f.HitTime);
+        var other = ChainedTo(by[0]).MinBy(o => Apart(by[0], o, f.HitTime));
+        var around = !atTheTower && how != Slip.CutAcross && !by.Contains(other);
+        return Blame(f.HitTime, by, atTheTower ? LetTheChainShrink(by, Chains, f.HitTime) : how switch
+            {
+                Slip.WrongWay => $"{You(by)} ran the wrong way along the wall after {Their(by)} tower.",
+                Slip.PastTheStack => $"{You(by)} ran past {Their(by)} stack along the wall.",
+                _ => $"{You(by)} cut through the middle on the way to {Their(by)} stack.",
+            },
+            $"{You(by)} {Was(by)} {Ground(At(by[0], f.HitTime))}{(around ? $", and that's too close to {You(other)}, at the other end of {Their(by)} chain" : "")}. Once the chains change look, one shorter than {CurseMinLength:0} yalms kills everyone, and it stays that way until after Powerful Light.",
+            by.Select(r => atTheTower ? TowerMove(r) : StackMove(r, f.HitTime, Strayed(r, f.HitTime))));
     }
 
     // Each chain goes to the nearest person not yet in the loop, so it's decided by who stood where.
@@ -364,7 +427,7 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
             if (TookATowerWithTheHammers(role))
                 return Blame(TowerAt, [role], $"{You(role)} had the hammers and took a tower as well.", StacksOf(role), HammerMove(role, TowerAt));
             if (Pull.HitsOf(ActionId.PowerfulLight).Count(h => h.Hits.Contains(role)) > 1)
-                return Blame(PowerfulLightAt, [role], $"{You(role)} stood in both Powerful Light stacks.", StacksOf(role), StackMove(role));
+                return Blame(PowerfulLightAt, [role], $"{You(role)} stood in both Powerful Light stacks.", StacksOf(role), StackMove(role, PowerfulLightAt, Slip.InBothStacks));
             if (MiddleTower?.Hits.Contains(role) == true && StacksBeforeTheMiddle(role) > 2)
                 return Blame(MiddleTowerAt, [role], $"{You(role)} had {StacksBeforeTheMiddle(role)} stacks of Lightsteeped and went into the middle tower.", StacksOf(role), MiddleTowerMove(role));
         }

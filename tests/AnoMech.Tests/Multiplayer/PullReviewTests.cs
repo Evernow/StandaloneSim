@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using AnoMech.Core;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Multiplayer;
@@ -30,7 +32,13 @@ public class PullReviewTests
             Assert.That(JsonSerializer.Serialize(theirs.View.Review with { Seats = [] }), Is.EqualTo(JsonSerializer.Serialize(mine.View.Review with { Seats = [] })), $"{peer.Name}'s copy");
             Assert.That(theirs.View.Viewer, Is.EqualTo(peer.Seat));
             Assert.That(theirs.SameAgain, Is.Null, "a peer can't start a run");
+            var told = Voice.Render(mine.View.Review.Mistakes[0].Fixes[0].Instead, PartyRole.MeleeDpsA, new PullSeat?[8]);
+            Assert.That(DiagnosticLog.Snapshot(), Has.Some.Match($@"as {Voice.ShortName(peer.Seat)}, [^\n]*from the host").And.Contains(told), $"{peer.Name}'s log");
         }
+        // Every client here logs to the same place.
+        var logged = string.Concat(DiagnosticLog.Snapshot().Where(l => l.Contains("=== Review of") || l.Contains("[Review]")));
+        foreach (var name in run.Peers.Select(p => p.Multiplayer.DisplayName).Append(run.Host.Multiplayer.DisplayName).Concat(mine.View.Review.Seats.Select(s => s?.Name).OfType<string>()).Where(n => n.Length > 0))
+            Assert.That(logged, Does.Not.Match($@"\b{Regex.Escape(name)}\b"), "a name in the log");
         string Told(TestClient client) => Voice.Render(mine.View.Review.Mistakes[0].What, client.Seat, mine.View.Review.Seats);
         Assert.That(Told(run.Peers[0]), Does.StartWith("You "));
         Assert.That(Told(run.Peers[1]), Does.StartWith("Melee 1 (").And.Contains("Peer1"));
@@ -57,7 +65,7 @@ public class PullReviewTests
         Scenario = "", Strat = "", Length = 10f, ArenaRadius = 20f, Track = new PullTrack("", ""),
         Seats = new PullSeat?[8], Facts = Enumerable.Range(0, 8).Select(_ => Array.Empty<ReviewFact>()).ToArray(),
         Steps = [new ReviewStep("Step", 1f, "", Enumerable.Repeat("", 8).ToArray())],
-        Mistakes = [new Mistake(1f, 0, [PartyRole.MainTank], "{0} moved.", "", [new Fix(PartyRole.MainTank, "", "", default)])],
+        Mistakes = [new Mistake(1f, 0, [PartyRole.MainTank], "{0} moved.", "", [new Fix(PartyRole.MainTank, "", "", default) { Pictures = [new Picture("", "", default, default, 14f, [])] }])],
         Marks = [new MapMark(MarkKind.Circle, 0f, 1f, PartyRole.MainTank, 0)],
     };
 
@@ -74,6 +82,14 @@ public class PullReviewTests
         yield return new TestCaseData(Good with { Mistakes = [mistake with { Step = 1 }] }).SetArgDisplayNames("a step that isn't there");
         yield return new TestCaseData(Good with { Mistakes = [mistake with { By = [(PartyRole)8] }] }).SetArgDisplayNames("a ninth seat's mistake");
         yield return new TestCaseData(Good with { Marks = [mark with { Size = float.NaN }] }).SetArgDisplayNames("a circle of no size");
+        var picture = mistake.Fixes[0].Pictures[0];
+        PullReview Showing(params Picture[] pictures) => Good with { Mistakes = [mistake with { Fixes = [mistake.Fixes[0] with { Pictures = pictures }] }] };
+        yield return new TestCaseData(Showing(null!)).SetArgDisplayNames("no pictures at all");
+        yield return new TestCaseData(Showing([null!])).SetArgDisplayNames("a picture that isn't there");
+        yield return new TestCaseData(Showing(picture with { Across = 0f })).SetArgDisplayNames("a picture of nothing");
+        yield return new TestCaseData(Showing(picture with { Middle = new Spot(float.NaN, 0f) })).SetArgDisplayNames("a picture of nowhere");
+        yield return new TestCaseData(Showing(picture with { Marks = [mark with { At = (PartyRole)9 }] })).SetArgDisplayNames("a mark on nobody in a picture");
+        yield return new TestCaseData(Showing(Enumerable.Repeat(picture, 500).ToArray())).SetArgDisplayNames("five hundred pictures");
         yield return new TestCaseData(Good with { Names = null! }).SetArgDisplayNames("no names");
         yield return new TestCaseData(Good with { Names = [new ReviewName("Stone", "", null!)] }).SetArgDisplayNames("a name without its other forms");
         yield return new TestCaseData(Good with { Names = Enumerable.Range(0, 500).Select(i => new ReviewName($"Name {i}", "", [])).ToArray() }).SetArgDisplayNames("five hundred names");

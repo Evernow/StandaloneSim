@@ -67,7 +67,7 @@ public class ReviewViewTests
     public void WhoeverSlippedReadsWhatToDoAndEveryoneElseReadsWhoseItWas()
     {
         var theirs = new ReviewView(Review(MeleesMistake), MeleeDpsA).Instead(MeleesMistake);
-        Assert.That(theirs, Is.EqualTo(new[] { ("What to do instead", "Stay with the Main Tank.", "It's a stack.") }));
+        Assert.That(theirs.Select(i => (i.Title, i.Instead, i.Why)), Is.EqualTo(new[] { ("What to do instead", "Stay with the Main Tank.", "It's a stack.") }));
 
         var mine = new ReviewView(Review(MeleesMistake), MainTank).Instead(MeleesMistake);
         Assert.That(mine.Select(i => i.Title), Is.EqualTo(new[] { "What to do instead", "What Melee 1 should have done" }));

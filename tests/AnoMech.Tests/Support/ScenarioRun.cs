@@ -161,7 +161,7 @@ internal sealed partial record ScenarioRun(
         {
             var view = new ReviewView(review, reader);
             var texts = review.Mistakes.SelectMany(m => new[] { m.What, m.How }).Select(view.Say)
-                .Concat(review.Mistakes.SelectMany(m => m.Fixes).Where(f => f.Role == reader).SelectMany(f => new[] { f.Instead, f.Why }).Select(view.Say))
+                .Concat(review.Mistakes.SelectMany(m => m.Fixes).Where(f => f.Role == reader).SelectMany(f => new[] { f.Instead, f.Why }.Concat(f.Pictures.SelectMany(p => new[] { p.Title, p.Caption }))).Select(view.Say))
                 .Concat(view.Facts.Select(f => view.Say(f.Text)))
                 .Concat(review.Steps.Select(s => view.Say(s.What))).Concat(Enumerable.Range(0, review.Steps.Count).Select(view.Result));
             foreach (var text in texts)
@@ -192,7 +192,8 @@ internal sealed partial record ScenarioRun(
             var tip = Voice.Render(fix.Instead, fix.Role, all.Seats);
             var told = Voice.Render(mistake.What, fix.Role, all.Seats);
             if (WrongPerson().IsMatch($"{told} {Voice.Render(mistake.How, fix.Role, all.Seats)}")) return $"the review doesn't read right to {fix.Role}: \"{told}\"";
-            if (told.Contains("wasn't your turn") && tip.Contains("this one was yours")) return $"the review says it wasn't {fix.Role}'s turn, and the tip that it was: \"{tip}\"";
+            if (told.Contains("wasn't your turn") && tip.Contains("pair was yours")) return $"the review says it wasn't {fix.Role}'s turn, and the tip that it was: \"{tip}\"";
+            if (fix.Pictures.Select(Untrue).FirstOrDefault(u => u is not null) is { } untrue) return $"{untrue}, in the pictures for \"{tip}\"";
             if (OpensWithThePlace().IsMatch(tip)) return $"a tip only says where to be: \"{tip}\"";
             var above = Sentences(Voice.Render($"{mistake.What} {mistake.How}", fix.Role, all.Seats));
             if (Sentences($"{tip} {Voice.Render(fix.Why, fix.Role, all.Seats)}").FirstOrDefault(above.Contains) is { } again) return $"a tip repeats \"{again}\" from the mistake above it.";
@@ -201,6 +202,27 @@ internal sealed partial record ScenarioRun(
         var (early, late) = (first.Mistakes[0], all.Mistakes[0]);
         return early.What == late.What && early.By.SequenceEqual(late.By) && early.Step == late.Step ? null
             : $"the review first said \"{Voice.Render(early.What, PlayerRole, first.Seats)}\" and then \"{Voice.Render(late.What, PlayerRole, all.Seats)}\"";
+    }
+
+    // What hits is drawn in this colour.
+    private const uint Hits = 0xFFA640;
+
+    // A tip's small pictures are followed to the letter: nobody is drawn standing in what hits, and an X a caption talks about is on the picture.
+    private static string? Untrue(Picture picture)
+    {
+        var (at, half) = (picture.At.At, picture.Across / 2f);
+        if (picture.Marks.Any(m => m is { Color: Hits, Filled: true } && Covers(m, at))) return $"\"{picture.Title}\" has them standing where it hits";
+        bool OnIt(Vector2 point) => Vector2.Abs(point - picture.Middle.At) is var off && MathF.Max(off.X, off.Y) < half;
+        if (!OnIt(at)) return $"\"{picture.Title}\" doesn't show them";
+        return picture.Caption.Contains("the X") && !picture.Marks.Any(m => m.Kind == MarkKind.Cross && OnIt(m.At.At)) ? $"\"{picture.Title}\" has no X on it" : null;
+    }
+
+    private static bool Covers(MapMark mark, Vector2 at)
+    {
+        var off = at - mark.At.At;
+        if (mark.Kind == MarkKind.Circle) return off.Length() < mark.Size;
+        var ahead = new Vector2(MathF.Sin(mark.Angle), MathF.Cos(mark.Angle));
+        return mark.Kind == MarkKind.Rect && Vector2.Dot(off, ahead) is var along && along >= 0f && along <= mark.Size && MathF.Abs(off.X * ahead.Y - off.Y * ahead.X) < mark.Width / 2f;
     }
 
     public bool Passed => Failure is null && Deaths.Count == 0 && MechanicFailures.Count == 0;

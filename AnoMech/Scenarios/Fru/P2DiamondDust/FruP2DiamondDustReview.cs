@@ -224,26 +224,63 @@ public sealed class FruP2DiamondDustReview(Pull pull, Rolls<FruP2DiamondDustRoll
         "The lines go exactly north, northeast, east and so on from every ice star. They burst about a second after you land, so there's only time for one short step.");
 
     private Fix StackMove(PartyRole role, float time)
-    {
-        var wave = WaveAt(time);
-        var place = Ground(SpotOf(role, HolyAt(wave)));
-        return Do(role, HolyAt(wave), wave == 0
-                ? $"When the ice stars have burst, stack with {You(HolyGroup(role))} where the knockback put you, {place}. Don't start walking before the first Sinbound Holy hits you."
-                : strat.WalksWithoutStopping
-                ? $"Your stack is with {You(HolyGroup(role))}. The moment the first Sinbound Holy hits you, start walking clockwise along the wall together. Don't stop for the other three, they hit you on the way. The {Nth(wave)} one was {place}."
-                : $"Your stack is with {You(HolyGroup(role))}. Each time a Sinbound Holy hits you, walk on {Way(role)} along the wall together, about half the way to the next waymark, and stop for the next one. The {Nth(wave)} one was {place}.",
-            wave == 0 ? strat.WhichIcicle : WhyWay);
-    }
+        => WaveAt(time) is > 0 and var wave ? WalkMove(role, HolyAt(wave), wave, Slip.NotInTheStack, At(role, time))
+            : Do(role, HolyAt(0), $"When the ice stars have burst, stack with {You(HolyGroup(role))} where the knockback put you, {Ground(SpotOf(role, HolyAt(0)))}. Don't start walking before the first Sinbound Holy hits you.", strat.WhichIcicle);
 
     private string Way(PartyRole role) => strat.WalksClockwise(role) ? "clockwise" : "counterclockwise";
-    private string WhyWay => $"The mirror copy was {TrueDir(Mirror)}. {(strat.WalksWithoutStopping ? "That's in line with where the first two ice circles landed, so everyone goes clockwise and nobody stops." : strat.WhyThatWay)}";
 
     private Fix PuddleFix(PartyRole role, float time)
-        => time < IceStart && strat.WalksWithoutStopping
-            ? Do(role, time, $"Every Sinbound Holy leaves a puddle where your group was, and this time you have a long way to go. The moment the first one hits you, start walking clockwise along the wall with {You(HolyGroup(role))}. Don't stop at any of the four hits, and never turn back. You end a little past the third waymark from where the knockback put you.", WhyWay)
-            : time < IceStart
-            ? Do(role, time, $"Every Sinbound Holy leaves a puddle where your group stood. So each time one hits you, walk on {Way(role)} along the wall with {You(HolyGroup(role))}, about half the way to the next waymark, and never turn back. After the fourth one, keep going the same way until you're clear of its puddle too.", WhyWay)
-            : Do(role, time, $"The puddles are still there when the floor freezes, and a slide goes straight ahead almost all the way across. Before each slide, look at where it ends, and aim past the puddles. This time {Ground(SpotOf(role, time))} was clear.", "The puddles disappear one at a time, in the order they were dropped, so the last ones are the ones to look out for.");
+    {
+        if (time >= IceStart)
+            return Do(role, time, $"The puddles are still there when the floor freezes, and a slide goes straight ahead almost all the way across. Before each slide, look at where it ends, and aim past the puddles. This time {Ground(SpotOf(role, time))} was clear.", "The puddles disappear one at a time, in the order they were dropped, so the last ones are the ones to look out for.");
+        var last = Enumerable.Range(0, HolyWaves).LastOrDefault(w => HolyAt(w) <= time);
+        if (Puddles.FirstOrDefault(p => p.Covers(At(role, time), time)) is not { } puddle) return WalkMove(role, time, last, Slip.Apart, At(role, time));
+        return StayedIn(puddle, role, time) ? WalkMove(role, time, puddle.Drop, Slip.Stayed, At(role, time))
+            : WalkMove(role, time, last, (puddle.By == role || HolyGroup(role).Contains(puddle.By)) && puddle.Holds(At(role, puddle.DroppedAt)) ? Slip.WentBack : Slip.Apart, At(role, time));
+    }
+
+    // Around the wall between the Sinbound Holies: not with the group for one, still where one hit, back into their own puddles, or on a way of their own.
+    private enum Slip { NotInTheStack, Stayed, WentBack, Apart }
+
+    private Fix WalkMove(PartyRole role, float time, int wave, Slip slip, Vector2 stoodAt)
+    {
+        NoteKind(role, slip);
+        var group = You(HolyGroup(role));
+        var first = slip switch
+        {
+            Slip.Stayed => strat.WalksWithoutStopping ? "Don't stop walking this time, because every Sinbound Holy leaves a puddle right where you stood." : $"Walk on the moment the {Nth(wave)} Sinbound Holy hits you, because its puddle comes up right where you stood.",
+            Slip.WentBack => "Never walk back, because the puddles behind you stay on the floor.",
+            Slip.Apart => "Stay with your group the whole way. Its puddles come up behind it, so walking together keeps you clear of them.",
+            _ => $"Be with your group every time a Sinbound Holy hits. The {Nth(wave)} one was {Ground(SpotOf(role, HolyAt(wave)))}.",
+        };
+        var one = slip is Slip.WentBack or Slip.Apart ? "Sinbound Holy" : "one";
+        return Do(role, time, first + (strat.WalksWithoutStopping
+                ? $" The moment the first {one} hits you, start walking {Way(role)} along the wall with {group}. Don't stop for the other three, they hit you on the way. You end a little past the third waymark from where the knockback put you."
+                : $" Each time {(one == "one" ? one : $"a {one}")} hits you, walk on {Way(role)} along the wall with {group}, about half the way to the next waymark, and stop for the next one. After the fourth one, keep going until you're clear of its puddle too."),
+            $"Right after the knockback, each healer gets hit four times in a row, and every hit is a stack for four. Each one leaves a puddle that comes up a moment later and is still there when the floor freezes. So your whole group walks along the wall in one direction and leaves the puddles behind. Which way depends on where the mirror copy is, and this time it was {TrueDir(Mirror)}. "
+            + (strat.WalksWithoutStopping ? "That's in line with where the first two ice circles landed, so everyone goes clockwise and nobody stops." : strat.WhyThatWay))
+            with { Pictures = [.. WalkPictures(role, wave, slip, stoodAt)] };
+    }
+
+    // -- The pictures --
+
+    private IEnumerable<Picture> WalkPictures(PartyRole role, int wave, Slip slip, Vector2 stoodAt)
+    {
+        var you = slip switch { Slip.Stayed => "You stayed at the X.", Slip.WentBack => "You went back to the X.", _ => "You were at the X." };
+        var stops = !strat.WalksWithoutStopping;
+        var last = wave == HolyWaves - 1;
+        var here = SpotOf(role, HolyAt(wave));
+        var way = strat.WalksClockwise(role) ? 1f : -1f;
+        // In waymarks, as the tip has it, and clear of the puddle that comes up behind them. Another group's is farther on.
+        var next = TurnedBy(here, way * (stops || wave == 0 ? 0.5f : last ? 1f : 0.8f) * MathF.Tau / 8f);
+        for (var i = 0; i < 40 && Puddles.Any(p => p.Drop == wave && HolyGroup(role).Append(role).Contains(p.By) && Vector2.Distance(p.At, next) < HolyPuddle.Radius + 0.5f); i++) next = TurnedBy(next, way * 0.02f);
+        yield return WholeFloor($"The {Nth(wave)} one hits", slip == Slip.NotInTheStack ? you : "You're in the stack with your group.", here, PuddlesOf(d => d < wave), slip == Slip.NotInTheStack ? [BigX(stoodAt)] : []);
+        yield return WholeFloor(stops || last ? "Walk on right away" : "Keep walking", slip == Slip.NotInTheStack ? "Its puddle comes up where you stood." : you, next, PuddlesOf(d => d < wave), PuddlesOf(d => d == wave, Orange),
+            WalkAround(here, next), slip == Slip.NotInTheStack ? [] : [BigX(stoodAt)]);
+        if (!last) yield return WholeFloor($"The {Nth(wave + 1)} one hits", stops ? "Stop for it, then walk on again." : "Don't stop for it.", next, PuddlesOf(d => d <= wave));
+    }
+
+    private IEnumerable<MapMark> PuddlesOf(Func<int, bool> drops, uint color = Light) => Puddles.Where(p => drops(p.Drop)).Select(p => Shown(p, color));
 
     private string AroundTheMirror(bool behind) => behind ? $"behind the mirror copy: aim just past its side, so you stop between it and the wall. It stood {Toward(Mirror)}" : $"in front of the mirror copy, away from the wall behind it. It stood {Toward(Mirror)}";
 

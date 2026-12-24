@@ -31,6 +31,7 @@ public abstract class FruReview(Pull pull) : MechanicReview(pull)
     {
         public const float Radius = 6f;
         public bool Covers(Vector2 point, float time) => time >= Arms - 0.05f && time <= Fades && Vector2.Distance(At, point) <= Radius + 0.05f;
+        public bool Holds(Vector2 point) => Vector2.Distance(At, point) <= Radius;
     }
 
     // `drops`: the hits that left them. The other times count from each hit.
@@ -40,6 +41,11 @@ public abstract class FruReview(Pull pull) : MechanicReview(pull)
             var dropped = h.Time - FruHolyPuddles.SnapshotBeforeHit;
             return new HolyPuddle(i, At(own.Key, dropped), own.Key, dropped, h.Time + shows, h.Time + arms, h.Time + fades);
         })).ToList();
+
+    protected bool StayedIn(HolyPuddle puddle, PartyRole who, float until)
+        => Enumerable.Range(0, 11).All(i => puddle.Holds(At(who, puddle.DroppedAt + (until - puddle.DroppedAt) * i / 10f)));
+
+    protected static MapMark Shown(HolyPuddle puddle, uint color) => new(MarkKind.Circle, 0f, 0f, puddle.At, color) { Size = HolyPuddle.Radius, Filled = true };
 
     // `f`: a death to Bleeding, a while after the step that caused it.
     protected Finding? Bled(Failure f, IReadOnlyList<HolyPuddle> puddles, string from, Func<PartyRole, float, Fix> around, Func<PartyRole, float, Fix> drop)
@@ -52,8 +58,7 @@ public abstract class FruReview(Pull pull) : MechanicReview(pull)
         var by = WhoseFault(stepped, [who], p => puddles.Any(q => q.Covers(p(who), stepped)));
         if (by.Count > 0)
         {
-            var stayed = Enumerable.Range(0, 11).All(i => Vector2.Distance(At(who, puddle.DroppedAt + (stepped - puddle.DroppedAt) * i / 10f), puddle.At) <= HolyPuddle.Radius);
-            return Blame(stepped, by, stayed ? $"{You(by)} stayed where {Your(puddle.By)} {Nth(puddle.Drop)} {from} hit, and its puddle came up there." : $"{You(by)} walked into {Your(puddle.By)} {Nth(puddle.Drop)} {from} puddle.",
+            return Blame(stepped, by, StayedIn(puddle, who, stepped) ? $"{You(by)} stayed where {Your(puddle.By)} {Nth(puddle.Drop)} {from} hit, and its puddle came up there." : $"{You(by)} walked into {Your(puddle.By)} {Nth(puddle.Drop)} {from} puddle.",
                 kills, by.Select(r => around(r, stepped)));
         }
         by = WhoseFault(puddle.DroppedAt, [puddle.By], p => Vector2.Distance(p(puddle.By), At(who, stepped)) <= HolyPuddle.Radius);

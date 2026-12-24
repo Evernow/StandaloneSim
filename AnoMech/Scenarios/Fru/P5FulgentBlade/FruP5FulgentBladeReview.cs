@@ -19,15 +19,14 @@ public interface IFulgentStrat
 public sealed class FruP5FulgentBladeReview(Pull pull, FruP5FulgentBladeState state, IFulgentStrat strat) : FruReview(pull)
 {
     private const int Dodges = 6, AkhMornStack = 4;
-    private const float FirstStripsAt = 18.3f, AkhMornAt = 34.47f, DodgesFrom = 13.2f;
+    private const float FirstStripsAt = 18.3f, AkhMornAt = 34.47f, DodgesFrom = 13.2f, FirstStepFrom = 17.2f;
     private const float InTheSafeSpot = 4f;
 
     protected override IReadOnlyList<ReviewName> Names { get; } =
     [
-        Name("Fulgent Blade", "A cast bar on the boss. Six lines appear on the floor, in three pairs that each cross. They light up one pair at a time and send strips rolling across the arena."),
-        Name("strip", "Long AoEs that start at a line and roll away from it, one step at a time. Ground that was just hit is safe until the next pair."),
-        Name("safe spot", "The open place that the three crossings wrap around, on one side of the arena. No strip starts on it, so the whole party waits there."),
-        Name("crossing", "Where the two lines of a pair cross. There are three of them, around the safe spot."),
+        Name("Fulgent Blade", "A cast bar on the boss. Six lines appear on the floor. Two of them light up at a time, and strips roll away from them across the arena."),
+        Name("strip", "Long AoEs that start at a line on the floor and roll away from it, hit by hit."),
+        Name("safe spot", "The open place between the lines, on one side of the arena. No strip starts on it, so the whole party waits there."),
         Name("Akh Morn", "A cast bar on the boss. It ends in two stacks for four."),
         Name("Pandora", "The boss of this phase."),
     ];
@@ -41,24 +40,13 @@ public sealed class FruP5FulgentBladeReview(Pull pull, FruP5FulgentBladeState st
 
     private Vector2 SafeSpot => Flat(state.Origin);
     private Vector2 Spot(int dodge) => Flat(strat.DodgeSpot(dodge));
-    private string Side(int dodge)
-    {
-        var from = Spot(dodge) - SafeSpot;
-        return MathF.Abs(from.X) > MathF.Abs(from.Y) ? from.X > 0f ? "east" : "west" : from.Y > 0f ? "south" : "north";
-    }
+    private static Vector2 Cardinal(Vector2 way)
+        => MathF.Abs(way.X) > MathF.Abs(way.Y) ? new Vector2(MathF.Sign(way.X), 0f) : new Vector2(0f, MathF.Sign(way.Y));
+    private string Side(int dodge) => TrueDir(Cardinal(Spot(dodge) - SafeSpot));
 
-    // Every pair takes two dodges, away from its crossing and then back toward it, so the second one shows where the crossing is.
-    private string CrossingOf(int pair) => Side(pair * 2 + 1);
-    private bool StartsRight
-    {
-        get
-        {
-            var (ahead, first) = (Spot(3) - SafeSpot, Spot(1) - SafeSpot);
-            return Vector2.Dot(first, new Vector2(-ahead.Y, ahead.X)) > 0f;
-        }
-    }
-    private string InView(int pair) => pair == 1 ? "straight ahead" : pair == 0 == StartsRight ? "on your right" : "on your left";
-    private static string Pair(int dodge) => $"the {Nth(dodge / 2)} pair";
+    // Every two lines take two dodges, away from where they cross and then back toward it, so the second one shows where that is.
+    private Vector2 WayToCrossing(int pair) => Cardinal(Spot(pair * 2 + 1) - SafeSpot);
+    private string CrossingOf(int pair) => TrueDir(WayToCrossing(pair));
 
     private Vector2 Stack(PartyRole role) => Flat(strat.AkhMornSpot(role));
     private IReadOnlyList<PartyRole> StackGroup(PartyRole role) => Everyone.Where(o => o != role && Vector2.Distance(Stack(o), Stack(role)) < 1f).ToList();
@@ -66,14 +54,15 @@ public sealed class FruP5FulgentBladeReview(Pull pull, FruP5FulgentBladeState st
     protected override void Describe()
     {
         Fact("Safe spot", Ground(SafeSpot));
-        Fact("Order", $"the {CrossingOf(0)} crossing, then the {CrossingOf(1)} one, then the {CrossingOf(2)} one");
+        Fact("Lines light up", $"{CrossingOf(0)}, then {CrossingOf(1)}, then {CrossingOf(2)}");
+        Fact("Small steps", string.Join(", ", AllSteps));
         Fact("Akh Morn", r => $"{TrueDir(Stack(r))}, with {You(StackGroup(r))}");
 
-        Step("Safe spot", FirstStripsAt, "The first strips hit, and everyone waits in the safe spot.", r => Vector2.Distance(At(r, FirstStripsAt), SafeSpot) <= InTheSafeSpot ? $"{You(r)} {Was(r)} in it." : $"{You(r)} {Was(r)} {Ground(At(r, FirstStripsAt))}.");
+        Step("Safe spot", FirstStripsAt, "The first strips hit, farther out than the safe spot.", r => Vector2.Distance(At(r, FirstStripsAt), SafeSpot) <= InTheSafeSpot ? $"{You(r)} {Was(r)} in it." : $"{You(r)} {Was(r)} {Ground(At(r, FirstStripsAt))}.");
         for (var i = 0; i < Dodges; i++)
         {
             var n = i;
-            Step($"Dodge {n + 1}", DodgeAt(n), n % 2 == 0 ? $"A small step away from the {CrossingOf(n / 2)} crossing, to the {Side(n)} side of the safe spot." : $"A small step back toward the {CrossingOf(n / 2)} crossing, onto the ground its strips just hit.",
+            Step($"Dodge {n + 1}", DodgeAt(n), n == 0 ? $"A small step {Side(n)}, away from where the first two lines cross." : $"A small step {Side(n)}, onto the ground that was just hit.",
                 r => $"{You(r)} {Was(r)} {(Vector2.Distance(At(r, DodgeAt(n)), Spot(n)) is var off && off <= OnSpot ? "in the right place" : $"{Yalms(off)} from it")}.");
         }
         Step("Akh Morn", AkhMornAt, "Two stacks of 4.", AkhMornResult);
@@ -151,22 +140,117 @@ public sealed class FruP5FulgentBladeReview(Pull pull, FruP5FulgentBladeState st
     private Fix AkhMornMove(PartyRole role)
     {
         var side = SafeSpot.X * Stack(role).Y - SafeSpot.Y * Stack(role).X > 0f ? "left" : "right";
-        return Do(role, AkhMornAt, $"When the last strips hit, leave the safe spot and run to her. She faces the safe spot, so as you run up to her, go right next to her, to the {side} of the mark at the front of her target ring. Stack there with {You(StackGroup(role))}, and stay until both stacks have gone off.",
-            $"It's two stacks of four. {Join(Everyone.Where(o => Stack(o) == Stack(PartyRole.MainTank)).ToList().Select(ShortName).ToList())} take one side and the other four take the other. If the two groups are too close together, each stack hits the other one. Her cast bar starts while you're still dodging, so there isn't much time.");
+        return Do(role, AkhMornAt, $"Stack with {You(StackGroup(role))}, right next to Pandora and a little to the {side} of the mark at the front of her target ring. Run there as soon as the last strips hit. She faces you as you run up to her. Stay until both stacks have gone off.",
+            $"Akh Morn comes right after the strips, and her cast bar starts while you're still dodging, so there isn't much time. It's two stacks of four next to each other in front of her. {Join(Everyone.Where(o => Stack(o) == Stack(PartyRole.MainTank)).ToList().Select(ShortName).ToList())} take one side and the other four take the other. If the two groups are too close together, each stack hits the other one.");
     }
 
     private Fix SafeSpotMove(PartyRole role)
-        => Do(role, FirstStripsAt, $"When the six lines appear, look for the three places where two of them cross. They wrap around one open spot, like a crown. That's the safe spot, {Ground(SafeSpot)} this time. Go there and turn to face the middle crossing, to the {CrossingOf(1)}. Stay there when the first strips hit.",
-            "It's always on a cardinal, a little inside the waymark. The first strips start at the lines and roll away, and none of them starts there.");
+        => Do(role, FirstStripsAt, $"Be in the safe spot when the first strips hit. This time it was {Ground(SafeSpot)}. To find it, look for the three places where two of the six lines cross, as soon as the lines appear. The safe spot is the open floor between those three. From then on you only take small steps.",
+            "Six lines appear on the floor. Strips start at them and roll away across the arena, hit by hit. No line runs through the safe spot, so nothing starts there, and everyone waits there together. It's always on a cardinal, just inside the waymark.")
+            with { Pictures = [WhereItIs] };
 
-    private Fix DodgeMove(PartyRole role, int dodge)
+    private Fix StepMove(PartyRole role, int dodge, Slip slip, Vector2 stoodAt)
+        => Do(role, DodgeAt(dodge), WhatToDo(dodge, slip), HowToTell(dodge, slip)) with { Pictures = [.. slip.Kind == Kind.Early ? TooEarly(dodge, stoodAt) : dodge == 0 ? FirstStep(stoodAt) : NextStep(dodge, slip, stoodAt)] };
+
+    private IEnumerable<string> AllSteps => Enumerable.Range(0, Dodges).Select(Side);
+
+    private string WhatToDo(int dodge, Slip slip)
     {
-        var pair = dodge / 2;
-        return Do(role, DodgeAt(dodge), $"From the safe spot, face the middle crossing, to the {CrossingOf(1)}. The {Nth(pair)} pair of lines crosses {InView(pair)}, to the {CrossingOf(pair)}. {(pair == 0 ? "As soon as it lights up" : $"When you've stepped back for the {Nth(pair - 1)} pair and the strips hit again")}, take a small step away from that crossing, to the {Side(pair * 2)}. When its strips hit right next to you, step back toward the crossing, onto the ground they just hit.",
-            $"The first pair that lights up is the one on your left or on your right, never the middle one, and from there they go around in order. This time that was {InView(0)}, straight ahead, {InView(2)}. Every pair takes the same two small steps, about a yalm each: away from its crossing, then back toward it.");
+        if (slip.Kind == Kind.Early) return $"Stay on your small step {Side(dodge)} until the strips right next to you hit. Then step {Side(dodge + 1)}, onto the ground they just hit.";
+        if (dodge == 0) return $"When the first two lines light up, take a small step {Side(0)}, away from where they cross. Stay there for the first hit, which lands farther out. When the strips hit right next to you, step {Side(1)}, onto the ground they just hit.";
+        var step = $"When the strips hit right next to you, step {Side(dodge)}";
+        return slip.Kind switch
+        {
+            Kind.Short => $"{step}, all the way onto the ground they just hit, not just to its edge.",
+            Kind.Aside => $"{step}, onto the ground they just hit. Keep it small, and end up where the party stands.",
+            Kind.FarOut => $"Stay in the safe spot and only take small steps. {step}, onto the ground they just hit.",
+            Kind.WrongWay => $"{step}, onto the ground they just hit. That's {(dodge % 2 == 0 ? $"away from where the next two lines cross, {CrossingOf(dodge / 2)} of you" : "back toward where the two lit lines cross")}.",
+            _ => $"{step} right away, onto the ground they just hit. The next ones land on the spot you're leaving.",
+        };
+    }
+
+    private string HowToTell(int dodge, Slip slip)
+        => "Two lines light up at a time, three times in a row. Each time means two small steps: away from where they cross, then back toward it. You take the very first step before anything hits, and the first hit lands farther out, so stay for that one. After that, every hit means one small step. " + slip.Kind switch
+        {
+            Kind.Early => "Only step onto ground that was just hit, never onto ground that's about to be.",
+            _ when dodge == 0 || slip.Kind == Kind.WrongWay => $"This time they crossed {CrossingOf(0)}, then {CrossingOf(1)}, then {CrossingOf(2)} of you, so your steps were {Join(AllSteps.ToList())}.",
+            Kind.Late or Kind.Never => "Each hit lands right where you step next, and the one after it lands on the spot you just left. So step as soon as it lands.",
+            _ => "Each hit lands right where you step next, and the one after it lands on the spot you just left. So the only safe ground is the small piece that was just hit.",
+        };
+
+    // -- The pictures --
+
+    private const float CloseUp = 14f, WithTheCrossing = 20f;
+    private const string JustHit = "Onto the ground that was just hit.";
+
+    private IEnumerable<Picture> TooEarly(int dodge, Vector2 stoodAt)
+    {
+        yield return dodge == 0
+            ? Close(dodge, "First hit: stay", "It lands farther out.", Spot(0), StripsAt(0, Orange))
+            : Close(dodge, $"Step {Side(dodge)}", JustHit, Spot(dodge), StripsAt(dodge, Grey), StepFrom(Spot(dodge - 1), Spot(dodge)));
+        yield return Close(dodge, dodge == 0 ? "Second hit: still stay" : "Next hit: stay", "You had stepped to the X.", Spot(dodge), StripsAt(dodge + 1, Orange), [X(stoodAt)]);
+        yield return Close(dodge, $"Now step {Side(dodge + 1)}", JustHit, Spot(dodge + 1), StripsAt(dodge + 1, Grey), StepFrom(Spot(dodge), Spot(dodge + 1)));
+    }
+
+    private IEnumerable<Picture> FirstStep(Vector2 stoodAt)
+    {
+        yield return Around(0, WithTheCrossing, "Two lines light up", $"They cross {CrossingOf(0)} of you.", SafeSpot, Crossed(0));
+        yield return Around(0, WithTheCrossing, $"Step {Side(0)}", "Away from where they cross.", Spot(0), Crossed(0), StepFrom(SafeSpot, Spot(0)));
+        yield return Around(0, WithTheCrossing, "Second hit", WhereTheyWere(stoodAt), Spot(0), StripsAt(1, Orange), [X(stoodAt)]);
+    }
+
+    private IEnumerable<Picture> NextStep(int dodge, Slip slip, Vector2 stoodAt)
+    {
+        yield return Close(dodge, "The strips hit", "Right next to you.", Spot(dodge - 1), StripsAt(dodge, Orange));
+        yield return Close(dodge, $"Now step {Side(dodge)}", JustHit, Spot(dodge), StripsAt(dodge, Grey), StepFrom(Spot(dodge - 1), Spot(dodge)));
+        yield return Close(dodge, "The next hit", slip.Kind is Kind.Late or Kind.Never ? "You were still at the X." : WhereTheyWere(stoodAt), Spot(dodge), StripsAt(dodge + 1, Orange), [X(stoodAt)]);
+    }
+
+    private string WhereTheyWere(Vector2 stoodAt)
+        => Vector2.Distance(stoodAt, SafeSpot) <= InTheSafeSpot ? "You were at the X." : $"You were farther {TrueDir(stoodAt - SafeSpot)}.";
+
+    private Picture WhereItIs => WholeFloor("Where the safe spot is", "The orange circles are where two lines cross.", SafeSpot,
+        Enumerable.Range(0, GroupCount).SelectMany(Crossed), [new MapMark(MarkKind.Circle, 0f, 0f, SafeSpot, Green) { Size = 3.5f }]);
+
+    private Picture Close(int dodge, string title, string caption, Vector2 you, params IEnumerable<IEnumerable<MapMark>> marks) => Around(dodge, CloseUp, title, caption, you, marks);
+
+    // The safe spot and what's on the side where that dodge's two lines cross.
+    private Picture Around(int dodge, float across, string title, string caption, Vector2 you, params IEnumerable<IEnumerable<MapMark>> marks)
+        => new(title, caption, you, SafeSpot + WayToCrossing(dodge / 2) * across * 0.25f, across, [.. marks.SelectMany(m => m)]);
+
+    // Everything that lands with the nth hit of the first two lines.
+    private IEnumerable<MapMark> StripsAt(int n, uint color)
+    {
+        for (var pair = 0; pair < GroupCount && n >= pair * 2; pair++)
+            for (var line = 0; line < SeamsPerGroup; line++)
+                foreach (var light in new[] { true, false })
+                    if (state.Strip(pair, line, light, n - pair * 2) is { } strip)
+                        yield return new MapMark(MarkKind.Rect, 0f, 0f, Flat(strip.Position), color) { Angle = strip.Rotation, Width = 40f, Size = Step5, Filled = true };
+    }
+
+    private IEnumerable<MapMark> Crossed(int pair) => Lines(pair).Append(new MapMark(MarkKind.Circle, 0f, 0f, Crossing(pair), Orange) { Size = 2f });
+
+    private IEnumerable<MapMark> Lines(int pair)
+        => Enumerable.Range(0, SeamsPerGroup).Select(line => state.Seam(pair, line)).Select(seam =>
+        {
+            var along = new Vector2(MathF.Cos(seam.Rotation), -MathF.Sin(seam.Rotation)) * ArenaRadius * 2f;
+            return new MapMark(MarkKind.Line, 0f, 0f, Flat(seam.Position) - along, Yellow) { To = Flat(seam.Position) + along };
+        });
+
+    private Vector2 Crossing(int pair)
+    {
+        var (a, b) = (state.Seam(pair, 0), state.Seam(pair, 1));
+        var (na, nb) = (new Vector2(MathF.Sin(a.Rotation), MathF.Cos(a.Rotation)), new Vector2(MathF.Sin(b.Rotation), MathF.Cos(b.Rotation)));
+        var (da, db) = (Vector2.Dot(Flat(a.Position), na), Vector2.Dot(Flat(b.Position), nb));
+        return new Vector2(da * nb.Y - db * na.Y, db * na.X - da * nb.X) / (na.X * nb.Y - na.Y * nb.X);
     }
 
     // -- Which mistake it was --
+
+    private enum Kind { Early, Late, Never, WrongWay, Short, Aside, FarOut }
+
+    // Way: where they went, when that wasn't the step.
+    private sealed record Slip(Kind Kind, string Way = "");
 
     // The spots are a step apart, so being off by less than a yalm can be the whole mistake.
     private Finding? InAStrip(Failure f)
@@ -174,27 +258,61 @@ public sealed class FruP5FulgentBladeReview(Pull pull, FruP5FulgentBladeState st
         var dodge = DodgeFor(f.HitTime);
         var by = f.Victims.Where(v => !f.Hit.Covers(SpotOf(v, f.HitTime))).ToList();
         if (by.Count == 0) return null;
-        var who = by[0];
-        var at = At(who, f.HitTime);
-        var near = Enumerable.Range(Math.Max(0, dodge - 1), Math.Min(Dodges, dodge + 2) - Math.Max(0, dodge - 1)).MinBy(n => Vector2.Distance(Spot(n), at));
-        var kills = $"A {(f.Is(ActionId.PathOfLightFirst, ActionId.PathOfLightRest) ? "light" : "dark")} strip hit there, and any of them kills.";
+        const string kills = "A strip landed there, and any strip kills.";
         if (f.HitTime < FirstStripsAt + 0.3f)
             return In("Safe spot", Blame(f.HitTime, by, Paced(by, f.HitTime, $"{You(by)} left the safe spot before the first strips hit.", $"{You(by)} {Was(by)} still on {Their(by)} way to the safe spot when the first strips hit.",
                 $"{You(by)} {Verb(by, "weren't", "wasn't")} in the safe spot when the first strips hit.", $"{You(by)} {Verb(by, "weren't", "wasn't")} in the safe spot when the first strips hit."), kills, by.Select(SafeSpotMove)));
-        var (away, where) = (dodge % 2 == 0, at - SafeSpot);
-        var what = where.Length() > InTheSafeSpot ? $"{You(by)} {Was(by)} too far out of the safe spot for {Pair(dodge)} of lines."
-            : near < dodge ? LateFor(by, dodge, f)
-            : near > dodge ? away ? $"{You(by)} stepped back toward the crossing before the strips of {Pair(dodge)} had hit." : $"{You(by)} stepped away for the next pair before the strips had hit."
-            : Vector2.Dot(where, Spot(dodge) - SafeSpot) < 0f ? away ? $"{You(by)} stepped the wrong way for {Pair(dodge)} of lines, toward its crossing." : $"{You(by)} stepped the wrong way, instead of back toward the crossing of {Pair(dodge)}."
-            : away ? $"{You(by)} didn't step far enough away from the crossing of {Pair(dodge)}." : $"{You(by)} didn't step all the way back toward the crossing of {Pair(dodge)}.";
-        return In($"Dodge {dodge + 1}", Blame(f.HitTime, by, what, kills, by.Select(r => DodgeMove(r, dodge))));
+        var slips = by.ToDictionary(r => r, r => SlipOf(r, dodge, f));
+        foreach (var (role, its) in slips) NoteKind(role, $"{its.Kind} {its.Way}".Trim());
+        var slip = slips.Values.Distinct().Count() == 1 ? slips[by[0]] : null;
+        var what = slip?.Kind switch
+        {
+            Kind.Early => $"{You(by)} stepped {Side(dodge + 1)} one hit too early.",
+            Kind.Late => $"{You(by)} stepped {Side(dodge)} too late.",
+            Kind.Never => $"{You(by)} didn't step {Side(dodge)} when the {(dodge == 0 ? "first two lines lit up" : $"strips hit next to {Them(by)}")}.",
+            Kind.WrongWay => $"{You(by)} stepped {slip.Way} instead of {Side(dodge)}.",
+            Kind.Short => $"{You(by)} didn't step far enough {Side(dodge)}.",
+            Kind.Aside => $"{You(by)} stepped too far {slip.Way}.",
+            Kind.FarOut => $"{You(by)} {Was(by)} too far out of the safe spot when the strips hit.",
+            _ => $"{You(by)} {Verb(by, "weren't", "wasn't")} where the party stepped when the strips hit.",
+        };
+        var how = slip?.Kind switch
+        {
+            Kind.Early => $"The next strips landed right where {You(by)} stepped, and any strip kills.",
+            Kind.Late or Kind.Never when dodge > 0 => $"The next strips landed on the spot {You(by)} {Was(by)} still standing on, and any strip kills.",
+            Kind.Never => "The second hit reaches the middle of the safe spot, and any strip kills.",
+            _ => kills,
+        };
+        return In($"Dodge {dodge + 1}", Blame(f.HitTime, by, what, how, by.Select(r => StepMove(r, dodge, slips[r], At(r, f.HitTime)))));
     }
 
-    private string LateFor(IReadOnlyList<PartyRole> by, int dodge, Failure f)
+    private Slip SlipOf(PartyRole role, int dodge, Failure f)
     {
-        var toward = dodge % 2 == 0 ? $"away from the crossing of {Pair(dodge)}" : $"back toward the crossing of {Pair(dodge)}";
-        for (var t = DodgeAt(dodge - 1); t <= f.Time; t += 0.05f)
-            if (Vector2.Distance(At(by[0], t), Spot(dodge)) < Vector2.Distance(At(by[0], t), Spot(dodge - 1))) return $"{You(by)} stepped {toward} too late.";
-        return $"{You(by)} didn't step {toward}.";
+        var at = At(role, f.HitTime);
+        if (Vector2.Distance(at, SafeSpot) > InTheSafeSpot) return new Slip(Kind.FarOut);
+        var nearest = Nearest(at);
+        if (nearest is null) return new Slip(dodge == 0 ? Kind.Never : Kind.Short);
+        if (nearest == Spot(dodge))
+        {
+            var past = Cardinal(at - Spot(dodge));
+            return past == -Cardinal(Spot(dodge) - SafeSpot) ? new Slip(Kind.Short) : new Slip(Kind.Aside, TrueDir(past));
+        }
+        if (dodge > 0 && nearest == Spot(dodge - 1)) return new Slip(Reached(role, dodge, DodgeAt(dodge - 1), f.Time) ? Kind.Late : Kind.Never);
+        return dodge + 1 < Dodges && nearest == Spot(dodge + 1) && Reached(role, dodge, dodge == 0 ? FirstStepFrom : DodgeAt(dodge - 1), f.HitTime)
+            ? new Slip(Kind.Early) : new Slip(Kind.WrongWay, TrueDir(Cardinal(nearest.Value - SafeSpot)));
+    }
+
+    // Of the four places the party steps between, or null for the middle of them.
+    private Vector2? Nearest(Vector2 at)
+    {
+        var spot = Enumerable.Range(0, Dodges).Select(Spot).MinBy(s => Vector2.Distance(s, at));
+        return Vector2.Distance(at, SafeSpot) < Vector2.Distance(at, spot) ? null : spot;
+    }
+
+    private bool Reached(PartyRole role, int dodge, float from, float until)
+    {
+        for (var t = from; t <= until; t += 0.05f)
+            if (Nearest(At(role, t)) == Spot(dodge)) return true;
+        return false;
     }
 }

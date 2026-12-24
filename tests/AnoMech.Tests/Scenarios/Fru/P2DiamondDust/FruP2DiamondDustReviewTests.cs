@@ -42,6 +42,39 @@ public class FruP2DiamondDustReviewTests
         });
     }
 
+    // Still where one hit, back to an old puddle, or out of the stack: the tip opens with what to change, and its pictures go the bots' way.
+    [Test]
+    public void EachWayOfGettingTheWalkWrongOpensWithWhatToChange([Range(0, 2)] int strat, [Values(MainTank, MeleeDpsB)] PartyRole seat, [Values(1, 3, 6)] int mirror, [Range(0, 2)] int wave)
+    {
+        var pattern = new DiamondDustPattern(mirror << 5 | ((int)seat & 3) << 3 | (int)seat & 3);
+        void Pin(object o) => pattern.Pin((RollPins)o);
+        var (clockwise, stops) = Walk(strat, pattern, seat);
+        var places = CleanPull.At(typeof(FruP2DiamondDustScenario), strat, 1, seat, Pin, [.. Enumerable.Range(0, HolyWaves).Select(HolyAt)]);
+        Vector2? stuck = null;
+        var ways = new List<(string Opens, float From, float Until, Func<Vector2, Vector2> Astray)>
+        {
+            (stops ? $"Walk on the moment the {Nth[wave]} Sinbound Holy hits you" : "Don't stop walking this time", HolyAt(wave), HolyAt(wave) + 4f, home => stuck ??= home),
+        };
+        if (wave > 0) ways.Add(("Be with your group every time a Sinbound Holy hits.", HolyAt(wave) - 1.4f, HolyAt(wave) + 0.1f, _ => Vector2.Zero));
+        if (wave == 2) ways.Add(("Never walk back", HolyAt(3) + 0.1f, HolyAt(3) + 4f, _ => places[1][seat]));
+        foreach (var (opens, from, until, astray) in ways)
+        {
+            var wrong = WrongPull.Play(typeof(FruP2DiamondDustScenario), strat, 1, seat, from, until, astray, Pin);
+            if (wrong is null) { TestContext.Out.WriteLine($"nobody died of the one for \"{opens}\""); continue; }
+            // Standing still can also leave the next stack short, or bring the frozen floor.
+            if (!opens.StartsWith("Be with") && wrong.Tip.StartsWith("Be with")) continue;
+            Assert.That(wrong.Tip, Does.StartWith(opens));
+            var pictures = wrong.Fix.Pictures;
+            var start = pictures[0].At.At;
+            Assert.That(pictures.Skip(1).Any(WrongPull.InAPuddle), Is.False, $"{opens}: in a puddle");
+            Assert.That(places.Min(p => Vector2.Distance(p[seat], start)), Is.LessThan(4f), $"{opens}: the hit");
+            Assert.That(start.X * pictures[1].At.At.Y - start.Y * pictures[1].At.At.X, clockwise ? Is.GreaterThan(0f) : Is.LessThan(0f), $"{opens}: the way round");
+            if (pictures.Count > 2) Assert.That(places.Min(p => Vector2.Distance(p[seat], pictures[2].At.At)), Is.LessThan(4f), $"{opens}: the next hit");
+        }
+    }
+
+    private static readonly string[] Nth = ["first", "second", "third", "fourth"];
+
     // Whoever's spot it is moves over, and both are still hit twice: by the cones, or by the stones they carry.
     [TestCase(800030, MeleeDpsB, PhysRangedDps, "House of Light")]
     [TestCase(1800053, CasterDps, PhysRangedDps, "House of Light")]

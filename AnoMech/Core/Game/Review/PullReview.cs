@@ -60,7 +60,14 @@ public sealed record Mistake(float Time, int Step, IReadOnlyList<PartyRole> By, 
 }
 
 // Instead: the whole movement the mistake was in, and what to go on at each point of it. Why: how to work it out in another pattern.
-public sealed record Fix(PartyRole Role, string Instead, string Why, Spot Where);
+public sealed record Fix(PartyRole Role, string Instead, string Why, Spot Where)
+{
+    // For several small moves in a row, which words alone don't get across.
+    public IReadOnlyList<Picture> Pictures { get; init; } = [];
+}
+
+// A small map of one moment, Across yalms wide, with whoever the fix is for at At. The marks' times mean nothing here.
+public sealed record Picture(string Title, string Caption, Spot At, Spot Middle, float Across, IReadOnlyList<MapMark> Marks);
 
 // A word only this mechanic uses, and what it is. The window marks it wherever a text says it. `Also`: what else the texts call it.
 public sealed record ReviewName(string Name, string Meaning, IReadOnlyList<string> Also);
@@ -94,6 +101,8 @@ public enum MarkKind
     // A badge beside a seat's dot.
     Tag,
     Text,
+    // Size: half its width.
+    Cross,
 }
 
 // Something drawn on the map from From until Until. Angles in the game's convention: 0 is +Z.

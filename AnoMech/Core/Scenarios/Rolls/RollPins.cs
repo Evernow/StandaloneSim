@@ -116,6 +116,16 @@ public sealed class RollPins
         Version++;
     }
 
+    // "Opening kick: Axe (out)", one for each pin, for the log.
+    internal IEnumerable<string> InWords()
+    {
+        static string Of(Roll roll, object value, string whose = "")
+            => $"{roll.Label ?? roll.GetType().Name}{whose}: {roll.OptionLabels.ElementAtOrDefault(roll.Options.ToList().IndexOf(value)) ?? value}";
+        return values.Select(v => Of(v.Key, v.Value))
+                     .Concat(seats.Select(s => Of(s.Key.Roll, s.Value, $" for {s.Key.Role}{(copies.TryGetValue(s.Key, out var copy) ? $", copy {copy}" : "")}")))
+                     .Concat(mine.Select(m => Of(m.Key, m.Value, " for the player")));
+    }
+
     private static object Checked(Roll roll, object option)
         => roll.Accepts(option)
                ? option

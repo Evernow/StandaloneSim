@@ -17,7 +17,8 @@ public sealed class ReviewView(PullReview review, PartyRole viewer)
     public PullReview Review { get; } = review;
     public PartyRole Viewer { get; } = viewer;
 
-    public string Say(string template) => Voice.Render(template, Viewer, Review.Seats);
+    public string Say(string template) => Say(template, Viewer);
+    public string Say(string template, PartyRole reader) => Voice.Render(template, reader, Review.Seats);
 
     private readonly Dictionary<string, IReadOnlyList<(string Text, ReviewName? Name)>> parts = [];
     private readonly List<(string Said, ReviewName Name)> names = review.Names.SelectMany(n => n.Also.Prepend(n.Name).Select(said => (said, n)))
@@ -89,14 +90,14 @@ public sealed class ReviewView(PullReview review, PartyRole viewer)
     public string Result(int step) => Say(Review.Steps[step].Results[(int)Viewer]);
 
     // What each person should have done, headed by whom it is for; the viewer's own first.
-    public IReadOnlyList<(string Title, string Instead, string? Why)> Instead(Mistake mistake)
+    public IReadOnlyList<(string Title, string Instead, string? Why, Fix? Fix)> Instead(Mistake mistake)
     {
-        var said = new List<(string, string, string?)>();
+        var said = new List<(string, string, string?, Fix?)>();
         var mine = mistake.Fixes.FirstOrDefault(f => f.Role == Viewer);
-        if (mine is not null) said.Add(("What to do instead", Say(mine.Instead), Say(mine.Why)));
-        else if (Review.Seats.Count > (int)Viewer && Review.Seats[(int)Viewer] is not null) said.Add(("What to do instead", NotYours(mistake), null));
+        if (mine is not null) said.Add(("What to do instead", Say(mine.Instead), Say(mine.Why), mine));
+        else if (Review.Seats.Count > (int)Viewer && Review.Seats[(int)Viewer] is not null) said.Add(("What to do instead", NotYours(mistake), null, null));
         foreach (var fix in mistake.Fixes.Where(f => f.Role != Viewer))
-            said.Add((Say($"What {Voice.You(fix.Role)} should have done"), Voice.Render(fix.Instead, fix.Role, Review.Seats), Voice.Render(fix.Why, fix.Role, Review.Seats)));
+            said.Add((Say($"What {Voice.You(fix.Role)} should have done"), Say(fix.Instead, fix.Role), Say(fix.Why, fix.Role), fix));
         return said;
     }
 

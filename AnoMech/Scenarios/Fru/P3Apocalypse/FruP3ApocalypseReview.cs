@@ -23,7 +23,7 @@ public interface IApocalypseStrat
 
 public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state, IApocalypseStrat strat) : FruReview(pull)
 {
-    private const float SpiritTakerAt = 24.8f, EruptionAt = 36f, DanceAt = 44f, LandedAt = 45.1f, KnockbackAt = 46.8f;
+    private const float SpiritTakerAt = 24.8f, EruptionAt = 36f, DanceAt = 44f, LandedAt = 45.1f, KnockbackAt = 46.8f, ExplosionRadius = 9f;
     private const PartyRole DanceBait = PartyRole.OffTank;
 
     protected override Vector2? Planned(PartyRole role, float time) => time == EruptionAt ? Flat(strat.EruptionSpot(role)) : null;
@@ -127,7 +127,7 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
     {
         for (var wave = 0; wave < WaveCount; wave++)
             foreach (var at in state.Explosions(wave).Distinct())
-                Circle(WaveAt(wave) - (wave == 0 ? 5f : 1.9f), WaveAt(wave), Flat(at), 9f, Orange, $"{wave + 1}");
+                Circle(WaveAt(wave) - (wave == 0 ? 5f : 1.9f), WaveAt(wave), Flat(at), ExplosionRadius, Orange, $"{wave + 1}");
     }
 
     private void DrawDance()
@@ -154,7 +154,7 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
         if (f.Hits.Count == 0) return null;
         if (f.Is(ActionId.DarkWater)) return Water(f);
         if (f.Is(ActionId.Apocalypse)) return In("Explosions", InAnExplosion(f));
-        if (f.Is(ActionId.DarkEruption)) return TwoOnOne(f, "Dark Eruption", r => SafeLineMove(r, EruptionAt));
+        if (f.Is(ActionId.DarkEruption)) return TwoOnOne(f, "Dark Eruption", r => SafeLineMove(r, EruptionAt, Slip.TooClose));
         if (f.Is(ActionId.DarkestDance)) return NotTheFarthest(f);
         return null;
     }
@@ -194,20 +194,66 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
     // The spokes the explosions reach last: one step back from the first ones, against the turn.
     private IReadOnlyList<Vector2> SafeLine => new[] { 0, 4 }.Select(across => Flat(SpokePosition(state.Spoke(0) + (state.Clockwise ? -1 : 1) + across))).ToList();
 
-    private Fix SafeLineMove(PartyRole role, float time)
+    // Not on the line yet when the explosions started, back in before Dark Eruption, too close to somebody for it, still out after it, or lost on the way back.
+    private enum Slip { NotThere, BackTooSoon, TooClose, StayedOut, LostOnTheWayBack }
+
+    private Fix SafeLineMove(PartyRole role, float time, Slip slip)
     {
+        NoteKind(role, slip);
         bool AtTheWall(PartyRole r) => SpotOf(r, EruptionAt).Length() > ArenaRadius - 3.5f;
         var spot = SpotOf(role, EruptionAt);
-        var line = Vector2.Normalize(SafeLine.MaxBy(l => Vector2.Dot(l, spot)));
+        var line = MySide(role);
         var aside = spot - line * Vector2.Dot(spot, line);
         var other = Everyone.Where(r => r != role && AtTheWall(r) == AtTheWall(role) && Vector2.Dot(SpotOf(r, EruptionAt), line) > 1f).Take(1).ToList();
         var place = AtTheWall(role) ? $"the end of the safe line, {Toward(line)}, at the wall. Stand two or three notches {TrueDir(aside)} of the spike behind the waymark{(other.Count > 0 ? $", with {You(other)} on its other side" : "")}"
             : aside.Length() < 2f ? $"your place halfway out on the safe line, {Ground(spot)}"
             : $"your place halfway out, one waymark further back than the safe line: {Ground(spot)}{(other.Count > 0 ? $". {You(other)} stands on the line itself" : "")}";
-        return Do(role, time,
-            $"During the first Dark Water stack, watch where the white lights start and which way they walk. They started {FirstSpokes} and walked {Turning}. When Spirit Taker lands, go to {place}. Wait there until the Dark Eruption circles go off, then go straight back in along your side of the line and stop just off the middle.",
-            $"The safe line is one waymark back from where the lights start, against the way they walk. Lights on {(LightsOnCardinals ? "cardinals" : "intercardinals")} means it's on {(LightsOnCardinals ? "intercardinals" : "cardinals")}: {Join(SafeLine.Select(TrueDir).ToList())} this time. If you missed the start, look when Spirit Taker lands: it's the waymark with no light on it. {strat.WhichLine}");
+        var goOut = $"When Spirit Taker lands, go to {place}.";
+        const string goIn = "straight back in along your side of the safe line, and stop just off the middle, where nothing lands any more";
+        return Do(role, time, slip switch
+            {
+                Slip.BackTooSoon => $"Don't go back in before the Dark Eruption circles have gone off, because the middle gets hit twice. {goOut} Wait there until the circles go off. Then go {goIn}.",
+                Slip.TooClose => $"Keep to your own place for Dark Eruption, so nobody else is in your circle. {goOut} Wait there until the circles go off. Then go {goIn}.",
+                Slip.StayedOut => $"You were right to wait out there, but go back in the moment the Dark Eruption circles go off. Go {goIn}.",
+                Slip.LostOnTheWayBack => $"The moment the Dark Eruption circles go off, go {goIn}. Don't step to either side of it, because the explosions are still going around there.",
+                _ => $"Be out on the safe line before the explosions start. {goOut} Wait there until the Dark Eruption circles go off. Then go {goIn}.",
+            },
+            $"The explosions do what the white lights showed you. During the first Dark Water stack, two lights start on opposite sides and walk around the arena, one waymark at a time. The explosions start in the middle and in those same two places, and then go around the same way. So the last place they reach is one waymark back from where the lights started, against the way they walk. That's the safe line, and by the time they reach it, the middle is free again. "
+            + $"This time the lights started {FirstSpokes} and walked {Turning}, so the safe line was {Join(SafeLine.Select(TrueDir).ToList())}. Lights on {(LightsOnCardinals ? "cardinals" : "intercardinals")} always means it's on {(LightsOnCardinals ? "intercardinals" : "cardinals")}. If you missed the start, look when Spirit Taker lands: it's the waymark with no light on it. {strat.WhichLine}")
+            with { Pictures = [.. SafeLinePictures(role, time, slip)] };
     }
+
+    // Out along the end of the safe line `role` goes to.
+    private Vector2 MySide(PartyRole role) => Vector2.Normalize(SafeLine.MaxBy(l => Vector2.Dot(l, SpotOf(role, EruptionAt))));
+
+    // -- The pictures --
+
+    private const float JustOffTheMiddle = 4.2f;
+
+    private IEnumerable<Picture> SafeLinePictures(PartyRole role, float time, Slip slip)
+    {
+        var you = slip switch { Slip.StayedOut => "You were still at the X.", Slip.BackTooSoon => "You were already back at the X.", _ => "You were at the X." };
+        var (place, back, x) = (SpotOf(role, EruptionAt), MySide(role) * JustOffTheMiddle, BigX(At(role, time)));
+        var onTheWayBack = slip is Slip.StayedOut or Slip.LostOnTheWayBack;
+        yield return WholeFloor("Watch the white lights", $"They walk {Turning}. The green line is the safe line.", SpotOf(role, WaterAt(1)), Lights, TheSafeLine);
+        yield return WholeFloor("Spirit Taker lands: go out", onTheWayBack ? "The explosions start in the middle and where the lights did." : you, place,
+            ExplosionsAt(onTheWayBack ? 0 : WaveBy(time)), StepFrom(SpotOf(role, SpiritTakerAt), place), onTheWayBack ? [] : [x]);
+        yield return WholeFloor("Dark Eruption goes off: back in", onTheWayBack ? you : "Now they get to the safe line.", back,
+            ExplosionsAt(onTheWayBack ? WaveBy(time) : 3), StepFrom(place, back), onTheWayBack ? [x] : []);
+    }
+
+    // The last one that had gone off.
+    private static int WaveBy(float time) => Enumerable.Range(0, WaveCount).LastOrDefault(w => WaveAt(w) <= time + 0.1f);
+
+    private IEnumerable<MapMark> ExplosionsAt(int wave)
+        => state.Explosions(wave).Select(Flat).Distinct().Select(at => new MapMark(MarkKind.Circle, 0f, 0f, at, Orange) { Size = ExplosionRadius, Filled = true });
+
+    private IEnumerable<MapMark> Lights => new[] { 0, 4 }.SelectMany(across => LightFrom(Flat(SpokePosition(state.Spoke(0) + across)), Flat(SpokePosition(state.Spoke(1) + across))));
+    private static IEnumerable<MapMark> LightFrom(Vector2 at, Vector2 to)
+        => [new MapMark(MarkKind.Circle, 0f, 0f, at, White) { Size = 1.6f, Filled = true }, new MapMark(MarkKind.Arrow, 0f, 0f, at, White) { To = to }];
+
+    private IEnumerable<MapMark> TheSafeLine
+        => [new MapMark(MarkKind.Line, 0f, 0f, Vector2.Normalize(SafeLine[0]) * ArenaRadius, Green) { To = Vector2.Normalize(SafeLine[1]) * ArenaRadius }];
 
     private Fix DanceMove(PartyRole role) => role == DanceBait
         ? Do(role, DanceAt, $"You take Darkest Dance, so you have to be the farthest from her. Her cast bar is already up during the second Dark Water stack. The moment that stack goes off, run out to the wall, {Toward(SpotOf(role, DanceAt))}, while everyone else goes to the middle. When she has landed next to you, run to her and stand right next to her, on the side toward the middle.",
@@ -237,11 +283,13 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
     {
         var wave = Enumerable.Range(0, WaveCount).MinBy(w => MathF.Abs(WaveAt(w) - f.HitTime));
         var name = ExplosionName(f.Hit);
+        bool StayedOut(PartyRole r) => f.HitTime > EruptionAt && Vector2.Distance(At(r, f.HitTime), SpotOf(r, EruptionAt)) < 4f;
+        Slip SlipOf(PartyRole r) => StayedOut(r) ? Slip.StayedOut : f.HitTime > EruptionAt ? Slip.LostOnTheWayBack : wave > 0 && name == "middle" ? Slip.BackTooSoon : Slip.NotThere;
         return Stood(f, by => wave == 0
                 ? name == "middle" ? $"{You(by)} {Was(by)} still in the middle when the explosions started." : $"{You(by)} waited {name}, where the explosions start."
-                : f.HitTime > EruptionAt && by.All(r => Vector2.Distance(At(r, f.HitTime), SpotOf(r, EruptionAt)) < 4f) ? $"{You(by)} stayed out on the safe line after Dark Eruption."
+                : by.All(StayedOut) ? $"{You(by)} stayed out on the safe line after Dark Eruption."
                 : $"{You(by)} {Was(by)} {(name == "middle" ? "in the middle" : name)} when the explosions got there.",
-            r => SafeLineMove(r, f.HitTime), wave == 0 ? $"The first ones hit the middle and {FirstSpokes}, all at once." : $"They started {FirstSpokes} and turned {Turning}, one waymark at a time. They reach the safe line last.");
+            r => SafeLineMove(r, f.HitTime, SlipOf(r)), wave == 0 ? $"The first ones hit the middle and {FirstSpokes}, all at once." : $"They started {FirstSpokes} and turned {Turning}, one waymark at a time. They reach the safe line last.");
     }
 
     private Finding? ThrownByTheDance(Failure f)

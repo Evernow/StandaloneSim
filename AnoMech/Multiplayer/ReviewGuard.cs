@@ -9,7 +9,7 @@ namespace AnoMech.Multiplayer;
 // NetGuard for a review: null for one the replay window couldn't draw. Limits are ~10x what a pull holds.
 internal static class ReviewGuard
 {
-    private const int MaxText = 4096, MaxSteps = 200, MaxMistakes = 100, MaxMarks = 20_000, MaxFrames = 100_000, MaxNames = 64, Seats = 8;
+    private const int MaxText = 4096, MaxSteps = 200, MaxMistakes = 100, MaxMarks = 20_000, MaxFrames = 100_000, MaxNames = 64, MaxPictures = 30, Seats = 8;
     private const float MaxSeconds = 3600f, MaxYalms = 500f;
 
     public static PullReview? Checked(PullReview? review)
@@ -31,11 +31,11 @@ internal static class ReviewGuard
             Mistakes = review.Mistakes.Select(m => m with
             {
                 What = Text(m.What), How = Text(m.How), Deaths = m.Deaths.Select(Cleaned).ToList(),
-                Fixes = m.Fixes.Select(f => f with { Instead = Text(f.Instead), Why = Text(f.Why) }).ToList(),
+                Fixes = m.Fixes.Select(f => f with { Instead = Text(f.Instead), Why = Text(f.Why), Pictures = f.Pictures.Select(Cleaned).ToList() }).ToList(),
             }).ToList(),
             Names = review.Names.Select(n => new ReviewName(Text(n.Name), Text(n.Meaning), n.Also.Take(MaxNames).Select(Text).ToList())).ToList(),
             Deaths = review.Deaths.Select(Cleaned).ToList(),
-            Marks = review.Marks.Select(m => m.Label is { } label ? m with { Label = Text(label) } : m).ToList(),
+            Marks = review.Marks.Select(Cleaned).ToList(),
         };
     }
 
@@ -43,6 +43,9 @@ internal static class ReviewGuard
         => value is null ? "" : new string((value.Length > MaxText ? value[..MaxText] : value).Where(c => !char.IsControl(c)).ToArray());
 
     private static PullDeath Cleaned(PullDeath death) => death with { Cause = NetGuard.Clean(death.Cause) };
+    private static MapMark Cleaned(MapMark mark) => mark.Label is { } label ? mark with { Label = Text(label) } : mark;
+    private static Picture Cleaned(Picture picture)
+        => picture with { Title = Text(picture.Title), Caption = Text(picture.Caption), Marks = picture.Marks.Select(Cleaned).ToList() };
 
     private static bool Time(float seconds) => seconds is >= 0f and <= MaxSeconds;
     private static bool Yalms(float value) => MathF.Abs(value) <= MaxYalms;
@@ -52,7 +55,10 @@ internal static class ReviewGuard
     private static bool Valid(PullDeath death) => death is not null && Valid(death.Role) && Time(death.Time);
     private static bool Valid(Mistake mistake, int steps)
         => mistake is { By: not null, Fixes: not null, Deaths: not null } && Time(mistake.Time) && mistake.Step >= 0 && mistake.Step < steps
-            && mistake.By.All(Valid) && mistake.Fixes.All(f => f is not null && Valid(f.Role) && Valid(f.Where)) && mistake.Deaths.All(Valid);
+            && mistake.By.All(Valid) && mistake.Fixes.All(Valid) && mistake.Deaths.All(Valid);
+    private static bool Valid(Fix fix) => fix is { Pictures.Count: <= MaxPictures } && Valid(fix.Role) && Valid(fix.Where) && fix.Pictures.All(Valid);
+    private static bool Valid(Picture picture)
+        => picture is { Marks.Count: <= MaxMarks, Across: > 0f and <= MaxYalms } && Valid(picture.At) && Valid(picture.Middle) && picture.Marks.All(Valid);
     private static bool Valid(MapMark mark)
         => mark is not null && NetGuard.IsFinite(mark.From) && NetGuard.IsFinite(mark.Until) && Valid(mark.At) && Valid(mark.To)
             && Yalms(mark.Size) && Yalms(mark.Inner) && Yalms(mark.Width) && NetGuard.IsFinite(mark.Angle);

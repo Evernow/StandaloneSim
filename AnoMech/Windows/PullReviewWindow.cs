@@ -17,6 +17,7 @@ internal sealed class PullReviewWindow : Window
     private const float ContentWidth = 900f;
     private const float MapSize = 470f;
     private const float LeadIn = 8f;
+    private const float PictureSize = 190f, BetweenPictures = 8f;
 
     private static readonly Vector4 Mistaken = new(1f, 0.65f, 0.25f, 1f);
     private static readonly Vector4 Died = new(1f, 0.38f, 0.35f, 1f);
@@ -283,13 +284,14 @@ internal sealed class PullReviewWindow : Window
     {
         if (view.Review.Mistakes.Count == 0) return;
         var ui = ImGuiHelpers.GlobalScale;
-        foreach (var (title, instead, why) in view.Instead(view.Review.Mistakes[mistake]))
+        foreach (var (title, instead, why, fix) in view.Instead(view.Review.Mistakes[mistake]))
         {
             ImGui.Dummy(new Vector2(0f, 6f * ui));
             var top = ImGui.GetCursorScreenPos();
             ImGui.Indent(12f * ui);
             ImGui.TextColored(Better, title);
             Wrapped(view, instead);
+            if (fix is { Pictures.Count: > 0 }) DrawPictures(view, fix);
             if (why is not null)
             {
                 ImGui.Dummy(new Vector2(0f, 2f * ui));
@@ -299,6 +301,23 @@ internal sealed class PullReviewWindow : Window
             ImGui.Unindent(12f * ui);
             var bottom = ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y;
             ImGui.GetWindowDrawList().AddRectFilled(top, new Vector2(top.X + 3f * ui, bottom), Color(Better));
+        }
+    }
+
+    private void DrawPictures(ReviewView view, Fix fix)
+    {
+        var gap = BetweenPictures * ImGuiHelpers.GlobalScale;
+        var count = fix.Pictures.Count;
+        var size = MathF.Floor(MathF.Min((wrapAt - ImGui.GetCursorPosX() - gap * (count - 1)) / count, PictureSize * ImGuiHelpers.GlobalScale));
+        ImGui.Dummy(new Vector2(0f, gap / 4f));
+        for (var i = 0; i < count; i++)
+        {
+            if (i > 0) ImGui.SameLine(0f, gap);
+            ImGui.BeginGroup();
+            new ReviewMap(view, time, ownNorthUp).Draw(fix.Pictures[i], fix.Role, size);
+            NamedText.Draw(view, view.Say(fix.Pictures[i].Title, fix.Role), size);
+            Dim(view, view.Say(fix.Pictures[i].Caption, fix.Role), size);
+            ImGui.EndGroup();
         }
     }
 

@@ -54,6 +54,7 @@ public sealed class FruP5ParadiseRegainedJpAi : IScenarioAi<FruP5ParadiseRegaine
     private float FirstCleavedSide => state.DarkFirst ? 1f : -1f;
 
     public Vector3? WingSpot(PartyRole role, int wing) => state.Rotate(wing == 0 ? FirstWingSpot(role) : SecondWingSpot(role));
+    public Vector3? LineSpot(PartyRole role, int round) => LineSpot(role, round, dodged: false);
     public Vector3? GapSpot(PartyRole role, int round) => LineSpot(role, round, dodged: true);
 
     private Vector3 FirstWingSpot(PartyRole role) => role switch

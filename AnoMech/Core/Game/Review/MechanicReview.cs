@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using static AnoMech.Core.Game.Review.Voice;
@@ -26,6 +27,19 @@ public abstract class MechanicReview(Pull pull)
     private readonly List<ReviewFact>[] facts = Everyone.Select(_ => new List<ReviewFact>()).ToArray();
     private readonly List<MapMark> marks = [];
     private IReadOnlyList<ReviewWaymark> waymarks = [];
+
+    // How it got to what it says, for the log.
+    private readonly List<string> trail = [];
+    private int notedFrom;
+    public IReadOnlyList<string> Trail => trail;
+
+    protected void Note(string line)
+    {
+        if (trail.IndexOf(line, notedFrom) < 0) trail.Add(line);
+    }
+
+    // Which of a move's ways to go wrong its tip is written for.
+    protected void NoteKind(PartyRole role, object kind) => Note($"  {ShortName(role)}'s slip: {kind}");
 
     // Clockwise from true north to the north this mechanic's strat calls by, and what to call it.
     protected virtual float North => 0f;
@@ -96,11 +110,17 @@ public abstract class MechanicReview(Pull pull)
     private List<Mistake> Mistakes()
     {
         var mistakes = new List<Mistake>();
+        trail.Clear();
         foreach (var failure in Failures())
         {
-            var finding = Explain(failure) ?? Aftermath(failure, mistakes);
+            notedFrom = trail.Count;
+            trail.AddRange(ReviewLog.WhatHappened(Pull, failure.Time, failure.HitTime, failure.Cause, failure.Deaths, failure.Hits));
+            var finding = Explain(failure);
+            if (finding is null) Note("  none of this mechanic's mistakes fits");
+            finding ??= Aftermath(failure, mistakes);
             if (finding is Finding.Follows follows && mistakes.FindLastIndex(m => m.Deaths.Any(d => follows.Dead.Contains(d.Role))) is >= 0 and var cause)
             {
+                Note($"  => follows from mistake {cause + 1}");
                 var first = mistakes[cause];
                 mistakes[cause] = first with
                 {
@@ -112,6 +132,7 @@ public abstract class MechanicReview(Pull pull)
             var mistake = (finding as Finding.Blame)?.Mistake ?? Unexplained(failure);
             var same = mistakes.FindIndex(m => MathF.Abs(m.Time - mistake.Time) < 0.5f
                 && (m.What == mistake.What || mistake.By.Count > 0 && m.By.SequenceEqual(mistake.By)));
+            Note(same >= 0 ? $"  => part of mistake {same + 1}" : $"  => mistake {mistakes.Count + 1}");
             if (same >= 0)
                 mistakes[same] = mistakes[same] with
                 {
@@ -165,7 +186,11 @@ public abstract class MechanicReview(Pull pull)
 
     // `instead`: where they start, what they see that tells them to go, where that takes them and what's there to line up with. A clock
     // time or a distance alone helps nobody in the fight. Read by `role` themself, so "you" is them.
-    protected Fix Do(PartyRole role, float when, string instead, string why) => new(role, instead, why, SpotOf(role, when));
+    protected Fix Do(PartyRole role, float when, string instead, string why, [CallerMemberName] string from = "")
+    {
+        Note($"  tip for {ShortName(role)}: {from}, for t={ReviewLog.Number(when)}");
+        return new(role, instead, why, SpotOf(role, when));
+    }
 
     // The same finding under another step, for a hit that lands between two later ones.
     protected Finding? In(string step, Finding? finding)
@@ -181,9 +206,17 @@ public abstract class MechanicReview(Pull pull)
 
     // Two ways of not being where you belong that need different advice: they were there and left, or hadn't got there yet.
     protected bool LeftEarly(PartyRole role, float time)
-        => Off(role, time) > OnSpot && Enumerable.Range(1, 10).Any(i => Vector2.Distance(At(role, time - 0.2f * i), SpotOf(role, time)) <= MathF.Min(1.5f, Off(role, time) - 0.5f));
+        => Noted($"{ShortName(role)} was there and left by t={ReviewLog.Number(time)}",
+            Off(role, time) > OnSpot && Enumerable.Range(1, 10).Any(i => Vector2.Distance(At(role, time - 0.2f * i), SpotOf(role, time)) <= MathF.Min(1.5f, Off(role, time) - 0.5f)));
     protected bool OnTheWay(PartyRole role, float time)
-        => Off(role, time) > OnSpot && Vector2.Distance(At(role, time - 0.4f), SpotOf(role, time)) - Off(role, time) > 0.8f;
+        => Noted($"{ShortName(role)} was still getting there at t={ReviewLog.Number(time)}",
+            Off(role, time) > OnSpot && Vector2.Distance(At(role, time - 0.4f), SpotOf(role, time)) - Off(role, time) > 0.8f);
+
+    protected bool Noted(string question, bool answer)
+    {
+        Note($"  {question}: {(answer ? "yes" : "no")}");
+        return answer;
+    }
 
     // `mixed` has to be true of every one of them, for when they didn't all do the same.
     protected string Paced(IReadOnlyList<PartyRole> by, float time, string left, string late, string never, string mixed)
@@ -198,6 +231,7 @@ public abstract class MechanicReview(Pull pull)
     {
         // Nobody else can have caused it, so here a small step off the spot counts.
         var by = f.Victims.Where(v => !f.Hit.Covers(SpotOf(v, f.HitTime))).ToList();
+        Note($"  stood in it, with their own spot clear of it: {ReviewLog.Roles(by)}");
         return by.Count == 0 ? null : Blame(f.HitTime, by, what(by), how, by.Select(fix));
     }
 
@@ -316,17 +350,18 @@ public abstract class MechanicReview(Pull pull)
     // Whoever's return to their spot at `time` would have prevented it: one person if one is enough, else the
     // fewest who are. Empty when nobody was off their spot, when it would have failed anyway, or when it doesn't
     // fail as they stood. `fails` says whether it fails with everyone where the function puts them.
-    protected IReadOnlyList<PartyRole> WhoseFault(float time, IEnumerable<PartyRole> involved, Func<Func<PartyRole, Vector2>, bool> fails)
-        => WhoseFault(r => At(r, time), r => SpotOf(r, time), involved.Where(r => Alive(r, time)), fails);
+    protected IReadOnlyList<PartyRole> WhoseFault(float time, IEnumerable<PartyRole> involved, Func<Func<PartyRole, Vector2>, bool> fails, [CallerMemberName] string from = "")
+        => WhoseFault(r => At(r, time), r => SpotOf(r, time), involved.Where(r => Alive(r, time)), fails, $"{from}, t={ReviewLog.Number(time)}");
 
-    protected static IReadOnlyList<PartyRole> WhoseFault(Func<PartyRole, Vector2> at, Func<PartyRole, Vector2> spot, IEnumerable<PartyRole> involved,
-        Func<Func<PartyRole, Vector2>, bool> fails)
+    protected IReadOnlyList<PartyRole> WhoseFault(Func<PartyRole, Vector2> at, Func<PartyRole, Vector2> spot, IEnumerable<PartyRole> involved,
+        Func<Func<PartyRole, Vector2>, bool> fails, [CallerMemberName] string from = "")
     {
         var everyone = involved.Distinct().ToList();
+        Note($"  whose fault ({from}): {string.Join(", ", everyone.Select(r => ReviewLog.Standing(r, at(r), spot(r))))}");
         return WhoseFault(at, spot, everyone, fails, OnSpot) is { Count: > 0 } by ? by : WhoseFault(at, spot, everyone, fails, BarelyOff);
     }
 
-    private static IReadOnlyList<PartyRole> WhoseFault(Func<PartyRole, Vector2> at, Func<PartyRole, Vector2> spot, IReadOnlyList<PartyRole> involved,
+    private IReadOnlyList<PartyRole> WhoseFault(Func<PartyRole, Vector2> at, Func<PartyRole, Vector2> spot, IReadOnlyList<PartyRole> involved,
         Func<Func<PartyRole, Vector2>, bool> fails, float tolerance)
     {
         var off = involved.Select(r => (Role: r, Off: Vector2.Distance(at(r), spot(r)))).Where(r => r.Off > tolerance)
@@ -336,14 +371,22 @@ public abstract class MechanicReview(Pull pull)
             var moved = fixedOnes.ToHashSet();
             return fails(r => moved.Contains(r) ? spot(r) : at(r));
         }
-        if (off.Count == 0 || !FailsWithout() || FailsWithout(off.Select(o => o.Role))) return [];
+        IReadOnlyList<PartyRole> Verdict(string why, params IEnumerable<PartyRole> by)
+        {
+            var whose = by.ToList();
+            Note($"    {(whose.Count == 0 ? "nobody's" : string.Join(", ", whose.Select(ShortName)))}: {why} (more than {ReviewLog.Number(tolerance)} off)");
+            return whose;
+        }
+        if (off.Count == 0) return Verdict("everyone was on their spot");
+        if (!FailsWithout()) return Verdict("it doesn't fail as they stood");
+        if (FailsWithout(off.Select(o => o.Role))) return Verdict("it fails with everyone on their spot too");
         var alone = off.Where(o => !FailsWithout(o.Role)).ToList();
-        if (alone.Count > 0) return alone.Where(o => o.Off >= alone[0].Off / 2f).Select(o => o.Role).Take(2).ToList();
+        if (alone.Count > 0) return Verdict($"one on their spot is enough, and that's true of {string.Join(", ", alone.Select(o => ShortName(o.Role)))}", alone.Where(o => o.Off >= alone[0].Off / 2f).Select(o => o.Role).Take(2));
         // Drop, nearest their spot first, everyone it fails without.
         var needed = off.Select(o => o.Role).ToList();
         foreach (var role in off.Select(o => o.Role).Reverse().ToList())
             if (!FailsWithout(needed.Where(r => r != role))) needed.Remove(role);
-        return needed.Order().ToList();
+        return Verdict("it takes all of them", needed.Order());
     }
 
     // -- What it was --
@@ -463,6 +506,35 @@ public abstract class MechanicReview(Pull pull)
 
     protected void Text(float from, float until, Vector2 at, uint color, string label)
         => Draw(new MapMark(MarkKind.Text, from, until, at, color) { Label = label });
+
+    // -- A tip's small pictures --
+
+    protected Picture WholeFloor(string title, string caption, Vector2 you, params IEnumerable<IEnumerable<MapMark>> marks)
+        => new(title, caption, you, Vector2.Zero, ArenaRadius * 2.1f, [.. marks.SelectMany(m => m)]);
+
+    // Where they were. Bigger on the whole floor, where a yalm is only a few pixels.
+    protected static MapMark X(Vector2 at) => new(MarkKind.Cross, 0f, 0f, at, Red) { Size = 0.7f };
+    protected static MapMark BigX(Vector2 at) => X(at) with { Size = 1.3f };
+
+    protected static IEnumerable<MapMark> StepFrom(Vector2 from, Vector2 to)
+        => [new MapMark(MarkKind.Circle, 0f, 0f, from, Green) { Size = 0.9f }, new MapMark(MarkKind.Arrow, 0f, 0f, from, Green) { To = to }];
+
+    // The short way around the arena, as far out as the two ends are.
+    protected static IEnumerable<MapMark> WalkAround(Vector2 from, Vector2 to)
+    {
+        var turn = Turned(from, to);
+        var legs = Math.Max(1, (int)MathF.Ceiling(MathF.Abs(turn) / (MathF.PI / 12f)));
+        Vector2 After(int leg) => leg == legs ? to : TurnedBy(from, turn * leg / legs) * float.Lerp(1f, to.Length() / from.Length(), (float)leg / legs);
+        yield return new MapMark(MarkKind.Circle, 0f, 0f, from, Green) { Size = 0.9f };
+        for (var leg = 0; leg < legs; leg++)
+            yield return new MapMark(leg + 1 < legs ? MarkKind.Line : MarkKind.Arrow, 0f, 0f, After(leg), Green) { To = After(leg + 1) };
+    }
+
+    // Clockwise around the middle.
+    protected static Vector2 TurnedBy(Vector2 at, float angle) => Vector2.Transform(at, Matrix3x2.CreateRotation(angle));
+
+    // The short way around the middle, clockwise when it's above 0.
+    protected static float Turned(Vector2 from, Vector2 to) => MathF.IEEERemainder(MathF.Atan2(to.X, -to.Y) - MathF.Atan2(from.X, -from.Y), MathF.Tau);
 
     // From when each stack of it was gained to when it went.
     protected void TagWhileHeld(ushort statusId, uint color, Func<int, string?> label)

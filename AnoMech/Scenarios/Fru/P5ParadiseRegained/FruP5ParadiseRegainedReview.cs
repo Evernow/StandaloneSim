@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
+using AnoMech.Core.Native.Interfaces;
 using static AnoMech.Core.Game.Review.Voice;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
@@ -21,6 +22,8 @@ public interface IParadiseStrat
     bool StandsWest(PartyRole role, int round);
     // From when a tower is up until its wing and its tether have hit.
     Vector3? WingSpot(PartyRole role, int wing);
+    // As a pair of lines is aimed, and from when it has hit until its echo has too.
+    Vector3? LineSpot(PartyRole role, int round);
     Vector3? GapSpot(PartyRole role, int round);
 }
 
@@ -221,23 +224,72 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             "The two tanks swap: MT takes the first wing and the second tether, OT takes the first tether and the second wing. Whichever tank isn't taking the wing takes the tether that comes with it.");
     }
 
-    private string Out(PartyRole role, int round) => LightSide(role, round) ? $"light line on the southwest side, toward {WaymarkBy(new Vector2(-1f, 1f))}" : $"dark line on the southeast side, toward {WaymarkBy(new Vector2(1f, 1f))}";
+    private string Out(PartyRole role, int round) => LightSide(role, round) ? "southwest" : "southeast";
+    private string WaymarkOut(PartyRole role, int round) => WaymarkBy(new Vector2(LightSide(role, round) ? -1f : 1f, 1f));
+    private PartyRole InFrontOf(PartyRole role, int round) => Everyone.First(r => strat.BaitsRound(r) == round && LightSide(r, round) == LightSide(role, round));
 
-    private Fix LineMove(PartyRole role, int round)
+    private const string LinesRule = "Two lines hit at the same time, four times in a row: a light one to the west of Pandora and a dark one to the east. They go to the two people closest to her, and each one needs four people in it. A moment later the same two places get hit again, which is the echo, so everyone waits that out in the gap between them. "
+        + "Whoever was in front can't take that colour again right away, so they come out of the gap on the other side, and the next two go in front: tanks first, then melee, ranged and healers. MT, H1, M1 and R1 start southwest, and OT, H2, M2 and R2 southeast.";
+
+    // `when`: the moment they stood in the wrong place.
+    private Fix LineMove(PartyRole role, int round, float when)
     {
         var turn = strat.BaitsRound(role);
-        var go = round == 0 ? "When the last tower has gone off, go to the" : "When the echo of the pair before has hit, step out of the gap to the";
-        var after = "When the lines hit, step into the gap between them, straight south of her.";
-        return Do(role, LinesHitAt(round), turn == round
-                ? $"You're in front for the {Nth(turn)} pair, so this one was yours. {go} {Out(role, round)}. Stand in front of the others, about halfway between her and the waymark. {after} When the echo has hit too, step out at the back of the other side."
-                : turn > round ? $"You're in front for the {Nth(turn)} pair, so for the {Nth(round)} you were still on the side you started on. {go} {Out(role, round)}. Stand a step or two behind whoever is in front. {after}"
-                : $"You had already been in front for the {Nth(turn)} pair, so you had changed sides. {go} {Out(role, round)}. Stand at the back. {after}",
-            "Tanks are in front first, then melee, ranged and healers. Whoever was in front can't take that colour again right away, so they go to the back of the other side. MT, H1, M1 and R1 start southwest, and OT, H2, M2 and R2 southeast.");
+        var place = turn == round ? $"This pair was yours, so stand in front on the {Out(role, round)} side: about halfway between Pandora and {WaymarkOut(role, round)}, closer to her than anyone else there."
+            : turn > round ? $"Your turn in front hadn't come yet, so stay on the side you started on: {Out(role, round)}, toward {WaymarkOut(role, round)}, a step or two behind {You(InFrontOf(role, round))}."
+            : $"You had already been in front, so you belong on the other side now: {Out(role, round)}, toward {WaymarkOut(role, round)}, at the back, behind {You(InFrontOf(role, round))}.";
+        var go = round == 0 ? "Go there when the last tower has gone off." : "Go there when the echo of the pair before has hit.";
+        return Do(role, LinesHitAt(round), $"{place} {go} The moment the lines hit, step into the gap between them, straight south of her. {AfterTheEcho(role, round)}", LinesRule)
+            with { Pictures = [.. LinePictures(role, round, At(role, when), inTheEcho: false)] };
     }
 
+    private string AfterTheEcho(PartyRole role, int round) => round + 1 == Rounds ? "Wait there until the echo has hit too."
+        : strat.BaitsRound(role) == round ? "When the echo has hit too, step out on the other side, at the back."
+        : strat.BaitsRound(role) == round + 1 ? "The next pair is yours, so be the closest one to her in the gap, and when the echo has hit too, step out in front."
+        : "When the echo has hit too, step back out to the same side, behind whoever is in front.";
+
     private Fix EchoMove(PartyRole role, int round)
-        => Do(role, EchoAt(round), $"The moment the two lines hit, step into the gap between them: {Ground(SpotOf(role, EchoAt(round)))}. Wait there until the echo has hit.{(strat.BaitsRound(role) == round + 1 ? " You're in front for the next pair, so be the closest one to her in the gap. After the echo, step out in front." : strat.BaitsRound(role) == round ? " You were just in front, so after the echo go to the back of the other side." : " Then step back out to your line, behind whoever is in front.")}",
-            "Each line hits its own place twice, and the gap between them is never hit.");
+        => Do(role, EchoAt(round), $"{(LeftEarly(role, EchoAt(round)) ? "You were right to step into the gap, but don't leave it before the echo. It's" : "The moment the two lines hit, step into the gap between them:")} {Ground(SpotOf(role, EchoAt(round)))}. {AfterTheEcho(role, round)}", LinesRule)
+            with { Pictures = [.. LinePictures(role, round, At(role, EchoAt(round)), inTheEcho: true)] };
+
+    // -- The pictures --
+
+    private Vector2 LineSpot(PartyRole role, int round) => Flat(strat.LineSpot(role, round)) ?? Vector2.Zero;
+
+    private IEnumerable<Picture> LinePictures(PartyRole role, int round, Vector2 stoodAt, bool inTheEcho)
+    {
+        const string you = "You were at the X.";
+        var (line, gap) = (LineSpot(role, round), Flat(strat.GapSpot(role, round)) ?? Vector2.Zero);
+        yield return SouthOfHer(stoodAt, "The lines hit", inTheEcho ? "Four people in each." : you, line, BothLines(round), Others(role, round), inTheEcho ? [] : [X(stoodAt)]);
+        yield return SouthOfHer(stoodAt, "Into the gap", inTheEcho ? you : "The echo hits the same two places.", gap, BothLines(round, Orange), StepFrom(line, gap), inTheEcho ? [X(stoodAt)] : []);
+        if (round + 1 < Rounds)
+            yield return SouthOfHer(stoodAt, "Then step out", strat.BaitsRound(role) == round ? "To the other side, at the back." : strat.BaitsRound(role) == round + 1 ? "In front, for the next pair." : "To the same side, at the back.",
+                LineSpot(role, round + 1), Others(role, round + 1), StepFrom(gap, LineSpot(role, round + 1)));
+    }
+
+    // Close up, unless where they stood wouldn't be on it.
+    private Picture SouthOfHer(Vector2 stoodAt, string title, string caption, Vector2 you, params IEnumerable<IEnumerable<MapMark>> marks)
+    {
+        const float across = 18f;
+        var middle = new Vector2(0f, 5f);
+        var (off, her) = (Vector2.Abs(stoodAt - middle), new MapMark(MarkKind.Diamond, 0f, 0f, Vector2.Zero, White) { Label = "Pandora" });
+        return MathF.Max(off.X, off.Y) > across / 2f - 1f ? WholeFloor(title, caption, you, [.. marks, [her]])
+            : new Picture(title, caption, you, middle, across, [.. marks.SelectMany(m => m), her]);
+    }
+
+    private IEnumerable<MapMark> BothLines(int round, uint? color = null)
+        => from bait in Everyone
+           where strat.BaitsRound(bait) == round
+           let dark = !LightSide(bait, round)
+           let line = Natives.Data.Action(dark ? ActionId.CruelPathOfDarkness : ActionId.CruelPathOfLight)
+           where line is not null
+           let aim = LineSpot(bait, round)
+           select new MapMark(MarkKind.Rect, 0f, 0f, Vector2.Zero, color ?? (dark ? Dark : Light)) { Angle = MathF.Atan2(aim.X, aim.Y), Width = line.XAxisModifier, Size = line.EffectRange, Filled = true };
+
+    // Whoever is in front by name, and the rest of each side as one.
+    private IEnumerable<MapMark> Others(PartyRole role, int round)
+        => Everyone.Where(r => r != role).GroupBy(r => LineSpot(r, round))
+            .Select(g => new MapMark(MarkKind.Circle, 0f, 0f, g.Key, White) { Size = 0.9f, Label = g.Any(r => strat.BaitsRound(r) == round) ? ShortName(g.First()) : null });
 
     // -- Which mistake it was --
 
@@ -369,7 +421,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             : hits.Count == 1 && Colour(InTheDark(hits[0])) != mine ? ($"{You(by)} {Was(by)} in the {Colour(InTheDark(hits[0]))} line and belonged in the {mine} one.", $"Each line needs 4 people. The other one got {LinesOf(round).Where(h => h != hits[0]).Select(h => h.Hits.Count).FirstOrDefault()}.")
             : hits.Count == 0 ? ($"{You(by)} {Verb(by, "weren't", "wasn't")} in the {mine} line.", got < LineNeeds ? $"Each line needs {LineNeeds} people, and it got {got}." : $"Each line needs {LineNeeds} people.")
             : ($"{You(by)} {Was(by)} in the wrong place for the lines.", "The two people closest to her aim them, and each line needs 4 people.");
-        return In(step, Blame(f.HitTime, by, what, how, by.Select(r => LineMove(r, round))));
+        return In(step, Blame(f.HitTime, by, what, how, by.Select(r => LineMove(r, round, f.HitTime))));
     }
 
     private static float AimedAt(int round) => LinesAt(round) - 0.1f;
@@ -378,15 +430,16 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
 
     private Finding? WrongPersonInFront(int round, string how)
     {
+        var aimedAt = AimedAt(round);
         var turn = Everyone.Where(r => strat.BaitsRound(r) == round).ToList();
-        var by = WhoseFault(AimedAt(round), Everyone, p => InFront(round, p).Except(turn).Any());
+        var by = WhoseFault(aimedAt, Everyone, p => InFront(round, p).Except(turn).Any());
         if (by.Count == 0) return null;
         var instead = InFront(round, r => At(r, AimedAt(round))).Except(turn).ToList();
         var (early, late) = (by.Where(instead.Contains).ToList(), by.Except(instead).ToList());
         return In($"Lines {round + 1}", Blame(AimedAt(round), by,
             early.Count > 0 && late.Count > 0 ? $"{You(early)} {Was(early)} in front for the {Nth(round)} pair of lines instead of {You(late)}."
                 : early.Count > 0 ? $"{You(by)} {Was(by)} in front for the {Nth(round)} pair of lines, and it wasn't {Their(by)} turn."
-                : $"{You(by)} {Verb(by, "weren't", "wasn't")} in front for the {Nth(round)} pair of lines, so one went to {You(instead)}.", how, by.Select(r => LineMove(r, round))));
+                : $"{You(by)} {Verb(by, "weren't", "wasn't")} in front for the {Nth(round)} pair of lines, so one went to {You(instead)}.", how, by.Select(r => LineMove(r, round, aimedAt))));
     }
 
     // A line goes where its bait stood just before it hit, however they stand when it does.
@@ -397,7 +450,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         var by = WhoseFault(aimedAt, living, p => living.OrderBy(r => p(r).Length()).Take(2)
             .Any(bait => living.Count(r => f.Hit.CoversFrom(p(bait), At(r, f.HitTime))) < LineNeeds));
         return by.Count == 0 ? null : In($"Lines {round + 1}", Blame(aimedAt, by, $"{You(by)} aimed the {Colour(InTheDark(f.Hit))} line from the wrong spot.",
-            $"A line goes where whoever is in front stands just before it hits. This one got {People(f.Hit.Hits.Count)} and needs {LineNeeds}.", by.Select(r => LineMove(r, round))));
+            $"A line goes where whoever is in front stands just before it hits. This one got {People(f.Hit.Hits.Count)} and needs {LineNeeds}.", by.Select(r => LineMove(r, round, aimedAt))));
     }
 
     private static string People(int n) => $"{n} {(n == 1 ? "person" : "people")}";
@@ -424,6 +477,6 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             by.Contains(front) && strat.BaitsRound(front) == round ? $"{You(front)} aimed the {Colour(dark)} line from the wrong spot."
                 : by.Contains(front) ? $"{You(front)} {Was(front)} in front for the {Nth(round)} pair of lines, and it wasn't {Their(front)} turn."
                 : $"{You(by)} {Was(by)} too far back to aim the {Colour(dark)} line, so it went to {You(front)}.",
-            $"The echo hits the same place again, and that was where {You(f.Victims)} had dodged to.", by.Select(r => LineMove(r, round))));
+            $"The echo hits the same place again, and that was where {You(f.Victims)} had dodged to.", by.Select(r => LineMove(r, round, aimedAt))));
     }
 }

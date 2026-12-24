@@ -49,6 +49,7 @@ public sealed class FruP5ParadiseRegainedAi(bool lpdu = false) : IScenarioAi<Fru
     private Vector3? StackUnderFirstTower(PartyRole role) => state.Rotate(new Vector3(((int)role - 3.5f) * 0.35f, 0f, 7f));
 
     public Vector3? WingSpot(PartyRole role, int wing) => state.Rotate(wing == 0 ? FirstWingSpot(role) : SecondWingSpot(role));
+    public Vector3? LineSpot(PartyRole role, int round) => LineSpot(role, round, dodged: false);
     public Vector3? GapSpot(PartyRole role, int round) => LineSpot(role, round, dodged: true);
 
     private Vector3 FirstWingSpot(PartyRole role) => role switch

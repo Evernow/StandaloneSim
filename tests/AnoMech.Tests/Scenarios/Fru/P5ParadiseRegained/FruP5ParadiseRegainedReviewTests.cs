@@ -1,0 +1,66 @@
+using System.Numerics;
+using AnoMech.Core.Game.Party;
+using AnoMech.Scenarios.Fru.P5ParadiseRegained;
+using static AnoMech.Core.Game.Party.PartyRole;
+using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
+
+namespace AnoMech.Tests;
+
+// Everyone's place changes with each pair of lines: behind whoever is in front, in front, or on the other side after that.
+// The tip and its small pictures have to send people where the strat's bots stand.
+public class FruP5ParadiseRegainedReviewTests
+{
+    public enum Slip { ForTheLines, ForTheEcho, BackTooSoon }
+
+    private const int Rounds = 4;
+    private const float Close = 0.5f;
+
+    private static readonly Dictionary<int, IReadOnlyList<IReadOnlyDictionary<PartyRole, Vector2>>> clean = [];
+
+    private static (IReadOnlyDictionary<PartyRole, Vector2> Lines, IReadOnlyDictionary<PartyRole, Vector2> Gap) Right(int strat, int round)
+    {
+        if (!clean.TryGetValue(strat, out var places))
+            clean[strat] = places = CleanPull.At(typeof(FruP5ParadiseRegainedScenario), strat, 1, MainTank, null,
+                [.. Enumerable.Range(0, Rounds).SelectMany(r => new[] { LinesAt(r) - 0.12f, EchoAt(r) - 0.05f })]);
+        return (places[round * 2], places[round * 2 + 1]);
+    }
+
+    [Test]
+    public void TheLineTipSendsThemWhereTheBotsStand([Range(0, 2)] int strat, [Values(MainTank, MeleeDpsB, PhysRangedDps, ShieldHealer)] PartyRole seat, [Range(0, Rounds - 1)] int round, [Values] Slip slip)
+    {
+        var (lines, gap) = Right(strat, round);
+        var mine = lines[seat];
+        var (from, until) = slip switch
+        {
+            Slip.ForTheLines => (LinesAt(round) - 2.5f, LinesAt(round) + 0.4f),
+            Slip.ForTheEcho => (LinesAt(round) + 0.3f, EchoAt(round) + 0.2f),
+            _ => (EchoAt(round) - 0.2f, EchoAt(round) + 0.2f),
+        };
+        var wrong = WrongPull.Play(typeof(FruP5ParadiseRegainedScenario), strat, 1, seat, from, until, _ => slip != Slip.ForTheLines ? mine : new Vector2(-mine.X, mine.Y) * 1.3f,
+            dash: slip == Slip.BackTooSoon ? new Takeover(from, mine) : null);
+        Assert.That(wrong, Is.Not.Null, "nobody died");
+
+        // Whoever is closest to her on each side is the one in front.
+        var front = lines.Where(l => l.Value.X < 0f == mine.X < 0f).MinBy(l => l.Value.Length()).Key;
+        var (tip, pictures) = (wrong!.Tip, wrong.Fix.Pictures);
+        Assert.Multiple(() =>
+        {
+            if (slip != Slip.ForTheLines) Assert.That(tip, Does.StartWith(slip == Slip.ForTheEcho ? "The moment the two lines hit, step into the gap" : "You were right to step into the gap, but don't leave it before the echo."));
+            else
+            {
+                Assert.That(tip, Does.Contain(mine.X < 0f ? "southwest" : "southeast").And.Not.Contain(mine.X < 0f ? "southeast" : "southwest"));
+                Assert.That(tip, front == seat ? Does.StartWith("This pair was yours") : Does.Contain($"behind {Named(front)} ("));
+            }
+            Assert.That(pictures, Has.Count.EqualTo(round + 1 < Rounds ? 3 : 2));
+            Assert.That(Vector2.Distance(pictures[0].At.At, mine), Is.LessThan(Close), "for the lines");
+            Assert.That(Vector2.Distance(pictures[1].At.At, gap[seat]), Is.LessThan(Close), "for the echo");
+            if (round + 1 < Rounds) Assert.That(Vector2.Distance(pictures[2].At.At, Right(strat, round + 1).Lines[seat]), Is.LessThan(Close), "for the next pair");
+        });
+    }
+
+    private static string Named(PartyRole role) => role switch
+    {
+        MainTank => "the Main Tank", OffTank => "the Off Tank", RegenHealer => "Healer 1", ShieldHealer => "Healer 2",
+        MeleeDpsA => "Melee 1", MeleeDpsB => "Melee 2", PhysRangedDps => "Ranged 1", _ => "Ranged 2",
+    };
+}

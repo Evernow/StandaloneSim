@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -383,6 +384,7 @@ public sealed partial class MultiplayerManager
             DiagnosticLog.Warn("[Multiplayer] Peer: the host's review of the pull is malformed -- dropping it.");
             return;
         }
+        ReviewLog.Write(review, role);
         Plugin.Pulls.Add(review, role, run: null);
     }
 

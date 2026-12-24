@@ -10,7 +10,7 @@ using Dalamud.Interface.Utility;
 
 namespace AnoMech.Windows;
 
-// The replay window's arena at one moment of a pull.
+// The replay window's arena at one moment of a pull, and a tip's small pictures of it.
 internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
 {
     private const float ViewPerRadius = 1.12f;
@@ -26,29 +26,15 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
 
     private readonly PullReview review = view.Review;
     private ImDrawListPtr draw;
-    private Vector2 middle;
+    private Vector2 middle, lookingAt;
     private float perYalm;
     private float ui;
 
     public void Draw(float size)
     {
-        draw = ImGui.GetWindowDrawList();
-        ui = ImGuiHelpers.GlobalScale;
-        var corner = ImGui.GetCursorScreenPos();
-        ImGui.Dummy(new Vector2(size));
-        middle = corner + new Vector2(size / 2f);
-        perYalm = size / 2f / (review.ArenaRadius * ViewPerRadius);
-
-        draw.PushClipRect(corner, corner + new Vector2(size), true);
-        draw.AddRectFilled(corner, corner + new Vector2(size), Background);
-        draw.AddCircleFilled(middle, review.ArenaRadius * perYalm, Arena, 96);
-        for (var r = 5f; r < review.ArenaRadius; r += 5f) draw.AddCircle(middle, r * perYalm, Faint, 64, ui);
-        foreach (var mark in review.Waymarks) Center(new Vector2(mark.X, mark.Z), MechanicReview.MarkName(mark.Slot), WaymarkColors[mark.Slot], 1.5f);
-
         var shown = review.Marks.Where(m => time >= m.From && time <= m.Until).ToList();
-        foreach (var mark in shown.Where(m => m.Filled)) Shape(mark);
-        draw.AddCircle(middle, review.ArenaRadius * perYalm, Outline, 96, 1.5f * ui);
-        foreach (var mark in shown.Where(m => !m.Filled && m.Kind != MarkKind.Tag)) Shape(mark);
+        Start(size, Vector2.Zero, review.ArenaRadius * ViewPerRadius * 2f);
+        Floor(shown.Where(m => m.Kind != MarkKind.Tag).ToList());
         Compass();
         if (view.ShownAt(time) is { } mistake)
             foreach (var fix in mistake.Fixes) WhereTheyShouldBe(fix);
@@ -57,7 +43,40 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
         draw.PopClipRect();
     }
 
-    private Vector2 Put(Vector2 at) => middle + (ownNorthUp ? ReviewView.Turned(at, review.North) : at) * perYalm;
+    public void Draw(Picture picture, PartyRole role, float size)
+    {
+        Start(size, picture.Middle.At, picture.Across);
+        Floor(picture.Marks.Where(m => m.Kind != MarkKind.Cross).ToList());
+        Dot(Put(picture.At), role, alive: true);
+        foreach (var mark in picture.Marks.Where(m => m.Kind == MarkKind.Cross)) Shape(mark);
+        draw.PopClipRect();
+    }
+
+    private void Start(float size, Vector2 at, float across)
+    {
+        draw = ImGui.GetWindowDrawList();
+        ui = ImGuiHelpers.GlobalScale;
+        var corner = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(size));
+        middle = corner + new Vector2(size / 2f);
+        lookingAt = at;
+        perYalm = size / across;
+        draw.PushClipRect(corner, corner + new Vector2(size), true);
+        draw.AddRectFilled(corner, corner + new Vector2(size), Background);
+    }
+
+    private void Floor(IReadOnlyList<MapMark> marks)
+    {
+        var arena = Put(Vector2.Zero);
+        draw.AddCircleFilled(arena, review.ArenaRadius * perYalm, Arena, 96);
+        for (var r = 5f; r < review.ArenaRadius; r += 5f) draw.AddCircle(arena, r * perYalm, Faint, 64, ui);
+        foreach (var mark in review.Waymarks) Center(new Vector2(mark.X, mark.Z), MechanicReview.MarkName(mark.Slot), WaymarkColors[mark.Slot], 1.5f);
+        foreach (var mark in marks.Where(m => m.Filled)) Shape(mark);
+        draw.AddCircle(arena, review.ArenaRadius * perYalm, Outline, 96, 1.5f * ui);
+        foreach (var mark in marks.Where(m => !m.Filled)) Shape(mark);
+    }
+
+    private Vector2 Put(Vector2 at) => middle + (ownNorthUp ? ReviewView.Turned(at - lookingAt, review.North) : at - lookingAt) * perYalm;
     private Vector2 Put(Spot at) => Put(at.On is { } role ? review.Track.At(role, time).At : at.At);
 
     // A direction by the game's angles, where 0 is +Z.
@@ -168,7 +187,16 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
             case MarkKind.Text:
                 CenterOnScreen(at, label, line);
                 break;
+            case MarkKind.Cross:
+                Cross(at, mark.Size * perYalm, line, 3f * ui);
+                break;
         }
+    }
+
+    private void Cross(Vector2 at, float r, uint color, float thick)
+    {
+        draw.AddLine(at - new Vector2(r), at + new Vector2(r), color, thick);
+        draw.AddLine(at + new Vector2(-r, r), at + new Vector2(r, -r), color, thick);
     }
 
     private void Arrow(Vector2 from, Vector2 to, uint color, float thick)
@@ -214,21 +242,25 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
     {
         var seat = review.Track.At(role, time);
         var at = Put(seat.At);
-        var me = role == view.Viewer;
         var radius = DotRadius * perYalm;
         if (seat.Alive)
         {
             var way = Way(seat.Facing);
             var side = new Vector2(way.Y, -way.X);
-            draw.AddTriangleFilled(at + way * radius * 1.55f, at + way * radius * 0.7f + side * radius * 0.6f, at + way * radius * 0.7f - side * radius * 0.6f, me ? White : 0xB0FFFFFF);
+            draw.AddTriangleFilled(at + way * radius * 1.55f, at + way * radius * 0.7f + side * radius * 0.6f, at + way * radius * 0.7f - side * radius * 0.6f, role == view.Viewer ? White : 0xB0FFFFFF);
         }
-        draw.AddCircleFilled(at, radius, seat.Alive ? RoleColor(role) : Dead, 32);
+        Dot(at, role, seat.Alive);
+        if (!seat.Alive) Cross(at, radius * 0.8f, Red, 2.4f * ui);
+    }
+
+    private void Dot(Vector2 at, PartyRole role, bool alive)
+    {
+        var me = role == view.Viewer;
+        // A small picture of the whole floor would make it smaller than its name.
+        var radius = MathF.Max(DotRadius * perYalm, 7f * ui);
+        draw.AddCircleFilled(at, radius, alive ? RoleColor(role) : Dead, 32);
         draw.AddCircle(at, radius, me ? White : 0xA0000000, 32, (me ? 2.6f : 1f) * ui);
         CenterOnScreen(at, Voice.ShortName(role), White);
-        if (seat.Alive) return;
-        var r = radius * 0.8f;
-        draw.AddLine(at - new Vector2(r), at + new Vector2(r), Red, 2.4f * ui);
-        draw.AddLine(at + new Vector2(-r, r), at + new Vector2(r, -r), Red, 2.4f * ui);
     }
 
     internal static uint RoleColor(PartyRole role) => role switch

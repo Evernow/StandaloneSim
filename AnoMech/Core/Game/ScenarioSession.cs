@@ -8,6 +8,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 
 namespace AnoMech.Core.Game;
 
@@ -66,6 +67,9 @@ public sealed class ScenarioSession
     private SimEnemy? markHelper;
     private PullRecorder? recorder;
     private float? reviewAt;
+    private string? lastSaid;
+    // What it takes to roll it again, as it was when the run started.
+    private string runInWords = "";
     private readonly Func<bool> godMode;
 
     // The run as it was asked for, with the seed it rolled.
@@ -172,6 +176,8 @@ public sealed class ScenarioSession
         world.Reseed(Seed);
         world.Failed += OnMechanicFailed;
         Plugin.Log.Info($"Game: {Scenario.Name} seed {Seed}");
+        runInWords = $"seed {Seed}, strat {run.SelectedAi}, waymarks {run.SelectedWaymark}, tanks {(Mitigation.Required ? "need mitigation" : "need none")}, "
+            + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords() ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}";
         world.ApplyParty(roster);
         instance.ApplyPhase(phase);
         Natives.Director.Commence();
@@ -287,30 +293,45 @@ public sealed class ScenarioSession
     {
         if (recorder is null) return;
         recorder.Stop();
-        RaiseReview();
+        RaiseReview(over: true);
         recorder = null;
     }
 
-    private void RaiseReview()
+    private void RaiseReview(bool over = false)
     {
         reviewAt = null;
+        MechanicReview? analysis = null;
         try
         {
-            if (BuildReview() is { } review) Reviewed?.Invoke(review);
+            if (BuildReview(out analysis) is not { } review) return;
+            LogReview(review, analysis!, over);
+            Reviewed?.Invoke(review);
         }
         catch (Exception e)
         {
-            DiagnosticLog.Warn($"[ScenarioSession] No review of this run: {e}");
+            DiagnosticLog.Warn($"[ScenarioSession] No review of this run ({runInWords}): {e}{Environment.NewLine}{string.Join(Environment.NewLine, analysis?.Trail ?? [])}");
         }
+    }
+
+    // As the window first shows it, whenever what it says first changes, and with the players' walks once the run is over.
+    private void LogReview(PullReview review, MechanicReview analysis, bool over)
+    {
+        var said = review.Mistakes is [var first, ..] ? string.Join('|', first.Fixes.Select(f => f.Instead).Prepend(first.What)) : null;
+        if (!over && said == lastSaid) return;
+        lastSaid = said;
+        var players = world.Party.Players().OfType<ISimPartyMember>().ToDictionary(m => m.Role, m => (JobId)m.ClassJob);
+        ReviewLog.Write(review, world.Party.PlayerRole, new ReviewLog.Run(runInWords, analysis.Trail, recorder!.Pull, players, over));
     }
 
     // Null for a run nothing went wrong in, one without a strat, or a mechanic nobody has written the
     // analysis of.
-    internal PullReview? BuildReview()
+    internal PullReview? BuildReview(out MechanicReview? analysis)
     {
+        analysis = null;
         if (recorder?.Pull is not { } pull || pull.Deaths.Count + pull.Failures.Count == 0 || Strat is not { } strat) return null;
         var zone = Scenario.Phase.Zone;
-        return Scenario.Review(pull)?.Build(Scenario.DisplayName(), strat.Name,
+        analysis = Scenario.Review(pull);
+        return analysis?.Build(Scenario.DisplayName(), strat.Name,
             ResolveWaymarks(zone, run.SelectedWaymark).Select(w => new ReviewWaymark(w.Slot, w.Offset.X, w.Offset.Z)).ToList());
     }
 
