@@ -6,15 +6,15 @@ using static AnoMech.Core.Game.Party.PartyRole;
 
 namespace AnoMech.Tests;
 
-// LPDU: healers line up north of the middle, tanks west, DPS south-east. Unchained supports stand
-// west and unchained DPS east; RH MT R1 R2 chained leave SH OT M1 M2 free. Both Waters are north
-// (RH chained, SH free), so SH swaps with OT on the west side before the towers. Of the free DPS,
+// LPDU: healers line up north of the middle, tanks west, melees south-east and ranged east. Unchained supports stand
+// west and unchained DPS east; RH MT R1 R2 chained leave SH OT M1 M2 free. With both Waters north
+// (RH chained, SH free), SH swaps with OT on the west side on the way there. Of the free DPS,
 // the one lined up further north (R2, R1, M2, M1) takes north-east unless the setting says otherwise.
 public class FruP4DarklitDragonsongLpduAiTests
 {
-    private const float LinedUp = 24.1f;
+    private const float LinedUp = 23.7f;
     private const float Seated = 28.8f;
-    private const float Swapped = 32.1f;
+    private const int WaterOnTheFreeHealer = 0, WaterOnTheFreeTank = 1;
 
     private static readonly int Lpdu = new FruP4DarklitDragonsongScenario().AiStrats
         .Select((ai, index) => (ai, index))
@@ -24,10 +24,33 @@ public class FruP4DarklitDragonsongLpduAiTests
     [Test]
     public void FreeSupportsSeatWestAndFreeDpsEastAndTheFreeWaterSwapsOnItsSide()
     {
+        var (linedUp, seated) = LineupAndSeats(WaterOnTheFreeTank);
+        var (_, swapped) = LineupAndSeats(WaterOnTheFreeHealer);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var healer in new[] { RegenHealer, ShieldHealer })
+                Assert.That(linedUp[healer].Z, Is.LessThan(-1f), $"{healer} lines up north of the middle");
+            foreach (var tank in new[] { MainTank, OffTank })
+                Assert.That(linedUp[tank].X, Is.LessThan(-2f), $"{tank} lines up west");
+            foreach (var melee in new[] { MeleeDpsA, MeleeDpsB })
+                Assert.That(linedUp[melee].X > 1.5f && linedUp[melee].Z > 4.5f, Is.True, $"{melee} lines up south-east");
+            foreach (var ranged in new[] { PhysRangedDps, CasterDps })
+                Assert.That(linedUp[ranged].X, Is.GreaterThan(3.5f), $"{ranged} lines up east");
+            ExpectQuadrant(seated, ShieldHealer, west: true, north: true);
+            ExpectQuadrant(seated, OffTank, west: true, north: false);
+            ExpectQuadrant(seated, MeleeDpsB, west: false, north: true);
+            ExpectQuadrant(seated, MeleeDpsA, west: false, north: false);
+            ExpectQuadrant(swapped, ShieldHealer, west: true, north: false);
+            ExpectQuadrant(swapped, OffTank, west: true, north: true);
+        });
+    }
+
+    private static (Dictionary<PartyRole, Vector3> LinedUp, Dictionary<PartyRole, Vector3> Seated) LineupAndSeats(int freeWater)
+    {
         var linedUp = new Dictionary<PartyRole, Vector3>();
         var seated = new Dictionary<PartyRole, Vector3>();
-        var swapped = new Dictionary<PartyRole, Vector3>();
-        var options = new ScenarioRunOptions
+        var run = ScenarioRun.Execute(typeof(FruP4DarklitDragonsongScenario), Lpdu, seed: 1, new ScenarioRunOptions
         {
             PlayerRole = MainTank,
             Overrides = o =>
@@ -38,7 +61,7 @@ public class FruP4DarklitDragonsongLpduAiTests
                 overrides.DpsOrder = [PhysRangedDps, CasterDps, MeleeDpsA, MeleeDpsB];
                 overrides.Shape = 0;
                 overrides.TetherWaterIndex = 0;
-                overrides.FreeWaterIndex = 0;
+                overrides.FreeWaterIndex = freeWater;
                 overrides.EastWing = true;
                 overrides.SpiritTakerTarget = MeleeDpsA;
             },
@@ -46,27 +69,10 @@ public class FruP4DarklitDragonsongLpduAiTests
             {
                 if (p.Crossed(LinedUp)) Capture(p, linedUp);
                 if (p.Crossed(Seated)) Capture(p, seated);
-                if (p.Crossed(Swapped)) Capture(p, swapped);
             },
-        };
-        var run = ScenarioRun.Execute(typeof(FruP4DarklitDragonsongScenario), Lpdu, seed: 1, options);
-        Assert.That(run.Passed, Is.True, run.ToString);
-
-        Assert.Multiple(() =>
-        {
-            foreach (var healer in new[] { RegenHealer, ShieldHealer })
-                Assert.That(linedUp[healer].Z, Is.LessThan(-1f), $"{healer} lines up north of the middle");
-            foreach (var tank in new[] { MainTank, OffTank })
-                Assert.That(linedUp[tank].X, Is.LessThan(-5f), $"{tank} lines up west");
-            foreach (var dps in new[] { MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps })
-                Assert.That(linedUp[dps].X > -4f && linedUp[dps].Z > 1.5f, Is.True, $"{dps} lines up south-east");
-            ExpectQuadrant(seated, ShieldHealer, west: true, north: true);
-            ExpectQuadrant(seated, OffTank, west: true, north: false);
-            ExpectQuadrant(seated, MeleeDpsB, west: false, north: true);
-            ExpectQuadrant(seated, MeleeDpsA, west: false, north: false);
-            ExpectQuadrant(swapped, ShieldHealer, west: true, north: false);
-            ExpectQuadrant(swapped, OffTank, west: true, north: true);
         });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        return (linedUp, seated);
     }
 
     [TestCase(null, PhysRangedDps, CasterDps, MeleeDpsB, MeleeDpsA)]
@@ -89,6 +95,8 @@ public class FruP4DarklitDragonsongLpduAiTests
                 overrides.ChainedHealer = RegenHealer;
                 overrides.DpsOrder = [chainedA, chainedB, .. free];
                 overrides.Shape = 0;
+                overrides.TetherWaterIndex = 0;
+                overrides.FreeWaterIndex = WaterOnTheFreeTank;
                 overrides.EastWing = true;
                 overrides.FreeDpsNorth = setting;
             },

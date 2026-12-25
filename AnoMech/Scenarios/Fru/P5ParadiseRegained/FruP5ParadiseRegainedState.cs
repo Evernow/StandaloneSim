@@ -23,23 +23,27 @@ public sealed class FruP5ParadiseRegainedState
     public int Rotation { get; }
     public bool EastSecond { get; }
     public bool DarkFirst { get; }
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
 
     public FruP5ParadiseRegainedState(Rng rng, FruP5ParadiseRegainedStateOverrides overrides)
     {
         Rotation = overrides.Rotation ?? rng.Next(3);
         EastSecond = overrides.EastSecond ?? rng.NextBool();
         DarkFirst = overrides.DarkFirst ?? rng.NextBool();
+        BotPacing = rng.Fork("fru-p5-paradise-regained-bot-pacing").Seed;
     }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
-    private FruP5ParadiseRegainedState(int rotation, bool darkFirst)
+    private FruP5ParadiseRegainedState(int rotation, bool darkFirst, int botPacing)
     {
         Rotation = rotation;
         DarkFirst = darkFirst;
+        BotPacing = botPacing;
     }
 
-    public static FruP5ParadiseRegainedState? FromNetworkReplay(int rotation, bool darkFirst)
-        => rotation is >= 0 and < 3 ? new(rotation, darkFirst) : null;
+    public static FruP5ParadiseRegainedState? FromNetworkReplay(int rotation, bool darkFirst, int botPacing)
+        => rotation is >= 0 and < 3 ? new(rotation, darkFirst, botPacing) : null;
 
     public bool IsDark(int wing) => wing == 0 ? DarkFirst : !DarkFirst;
 

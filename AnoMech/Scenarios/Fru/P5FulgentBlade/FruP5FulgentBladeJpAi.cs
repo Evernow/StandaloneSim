@@ -14,6 +14,8 @@ public sealed class FruP5FulgentBladeJpAi : IScenarioAi<FruP5FulgentBladeState>,
 
     public void Run(FruP5FulgentBladeState state, SimWorld world) => sameAsNa.Run(state, world);
 
+    public void Tick(FruP5FulgentBladeState state, SimWorld world, float delta) => sameAsNa.Tick(state, world, delta);
+
     public Vector3 DodgeSpot(int dodge) => sameAsNa.DodgeSpot(dodge);
     public Vector3 AkhMornSpot(PartyRole role) => sameAsNa.AkhMornSpot(role);
 }

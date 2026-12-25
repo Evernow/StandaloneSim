@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
@@ -13,8 +14,9 @@ namespace AnoMech.Tests;
 public class StratPathTests
 {
     private const float Tolerance = 0.75f;
-    // The local player's client slides them the moment a knockback goes out, a bot when it lands.
-    private const float LastsLongerThanAKnockback = 1.5f;
+    // The local player's client slides them the moment a knockback goes out, a bot when it lands. Each then runs
+    // back from where it came down.
+    private const float LastsLongerThanAKnockback = 2.2f;
 
     // Two seats of each strat; the explicit rest are for whoever changes a strat's movement.
     private static IEnumerable<TestCaseData> Pulls()
@@ -34,10 +36,15 @@ public class StratPathTests
     public void DoingWhatTheWindowSaysIsWhatTheBotDoesAndLives(Type scenario, int strat, PartyRole role, int seed)
     {
         var bot = new List<Vector3>();
+        var signs = new List<Sign?>();
         var driven = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
         {
             PlayerRole = role, WriteArtifactsOnFailure = false,
-            Probe = p => bot.Add(p.Member(role)!.Position),
+            Probe = p =>
+            {
+                bot.Add(p.Member(role)!.Position);
+                signs.Add(p.World.Party.SignOn(p.Member(role)!));
+            },
         });
         Assert.That(driven.Passed, driven.ToString);
 
@@ -53,6 +60,7 @@ public class StratPathTests
                 var i = frame++;
                 press(p);
                 if (i >= bot.Count || p.Member(role) is not { StratPath: { } path } me) return;
+                if (signs[i] is { } sign && p.World.Party.SignOn(me) != sign) p.World.Party.Mark(sign, me);
                 me.SetPosition(path.Position);
                 me.SetRotation(path.Rotation);
                 var apart = Vector3.Distance(path.Position, bot[i]);
@@ -93,9 +101,7 @@ public class StratPathTests
         });
     }
 
-    // Somber Dance goes to a bot tank while there is one, and Crystallize Time's bots spread around where
-    // people already stand.
+    // Somber Dance goes to a bot tank while there is one.
     private static bool StratChoosesByWhoIsAPerson(Type scenario, PartyRole role, float time)
-        => scenario == typeof(FruP4DarklitDragonsongScenario) && role.IsTank() && time > 40f
-           || scenario == typeof(FruP4CrystallizeTimeScenario) && time is > 45.1f and < 54f;
+        => scenario == typeof(FruP4DarklitDragonsongScenario) && role.IsTank() && time > 40f;
 }

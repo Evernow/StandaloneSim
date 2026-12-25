@@ -46,6 +46,8 @@ public sealed class FruP4CrystallizeTimeState
     public CrystallizeCorner Corner { get; }
     public IReadOnlyList<PartyRole> Quietus { get; }
     public PartyRole SpiritTakerTarget { get; }
+    // Seeds how each bot paces its walk: rolled apart, and sent along, so every client's bots leave when the host's do.
+    public int BotPacing { get; }
 
     public FruP4CrystallizeTimeState(Rng rng, PartyRole playerRole, FruP4CrystallizeTimeStateOverrides overrides)
     {
@@ -61,20 +63,22 @@ public sealed class FruP4CrystallizeTimeState
         if (overrides.Corner is { } corner) Corner = corner;
         Quietus = overrides.Quietus ?? rng.Shuffle(Enum.GetValues<PartyRole>()).Take(3).ToList();
         SpiritTakerTarget = overrides.SpiritTakerTarget ?? rng.NextRole();
+        BotPacing = rng.Fork("fru-p4-crystallize-time-bot-pacing").Seed;
     }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads. The
     // puddles follow as the host's heads drop them.
-    private FruP4CrystallizeTimeState(IReadOnlyList<CrystallizeDebuff> debuffs, bool slowNorthwest, CrystallizeCorner corner)
+    private FruP4CrystallizeTimeState(IReadOnlyList<CrystallizeDebuff> debuffs, bool slowNorthwest, CrystallizeCorner corner, int botPacing)
     {
         foreach (var role in Enum.GetValues<PartyRole>()) this.debuffs[role] = debuffs[(int)role];
         SlowNorthwest = slowNorthwest;
         Corner = corner;
         Quietus = [];
+        BotPacing = botPacing;
     }
 
-    public static FruP4CrystallizeTimeState? FromNetworkReplay(IReadOnlyList<CrystallizeDebuff> debuffs, bool slowNorthwest, CrystallizeCorner corner)
-        => debuffs.Order().SequenceEqual(Dealt) && Enum.IsDefined(corner) ? new(debuffs, slowNorthwest, corner) : null;
+    public static FruP4CrystallizeTimeState? FromNetworkReplay(IReadOnlyList<CrystallizeDebuff> debuffs, bool slowNorthwest, CrystallizeCorner corner, int botPacing)
+        => debuffs.Order().SequenceEqual(Dealt) && Enum.IsDefined(corner) ? new(debuffs, slowNorthwest, corner, botPacing) : null;
 
     public CrystallizeDebuff Debuff(PartyRole role) => debuffs[role];
     public IEnumerable<PartyRole> Holders(CrystallizeDebuff debuff) => debuffs.Where(d => d.Value == debuff).Select(d => d.Key);
@@ -96,6 +100,9 @@ public sealed class FruP4CrystallizeTimeState
     // The first Tidal Light set crosses east-west, the second north-south, each towards the corner.
     public Vector3 WaveOrigin(bool second, int step)
         => second ? new(0, 0, (North ? -1 : 1) * (20 - 10 * step)) : new((East ? 1 : -1) * (20 - 10 * step), 0, 0);
+
+    // When a strip decides who it hits.
+    public static float TidalLightHitsAt(bool second, int step) => (second ? 38.43f : 32.03f) + (step == 0 ? 0f : 0.12f + 2f * step);
 
     public Vector3 WaveDirection(bool second) => second ? new(0, 0, North ? 1 : -1) : new(East ? -1 : 1, 0, 0);
 

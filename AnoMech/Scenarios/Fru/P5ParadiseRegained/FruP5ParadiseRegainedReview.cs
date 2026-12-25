@@ -181,8 +181,8 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
 
     private Fix TowerMove(PartyRole role, float time)
         => TowerOf(role) is not { } mine ? TankMove(role, time)
-            : mine == 0 ? Do(role, TowerHitAt(0), $"When the first tower appears, {Toward(Tower(0))}, go to it with everyone else. It's yours, so stay in it with {You(SoakersOf(0).Where(r => r != role))} while the others spread around you. When it has gone off and the first tether has hit, go to the opposite side of her, between the other two towers, without standing in either.", $"{strat.WhyTower(role)}.")
-            : Do(role, TowerHitAt(mine), $"Wait with the others until the first tether has hit. Then go straight to your own tower, the {Nth(mine)} one to come out: {Toward(Tower(mine))}, ahead on your {Ahead(mine)} as you look at her from the first one. Take it with {You(SoakersOf(mine).Where(r => r != role))}, and stay out of the other two.", $"{strat.WhyTower(role)}. A tower makes you weak to the next one, so nobody can take two.");
+            : mine == 0 ? Do(role, TowerHitAt(0), $"When the first tower appears, {Toward(Tower(0))}, go to it. It's yours, so stay in it with {You(SoakersOf(0).Where(r => r != role))}. The others wait outside it. When it has gone off and the first tether has hit, go to the opposite side of her, between the other two towers, without standing in either.", $"{strat.WhyTower(role)}.")
+            : Do(role, TowerHitAt(mine), $"Wait {Ground(SpotOf(role, WingAt(0)))}, outside the first tower, until the first tether has hit. Then go straight to your own tower, the {Nth(mine)} one to come out: {Toward(Tower(mine))}, ahead on your {Ahead(mine)} as you look at her from the first one. Take it with {You(SoakersOf(mine).Where(r => r != role))}, and stay out of the other two.", $"{strat.WhyTower(role)}. A tower makes you weak to the next one, so nobody can take two.");
 
     // Each tank takes one wing's cleave and the other wing's tether.
     private Fix TankMove(PartyRole role, float time)

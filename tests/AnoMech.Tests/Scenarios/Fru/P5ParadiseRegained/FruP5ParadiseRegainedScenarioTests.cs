@@ -10,13 +10,13 @@ namespace AnoMech.Tests;
 
 // Pinned: towers unturned with the east one second, dark wing first.
 //
-//   15.72 tower (0,7): RH (-0.65,7) + SH (0.65,7); dark cleave (120° towards (-0.87,-0.5)) on MT (-6,-3.5).
-//   16.52 dark buster on the nearest: OT at (0,1).
-//   19.22 tower (6.1,-3.5): M2 + C; 19.42 light cleave (towards (-0.87,0.5)) on OT (-6.1,3.5).
-//   20.22 light buster on the farthest: MT at (0,-14). 22.72 tower (-6.1,-3.5): M1 + R.
-//   37.13 Cruel Paths from (0,0), 6y wide: light at MT (-4,4) with RH M1 R at (-6,6), dark at OT (4,4)
-//         with SH M2 C at (6,6). MT keeps Light Resistance Down for the next round.
-//   39.52 their echo where they went. 41.73 light at M1 (-4,4) with OT RH R, dark at M2 (4,4) with MT SH C.
+//   15.72 tower (0,7): RH + SH at (0,7.9); dark cleave (120° towards (-0.87,-0.5)) on MT (-6.1,-3.6).
+//   16.52 dark buster on the nearest: OT at (-0.1,1.3).
+//   19.22 tower (6.1,-3.5): M2 + C; 19.42 light cleave (towards (-0.87,0.5)) on OT (-6.5,3.3).
+//   20.22 light buster on the farthest: MT at (-0.5,-15.6). 22.72 tower (-6.1,-3.5): M1 + R.
+//   37.13 Cruel Paths from (0,0), 6y wide: light at MT (-4,4.1) with RH M1 R around (-5.5,5.6), dark at OT (4,4.1)
+//         with SH M2 C around (5.5,5.6). MT keeps Light Resistance Down for the next round.
+//   39.52 their echo where they went. 41.73 light at M1 (-4,4.1) with OT RH R, dark at M2 (4,4.1) with MT SH C.
 public class FruP5ParadiseRegainedScenarioTests
 {
     private static NegativeRun<FruP5ParadiseRegainedScenario> Paradise(PartyRole player)

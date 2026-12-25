@@ -56,9 +56,9 @@ public class FruP4CrystallizeTimeJpAiTests
                     OffTank => new Vector3(11.2f, 0, -13.9f),
                     _ => new Vector3(0, 0, -3.5f),
                 }) * north;
-                Assert.That(Vector3.Distance(at[0][role], spot), Is.LessThan(0.5f), $"{role} set Return at {at[0][role]}");
-                Assert.That(Vector3.Distance(at[1][role], spot), Is.LessThan(0.5f), $"{role} after the first wing at {at[1][role]}");
-                Assert.That(Vector3.Distance(at[2][role], spot + new Vector3(0, 0, 20 * north)), Is.LessThan(0.5f), $"{role} after the second wing at {at[2][role]}");
+                Assert.That(Vector3.Distance(at[0][role], spot), Is.LessThan(0.9f), $"{role} set Return at {at[0][role]}");
+                Assert.That(Vector3.Distance(at[1][role], at[0][role]), Is.LessThan(0.1f), $"{role} after the first wing at {at[1][role]}");
+                Assert.That(Vector3.Distance(at[2][role], at[0][role] + new Vector3(0, 0, 20 * north)), Is.LessThan(0.1f), $"{role} after the second wing at {at[2][role]}");
             }
         });
     }

@@ -173,6 +173,8 @@ public sealed class FruP5FulgentBladeScenario : IMultiplayerReplayable
 
     private void SwingAtTanks() => pandora?.Cast(ActionId.PandoraAttack, animationLock: 0.2f);
 
+    public void Tick(float delta, float elapsed) => strat?.Tick(state, world, delta);
+
     // The hitting helpers stand on Pandora, facing her way.
     private void AutoAttackTanks()
     {
@@ -198,18 +200,26 @@ public sealed class FruP5FulgentBladeScenario : IMultiplayerReplayable
         if (akhMornRightTarget is { } right) pandora?.CastFromHelper(Actions.AkhMornPandoraRight, right);
     }
 
+    private sealed record Replay(FruP5FulgentBladeState State, IScenarioAi<FruP5FulgentBladeState> Strat, SimWorld World);
+
     public MechanicReview? Review(Pull pull)
         => strat is IFulgentStrat ran ? new FruP5FulgentBladeReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
-        => LastState is { } s ? new FruP5FulgentBladeAiReplayStateMessage(s.PositionIndex, s.RotationIndex, s.Mirrored) : null;
+        => LastState is { } s ? new FruP5FulgentBladeAiReplayStateMessage(s.PositionIndex, s.RotationIndex, s.Mirrored, s.BotPacing) : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not FruP5FulgentBladeAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        var shadowState = FruP5FulgentBladeState.FromNetworkReplay(msg.PositionIndex, msg.RotationIndex, msg.Mirrored);
+        var shadowState = FruP5FulgentBladeState.FromNetworkReplay(msg.PositionIndex, msg.RotationIndex, msg.Mirrored, msg.BotPacing);
         if (shadowState == null) return null;
-        ((IScenarioAi<FruP5FulgentBladeState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
-        return shadowState;
+        var replayStrat = (IScenarioAi<FruP5FulgentBladeState>)AiStrats[aiIndex];
+        replayStrat.Run(shadowState, replayWorld);
+        return new Replay(shadowState, replayStrat, replayWorld);
+    }
+
+    public void TickReplay(object shadowState, float deltaSeconds)
+    {
+        if (shadowState is Replay replay) replay.Strat.Tick(replay.State, replay.World, deltaSeconds);
     }
 }

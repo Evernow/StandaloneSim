@@ -35,6 +35,9 @@ public sealed class FruP5FulgentBladeState
     public int AkhMornLeftPick { get; }
     public int AkhMornRightPick { get; }
 
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
+
     public FruP5FulgentBladeState(Rng rng, FruP5FulgentBladeStateOverrides overrides)
     {
         PositionIndex = overrides.PositionIndex ?? rng.Next(4);
@@ -44,18 +47,20 @@ public sealed class FruP5FulgentBladeState
             cardinalDarkInward[group] = overrides.CardinalDarkInward?[group] ?? rng.NextBool();
         AkhMornLeftPick = overrides.AkhMornLeftPick ?? rng.Next(4);
         AkhMornRightPick = overrides.AkhMornRightPick ?? rng.Next(4);
+        BotPacing = rng.Fork("fru-p5-fulgent-blade-bot-pacing").Seed;
     }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
-    private FruP5FulgentBladeState(int positionIndex, int rotationIndex, bool mirrored)
+    private FruP5FulgentBladeState(int positionIndex, int rotationIndex, bool mirrored, int botPacing)
     {
         PositionIndex = positionIndex;
         RotationIndex = rotationIndex;
         Mirrored = mirrored;
+        BotPacing = botPacing;
     }
 
-    public static FruP5FulgentBladeState? FromNetworkReplay(int positionIndex, int rotationIndex, bool mirrored)
-        => positionIndex is >= 0 and < 4 && rotationIndex is >= 0 and < 4 ? new(positionIndex, rotationIndex, mirrored) : null;
+    public static FruP5FulgentBladeState? FromNetworkReplay(int positionIndex, int rotationIndex, bool mirrored, int botPacing)
+        => positionIndex is >= 0 and < 4 && rotationIndex is >= 0 and < 4 ? new(positionIndex, rotationIndex, mirrored, botPacing) : null;
 
     public float Rotation => RotationIndex * MathF.PI / 2f;
 
@@ -72,6 +77,9 @@ public sealed class FruP5FulgentBladeState
     // Maps a point of the unmirrored layout into the arena.
     public Vector3 Place(Vector3 layout) => Mirrored ? new Vector3(-layout.X, layout.Y, layout.Z) : layout;
 
+    // A place given from the pocket in the unturned, unmirrored layout, where the lines cross south, then east, then north.
+    public Vector3 Around(Vector3 offset) => Place(Pocket + Vector3.Transform(offset, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Rotation)));
+
     private float Place(float yaw) => Mirrored ? -yaw : yaw;
 
     // The seam's spot closest to the centre, facing the way its light strip rolls.
@@ -83,7 +91,7 @@ public sealed class FruP5FulgentBladeState
             1 => (new Vector3(10f, 0f, -4.2f), 3f * MathF.PI / 2f),
             _ => (new Vector3(-4.2f, 0f, -10f), 0f),
         };
-        var position = Place(Pocket + Vector3.Transform(corner, Quaternion.CreateFromAxisAngle(Vector3.UnitY, Rotation)));
+        var position = Around(corner);
         var normal = Place(Rotation + cardinalYaw + (seam == 0 ? 0f : 5f * MathF.PI / 4f));
         var forward = new Vector3(MathF.Sin(normal), 0f, MathF.Cos(normal));
         var distance = Vector3.Dot(position, forward);

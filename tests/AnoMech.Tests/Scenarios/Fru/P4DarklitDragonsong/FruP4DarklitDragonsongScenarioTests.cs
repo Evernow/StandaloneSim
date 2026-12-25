@@ -11,15 +11,17 @@ namespace AnoMech.Tests;
 // Pinned: chained RH-C-MT-R as a bowtie, Dark Water on RH and SH, Spirit Taker on M1, the wing east.
 // Everyone starts with three Lightsteeped stacks at 21.9; a tower and a Path of Light cone add one each.
 //
+// Each bot stands within a yalm or so of these.
+//
 //    6.6  Akh Rhai under everyone at the centre; they spread out by 9.
-//   28.92 curses (break under 9.5y). 32.22 towers: MT (2.2,-8) + RH (-2.3,-8.2) north, C (2,8.1) + R (-2.4,8) south.
-//   33.07 Path of Light at the four nearest the centre: SH (-6.1,2.9), M1 (-6.1,-3), M2 (6.2,2.9), OT (6.4,-2.7).
+//   28.92 curses (break under 9.5y). 32.22 towers: MT (1.7,-7.7) + RH (-1.7,-7.7) north, C (1.7,8.9) + R (-1.7,8.9) south.
+//   33.07 Path of Light at the four nearest the centre: SH (-3.7,1.8), M1 (-3.7,-1.8), M2 (3.7,1.8), OT (3.7,-1.8).
 //         The Fragment of Fate stands at (0,-16).
-//   35.5  RH (-7.3,-8), C (7.2,8.3), MT (7.1,-8), R (-7.3,8).
-//   40.03 Hallowed Wings over the east half; 40.17 Dark Water: RH M1 MT OT at (-6.6,-7.5), SH R M2 C at (-6.8,7.2).
-//   43.82 Somber Dance on the farthest from the Oracle at (-1.6,4): MT at (18.4,-0.1); the Oracle lands at (11.1,1.4).
-//   47.02 Somber Dance on the nearest: MT at (13.1,1.6).
-//   57.77 Akh Morn: OT alone at (9.1,0) takes the Oracle's, everyone else the Usurper's at the centre.
+//   35.5  RH (-6,-7.4), C (6,9.5), MT (6,-7.4), R (-6,9.5); SH (-13.3,-1.7), M1 (-6.3,0.7), M2 (2.7,0.4), OT (10.5,-0.4).
+//   40.03 Hallowed Wings over the east half; 40.17 Dark Water: RH M1 MT OT at (-5,-5.8), SH R M2 C at (-4.2,7.8).
+//   43.82 Somber Dance on the farthest from the Oracle at (0,5): MT at (-17.8,0.5); the Oracle lands at (-11,2.5).
+//   47.02 Somber Dance on the nearest: MT at (-12.9,2.9).
+//   57.77 Akh Morn: OT alone at (9.3,0) takes the Oracle's, everyone else the Usurper's at the centre.
 public class FruP4DarklitDragonsongScenarioTests
 {
     private const int Lpdu = 3;
@@ -54,7 +56,7 @@ public class FruP4DarklitDragonsongScenarioTests
             .ShouldKill(ActionId.AkhRhai, MainTank)
             .StepSays("Akh Rhai", "went back into a puddle");
 
-    // Midway between the two tanks' spots, so it covers both.
+    // Where both tanks go.
     [Test]
     public void LeavingBeforeTheWingsBloomDropsAkhRhaiOnSomeoneElsesSpot()
         => Darklit(RegenHealer)
@@ -136,7 +138,7 @@ public class FruP4DarklitDragonsongScenarioTests
     [Test]
     public void NonTankNearestTakesSomberDance()
         => Darklit(MeleeDpsA)
-            .TeleportAt(46.9f, to: new(11.1f, 1.4f))
+            .TeleportAt(46.9f, to: new(-11.1f, 2.4f))
             .ShouldKill(ActionId.SomberDanceNear, MeleeDpsA);
 
     [Test]
@@ -200,8 +202,8 @@ public class FruP4DarklitDragonsongScenarioTests
     [Test]
     public void ChangingStacksDuringAkhMornDies()
         => Darklit(MeleeDpsA, strat: Lpdu)
-            .TeleportAt(59.2f, to: new(3.5f, 0))
-            .MoveBotAt(59.2f, MeleeDpsB, to: new(-3.5f, 0))
+            .TeleportAt(60.4f, to: new(3.5f, 0))
+            .MoveBotAt(60.4f, MeleeDpsB, to: new(-3.5f, 0))
             .ShouldKill(ActionId.AkhMornOracleHit, MeleeDpsA)
             .ShouldKill(ActionId.AkhMornUsurperHit, MeleeDpsB);
 

@@ -36,8 +36,8 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
     private readonly FruP2LightRampantSettingsWindow settingsWindow = new();
 
     private const float PuddleShowsAfterHammer = 0.95f;
-    private const float PuddleArmsAfterShowing = 1.5f;
-    private const float PuddleFadesAfterShowing = 9.7f;
+    public const float PuddleArmsAfterShowing = 1.5f;
+    public const float PuddleFadesAfterShowing = 9.7f;
     private const float PuddleLastsAfterShowing = 12.85f;
     // Curse chains stretched shorter than this snap. UNVERIFIED: retail's limit lies between 23 and 25.7.
     private const float CurseMinLength = 25f;
@@ -331,22 +331,31 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
         foreach (var tower in towers) tower.Tick(world.Party);
         centerTower?.Tick(world.Party);
         puddles.BleedWhoeverStandsIn(world, elapsed, "stepped in a Luminous Hammer puddle");
+        strat?.Tick(state, world, delta);
     }
+
+    private sealed record Replay(FruP2LightRampantState State, IScenarioAi<FruP2LightRampantState> Strat, SimWorld World);
 
     public MechanicReview? Review(Pull pull)
         => strat is ILightRampantStrat ran ? new FruP2LightRampantReview(pull, state, ran, loop.ToList()) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s
-            ? new FruP2LightRampantAiReplayStateMessage(Enumerable.Range(0, 8).Select(s.Slot).ToArray(), s.NorthOrbsFirst, s.Pairs)
+            ? new FruP2LightRampantAiReplayStateMessage(Enumerable.Range(0, 8).Select(s.Slot).ToArray(), s.NorthOrbsFirst, s.Pairs, s.BotPacing)
             : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not FruP2LightRampantAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        var shadowState = FruP2LightRampantState.FromNetworkReplay(msg.Slots, msg.NorthOrbsFirst, msg.Pairs);
+        var shadowState = FruP2LightRampantState.FromNetworkReplay(msg.Slots, msg.NorthOrbsFirst, msg.Pairs, msg.BotPacing);
         if (shadowState == null) return null;
-        ((IScenarioAi<FruP2LightRampantState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
-        return shadowState;
+        var replayStrat = (IScenarioAi<FruP2LightRampantState>)AiStrats[aiIndex];
+        replayStrat.Run(shadowState, replayWorld);
+        return new Replay(shadowState, replayStrat, replayWorld);
+    }
+
+    public void TickReplay(object shadowState, float deltaSeconds)
+    {
+        if (shadowState is Replay replay) replay.Strat.Tick(replay.State, replay.World, deltaSeconds);
     }
 }

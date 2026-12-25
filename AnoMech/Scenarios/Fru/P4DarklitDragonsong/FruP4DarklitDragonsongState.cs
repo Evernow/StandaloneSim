@@ -42,6 +42,9 @@ public sealed class FruP4DarklitDragonsongState
     public bool EastWing { get; }
     public DarklitFreeDpsNorth FreeDpsNorth { get; }
 
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
+
     public FruP4DarklitDragonsongState(Rng rng, PartyRole playerRole, FruP4DarklitDragonsongStateOverrides overrides)
     {
         var tank = overrides.ChainedTank ?? rng.NextTankRole();
@@ -63,6 +66,7 @@ public sealed class FruP4DarklitDragonsongState
         LineupOrder = lineup;
         TetherWaterIndex = Array.IndexOf(lineup, deal.ChainedWater);
         FreeWaterIndex = Array.IndexOf(lineup, deal.FreeWater) - 4;
+        BotPacing = rng.Fork("fru-p4-darklit-dragonsong-bot-pacing").Seed;
     }
 
     // Who the chains and Dark Water go to.
@@ -123,7 +127,7 @@ public sealed class FruP4DarklitDragonsongState
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
     private FruP4DarklitDragonsongState(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex, bool eastWing, PartyRole? somberTank,
-        DarklitFreeDpsNorth freeDpsNorth)
+        int botPacing, DarklitFreeDpsNorth freeDpsNorth)
     {
         links = [];
         LineupOrder = lineupOrder;
@@ -132,14 +136,15 @@ public sealed class FruP4DarklitDragonsongState
         EastWing = eastWing;
         SomberTank = somberTank;
         FreeDpsNorth = freeDpsNorth;
+        BotPacing = botPacing;
     }
 
     public static FruP4DarklitDragonsongState? FromNetworkReplay(IReadOnlyList<PartyRole> lineupOrder, int tetherWaterIndex, int freeWaterIndex,
-        bool eastWing, PartyRole? somberTank, DarklitFreeDpsNorth freeDpsNorth = DarklitFreeDpsNorth.Lineup)
+        bool eastWing, PartyRole? somberTank, int botPacing, DarklitFreeDpsNorth freeDpsNorth = DarklitFreeDpsNorth.Lineup)
         => lineupOrder.Count == 8 && lineupOrder.All(Enum.IsDefined) && lineupOrder.Distinct().Count() == 8
            && tetherWaterIndex is >= 0 and < 4 && freeWaterIndex is >= 0 and < 4 && somberTank?.IsTank() != false
            && Enum.IsDefined(freeDpsNorth)
-            ? new(lineupOrder.ToList(), tetherWaterIndex, freeWaterIndex, eastWing, somberTank, freeDpsNorth)
+            ? new(lineupOrder.ToList(), tetherWaterIndex, freeWaterIndex, eastWing, somberTank, botPacing, freeDpsNorth)
             : null;
 
     public PartyRole TetherWater => LineupOrder[TetherWaterIndex];

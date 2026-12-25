@@ -11,15 +11,15 @@ namespace AnoMech.Tests;
 // Pinned: lights from north, clockwise; Dark Water 1 on MT and M1, 2 on RH and M2, 3 on SH and R;
 // Spirit Taker on M1.
 //
-//   22.82 Dark Water (6y, 4 to share): MT SH RH OT at (-5.2,0), M1 C R M2 at (5.1,0).
-//   24.82 Spirit Taker on M1 at (3.8,3.6); M2 waits at (3.6,-3.2).
+//   22.82 Dark Water (6y, 4 to share): MT SH RH OT around (-7.1,0), M1 C R M2 around (7.1,0).
+//   24.82 Spirit Taker on M1, on the way to (5,5.3); M2 is on the way to (5,-5.3).
 //   33.32 Apocalypse (9y): the centre at 33.32 and 35.32, the spokes rolling clockwise from N/S
 //         every 2s (E/W at 37.32).
-//   36.02 Dark Eruption (6y) on everyone: MT (-6.9,-6.7), OT (-9.5,0.1), M1 (6.9,7), M2 (9.6,0.3).
-//   41.82 Dark Water: RH MT SH OT at (-2.8,-3.1), the DPS at (2.8,2.9).
-//   44.02 Darkest Dance on the farthest from the Oracle at (0,0): OT at (-17.7,0).
-//   46.82 its knockback from the Oracle at (-11.1,0); the party at (-9.3,±1).
-//   50.82 Dark Water: OT RH SH MT at (-5.5,5.5), the DPS at (-5.5,-5.5).
+//   36.02 Dark Eruption (6y) on everyone: MT (-7.2,-7.2), OT (-10.2,-0.4), M1 (7.2,7.2), M2 (10.2,0.4).
+//   41.82 Dark Water: RH MT SH OT at (-2.6,-2.6), the DPS at (2.6,2.6).
+//   44.02 Darkest Dance on the farthest from the Oracle at (0,0): OT at (-14,0), running on to (-17.9,0).
+//   46.82 its knockback from the Oracle at (-10.4,0); the party at (-6.8,±1.5).
+//   50.82 Dark Water: OT RH SH MT at (-1.9,5.3), the DPS at (-1.9,-5.3).
 public class FruP3ApocalypseScenarioTests
 {
     private static NegativeRun<FruP3ApocalypseScenario> Apocalypse(PartyRole player)
@@ -35,8 +35,8 @@ public class FruP3ApocalypseScenarioTests
     }
 
     // The one leaving is never the holder, whose stack would leave with them.
-    [TestCase(ShieldHealer, 22.6f, -5f, -8f, MainTank, RegenHealer, OffTank)]
-    [TestCase(ShieldHealer, 41.6f, -6f, 3f, RegenHealer, MainTank, OffTank)]
+    [TestCase(ShieldHealer, 22.6f, -5f, -12f, MainTank, RegenHealer, OffTank)]
+    [TestCase(ShieldHealer, 41.6f, -9f, 6f, RegenHealer, MainTank, OffTank)]
     [TestCase(OffTank, 50.6f, -12f, 0f, RegenHealer, ShieldHealer, MainTank)]
     public void DarkWaterShortABodyKillsStackers(PartyRole leaver, float at, float x, float z, PartyRole a, PartyRole b, PartyRole c)
         => Apocalypse(leaver)
@@ -47,7 +47,9 @@ public class FruP3ApocalypseScenarioTests
     [Test]
     public void InBothWaterStacksDies()
         => Apocalypse(OffTank)
-            .TeleportAt(50.6f, to: new(-5.5f, 0))
+            .MoveBotAt(50.75f, ShieldHealer, to: new(-1.9f, 5))
+            .MoveBotAt(50.75f, PhysRangedDps, to: new(-1.9f, -5))
+            .TeleportAt(50.75f, to: new(-1.9f, 0))
             .ShouldKill(ActionId.DarkWater, OffTank);
 
     [TestCase(33.1f, 0f, -3f)]
@@ -60,7 +62,7 @@ public class FruP3ApocalypseScenarioTests
     [Test]
     public void DarkEruptionsOverlappingDie()
         => Apocalypse(MainTank)
-            .TeleportAt(35.9f, to: new(-9.53f, 0.1f))
+            .TeleportAt(35.9f, to: new(-10.2f, -0.4f))
             .ShouldKill(ActionId.DarkEruption, MainTank, OffTank);
 
     [Test]
@@ -77,8 +79,8 @@ public class FruP3ApocalypseScenarioTests
 
     // MT lives through the dance, next to the others or away from them, and her knockback from there throws
     // people into the wall.
-    [TestCase(-3f, 0f)]
-    [TestCase(0f, -14f)]
+    [TestCase(-4.5f, -4.5f)]
+    [TestCase(0f, -11f)]
     public void WhoeverTheOtherTanksDanceThrowsIsPutDownToTheBaiter(float x, float z)
     {
         var review = ScenarioRun.Execute(typeof(FruP3ApocalypseScenario), 0, 1, new ScenarioRunOptions
@@ -87,7 +89,7 @@ public class FruP3ApocalypseScenarioTests
             Takeovers = [new Takeover(43.6f, new(0, 0)), new Takeover(43.9f, new(x, z), Bot: MainTank)],
         }).Review!;
         Assert.That(review.Deaths.Any(d => d.ActionId == TheEnvironment), "somebody hits the wall");
-        Assert.That(review.Mistakes.Select(m => (review.Steps[m.Step].Name, m.By.Single())), Is.EqualTo(new[] { ("Darkest Dance", OffTank) }));
+        Assert.That(review.Mistakes.Select(m => (review.Steps[m.Step].Name, string.Join(" ", m.By))), Is.EqualTo(new[] { ("Darkest Dance", $"{OffTank}") }));
     }
 
     // In god mode she goes on from wherever that dance took her. With these lights the baiter's spot is on the

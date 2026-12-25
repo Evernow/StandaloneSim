@@ -40,7 +40,7 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
 
     private readonly List<SimEventObject?> centerLights = [];
     private readonly SimEventObject?[] spokeLights = new SimEventObject?[8];
-    private Vector3 danceLanding;
+    private SimCharacter? danceTarget;
 
     private const uint LightBeatState = 4;
     // Bit n plays the light SGB's timeline n: shine_front_a1, front_a2, off, front_a3, right_a1,
@@ -95,7 +95,7 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
         world.Events.Add(38.5f, () => oracle?.Cast(ActionId.DarkestDanceCast, animationLock: 0.2f));
         world.Events.Add(WaterAt(2), () => DarkWater(2));
         world.Events.Add(44f, DarkestDance);
-        world.Events.Add(45.1f, () => oracle?.SetPosition(danceLanding));
+        world.Events.Add(DanceLandsAt, LandByTheDanceTarget);
         world.Events.Add(45.25f, () => world.Map.AddEffect(MapEffect.OracleFloorAfterApocalypse, MapEffect.OracleFloor));
         world.Events.Add(45.5f, RemoveLights);
         world.Events.Add(WaterMarkerAt(3), () => MarkWaterHolders(LockonId.WaterCountdown, 3));
@@ -104,6 +104,8 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
         world.Events.Add(51.1f, () => oracle?.VoiceLine(VoiceLineId.ShockwavePulsar));
         world.Events.Add(51.2f, () => oracle?.Cast(Actions.ShockwavePulsar));
     }
+
+    public void Tick(float delta, float elapsed) => strat?.Tick(state, world, delta);
 
     private void SpawnActors()
     {
@@ -214,24 +216,35 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
     private void DarkestDance()
     {
         if (oracle is not { } boss) return;
-        var target = world.Party.ActiveMembers().MaxBy(m => Vector3.DistanceSquared(m.Position, boss.Position));
-        if (target is null) return;
-        boss.Cast(Actions.DarkestDance, target);
-        danceLanding = DanceLanding(boss.Position, target.Position);
+        danceTarget = world.Party.ActiveMembers().MaxBy(m => Vector3.DistanceSquared(m.Position, boss.Position));
+        if (danceTarget is not null) boss.Cast(Actions.DarkestDance, danceTarget);
     }
+
+    private void LandByTheDanceTarget()
+    {
+        if (oracle is { } boss && danceTarget is { } target) boss.SetPosition(DanceLanding(boss.Position, target.Position));
+    }
+
+    private sealed record Replay(FruP3ApocalypseState State, IScenarioAi<FruP3ApocalypseState> Strat, SimWorld World);
 
     public MechanicReview? Review(Pull pull)
         => strat is IApocalypseStrat ran ? new FruP3ApocalypseReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
-        => LastState is { } s ? new FruP3ApocalypseAiReplayStateMessage(s.WaterDurations.ToArray(), s.Rotation, s.Clockwise) : null;
+        => LastState is { } s ? new FruP3ApocalypseAiReplayStateMessage(s.WaterDurations.ToArray(), s.Rotation, s.Clockwise, s.BotPacing) : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not FruP3ApocalypseAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        var shadowState = FruP3ApocalypseState.FromNetworkReplay(msg.WaterDurations, msg.Rotation, msg.Clockwise);
+        var shadowState = FruP3ApocalypseState.FromNetworkReplay(msg.WaterDurations, msg.Rotation, msg.Clockwise, msg.BotPacing);
         if (shadowState == null) return null;
-        ((IScenarioAi<FruP3ApocalypseState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
-        return shadowState;
+        var replayStrat = (IScenarioAi<FruP3ApocalypseState>)AiStrats[aiIndex];
+        replayStrat.Run(shadowState, replayWorld);
+        return new Replay(shadowState, replayStrat, replayWorld);
+    }
+
+    public void TickReplay(object shadowState, float deltaSeconds)
+    {
+        if (shadowState is Replay replay) replay.Strat.Tick(replay.State, replay.World, deltaSeconds);
     }
 }

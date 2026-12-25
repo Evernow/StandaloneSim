@@ -61,7 +61,7 @@ public class FruP5ParadiseRegainedBaitTests
     {
         var round = Strat(strat).BaitsRound(player);
         var bait = Flat(Strat(strat).LineSpot(player, round));
-        var gap = new Vector2(MathF.Sign(bait.X) * 0.6f, 6.2f);
+        var gap = new Vector2(MathF.Sign(bait.X) * 1.2f, 7.6f);
         var from = AimedAt(round) - 1.8f;
         var walk = Astray.Walk(player, from, AimedAt(round) + late - Vector2.Distance(gap, bait) / RunSpeed, _ => gap);
         var run = ScenarioRun.Execute(typeof(FruP5ParadiseRegainedScenario), strat, Random.Shared.Next(), new ScenarioRunOptions
@@ -73,12 +73,12 @@ public class FruP5ParadiseRegainedBaitTests
 
     // Then nobody but them is in it.
     [Test]
-    public void ABaitTooFarOffKillsWhoeverAimedIt([Values] PartyRole player, [Values(24f, -24f)] float degrees)
+    public void ABaitTooFarOffKillsWhoeverAimedIt([Values] PartyRole player, [Values(30f, -30f)] float degrees)
     {
         var round = Strat(0).BaitsRound(player);
         var west = Strat(0).StandsWest(player, round);
         Negative<FruP5ParadiseRegainedScenario>(player)
-            .StrayFrom(LinesAt(round) - 1.3f, LinesAt(round) + 0.4f, home => Inwards(home, degrees))
+            .StrayFrom(LinesAt(round) - 1.7f, LinesAt(round) + 0.4f, home => Inwards(home, degrees))
             .ShouldKill(west ? ActionId.CruelPathOfLight : ActionId.CruelPathOfDarkness, player);
     }
 }

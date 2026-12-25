@@ -371,22 +371,31 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
     public void Tick(float delta, float elapsed)
     {
         foreach (var tower in towers) tower.Tick(world.Party);
+        strat?.Tick(state, world, delta);
     }
+
+    private sealed record Replay(FruP4DarklitDragonsongState State, IScenarioAi<FruP4DarklitDragonsongState> Strat, SimWorld World);
 
     public MechanicReview? Review(Pull pull)
         => strat is IDarklitStrat ran ? new FruP4DarklitDragonsongReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s
-            ? new FruP4DarklitDragonsongAiReplayStateMessage(s.LineupOrder.ToArray(), s.TetherWaterIndex, s.FreeWaterIndex, s.EastWing, s.SomberTank, s.FreeDpsNorth)
+            ? new FruP4DarklitDragonsongAiReplayStateMessage(s.LineupOrder.ToArray(), s.TetherWaterIndex, s.FreeWaterIndex, s.EastWing, s.SomberTank, s.BotPacing, s.FreeDpsNorth)
             : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not FruP4DarklitDragonsongAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        var shadowState = FruP4DarklitDragonsongState.FromNetworkReplay(msg.LineupOrder, msg.TetherWaterIndex, msg.FreeWaterIndex, msg.EastWing, msg.SomberTank, msg.FreeDpsNorth);
+        var shadowState = FruP4DarklitDragonsongState.FromNetworkReplay(msg.LineupOrder, msg.TetherWaterIndex, msg.FreeWaterIndex, msg.EastWing, msg.SomberTank, msg.BotPacing, msg.FreeDpsNorth);
         if (shadowState == null) return null;
-        ((IScenarioAi<FruP4DarklitDragonsongState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
-        return shadowState;
+        var replayStrat = (IScenarioAi<FruP4DarklitDragonsongState>)AiStrats[aiIndex];
+        replayStrat.Run(shadowState, replayWorld);
+        return new Replay(shadowState, replayStrat, replayWorld);
+    }
+
+    public void TickReplay(object shadowState, float deltaSeconds)
+    {
+        if (shadowState is Replay replay) replay.Strat.Tick(replay.State, replay.World, deltaSeconds);
     }
 }

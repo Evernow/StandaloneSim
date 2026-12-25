@@ -8,7 +8,7 @@ namespace AnoMech.Tests;
 
 // The JP Mana strat's first worked example: lights N and S rolling anticlockwise, no swaps. T/H
 // reference N turned 45° against the lights to NE, DPS S to SW. Z rank 0 takes the further near spot
-// (E / W), rank 1 the near spot, ranks 2 and 3 the edge 12.5° clockwise and anticlockwise of it.
+// (E / W), rank 1 the near spot, ranks 2 and 3 the edge 11° clockwise and anticlockwise of it.
 public class FruP3ApocalypseJpAiTests
 {
     private static readonly int Mana = new FruP3ApocalypseScenario().AiStrats
@@ -22,14 +22,14 @@ public class FruP3ApocalypseJpAiTests
         var spread = Capture(FruP3ApocalypseState.WaveAt(0) - 0.1f);
         Assert.Multiple(() =>
         {
-            Expect(spread, MainTank, octant: 2, radius: 10);
-            Expect(spread, OffTank, octant: 1, radius: 10);
-            Expect(spread, RegenHealer, octant: 1.28f, radius: 19);
-            Expect(spread, ShieldHealer, octant: 0.72f, radius: 19);
-            Expect(spread, MeleeDpsA, octant: 6, radius: 10);
-            Expect(spread, MeleeDpsB, octant: 5, radius: 10);
-            Expect(spread, PhysRangedDps, octant: 5.28f, radius: 19);
-            Expect(spread, CasterDps, octant: 4.72f, radius: 19);
+            Expect(spread, MainTank, octant: 1.96f, radius: 10.2f);
+            Expect(spread, OffTank, octant: 1, radius: 10.2f);
+            Expect(spread, RegenHealer, octant: 1.24f, radius: 19);
+            Expect(spread, ShieldHealer, octant: 0.76f, radius: 19);
+            Expect(spread, MeleeDpsA, octant: 5.96f, radius: 10.2f);
+            Expect(spread, MeleeDpsB, octant: 5, radius: 10.2f);
+            Expect(spread, PhysRangedDps, octant: 5.24f, radius: 19);
+            Expect(spread, CasterDps, octant: 4.76f, radius: 19);
         });
     }
 

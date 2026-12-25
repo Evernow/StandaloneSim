@@ -526,19 +526,19 @@ public sealed record FruP2DiamondDustAiReplayStateMessage(
 
 // The subset FruP2LightRampantAi reads: the conga's eight slots, which orbs go first and Banish's
 // kind. Lightsteeped stacks it reads off the party as this client shows them.
-public sealed record FruP2LightRampantAiReplayStateMessage(PartyRole[] Slots, bool NorthOrbsFirst, bool Pairs) : MpMessage, IScenarioReplayStateMessage;
+public sealed record FruP2LightRampantAiReplayStateMessage(PartyRole[] Slots, bool NorthOrbsFirst, bool Pairs, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP3ApocalypseAi reads; WaterDurations is indexed by PartyRole.
-public sealed record FruP3ApocalypseAiReplayStateMessage(int[] WaterDurations, int Rotation, bool Clockwise) : MpMessage, IScenarioReplayStateMessage;
+public sealed record FruP3ApocalypseAiReplayStateMessage(int[] WaterDurations, int Rotation, bool Clockwise, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP3UltimateRelativityAi reads; Debuffs is indexed by PartyRole.
 public sealed record FruP3UltimateRelativityAiReplayStateMessage(
-    RelativityDebuff[] Debuffs, bool DpsIce, int North, int ClockwiseMask, PartyRole[]? PressOrder = null) : MpMessage, IScenarioReplayStateMessage;
+    RelativityDebuff[] Debuffs, bool DpsIce, int North, int ClockwiseMask, int BotPacing, PartyRole[]? PressOrder = null) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP4CrystallizeTimeAi reads; Debuffs is indexed by PartyRole. The heads' puddles
 // follow as they drop (FruP4CrystallizeTimeDragonPuddlesUpdateMessage).
 public sealed record FruP4CrystallizeTimeAiReplayStateMessage(
-    CrystallizeDebuff[] Debuffs, bool SlowNorthwest, CrystallizeCorner Corner) : MpMessage, IScenarioReplayStateMessage;
+    CrystallizeDebuff[] Debuffs, bool SlowNorthwest, CrystallizeCorner Corner, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
 
 public sealed record DragonPuddleState(PartyRole Catcher, float X, float Y, float Z);
 
@@ -547,14 +547,14 @@ public sealed record FruP4CrystallizeTimeDragonPuddlesUpdateMessage(List<DragonP
 
 // The subset FruP4DarklitDragonsongAi reads, with the Somber Dance bait the host's strat picked.
 public sealed record FruP4DarklitDragonsongAiReplayStateMessage(
-    PartyRole[] LineupOrder, int TetherWaterIndex, int FreeWaterIndex, bool EastWing, PartyRole? SomberTank,
+    PartyRole[] LineupOrder, int TetherWaterIndex, int FreeWaterIndex, bool EastWing, PartyRole? SomberTank, int BotPacing,
     DarklitFreeDpsNorth FreeDpsNorth = DarklitFreeDpsNorth.Lineup) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP5FulgentBladeAi reads: where the pocket is.
-public sealed record FruP5FulgentBladeAiReplayStateMessage(int PositionIndex, int RotationIndex, bool Mirrored) : MpMessage, IScenarioReplayStateMessage;
+public sealed record FruP5FulgentBladeAiReplayStateMessage(int PositionIndex, int RotationIndex, bool Mirrored, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP5ParadiseRegainedAi reads.
-public sealed record FruP5ParadiseRegainedAiReplayStateMessage(int Rotation, bool DarkFirst) : MpMessage, IScenarioReplayStateMessage;
+public sealed record FruP5ParadiseRegainedAiReplayStateMessage(int Rotation, bool DarkFirst, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
 
 // Peer -> host: a status this player's own press put on one of the host's enemies, or a heal over
 // time on a seat, new or refreshed. The host holds every client's copy of them; Periodic carries

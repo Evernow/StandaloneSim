@@ -42,6 +42,8 @@ public sealed class FruP3UltimateRelativityState
     // The order everyone presses their self-mark macro in, as the JP strat rolled it on the host:
     // the first of a pair takes the lower number, so a replay takes the host's order.
     public IReadOnlyList<PartyRole>? PressOrder { get; set; }
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
 
     public FruP3UltimateRelativityState(Rng rng, PartyRole playerRole, FruP3UltimateRelativityStateOverrides overrides)
     {
@@ -73,15 +75,17 @@ public sealed class FruP3UltimateRelativityState
             darkness[wave] = overrides.Darkness?[wave] ?? valid[rng.Next(valid.Length)];
         }
         ShellCrusherTarget = overrides.ShellCrusherTarget ?? rng.NextRole();
+        BotPacing = rng.Fork("fru-p3-ultimate-relativity-bot-pacing").Seed;
     }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
-    private FruP3UltimateRelativityState(IReadOnlyList<RelativityDebuff> debuffs, bool dpsIce, int north, int clockwiseMask)
+    private FruP3UltimateRelativityState(IReadOnlyList<RelativityDebuff> debuffs, bool dpsIce, int north, int clockwiseMask, int botPacing)
     {
         foreach (var role in Enum.GetValues<PartyRole>()) this.debuffs[role] = debuffs[(int)role];
         DpsIce = dpsIce;
         North = north;
         ClockwiseMask = clockwiseMask;
+        BotPacing = botPacing;
     }
 
     private static readonly RelativityDebuff[] SupportDeal =
@@ -89,12 +93,12 @@ public sealed class FruP3UltimateRelativityState
     private static readonly RelativityDebuff[] DpsDeal =
         [RelativityDebuff.ShortDps, RelativityDebuff.ShortDps, RelativityDebuff.MediumDps, RelativityDebuff.LongDps];
 
-    public static FruP3UltimateRelativityState? FromNetworkReplay(IReadOnlyList<RelativityDebuff> debuffs, bool dpsIce, int north, int clockwiseMask,
+    public static FruP3UltimateRelativityState? FromNetworkReplay(IReadOnlyList<RelativityDebuff> debuffs, bool dpsIce, int north, int clockwiseMask, int botPacing,
         IReadOnlyList<PartyRole>? pressOrder = null)
         => debuffs.Count == 8 && debuffs.Take(4).Order().SequenceEqual(SupportDeal) && debuffs.Skip(4).Order().SequenceEqual(DpsDeal)
            && north is >= 0 and < 8 && clockwiseMask is >= 0 and < 256
            && (pressOrder is null || pressOrder.Count == 8 && pressOrder.All(Enum.IsDefined) && pressOrder.Distinct().Count() == 8)
-            ? new(debuffs, dpsIce, north, clockwiseMask) { PressOrder = pressOrder }
+            ? new(debuffs, dpsIce, north, clockwiseMask, botPacing) { PressOrder = pressOrder }
             : null;
 
     public RelativityDebuff Debuff(PartyRole role) => debuffs[role];

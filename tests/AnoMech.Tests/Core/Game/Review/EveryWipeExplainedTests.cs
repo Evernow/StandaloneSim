@@ -35,8 +35,10 @@ public class EveryWipeExplainedTests
 
     // Healer 2 runs over the edge of a Path of Light between the frame it's aimed and the one it hits.
     [TestCase(typeof(FruP4DarklitDragonsongScenario), 3, 91002)]
-    // Melee 1 catches a head 3.6 yalms out, and Melee 2 is just short of its puddle when the route goes on.
-    [TestCase(typeof(FruP4CrystallizeTimeScenario), 0, 91008)]
+    // Ranged 1 dies at the front of the first wing, so the second one reaches a tank the first one already hit.
+    [TestCase(typeof(FruP4CrystallizeTimeScenario), 0, 20049)]
+    // The head catches the Off Tank too late to get away from an hourglass.
+    [TestCase(typeof(FruP4CrystallizeTimeScenario), 0, 111477)]
     // A healer drops a Sinbound Holy puddle across the slide behind the mirror copy: everyone's, then only some people's.
     [TestCase(typeof(FruP2DiamondDustScenario), 0, 400778)]
     [TestCase(typeof(FruP2DiamondDustScenario), 1, 300689)]
@@ -46,10 +48,19 @@ public class EveryWipeExplainedTests
     [TestCase(typeof(FruP2DiamondDustScenario), 0, 3002842)]
     [TestCase(typeof(FruP2DiamondDustScenario), 1, 2002050)]
     [TestCase(typeof(FruP2DiamondDustScenario), 0, 500339)]
-    // Ranged 2 cuts across the first dark line as it hits, which leaves them unable to take the second.
-    [TestCase(typeof(FruP5ParadiseRegainedScenario), 0, 520004)]
+    // Melee 2 cuts across the first dark line as it hits, which leaves them unable to take the second.
+    [TestCase(typeof(FruP5ParadiseRegainedScenario), 0, 521933)]
     public void NarrowMissesAreExplainedAndNamed(Type scenario, int strat, int seed)
         => Assert.That(Wander(scenario, strat, pulls: 1, firstSeed: seed), Is.EqualTo(1), "the strat changed, and this pull no longer goes wrong");
+
+    // The head never catches Melee 1, which also leaves the Unholy Darkness stack one short.
+    [TestCase(typeof(FruP4CrystallizeTimeScenario), 0, 91584)]
+    public void NobodyElseIsBlamedForWhatFollows(Type scenario, int strat, int seed)
+    {
+        var length = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions { WriteArtifactsOnFailure = false }).Elapsed;
+        var (run, role, _) = PlayWrong(scenario, strat, seed, length);
+        Assert.That(run.Review!.Mistakes.SelectMany(m => m.By).Distinct(), Is.EqualTo(new[] { role }));
+    }
 
     // For whoever writes or changes a review. ANOMECH_WANDER_SEED starts it somewhere else.
     [Explicit, TestCaseSource(nameof(Many))]
@@ -71,6 +82,10 @@ public class EveryWipeExplainedTests
     // Ranged 1 dies halfway to the Powerful Light stack.
     [TestCase(typeof(FruP2LightRampantScenario), 0, 160002)]
     public void ATipNamesWhereTheStackIsToSomeoneWhoDiedOnTheWay(Type scenario, int strat, int seed) => WithAndWithoutDeaths(scenario, strat, pulls: 1, firstSeed: seed);
+
+    // Healer 1 runs over the rim of a puddle that a hammer player dropped on the run.
+    [TestCase(typeof(FruP2LightRampantScenario), 2, 1008)]
+    public void SteppingOnTheRimOfAPuddleIsExplained(Type scenario, int strat, int seed) => Wander(scenario, strat, pulls: 1, firstSeed: seed);
 
     [Explicit, TestCaseSource(nameof(Many))]
     public void ManyTipsNameTheSamePlacesWhenNobodyDies(Type scenario, int strat, int pulls)

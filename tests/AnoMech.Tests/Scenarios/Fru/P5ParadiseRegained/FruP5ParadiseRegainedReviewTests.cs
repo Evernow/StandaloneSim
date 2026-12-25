@@ -33,7 +33,7 @@ public class FruP5ParadiseRegainedReviewTests
         var mine = lines[seat];
         var (from, until) = slip switch
         {
-            Slip.ForTheLines => (LinesAt(round) - 2.5f, LinesAt(round) + 0.4f),
+            Slip.ForTheLines => (LinesAt(round) - (round == 0 ? 2.5f : 1.9f), LinesAt(round) + 0.4f),
             Slip.ForTheEcho => (LinesAt(round) + 0.3f, EchoAt(round) + 0.2f),
             _ => (EchoAt(round) - 0.2f, EchoAt(round) + 0.2f),
         };

@@ -112,8 +112,8 @@ public class FruP3UltimateRelativityJpAiTests
 
     private static bool HasBlizzard(PartyRole seat, bool dpsIce) => seat == (dpsIce ? CasterDps : ShieldHealer);
 
-    // Out at its own hourglass: as its fire goes off.
-    private static float HourglassAt(RelativityDebuff debuff) => FruP3UltimateRelativityState.FireAt(FruP3UltimateRelativityState.FireWave(debuff)) - 0.05f;
+    // Out at its own hourglass: as its laser starts.
+    private static float HourglassAt(RelativityDebuff debuff) => FruP3UltimateRelativityState.LaserHitAt((FruP3UltimateRelativityState.FireWave(debuff) + 1) % 3, 0) - 0.05f;
 
     private static void ExpectPairSplit(Dictionary<PartyRole, Vector3> positions, PartyRole a, PartyRole b, int clockA, int clockB)
     {

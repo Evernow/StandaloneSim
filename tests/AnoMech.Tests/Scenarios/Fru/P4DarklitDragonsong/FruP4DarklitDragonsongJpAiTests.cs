@@ -7,12 +7,12 @@ using static AnoMech.Core.Game.Party.PartyRole;
 namespace AnoMech.Tests;
 
 // The JP Mana strat, the guide's example: H1 OT D1 D2 chained, so the free D3 stands west and D4
-// east between the towers, the free healer H2 north-west and the free tank MT north-east. Both
-// Waters are north (H1 chained, H2 free), so H2 swaps with their partner D3 before the towers.
+// east between the towers, the free healer H2 north-west and the free tank MT north-east. With both
+// Waters north (H1 chained, H2 free), H2 swaps with their partner D3 on the way there.
 public class FruP4DarklitDragonsongJpAiTests
 {
-    private const float Seated = 27.5f;
-    private const float Swapped = 32.1f;
+    private const float InPlace = 28.7f;
+    private const int WaterOnTheFreeHealer = 0, WaterOnTheOtherSide = 2;
 
     private static readonly int Mana = new FruP4DarklitDragonsongScenario().AiStrats
         .Select((ai, index) => (ai, index))
@@ -22,31 +22,8 @@ public class FruP4DarklitDragonsongJpAiTests
     [Test]
     public void FreePlayersSeatWestToEastAndTheFreeWaterSwapsWithItsPartner()
     {
-        var seated = new Dictionary<PartyRole, Vector3>();
-        var swapped = new Dictionary<PartyRole, Vector3>();
-        var options = new ScenarioRunOptions
-        {
-            PlayerRole = MainTank,
-            Overrides = o =>
-            {
-                var overrides = (FruP4DarklitDragonsongStateOverrides)o;
-                overrides.ChainedTank = OffTank;
-                overrides.ChainedHealer = RegenHealer;
-                overrides.DpsOrder = [MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps];
-                overrides.Shape = 0;
-                overrides.TetherWaterIndex = 0;
-                overrides.FreeWaterIndex = 0;
-                overrides.EastWing = true;
-                overrides.SpiritTakerTarget = CasterDps;
-            },
-            Probe = p =>
-            {
-                if (p.Crossed(Seated)) Capture(p, seated);
-                if (p.Crossed(Swapped)) Capture(p, swapped);
-            },
-        };
-        var run = ScenarioRun.Execute(typeof(FruP4DarklitDragonsongScenario), Mana, seed: 1, options);
-        Assert.That(run.Passed, Is.True, run.ToString);
+        var seated = At(WaterOnTheOtherSide);
+        var swapped = At(WaterOnTheFreeHealer);
 
         Assert.Multiple(() =>
         {
@@ -59,11 +36,33 @@ public class FruP4DarklitDragonsongJpAiTests
         });
     }
 
-    private static void Capture(ScenarioProbe probe, Dictionary<PartyRole, Vector3> into)
+    private static Dictionary<PartyRole, Vector3> At(int freeWater)
     {
-        foreach (var role in PerRole.All)
-            if (probe.Member(role) is { } member)
-                into[role] = member.Position;
+        var at = new Dictionary<PartyRole, Vector3>();
+        var run = ScenarioRun.Execute(typeof(FruP4DarklitDragonsongScenario), Mana, seed: 1, new ScenarioRunOptions
+        {
+            PlayerRole = MainTank,
+            Overrides = o =>
+            {
+                var overrides = (FruP4DarklitDragonsongStateOverrides)o;
+                overrides.ChainedTank = OffTank;
+                overrides.ChainedHealer = RegenHealer;
+                overrides.DpsOrder = [MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps];
+                overrides.Shape = 0;
+                overrides.TetherWaterIndex = 0;
+                overrides.FreeWaterIndex = freeWater;
+                overrides.EastWing = true;
+                overrides.SpiritTakerTarget = CasterDps;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(InPlace)) return;
+                foreach (var role in PerRole.All)
+                    if (p.Member(role) is { } member) at[role] = member.Position;
+            },
+        });
+        Assert.That(run.Passed, Is.True, run.ToString);
+        return at;
     }
 
     private static void ExpectQuadrant(Dictionary<PartyRole, Vector3> positions, PartyRole role, bool west, bool north)

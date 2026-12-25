@@ -27,19 +27,20 @@ public abstract class FruReview(Pull pull) : MechanicReview(pull)
 
     // -- P2's light puddles --
 
-    protected sealed record HolyPuddle(int Drop, Vector2 At, PartyRole By, float DroppedAt, float Shows, float Arms, float Fades)
+    // `slack`: how far off its center and whoever touched it can be recorded.
+    protected sealed record HolyPuddle(int Drop, Vector2 At, PartyRole By, float DroppedAt, float Shows, float Arms, float Fades, float Slack)
     {
         public const float Radius = 6f;
-        public bool Covers(Vector2 point, float time) => time >= Arms - 0.05f && time <= Fades && Vector2.Distance(At, point) <= Radius + 0.05f;
+        public bool Covers(Vector2 point, float time) => time >= Arms - 0.05f && time <= Fades && Vector2.Distance(At, point) <= Radius + Slack;
         public bool Holds(Vector2 point) => Vector2.Distance(At, point) <= Radius;
     }
 
     // `drops`: the hits that left them. The other times count from each hit.
-    protected IReadOnlyList<HolyPuddle> HolyPuddles(IEnumerable<PullHit> drops, float shows, float arms, float fades)
+    protected IReadOnlyList<HolyPuddle> HolyPuddles(IEnumerable<PullHit> drops, float shows, float arms, float fades, float slack = 0.05f)
         => drops.Where(h => h.Aimed is not null).GroupBy(h => h.Aimed!.Value).SelectMany(own => own.Select((h, i) =>
         {
             var dropped = h.Time - FruHolyPuddles.SnapshotBeforeHit;
-            return new HolyPuddle(i, At(own.Key, dropped), own.Key, dropped, h.Time + shows, h.Time + arms, h.Time + fades);
+            return new HolyPuddle(i, At(own.Key, dropped), own.Key, dropped, h.Time + shows, h.Time + arms, h.Time + fades, slack);
         })).ToList();
 
     protected bool StayedIn(HolyPuddle puddle, PartyRole who, float until)

@@ -23,7 +23,7 @@ public interface IApocalypseStrat
 
 public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state, IApocalypseStrat strat) : FruReview(pull)
 {
-    private const float SpiritTakerAt = 24.8f, EruptionAt = 36f, DanceAt = 44f, LandedAt = 45.1f, KnockbackAt = 46.8f, ExplosionRadius = 9f;
+    private const float SpiritTakerAt = 24.8f, EruptionAt = 36f, DanceAt = 44f, LandedAt = DanceLandsAt, KnockbackAt = 46.8f, ExplosionRadius = 9f;
     private const PartyRole DanceBait = PartyRole.OffTank;
 
     protected override Vector2? Planned(PartyRole role, float time) => time == EruptionAt ? Flat(strat.EruptionSpot(role)) : null;
@@ -90,7 +90,7 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
 
     private PullHit? DanceHit => Pull.HitsOf(ActionId.DarkestDance).FirstOrDefault();
     private Vector2 Landed => DanceHit is { Aimed: { } target } dance
-        ? Flat(DanceLanding(new Vector3(dance.Caster.X, 0f, dance.Caster.Y), new Vector3(At(target, dance.Time).X, 0f, At(target, dance.Time).Y)))
+        ? Flat(DanceLanding(new Vector3(dance.Caster.X, 0f, dance.Caster.Y), new Vector3(At(target, LandedAt).X, 0f, At(target, LandedAt).Y)))
         : Vector2.Zero;
 
     // The other of the same half with the same water.
@@ -182,7 +182,7 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
         {
             1 => $"{WhichGroup(role)} When the countdown marker shows over the two people with the short Dark Water, stack with your group {Ground(at)}, and stay there until it goes off.",
             2 => $"{WhichGroup(role)} When the Dark Eruption circles go off, go back in along your side of the safe line and stack with your group {Ground(at)}. Stay there until the second Dark Water goes off.",
-            _ => $"{WhichGroup(role)} As soon as you land from the knockback, run back to Oracle. She stays where she landed, {TrueDir(Landed)}. Stack with your group on the side of her that faces the middle, on her {(LeftOf(Landed, at) ? "left" : "right")} as you look at her from the middle.",
+            _ => $"{WhichGroup(role)} As soon as you land from the knockback, run back toward Oracle, who stays where she landed, {TrueDir(Landed)}. Stop just past the middle, and stack with your group a few steps to the {(LeftOf(Landed, at) ? "left" : "right")} of it as you look at her.",
         }, WhyGroup(role));
     }
 
@@ -228,7 +228,7 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
 
     // -- The pictures --
 
-    private const float JustOffTheMiddle = 4.2f;
+    private const float JustOffTheMiddle = 3.7f;
 
     private IEnumerable<Picture> SafeLinePictures(PartyRole role, float time, Slip slip)
     {
@@ -256,12 +256,12 @@ public sealed class FruP3ApocalypseReview(Pull pull, FruP3ApocalypseState state,
         => [new MapMark(MarkKind.Line, 0f, 0f, Vector2.Normalize(SafeLine[0]) * ArenaRadius, Green) { To = Vector2.Normalize(SafeLine[1]) * ArenaRadius }];
 
     private Fix DanceMove(PartyRole role) => role == DanceBait
-        ? Do(role, DanceAt, $"You take Darkest Dance, so you have to be the farthest from her. Her cast bar is already up during the second Dark Water stack. The moment that stack goes off, run out to the wall, {Toward(SpotOf(role, DanceAt))}, while everyone else goes to the middle. When she has landed next to you, run to her and stand right next to her, on the side toward the middle.",
+        ? Do(role, DanceAt, $"You take Darkest Dance, so you have to be the farthest from her. Her cast bar is already up during the second Dark Water stack. The moment that stack goes off, run out to the wall, {Toward(SpotOf(role, DanceAt))}, while everyone else goes to the middle. When she has landed in front of you, run past her and stop a few steps in front of her, on the side toward the middle.",
             $"She jumps on whoever is farthest from her. Your place is one more step back from your group's safe line, a quarter turn from where the lights started. They were on {(LightsOnCardinals ? "cardinals, so it's one of the other two cardinals" : "intercardinals, so it's one of the other two intercardinals")}, whichever is closer to you.")
         : Do(role, DanceAt, $"{You(DanceBait)} takes Darkest Dance at the wall, so everyone else has to stay close to her. When the second Dark Water goes off, go to the middle, and don't leave it until she jumps. Then run to where she landed for the knockback.", "She jumps on whoever is farthest from her, and only a tank lives through the hit.");
 
     private Fix KnockbackMove(PartyRole role) => Do(role, KnockbackAt,
-        $"As soon as Oracle lands next to {(role == DanceBait ? "you" : You(DanceBait))}, run to her and stand right next to her, on the side toward the middle. She landed {Toward(Landed)}. Don't wait for a cast bar, because there isn't one: the knockback comes right after she lands. It should throw you across the arena, and then you run back to her for the third Dark Water.",
+        $"As soon as Oracle lands next to {(role == DanceBait ? "you" : You(DanceBait))}, run to her and stop a few steps in front of her, on the side toward the middle. She landed {Toward(Landed)}. Don't wait for a cast bar, because there isn't one: the knockback comes right after she lands. It should throw you across the arena, and then you run back to her for the third Dark Water.",
         "She throws everyone straight away from where she landed. With her between you and the middle, that's into the wall.");
 
     // -- Which mistake it was --

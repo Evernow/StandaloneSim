@@ -15,18 +15,19 @@ namespace AnoMech.Tests;
 // The Fragment of Fate stands at (0,-16).
 //
 //   22.73 Maelstrom (12y) at (0,-11) (0,11); 28.23 (9.5,-5.5) (-9.5,5.5); 33.18 (-9.5,-5.5) (9.5,5.5).
-//   23.92 Dark Water on SH with M1 R C at (12,15.4).
-//   25.55 the heads catch OT at (-12.6,0) and M2 at (12.6,0); the west head flies on by (-11.1,5.2) at 28.
-//   25.92 Dark Aero on MT (-9.7,16.6) and M1 (9.6,16.7), pushing SH R C at (8.6,15.1) inward;
-//         Dark Eruption on RH (-12,-15.3); Dark Blizzard on OT, M2, R.
-//   28.82 Unholy Darkness on C with OT SH RH R at (-12.9,-12.9); 28.82 is also when red ice runs out.
-//   29.93 the heads' second catch: M1 (7.1,10.2), MT (-7.1,10.3).
+//   23.92 Dark Water on SH with M1 R C around (10.8,15).
+//   25.55 the heads catch OT at (-12.4,0) and M2 at (12.4,0); the west head flies on by (-11.1,5.2) at 28.
+//   25.92 Dark Aero on MT (-9.7,16.6) and M1 (9.7,16.8), pushing SH R C at (8.7,15.3) inward;
+//         Dark Eruption on RH (-11.8,-15.3); Dark Blizzard on OT, M2, R.
+//   28.82 Unholy Darkness on C with OT SH RH R at (-12.6,-13); 28.82 is also when red ice runs out.
+//   29.93 the heads' second catch: M1 (7.3,10.9), MT (-7.2,11.2).
 //   32.03 Tidal Light west from x=20, a 10y strip every ~2s; 38.43 south from z=-20 the same way.
-//   36.3-39.1 the blues step in the puddles; Wyrmfang and red aero's Wyrmclaw would run out at 51.82.
-//   48.52 Spirit Taker on R at (0,0). 52.8 rewind: OT (9.6,-7.6), C (8.8,-6.4), MT (7.6,-9.6).
+//   36.3-39.6 the blues step in the puddles; Wyrmfang and red aero's Wyrmclaw would run out at 51.82.
+//   48.52 Spirit Taker on R at (-9.8,-8.8). 52.8 rewind: OT (9.7,-7.7), C (8.6,-6.6), MT (7.7,-9.5).
 //   53.93 Hallowed Wings from (20,0) facing west: OT first, then C M2 SH; the party lands at x -10..-13.5.
-//   58.53 Hallowed Wings from (0,-20) facing south: MT (-12.3,-9.6) first, then RH M1 R at z -8.6.
-//   69.0  Akh Morn: MT alone at (-9.3,0.1), the OT having soloed Darklit's.
+//   58.53 Hallowed Wings from (0,-20) facing south: MT (-12.3,-9.5) first, then RH M1 R at z -8.6.
+//   69.0  Akh Morn: MT alone at (-9.3,0), the OT having soloed Darklit's.
+// Everyone's place is an average: it's up to a yalm off in any one run, and the moments vary too.
 public class FruP4CrystallizeTimeScenarioTests
 {
     private const int Jp = 1;
@@ -64,7 +65,7 @@ public class FruP4CrystallizeTimeScenarioTests
     [Test]
     public void DarkWaterShortABodyKillsStackers()
         => Crystallize(CasterDps)
-            .TeleportAt(23.7f, to: new(5, 10))
+            .TeleportAt(23.7f, to: new(3, 8))
             .ShouldKill(ActionId.DarkWater, ShieldHealer, MeleeDpsA, PhysRangedDps);
 
     [Test]
@@ -81,10 +82,11 @@ public class FruP4CrystallizeTimeScenarioTests
             .TeleportAt(25.7f, to: new(x, z))
             .ShouldKill(ActionId.DarkBlizzard, MainTank);
 
+    // Between M1 and the wall, near enough to R to stay in the middle of the ring.
     [Test]
     public void DarkAeroKnockbackIntoWallDies()
         => Crystallize(ShieldHealer)
-            .TeleportAt(25.7f, to: new(11.5f, 15.8f))
+            .TeleportAt(25.7f, to: new(9.8f, 17.1f))
             .ShouldKill(TheEnvironment, ShieldHealer);
 
     [TestCase(31.8f, 15f, 5f, ActionId.TidalLightFirst)]
@@ -100,27 +102,27 @@ public class FruP4CrystallizeTimeScenarioTests
     [Test]
     public void RedNotCaughtByHeadDies()
         => Crystallize(OffTank)
-            .TeleportAt(24.5f, to: new(-5, -5))
+            .TeleportAt(24.5f, to: new(-5, -2))
             .ShouldDieOfStatus(StatusId.Wyrmclaw, OffTank);
 
     [Test]
     public void RedMissingTheSecondCatchLeavesABlueWithoutAPuddle()
         => Crystallize(MeleeDpsA)
-            .StrayFrom(29f, 32f, home => home + new Vector2(0, 6))
-            .ShouldKill(ActionId.TidalLightRest, ShieldHealer);
+            .StrayFrom(29f, 32f, _ => new(0.5f, 18f))
+            .ShouldDieOfStatus(StatusId.Wyrmfang, ShieldHealer);
 
-    // RH takes the puddle from MT's catch, which is R's, and R waits there until the strip hits it.
+    // RH takes the puddle from MT's catch, which is R's.
     [Test]
     public void TakingAnothersPuddleKillsThem()
         => Crystallize(RegenHealer)
             .TeleportAt(36.15f, to: new(-7.9f, 9.7f))
             .TeleportAt(38.6f, to: new(-12.6f, -14f))
-            .ShouldKill(ActionId.TidalLightRest, PhysRangedDps);
+            .ShouldDieOfStatus(StatusId.Wyrmfang, PhysRangedDps);
 
     [Test]
     public void DarkEruptionOnAnotherDies()
         => Crystallize(RegenHealer)
-            .TeleportAt(25.7f, to: new(8.6f, 12.5f))
+            .TeleportAt(25.7f, to: new(8.6f, 13.8f))
             .ShouldKill(ActionId.DarkEruption, RegenHealer, ShieldHealer, MeleeDpsA, PhysRangedDps, CasterDps);
 
     [Test]
@@ -138,7 +140,7 @@ public class FruP4CrystallizeTimeScenarioTests
     [Test]
     public void WyrmfangRunningOutKills()
         => Crystallize(RegenHealer)
-            .At(37f, p => p.Member(RegenHealer)!.AddStatus(StatusId.Wyrmfang, 51.82f - 37f))
+            .At(41f, p => p.Member(RegenHealer)!.AddStatus(StatusId.Wyrmfang, 51.82f - 41f))
             .ShouldDieOfStatus(StatusId.Wyrmfang, RegenHealer);
 
     [Test]
@@ -268,7 +270,7 @@ public class FruP4CrystallizeTimeScenarioTests
     [Test]
     public void SpiritTakerKnockbackIntoWallDies()
         => Crystallize(ShieldHealer)
-            .TeleportAt(48.3f, to: new(3, 0))
+            .TeleportAt(48.3f, to: new(-6.5f, -7.5f))
             .ShouldKill(TheEnvironment, ShieldHealer);
 
     [Test]

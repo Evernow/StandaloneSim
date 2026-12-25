@@ -33,7 +33,7 @@ internal sealed class WalkableFloor
     {
         (this.from, this.now, this.speed, this.puddles) = (from, now, speed, puddles);
         Search();
-        if (puddles.All(puddle => Vector3.Distance(puddle.Center, from) > SeenHolyPuddles.Radius + EdgeMargin) || HasAWayOut()) return;
+        if (puddles.All(puddle => Vector3.Distance(puddle.Center, from) > puddle.Reach + EdgeMargin) || HasAWayOut()) return;
         leavesLate = true;
         Search();
     }
@@ -52,7 +52,7 @@ internal sealed class WalkableFloor
 
     private bool HasAWayOut()
         => Enumerable.Range(0, Spots.Length).Any(i => arrivals[i] < float.PositiveInfinity
-            && puddles.All(puddle => Vector3.Distance(puddle.Center, Spots[i]) > SeenHolyPuddles.Radius + EdgeMargin));
+            && puddles.All(puddle => Vector3.Distance(puddle.Center, Spots[i]) > puddle.Reach + EdgeMargin));
 
     public static bool CanCross(Vector3 from, Vector3 to, float start, float speed, IReadOnlyList<SeenHolyPuddles.Puddle> puddles)
     {
@@ -142,5 +142,5 @@ internal sealed class WalkableFloor
     }
 
     private static bool Burns(SeenHolyPuddles.Puddle puddle, Vector3 spot, float at)
-        => at >= puddle.ArmsAt - BurnMargin && at <= puddle.FadesAt && Vector3.Distance(puddle.Center, spot) <= SeenHolyPuddles.Radius + EdgeMargin;
+        => at >= puddle.ArmsAt - BurnMargin && at <= puddle.FadesAt && Vector3.Distance(puddle.Center, spot) <= puddle.Reach + EdgeMargin;
 }

@@ -48,8 +48,8 @@ public class FruP4CrystallizeTimeLpduAiTests
             {
                 var p = new Vector2(at[role].X, at[role].Z);
                 var side = role is MainTank or RegenHealer or MeleeDpsA or PhysRangedDps ? 1 : -1;
-                Assert.That(Vector2.Dot(p, outward), Is.EqualTo(role.IsTank() ? 15.9f : 13.4f).Within(0.5f), $"{role} at {p}, out");
-                Assert.That(Vector2.Dot(p, left) * side, Is.EqualTo(role.IsTank() ? 3.3f : 3.1f).Within(0.5f), $"{role} at {p}, to its side");
+                Assert.That(Vector2.Dot(p, outward), Is.EqualTo(role.IsTank() ? 15.9f : 13.4f).Within(1f), $"{role} at {p}, out");
+                Assert.That(Vector2.Dot(p, left) * side, Is.EqualTo(role.IsTank() ? 3.3f : 3.1f).Within(1f), $"{role} at {p}, to its side");
             }
         });
     }

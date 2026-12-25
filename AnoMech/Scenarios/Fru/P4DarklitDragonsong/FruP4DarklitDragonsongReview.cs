@@ -16,8 +16,8 @@ public interface IDarklitStrat
     IReadOnlyList<PartyRole> Seats { get; }
     IReadOnlyList<PartyRole> SeatsAfterTheWaterSwap { get; }
     PartyRole SomberTank { get; }
-    // Where the four without a chain stand by the Usurper: "on the edge of her target ring".
-    string ConePlace { get; }
+    // Where everyone waits for the wings to bloom: the Akh Rhai puddles land there.
+    Vector3 PuddleBait { get; }
     // Who goes where in the line for Spirit Taker, and who takes which corner without a chain.
     string LineOrder { get; }
     string FreeCorners { get; }
@@ -218,16 +218,21 @@ public sealed class FruP4DarklitDragonsongReview(Pull pull, FruP4DarklitDragonso
     private string Corner(PartyRole role) => Corners[Seat(role) % 4];
     private string Chain(PartyRole role) => Chained(role) ? $"You had a chain to {You(ChainedTo(role))}" : "You had no chain";
 
-    private Fix OpeningMove(PartyRole role)
-        => Do(role, PuddlesAt, $"Wait in the middle with everyone else until the wings bloom on the boss. Right as they bloom, move out to your spread spot, {Ground(SpotOf(role, PuddlesAt))}. The puddles come up where everyone was standing and keep hitting for a few seconds, so don't walk back through the middle until they stop.",
-            "Akh Rhai lands wherever you are as the wings bloom. With everyone in the middle, all eight puddles land there and every spread spot stays clean.");
+    private bool WaitInTheMiddle => strat.PuddleBait.Length() < 1.5f;
+    private string WhereEveryoneWaited => WaitInTheMiddle ? "the middle" : "the group";
+
+    private Fix OpeningMove(PartyRole role) => WaitInTheMiddle
+        ? Do(role, PuddlesAt, $"Wait in the middle with everyone else until the wings bloom on the boss. Right as they bloom, move out to your own side, {Ground(SpotOf(role, PuddlesAt))}. The puddles come up where everyone was standing and keep hitting for a few seconds, so don't walk back through the middle until they stop.",
+            "Akh Rhai lands wherever you are as the wings bloom. With everyone in the middle, all eight puddles land there and everywhere else stays clean.")
+        : Do(role, PuddlesAt, $"Wait with everyone else {Ground(Flat(strat.PuddleBait))}, until the wings bloom on the boss. Right as they bloom, run to the middle, {Ground(SpotOf(role, PuddlesAt))}. The puddles come up where everyone was standing and keep hitting for a few seconds, so don't go back there until they stop.",
+            "Akh Rhai lands wherever you are as the wings bloom. With everyone in one place off to the side, all eight puddles land there and the middle stays clean.");
 
     private Fix TowerMove(PartyRole role)
-        => Do(role, TowersAt, $"{Chain(role)}, so you take a tower. When the light towers appear, go to the {Side(IsNorth(role))} one and stand in its {Corner(role)} part, away from the middle. Stay there until the Path of Light cones have gone off too, because they hit right after the towers.",
+        => Do(role, TowersAt, $"{Chain(role)}, so you take a tower. When the light towers appear, go to the {Side(IsNorth(role))} one and stand on its {(Seat(role) % 4 is 0 or 3 ? "west" : "east")} side. Stay there until the Path of Light cones have gone off too, because they hit right after the towers.",
             "The healer with a chain goes north, together with the one person they aren't chained to. The other two go south. That way, the two people you're chained to are always in the other tower. If one of them is next to you, somebody is in the wrong one.");
 
     private Fix ConeMove(PartyRole role) => !Chained(role) ? Do(role, ConesAt,
-            $"{Chain(role)}, so you take a cone. When the light towers appear, stand {Corner(role)} of the Usurper, {strat.ConePlace}, just {Side(IsNorth(role))} of the straight line between waymarks D and B. That's closer to the middle than anyone in a tower. Stay there until the cones go off.",
+            $"{Chain(role)}, so you take a cone. When the light towers appear, stand {Corner(role)} of the Usurper, a couple of steps inside her target ring, just {Side(IsNorth(role))} of the straight line between waymarks D and B. That's closer to the middle than anyone in a tower. Stay there until the cones go off.",
             $"{strat.FreeCorners}.{SwapNote(role)} The cones go to the four people closest to the middle, one in each corner, so no two of them are in line.")
         : TowerMove(role);
 
@@ -238,7 +243,7 @@ public sealed class FruP4DarklitDragonsongReview(Pull pull, FruP4DarklitDragonso
     {
         var place = Ground(SpotOf(role, SpiritTakerAt));
         return Do(role, SpiritTakerAt, Chained(role)
-                ? $"{Chain(role)}, so you were in the {Side(IsNorth(role))} tower. When the Path of Light cones go off, go straight out to the intercardinal waymark in your own corner, {place}, and stay there until Spirit Taker lands."
+                ? $"{Chain(role)}, so you were in the {Side(IsNorth(role))} tower. When the Path of Light cones go off, step sideways out of it, to the intercardinal waymark in your own corner, {place}. Stay there until Spirit Taker lands."
                 : $"{Chain(role)}, so you're in the line across the middle. When the Path of Light cones go off, line up from west to east with the other three who took a cone. Your place was {place}. Stay there until Spirit Taker lands.",
             Chained(role) ? "She jumps on one person at random and throws everyone close to them, so everyone needs a place of their own: tower people on the intercardinals, cone people in a line across the middle."
                 : $"She jumps on one person at random and throws everyone close to them. {strat.LineOrder}. The tower people are on the intercardinals.");
@@ -255,9 +260,9 @@ public sealed class FruP4DarklitDragonsongReview(Pull pull, FruP4DarklitDragonso
             return Do(role, farthest ? FarAt : NearAt, $"{You(strat.SomberTank)} takes both Somber Dances at the wall. When the wing and the Dark Waters have hit, go {Ground(SpotOf(role, NearAt))}, with the group you were just stacked with. Stay there until she has hit twice.", twice);
         if (!farthest)
             return Do(role, NearAt, "You take both Somber Dances. After the first one she lands next to you. Go to her right away and stand behind her, on the wall side, until the second one hits.", twice);
-        var from = Pull.HitsOf(ActionId.SomberDanceFar).FirstOrDefault()?.Caster.X ?? 0f;
         var spot = SpotOf(role, FarAt);
-        return Do(role, FarAt, $"You take both Somber Dances. When the wing and the Dark Waters have hit, find Oracle. {(MathF.Abs(from) > 1.7f ? $"She was off to the {(from > 0f ? "east" : "west")}, so run to the opposite wall" : "She was in the middle, so run to the side that the wing just hit")}: {Toward(spot)}, all the way out. When she lands next to you, go stand right behind her, on the wall side, for the second one.", twice);
+        var crossed = spot.X > 0f == state.EastWing;
+        return Do(role, FarAt, $"You take both Somber Dances. When the wing and the Dark Waters have hit, find Oracle. {(crossed ? $"She was on the {SafeHalf} half with you, so run across to the other wall" : $"She wasn't on the {SafeHalf} half with you, so run straight out to that wall")}: {Toward(spot)}, all the way out. When she lands next to you, go stand right behind her, on the wall side, for the second one.", twice);
     }
 
     private float? InAPuddleAt(PartyRole role) => Pull.HitsOf(ActionId.AkhRhai).Where(h => h.Hits.Contains(role)).Select(h => (float?)h.Time).FirstOrDefault();
@@ -273,7 +278,7 @@ public sealed class FruP4DarklitDragonsongReview(Pull pull, FruP4DarklitDragonso
         var inPlace = f.Victims.Where(v => f.Hit.Covers(SpotOf(v, f.HitTime))).ToList();
         if (inPlace.Count > 0) return DroppedAPuddleOn(You(inPlace), f.Hit, "The puddles land where everyone stands at that moment.");
         if (!f.Victims.Any(NeverLeft)) return Stood(f, "$ went back into an Akh Rhai puddle.", OpeningMove, "They keep hitting the same place for a few seconds.");
-        return Stood(f, by => by.All(r => Vector2.Distance(At(r, WingsBloomAt), At(r, f.HitTime)) > 0.7f) ? $"{You(by)} left the middle too late, and {Was(by)} still in the Akh Rhai puddles when they hit." : $"{You(by)} didn't leave the middle when the wings bloomed.",
+        return Stood(f, by => by.All(r => Vector2.Distance(At(r, WingsBloomAt), At(r, f.HitTime)) > 0.7f) ? $"{You(by)} moved away too late, and {Was(by)} still in the Akh Rhai puddles when they hit." : $"{You(by)} didn't move away when the wings bloomed.",
             OpeningMove, "Akh Rhai lands where everyone stood as the wings bloomed.");
     }
 
@@ -281,7 +286,7 @@ public sealed class FruP4DarklitDragonsongReview(Pull pull, FruP4DarklitDragonso
     {
         var owner = Living(WingsBloomAt).MinBy(r => Vector2.Distance(At(r, WingsBloomAt), puddle.Centre));
         return Off(owner, WingsBloomAt) < OnSpot ? null
-            : Blame(WingsBloomAt, [owner], LeftEarly(owner, WingsBloomAt) ? $"{You(owner)} left the middle before the wings bloomed, so {Their(owner)} Akh Rhai puddle landed on {hit}." : $"{You(owner)} {Was(owner)} out of the middle as the wings bloomed, so {Their(owner)} Akh Rhai puddle landed on {hit}.",
+            : Blame(WingsBloomAt, [owner], LeftEarly(owner, WingsBloomAt) ? $"{You(owner)} left {WhereEveryoneWaited} before the wings bloomed, so {Their(owner)} Akh Rhai puddle landed on {hit}." : $"{You(owner)} {Was(owner)} away from {WhereEveryoneWaited} as the wings bloomed, so {Their(owner)} Akh Rhai puddle landed on {hit}.",
                 how, OpeningMove(owner));
     }
 

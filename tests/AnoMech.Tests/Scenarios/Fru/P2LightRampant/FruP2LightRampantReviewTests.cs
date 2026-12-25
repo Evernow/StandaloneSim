@@ -55,7 +55,7 @@ public class FruP2LightRampantReviewTests
         });
     }
 
-    private const float TowersAt = 19f, StacksAt = 25f, ChainsHold = 25f, ClearOfTheMiddle = 12f;
+    private const float TowersAt = 19f, StacksAt = 25f, ChainsHold = 25f, ClearOfTheMiddle = 10.5f;
     private const uint Green = 0x59D973;
 
     private static Action<object> Chained(PartyRole seat, bool withTheHammers = false) => o =>

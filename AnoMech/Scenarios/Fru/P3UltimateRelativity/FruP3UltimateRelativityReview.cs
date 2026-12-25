@@ -196,7 +196,7 @@ public sealed class FruP3UltimateRelativityReview(Pull pull, FruP3UltimateRelati
     private Fix FireMove(PartyRole role, int wave)
     {
         if (state.HasFire(role, wave))
-            return Do(role, FireAt(wave), $"You had {YourDebuff(role)}, and that goes off {(wave == 0 ? "first" : wave == 1 ? "second" : "last")}. {(wave == 0 ? "As soon as you know which hourglass is yours, go" : wave == 1 ? "When your Return goes down and the first lasers go off, go" : "When the second lasers go off, go")} straight out past {(wave == 0 ? "it" : "your hourglass")}, {Mine(role)}, and stop about halfway between it and the wall. Everyone else stacks in the middle, and standing at the hourglass isn't far enough from them. Wait there until your fire goes off.", WhyMine(role));
+            return Do(role, FireAt(wave), $"You had {YourDebuff(role)}, and that goes off {(wave == 0 ? "first" : wave == 1 ? "second" : "last")}. {(wave == 0 ? "As soon as you know which hourglass is yours, go" : wave == 1 ? "When your Return goes down and the first lasers go off, go" : "When the second lasers go off, go")} straight out past {(wave == 0 ? "it" : "your hourglass")}, {Mine(role)}, and stop a few steps short of the wall. Everyone else stacks in the middle, and standing at the hourglass isn't far enough from them. Wait there until your fire goes off.", WhyMine(role));
         var spot = SpotOf(role, FireAt(wave));
         var later = role == state.IceHolder ? wave == 1 ? ", and that goes off together with the medium fires, so stand right in the middle of the group: everyone on top of you is safe" : ", and that isn't one of these fires"
             : FireWave(state.Debuff(role)) < wave ? ", and that had already gone off" : ", and that goes off later";

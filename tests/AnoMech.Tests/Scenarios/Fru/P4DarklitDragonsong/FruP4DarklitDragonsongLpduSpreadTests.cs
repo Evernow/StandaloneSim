@@ -8,20 +8,17 @@ namespace AnoMech.Tests;
 
 // LPDU: whoever is chained to the healer takes the south tower, the tank on its west side. For Spirit
 // Taker the four chained go to the intercards they stand nearest; the unchained healer goes far west,
-// the unchained tank near west, a melee onto the Usurper and a ranged east. Two unchained DPS of a
+// the unchained tank near west, a melee next to the Usurper and a ranged far east. Two unchained DPS of a
 // kind go by seat: the northern one takes the Usurper.
 public class FruP4DarklitDragonsongLpduSpreadTests
 {
     private const float TowersFilled = 32.1f;
+    private const float GetsThere = 34.2f;
     private const float JustBeforeSpiritTaker = 35.55f;
     private const float SpiritTakerResolved = 37.8f;
-    private const float Near = 2.5f;
 
     private static readonly Vector2 SouthTower = new(0, 8);
-    private static readonly Vector2 FreeHealerSpot = new(-15.4f, 0);
-    private static readonly Vector2 FreeTankSpot = new(-8.2f, 0);
-    private static readonly Vector2 FreeMeleeSpot = new(0.3f, 0.2f);
-    private static readonly Vector2 FreeRangedSpot = new(9.1f, 0);
+    private const float OffTheLine = 5f;
     private static readonly PartyRole[] Dps = [MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps];
 
     private static readonly int Lpdu = new FruP4DarklitDragonsongScenario().AiStrats
@@ -47,14 +44,12 @@ public class FruP4DarklitDragonsongLpduSpreadTests
             var towers = at[TowersFilled];
             var spread = at[JustBeforeSpiritTaker];
             var free = Dps.Except([a, b]).ToArray();
-            var freeSpots = IsMelee(free[0]) == IsMelee(free[1])
-                ? free.OrderBy(role => towers[role].Y).Zip([FreeMeleeSpot, FreeRangedSpot])
-                : free.Select(role => (First: role, Second: IsMelee(role) ? FreeMeleeSpot : FreeRangedSpot));
+            var byTheUsurperFirst = IsMelee(free[0]) == IsMelee(free[1]) ? free.OrderBy(role => towers[role].Y) : free.OrderByDescending(IsMelee);
+            PartyRole[] line = [Other(chainedHealer), Other(chainedTank), .. byTheUsurperFirst];
             Assert.Multiple(() =>
             {
-                ExpectNear(spread, Other(chainedHealer), FreeHealerSpot, label);
-                ExpectNear(spread, Other(chainedTank), FreeTankSpot, label);
-                foreach (var (role, spot) in freeSpots) ExpectNear(spread, role, spot, label);
+                Assert.That(line.OrderBy(role => spread[role].X), Is.EqualTo(line), $"{label}: west to east");
+                Assert.That(line.Select(role => MathF.Abs(spread[role].Y)), Has.All.LessThan(OffTheLine), $"{label}: in line across the middle");
             });
         }
     }
@@ -101,7 +96,7 @@ public class FruP4DarklitDragonsongLpduSpreadTests
     public void SpiritTakerOnAPlayerAtTheGuidesSpotKillsNoOne(PartyRole player, int shape, int freeWater, float x, float z)
     {
         var (run, _) = Play(player, shape, MainTank, RegenHealer, MeleeDpsA, PhysRangedDps, null, tetherWater: 0, freeWater,
-            new Takeover(35.3f, new(x, z)), target: player);
+            new Takeover(GetsThere, new(x, z)), target: player);
         Assert.That(run.Passed, Is.True, run.ToString);
     }
 
@@ -152,7 +147,4 @@ public class FruP4DarklitDragonsongLpduSpreadTests
     };
 
     private static Vector2 Flat(Vector3 v) => new(v.X, v.Z);
-
-    private static void ExpectNear(Dictionary<PartyRole, Vector2> positions, PartyRole role, Vector2 spot, string label)
-        => Assert.That(Vector2.Distance(positions[role], spot), Is.LessThan(Near), $"{label}: {role} at {positions[role]}, expected {spot}");
 }

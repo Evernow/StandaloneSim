@@ -4,20 +4,16 @@ using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
-using AnoMech.Core.SimObjects;
-using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Scenarios.Fru.P2LightRampant.FruP2LightRampantState;
 
 namespace AnoMech.Scenarios.Fru.P2LightRampant;
 
-public sealed class FruP2LightRampantAi(bool lpdu = false) : IScenarioAi<FruP2LightRampantState>, ILightRampantStrat
+public sealed class FruP2LightRampantAi(bool lpdu = false) : FruP2LightRampantMovementAi
 {
-    public string Name => lpdu ? "LPDU" : "NA · Conga";
-    public string Group => lpdu ? "EU" : "NA";
+    public override string Name => lpdu ? "LPDU" : "NA · Conga";
+    public override string Group => lpdu ? "EU" : "NA";
 
     private const float S = 1f / 2.358f;
-    private const float TowerFromCentre = 16f;
-    private const float LpduTowerEdge = 18f;
 
     private static readonly PartyRole[] WestToEast =
     [
@@ -25,38 +21,33 @@ public sealed class FruP2LightRampantAi(bool lpdu = false) : IScenarioAi<FruP2Li
         PartyRole.PhysRangedDps, PartyRole.CasterDps, PartyRole.MeleeDpsA, PartyRole.MeleeDpsB,
     ];
 
-    private static readonly (float Degrees, float Radius)[] LpduBaitsClockwiseFromYourSide =
-        [(0, 7), (40, 8), (80, 10), (115, 13), (145, 16)];
+    private static readonly Vector3[] TrailFromTheEastWall =
+        [new(19f, 0, 0), new(17.1f, 0, 0), new(14.9f, 0, 0), new(12.1f, 0, 0), new(8.9f, 0, 0.1f), new(7.5f, 0, 1.3f), new(6.9f, 0, 4.7f), new(6.8f, 0, 7.6f), new(6.5f, 0, 11.4f)];
+    private static readonly Vector3[] TrailClockwiseFromTheNorth =
+        [new(0, 0, -8f), new(1.8f, 0, -7.4f), new(3.9f, 0, -6.4f), new(6.2f, 0, -4.4f), new(7.8f, 0, -0.8f), new(8.1f, 0, 1.4f), new(8.1f, 0, 5.4f), new(7.8f, 0, 8.5f), new(6.7f, 0, 12.9f)];
 
-    private FruP2LightRampantState state = null!;
-    private SimWorld world = null!;
-
-    public void Run(FruP2LightRampantState stateParam, SimWorld worldParam)
+    protected override void LineUp(AiManager ai)
     {
-        state = stateParam;
-        world = worldParam;
-        var ai = new AiManager(world);
         foreach (var role in Enum.GetValues<PartyRole>())
         {
             var conga = Conga(role);
             ai.Move(conga.LeavesTheMiddleAt, () => Only(role, conga.Spot));
         }
-        if (lpdu) LpduBaitsAndTowers(ai);
-        else CongaBaitsAndTowers(ai);
-        ai.Move(HammerSnapshotAt(HammerWaves - 1) + 0.05f, () => ByRole(role => state.BaitsHammer(role) ? Intermediate(role) : null),
-            arrivalTime: PowerfulLightAt);
-        ai.Move(PowerfulLightAt + 0.05f, () => ByRole(role => OrbSafeSpot(role, first: true)), jitter: 0f, arrivalTime: 27.1f);
-        ai.Move(27.2f, () => ByRole(role => OrbSafeSpot(role, first: false)), jitter: 0f, arrivalTime: 30.1f);
-        ai.Move(30.15f, () => ByRole(role => Stacks(role) == 2 ? Vector3.Zero : MiddleWait(role)), arrivalTime: 33.8f);
-        ai.Move(33.85f, () => ByRole(BanishSpot), arrivalTime: 37.1f);
-        ai.Move(37.15f, () => ByRole(ClockSpot), arrivalTime: 45.9f);
+        if (!lpdu) ai.Move(10.75f, () => ByRole(role => State.BaitsHammer(role) ? null : Diamond(role)), arrivalTime: 12.3f);
     }
 
-    public string WhyTower(PartyRole role)
+    protected override (float From, float To) LeavesForTheTower => lpdu ? (10.6f, 12.9f) : (12.3f, 13.1f);
+    protected override (float From, float To) LeavesForTheFirstPuddle => (9.9f, 11.6f);
+
+    protected override Vector3[] PuddleTrail(PartyRole role) => lpdu
+        ? Array.ConvertAll(TrailClockwiseFromTheNorth, spot => spot * (role == NorthStarter() ? 1f : -1f))
+        : Array.ConvertAll(TrailFromTheEastWall, spot => spot * (State.Index(role) == 6 ? -1f : 1f));
+
+    public override string WhyTower(PartyRole role)
     {
-        if (!lpdu) return $"you were {Corners[state.Index(role)]} in the diamond. North and south swap, northwest and northeast swap, and southwest and southeast go straight out. {WhoIsWhereInTheDiamond}";
-        var northLine = state.Index(role) < 3;
-        var places = Enumerable.Range(northLine ? 0 : 3, 3).Select(state.Slot).ToList();
+        if (!lpdu) return $"you were {Corners[State.Index(role)]} in the diamond. North and south swap, northwest and northeast swap, and southwest and southeast go straight out. {WhoIsWhereInTheDiamond}";
+        var northLine = State.Index(role) < 3;
+        var places = Enumerable.Range(northLine ? 0 : 3, 3).Select(State.Slot).ToList();
         return $"the {(northLine ? "north" : "south")} line's three with chains take {(northLine ? "northwest, south and northeast" : "southwest, north and southeast")}, "
                + $"in the order {string.Join(", ", places.Select(Voice.ShortName))}";
     }
@@ -67,77 +58,33 @@ public sealed class FruP2LightRampantAi(bool lpdu = false) : IScenarioAi<FruP2Li
     {
         get
         {
-            var moved = state.Slot(5).IsDps() ? state.Slot(2).IsDps() ? "With both hammers on tanks or healers, R1 moves over to the northwest. " : "" : "With both hammers on DPS, OT moves over to the southeast. ";
+            var moved = State.Slot(5).IsDps() ? State.Slot(2).IsDps() ? "With both hammers on tanks or healers, R1 moves over to the northwest. " : "" : "With both hammers on DPS, OT moves over to the southeast. ";
             return $"{moved}From west to east it was {Names(2, 1, 0)} in the north and {Names(3, 4, 5)} in the south";
         }
     }
 
-    private string Names(params int[] indexes) => string.Join(", ", indexes.Select(state.Slot).Select(Voice.ShortName));
+    private string Names(params int[] indexes) => string.Join(", ", indexes.Select(State.Slot).Select(Voice.ShortName));
 
-    public Vector3? DiamondSpot(PartyRole role) => lpdu || state.BaitsHammer(role) ? null : Lineup(role);
-    public Vector3? TowerSpot(PartyRole role) => state.BaitsHammer(role) ? null : lpdu ? TowerEdge(role) : Tower(state.Index(role));
+    public override Vector3? DiamondSpot(PartyRole role) => lpdu || State.BaitsHammer(role) ? null : Diamond(role);
 
-    public bool StacksNorth(PartyRole role) => North(role);
+    public override bool StacksNorth(PartyRole role) => lpdu && State.BaitsHammer(role) ? role != NorthStarter() : State.NorthGroup(role);
 
-    public string LineupRule => $"From west to east it's {string.Join(", ", WestToEast.Take(4).Select(Voice.ShortName))} in the north and {string.Join(", ", WestToEast.Skip(4).Select(Voice.ShortName))} in the south.";
+    public override string LineupRule => $"From west to east it's {string.Join(", ", WestToEast.Take(4).Select(Voice.ShortName))} in the north and {string.Join(", ", WestToEast.Skip(4).Select(Voice.ShortName))} in the south.";
 
-    public string HammerPath(PartyRole role) => lpdu
-        ? $"Go just inside the {(role == NorthStarter() ? "north" : "south")} waymark and wait there for the first hit. From then on keep walking slowly clockwise, a little farther out each time, and don't stop. When the towers go off you should be about a quarter of the way around with three puddles down, and the last two go near the wall."
-        : $"Go to the wall straight {(state.Index(role) == 6 ? "west" : "east")} and wait there for the first hit. From then on keep walking slowly toward the middle and don't stop: the second puddle goes just outside the waymark, the third halfway to the middle. When the towers go off, turn {(state.Index(role) == 6 ? "north" : "south")} for the last two.";
+    public override string HammerPath(PartyRole role) => lpdu
+        ? $"Go just inside the {(role == NorthStarter() ? "north" : "south")} waymark and wait there for the first hit. From then on keep walking clockwise, just inside the waymarks, and don't stop. When the towers go off you should be about a quarter of the way around with three puddles down. Keep going the same way for the fourth, and head out toward the wall for the last one."
+        : $"Go to the wall straight {(State.Index(role) == 6 ? "west" : "east")} and wait there for the first hit. From then on keep walking slowly toward the middle and don't stop: the second puddle goes a few steps in from the wall, the third at the waymark. When the towers go off, turn {(State.Index(role) == 6 ? "north" : "south")} for the last two.";
 
-    public string WhichHammerPath => lpdu
+    public override string WhichHammerPath => lpdu
         ? $"With one DPS and one tank or healer, the DPS starts south. Otherwise whoever comes first in {string.Join(", ", WestToEast.Select(Voice.ShortName))} starts north."
         : $"Of the two with hammers, whoever comes first in {string.Join(", ", PuddlePriority.Select(Voice.ShortName))} takes the west side.";
 
-    private void CongaBaitsAndTowers(AiManager ai)
-    {
-        ai.Move(9.75f, () => ByRole(role => state.BaitsHammer(role) ? Lineup(role) : null), arrivalTime: HammerSnapshotAt(0));
-        ai.Move(10.75f, () => ByRole(role => state.BaitsHammer(role) ? null : Lineup(role)), arrivalTime: 12.3f);
-        ai.Move(12.3f, () => ByRole(role => state.BaitsHammer(role) ? null : Tower(state.Index(role))), jitter: 0f, arrivalTime: CursesAt);
-        for (var wave = 0; wave < HammerWaves - 1; wave++)
-        {
-            var dropped = wave + 1;
-            ai.Move(HammerSnapshotAt(wave) + 0.05f, () => ByRole(role => state.BaitsHammer(role) ? HammerSpot(role, dropped) : null), jitter: 0f,
-                arrivalTime: HammerSnapshotAt(wave + 1));
-        }
-        ai.Move(19.1f, () => ByRole(role => state.BaitsHammer(role) ? null : GroupSpot(role)), arrivalTime: 23.3f);
-        ai.Move(23.3f, () => ByRole(role => state.BaitsHammer(role) ? null : Intermediate(role)), arrivalTime: PowerfulLightAt);
-    }
-
-    private void LpduBaitsAndTowers(AiManager ai)
-    {
-        ai.Move(9.75f, () => ByRole(role => state.BaitsHammer(role) ? LpduBait(role, 0) : null), arrivalTime: HammerSnapshotAt(0));
-        ai.Move(10.75f, () => ByRole(role => state.BaitsHammer(role) ? null : TowerEdge(role)), jitter: 0f);
-        for (var wave = 0; wave < HammerWaves - 1; wave++)
-        {
-            var dropped = wave + 1;
-            ai.Move(HammerSnapshotAt(wave) + 0.05f, () => ByRole(role => state.BaitsHammer(role) ? LpduBait(role, dropped) : null), jitter: 0f,
-                arrivalTime: HammerSnapshotAt(wave + 1));
-        }
-        ai.Move(19.1f, () => ByRole(role => state.BaitsHammer(role) ? null : Intermediate(role)));
-    }
-
-    private Vector3? TowerEdge(PartyRole role) => Tower(state.Index(role)) * (LpduTowerEdge / TowerFromCentre);
-
     private PartyRole NorthStarter()
     {
-        var baiters = state.HammerBaiters.ToList();
+        var baiters = State.HammerBaiters.ToList();
         var supports = baiters.Where(role => !role.IsDps()).ToList();
         return supports.Count == 1 ? supports[0] : baiters.MinBy(role => Array.IndexOf(WestToEast, role));
     }
-
-    private Vector3? LpduBait(PartyRole role, int drop)
-    {
-        var (degrees, radius) = LpduBaitsClockwiseFromYourSide[drop];
-        var bearing = (degrees + (role == NorthStarter() ? 0f : 180f)) * MathF.PI / 180f;
-        return new Vector3(MathF.Sin(bearing) * radius, 0, -MathF.Cos(bearing) * radius);
-    }
-
-    private bool North(PartyRole role) => lpdu && state.BaitsHammer(role) ? role != NorthStarter() : state.NorthGroup(role);
-
-    private static float HammerSnapshotAt(int wave) => HammerAt(wave) - FruHolyPuddles.SnapshotBeforeHit;
-
-    private int Stacks(PartyRole role) => world.Party.Get(role)?.FindStatus(StatusId.Lightsteeped)?.Stacks ?? 0;
 
     private static Vector3 FromSim(float north, float east) => new(east * S, 0, -north * S);
 
@@ -155,71 +102,34 @@ public sealed class FruP2LightRampantAi(bool lpdu = false) : IScenarioAi<FruP2Li
 
     private static IAiMove Only(PartyRole role, Vector3 spot) => ByRole(r => r == role ? spot : null);
 
-    private Vector3? Lineup(PartyRole role) => state.Index(role) switch
+    private Vector3 Diamond(PartyRole role) => State.Index(role) switch
     {
         0 => FromSim(7, 13.7f),
         1 => FromSim(16.1f, 0),
         2 => FromSim(7, -13.7f),
         3 => FromSim(-7, -13.7f),
         4 => FromSim(-16.1f, 0),
-        5 => FromSim(-7, 13.7f),
-        6 => FromSim(0, -45),
-        _ => FromSim(0, 45),
+        _ => FromSim(-7, 13.7f),
     };
 
-    private Vector3? HammerSpot(PartyRole role, int dropped)
+    protected override int PairOctant(PartyRole role) => ClockOctant(role switch
     {
-        var spot = dropped switch
-        {
-            1 => FromSim(0, -30),
-            2 => FromSim(0, -15),
-            3 => FromSim(15, -15),
-            _ => FromSim(30, -15),
-        };
-        return state.Index(role) == 6 ? spot : -spot;
-    }
+        PartyRole.MainTank => PartyRole.PhysRangedDps,
+        PartyRole.OffTank => PartyRole.CasterDps,
+        PartyRole.RegenHealer => PartyRole.MeleeDpsA,
+        PartyRole.ShieldHealer => PartyRole.MeleeDpsB,
+        _ => role,
+    });
 
-    private Vector3? GroupSpot(PartyRole role) => FromSim(North(role) ? 45 : -45, 0);
-
-    private Vector3? Intermediate(PartyRole role) => FromSim(43, 10.8f) * (North(role) ? 1 : -1);
-
-    public Vector3? StackSpot(PartyRole role) => Intermediate(role);
-    public Vector3? OrbSpot(PartyRole role, bool first) => OrbSafeSpot(role, first);
-
-    private Vector3? OrbSafeSpot(PartyRole role, bool first)
+    protected override int ClockOctant(PartyRole role) => role switch
     {
-        var wideNorth = first == state.NorthOrbsFirst;
-        return North(role)
-            ? FromSim(wideNorth ? 36.2f : 42, wideNorth ? 26.6f : 16.7f)
-            : FromSim(wideNorth ? -42 : -36.2f, wideNorth ? -16.7f : -26.6f);
-    }
-
-    private Vector3 MiddleWait(PartyRole role) => North(role)
-        ? state.NorthOrbsFirst ? FromSim(16.1f, 0) : FromSim(7, 12)
-        : state.NorthOrbsFirst ? FromSim(-7, -12) : FromSim(-16.1f, 0);
-
-    public Vector3? BanishSpot(PartyRole role) => state.Pairs && (int)role < 4
-        ? ClockSpot(role switch
-        {
-            PartyRole.MainTank => PartyRole.PhysRangedDps,
-            PartyRole.OffTank => PartyRole.CasterDps,
-            PartyRole.RegenHealer => PartyRole.MeleeDpsA,
-            _ => PartyRole.MeleeDpsB,
-        })
-        : ClockSpot(role);
-
-    public Vector3? ClockSpot(PartyRole role) => role switch
-    {
-        PartyRole.MainTank => FromSim(18, 0),
-        PartyRole.OffTank => FromSim(0, 18),
-        PartyRole.RegenHealer => FromSim(0, -18),
-        PartyRole.ShieldHealer => FromSim(-18, 0),
-        PartyRole.MeleeDpsA => FromSim(-12, -12),
-        PartyRole.MeleeDpsB => FromSim(-12, 12),
-        PartyRole.PhysRangedDps => FromSim(12, -12),
-        _ => FromSim(12, 12),
+        PartyRole.MainTank => 0,
+        PartyRole.CasterDps => 1,
+        PartyRole.OffTank => 2,
+        PartyRole.MeleeDpsB => 3,
+        PartyRole.ShieldHealer => 4,
+        PartyRole.MeleeDpsA => 5,
+        PartyRole.RegenHealer => 6,
+        _ => 7,
     };
-
-    private static IAiMove ByRole(Func<PartyRole, Vector3?> at)
-        => AiMove.Create(Enum.GetValues<PartyRole>().Select(role => at(role) is { } p ? new Vector2(p.X, p.Z) : (Vector2?)null).ToArray()).NaturalOrder();
 }

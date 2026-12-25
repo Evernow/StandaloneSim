@@ -35,6 +35,9 @@ public sealed class FruP2LightRampantState
     public bool Pairs { get; }
     public bool SupportPairs { get; }
 
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
+
     public FruP2LightRampantState(Rng rng, PartyRole playerRole, FruP2LightRampantStateOverrides overrides,
         IReadOnlyList<PartyRole>? chainRing = null)
     {
@@ -56,20 +59,22 @@ public sealed class FruP2LightRampantState
         if (south.Count == 4) { north.Add(south[0]); south.RemoveAt(0); }
         slots = chainRing is null ? [.. north, .. south, .. puddles] : [.. chainRing.Except(puddles), .. puddles];
         ChainStartsBeside = overrides.ChainStartsBeside is { } beside && puddles.Contains(beside) ? beside : puddles[rng.Next(2)];
+        BotPacing = rng.Fork("fru-p2-light-rampant-bot-pacing").Seed;
     }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
-    private FruP2LightRampantState(PartyRole[] slots, bool northOrbsFirst, bool pairs)
+    private FruP2LightRampantState(PartyRole[] slots, bool northOrbsFirst, bool pairs, int botPacing)
     {
         this.slots = slots;
         InitiallySteeped = [];
         NorthOrbsFirst = northOrbsFirst;
         Pairs = pairs;
+        BotPacing = botPacing;
     }
 
-    public static FruP2LightRampantState? FromNetworkReplay(IReadOnlyList<PartyRole> slots, bool northOrbsFirst, bool pairs)
+    public static FruP2LightRampantState? FromNetworkReplay(IReadOnlyList<PartyRole> slots, bool northOrbsFirst, bool pairs, int botPacing)
         => slots.Count == 8 && slots.All(Enum.IsDefined) && slots.Distinct().Count() == 8
-            ? new(slots.ToArray(), northOrbsFirst, pairs)
+            ? new(slots.ToArray(), northOrbsFirst, pairs, botPacing)
             : null;
 
     public PartyRole Slot(int index) => slots[index];

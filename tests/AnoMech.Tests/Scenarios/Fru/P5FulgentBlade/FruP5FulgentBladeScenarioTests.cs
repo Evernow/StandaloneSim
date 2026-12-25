@@ -42,7 +42,7 @@ public class FruP5FulgentBladeScenarioTests
     public void TwoPeopleInOneStripAreBothNamed()
         => FulgentBlade(MainTank)
             .TeleportAt(18f, to: new(-3f, 18.5f))
-            .MoveBotAt(18f, CasterDps, to: new(-3f, 18f))
+            .MoveBotAt(18.2f, CasterDps, to: new(-3f, 19f))
             .BlamedOn(MainTank, CasterDps)
             .ShouldKill(ActionId.PathOfLightFirst, MainTank, CasterDps);
 
@@ -54,18 +54,18 @@ public class FruP5FulgentBladeScenarioTests
             .BlamedOn(MainTank).ShouldKill(ActionId.PathOfLightFirst, MainTank)
             .BlamedOn(CasterDps).ShouldKill(ActionId.PathOfDarknessRest, CasterDps);
 
-    // On the second spot, 2.5y from the third, when the strips hit at 24.75.
+    // Still south, where the party stood for the two hits before.
     [Test]
-    public void StayingOnTheLastDodgeSpotDies()
+    public void StayingForAThirdHitDies()
         => FulgentBlade(MainTank)
-            .StrayFrom(23.4f, 25.5f, _ => new(0.49f, 8.17f))
+            .StrayFrom(24.5f, 27.5f, _ => new(-1.3f, 10.3f))
             .ShouldKill(ActionId.PathOfDarknessRest, MainTank);
 
-    // On the fourth spot already when the strips for the third hit.
+    // East already when the second hit lands there.
     [Test]
     public void CrossingToTheNextSpotEarlyDies()
         => FulgentBlade(MainTank)
-            .StrayFrom(23.6f, 25.5f, _ => new(1.17f, 6.5f))
+            .StrayFrom(23.6f, 25.5f, _ => new(3.3f, 8.3f))
             .ShouldKill(ActionId.PathOfDarknessRest, MainTank);
 
     // Each stack's target is whoever stands furthest round to that side, which a fraction of a yalm

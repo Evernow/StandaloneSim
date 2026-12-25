@@ -8,7 +8,7 @@ namespace AnoMech.Tests;
 
 // NA and LPDU, first tower south: a light wing's buster goes to the farthest player, so the party
 // stands in and the tank out; a dark wing's goes to the nearest, so the party stands out and the tank
-// in. The spots are the guides' drawings, turned with the towers.
+// in. The spots are where real players stand, turned with the towers.
 public class FruP5ParadiseRegainedWingSpotsTests
 {
     private const float JustBeforeFirstBuster = 16.45f;
@@ -58,9 +58,9 @@ public class FruP5ParadiseRegainedWingSpotsTests
                 if (darkFirst)
                     Assert.That(at[JustBeforeFirstBuster][role].Length(), Is.GreaterThan(7f), $"{role} waits out at {at[JustBeforeFirstBuster][role]}");
                 else
-                    ExpectNear(at[JustBeforeFirstBuster][role], Turned(new(0, 2.4f), rotation), role);
+                    ExpectNear(at[JustBeforeFirstBuster][role], Turned(role is MeleeDpsA or PhysRangedDps ? new(-3.5f, 4.8f) : new(2.5f, 3.4f), rotation), role);
             foreach (var role in Healers)
-                ExpectNear(at[JustBeforeSecondBuster][role], Turned(new(0, darkFirst ? -3.3f : -7.7f), rotation), role);
+                ExpectNear(at[JustBeforeSecondBuster][role], Turned(new(0, darkFirst ? -4.2f : -8f), rotation), role);
         });
     }
 

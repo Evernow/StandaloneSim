@@ -96,6 +96,7 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
 
     public void Tick(float delta, float elapsed)
     {
+        strat?.Tick(state, world, delta);
         foreach (var tower in towers) tower?.Tick(world.Party);
     }
 
@@ -194,18 +195,26 @@ public sealed class FruP5ParadiseRegainedScenario : IMultiplayerReplayable
         pandora?.CastFromHelper(Actions.CruelPathOfDarknessEcho, at: new Placement(Vector3.Zero, aim.Dark));
     }
 
+    private sealed record Replay(FruP5ParadiseRegainedState State, IScenarioAi<FruP5ParadiseRegainedState> Strat, SimWorld World);
+
     public MechanicReview? Review(Pull pull)
         => strat is IParadiseStrat ran ? new FruP5ParadiseRegainedReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
-        => LastState is { } s ? new FruP5ParadiseRegainedAiReplayStateMessage(s.Rotation, s.DarkFirst) : null;
+        => LastState is { } s ? new FruP5ParadiseRegainedAiReplayStateMessage(s.Rotation, s.DarkFirst, s.BotPacing) : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not FruP5ParadiseRegainedAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        var shadowState = FruP5ParadiseRegainedState.FromNetworkReplay(msg.Rotation, msg.DarkFirst);
+        var shadowState = FruP5ParadiseRegainedState.FromNetworkReplay(msg.Rotation, msg.DarkFirst, msg.BotPacing);
         if (shadowState == null) return null;
-        ((IScenarioAi<FruP5ParadiseRegainedState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
-        return shadowState;
+        var replayStrat = (IScenarioAi<FruP5ParadiseRegainedState>)AiStrats[aiIndex];
+        replayStrat.Run(shadowState, replayWorld);
+        return new Replay(shadowState, replayStrat, replayWorld);
+    }
+
+    public void TickReplay(object shadowState, float deltaSeconds)
+    {
+        if (shadowState is Replay replay) replay.Strat.Tick(replay.State, replay.World, deltaSeconds);
     }
 }

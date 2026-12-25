@@ -86,6 +86,8 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
         world.Events.Add(59.2f, ShellCrusher);
     }
 
+    public void Tick(float delta, float elapsed) => strat?.Tick(state, world, delta);
+
     private void StopTime()
     {
         world.Map.SetWeather(WeatherId.TimeStop, 0f);
@@ -259,20 +261,28 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
         if (world.Party.Get(state.ShellCrusherTarget) is { } target && target.IsAlive()) oracle?.Cast(Actions.ShellCrusher, target);
     }
 
+    private sealed record Replay(FruP3UltimateRelativityState State, IScenarioAi<FruP3UltimateRelativityState> Strat, SimWorld World);
+
     public MechanicReview? Review(Pull pull)
         => strat is IRelativityStrat ran ? new FruP3UltimateRelativityReview(pull, state, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s
-            ? new FruP3UltimateRelativityAiReplayStateMessage(Enum.GetValues<PartyRole>().Select(s.Debuff).ToArray(), s.DpsIce, s.North, s.ClockwiseMask, s.PressOrder?.ToArray())
+            ? new FruP3UltimateRelativityAiReplayStateMessage(Enum.GetValues<PartyRole>().Select(s.Debuff).ToArray(), s.DpsIce, s.North, s.ClockwiseMask, s.BotPacing, s.PressOrder?.ToArray())
             : null;
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not FruP3UltimateRelativityAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        var shadowState = FruP3UltimateRelativityState.FromNetworkReplay(msg.Debuffs, msg.DpsIce, msg.North, msg.ClockwiseMask, msg.PressOrder);
+        var shadowState = FruP3UltimateRelativityState.FromNetworkReplay(msg.Debuffs, msg.DpsIce, msg.North, msg.ClockwiseMask, msg.BotPacing, msg.PressOrder);
         if (shadowState == null) return null;
-        ((IScenarioAi<FruP3UltimateRelativityState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
-        return shadowState;
+        var replayStrat = (IScenarioAi<FruP3UltimateRelativityState>)AiStrats[aiIndex];
+        replayStrat.Run(shadowState, replayWorld);
+        return new Replay(shadowState, replayStrat, replayWorld);
+    }
+
+    public void TickReplay(object shadowState, float deltaSeconds)
+    {
+        if (shadowState is Replay replay) replay.Strat.Tick(replay.State, replay.World, deltaSeconds);
     }
 }

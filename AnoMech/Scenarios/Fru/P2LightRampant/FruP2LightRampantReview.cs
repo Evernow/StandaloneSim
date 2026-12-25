@@ -37,6 +37,7 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
     private const float LineupAt = 8.75f, FirstOrbsAt = 27.15f, SecondOrbsAt = 30.13f, MiddleTowerAt = 33.8f, BanishAt = 37.1f, HouseAt = 45.95f;
     private const float CurseMinLength = 25f, OrbReach = 11f;
     private const float PuddleShows = 0.95f, PuddleArms = 2.45f, PuddleFades = 10.65f;
+    private const float RunsThatFarInTwoFrames = 0.2f;
     private const int MiddleTowerNeeds = 4;
 
     protected override Vector2? Planned(PartyRole role, float time) => time switch
@@ -163,7 +164,7 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
             foreach (var orb in state.Orbs(first)) Circle(from, at, Flat(orb), OrbReach, Orange, first ? "1" : "2");
     }
 
-    private IReadOnlyList<HolyPuddle> Puddles => HolyPuddles(Pull.HitsOf(ActionId.LuminousHammer), PuddleShows, PuddleArms, PuddleFades);
+    private IReadOnlyList<HolyPuddle> Puddles => HolyPuddles(Pull.HitsOf(ActionId.LuminousHammer), PuddleShows, PuddleArms, PuddleFades, RunsThatFarInTwoFrames);
 
     private void DrawPuddles()
     {
@@ -263,7 +264,7 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
     {
         var (early, late) = (TrueDir(NearestOrb(SpotOf(role, SecondOrbsAt), first: true)), TrueDir(NearestOrb(SpotOf(role, FirstOrbsAt), first: false)));
         return Do(role, first ? FirstOrbsAt : SecondOrbsAt,
-            $"Your group had two orbs near it, {early} and {late}, and the {late} one came out second. So when Powerful Light goes off, wait right next to the {late} one. When the first three orbs burst, step over to where the {early} one was, and wait there until the other three burst.",
+            $"Your group had two orbs near it, {early} and {late}, and the {late} one came out second. So when Powerful Light goes off, wait right next to the {late} one. When the first three orbs burst, step over to where the {early} one was and a little toward the middle, and wait there until the other three burst.",
             "The orbs burst in the order they came out, so watch which three come out first. Their circles are big: halfway between the two you're in both.");
     }
 
@@ -276,9 +277,11 @@ public sealed class FruP2LightRampantReview(Pull pull, FruP2LightRampantState st
     }
 
     private Fix BanishMove(PartyRole role) => Do(role, BanishAt, "While she casts Banish III, count the balls of light circling over her head. " + (state.Pairs
-            ? $"There was one, which means a stack for two. When the middle tower goes off, go straight to {You(PartnersFor(role))} and stack, {Ground(SpotOf(role, BanishAt))}."
-            : $"There were four, which means spread. When the middle tower goes off, go to your own direction, {Ground(SpotOf(role, BanishAt))}, with nobody near you."),
+            ? $"There was one, which means a stack for two. {GoesToBanish(role)} to {You(PartnersFor(role))} and stack, {Ground(SpotOf(role, BanishAt))}."
+            : $"There were four, which means spread. {GoesToBanish(role)} to your own direction, {Ground(SpotOf(role, BanishAt))}, with nobody near you."),
         $"The cast bar says the same thing both times, so only the balls tell you. {(state.Pairs ? "The pairs" : "The directions")} are {Places(BanishAt)}.");
+
+    private string GoesToBanish(PartyRole role) => TakesTheMiddle(role) ? "When the middle tower goes off, go straight" : "You stay out of the middle tower, so once you've counted them, go around it";
 
     private Fix HouseMove(PartyRole role) => Do(role, HouseAt,
         $"When Banish goes off, go to your own direction, {Ground(SpotOf(role, HouseAt))}. Stay there alone until House of Light's cast bar finishes.",

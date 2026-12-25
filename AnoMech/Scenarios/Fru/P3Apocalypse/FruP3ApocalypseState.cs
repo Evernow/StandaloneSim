@@ -16,8 +16,9 @@ public sealed class FruP3ApocalypseState
 {
     public const float RingRadius = 14f;
     public const float WaterAppliedAt = 12.8f;
-    // Darkest Dance lands this short of its target.
-    private const float DanceLandingShort = 6.3f;
+    // Darkest Dance lands this short of where its target has got to by then.
+    private const float DanceLandingShort = 7.5f;
+    public const float DanceLandsAt = 45.1f;
     public static float WaterAt(int duration) => duration switch { 1 => 22.8f, 2 => 41.8f, _ => 50.8f };
     public static float WaterMarkerAt(int duration) => duration switch { 1 => 17.8f, 2 => 35.8f, _ => 45.8f };
     public static float WaveAt(int wave) => 33.3f + 2f * wave;
@@ -31,6 +32,8 @@ public sealed class FruP3ApocalypseState
     // Indexed by PartyRole: 0 = no Dark Water, else its duration slot 1-3.
     public IReadOnlyList<int> WaterDurations { get; }
     public PartyRole SpiritTakerTarget { get; }
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
 
     public FruP3ApocalypseState(Rng rng, PartyRole playerRole, FruP3ApocalypseStateOverrides overrides)
     {
@@ -46,21 +49,23 @@ public sealed class FruP3ApocalypseState
             WaterDurations = waters;
         }
         SpiritTakerTarget = overrides.SpiritTakerTarget ?? rng.NextRole();
+        BotPacing = rng.Fork("fru-p3-apocalypse-bot-pacing").Seed;
     }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): only what the Ai reads.
-    private FruP3ApocalypseState(IReadOnlyList<int> waterDurations, int rotation, bool clockwise)
+    private FruP3ApocalypseState(IReadOnlyList<int> waterDurations, int rotation, bool clockwise, int botPacing)
     {
         WaterDurations = waterDurations;
         Rotation = rotation;
         Clockwise = clockwise;
+        BotPacing = botPacing;
     }
 
     private static readonly int[] WaterDeal = [0, 0, 1, 1, 2, 2, 3, 3];
 
-    public static FruP3ApocalypseState? FromNetworkReplay(IReadOnlyList<int> waterDurations, int rotation, bool clockwise)
+    public static FruP3ApocalypseState? FromNetworkReplay(IReadOnlyList<int> waterDurations, int rotation, bool clockwise, int botPacing)
         => waterDurations.Order().SequenceEqual(WaterDeal) && rotation is >= 0 and < 4
-            ? new(waterDurations.ToList(), rotation, clockwise)
+            ? new(waterDurations.ToList(), rotation, clockwise, botPacing)
             : null;
 
     public int WaterDuration(PartyRole role) => WaterDurations[(int)role];

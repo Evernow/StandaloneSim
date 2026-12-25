@@ -85,6 +85,10 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
     // -- Heads and puddles --
 
     private static string SideName(int side) => side == 0 ? "west" : "east";
+    // Later than this, a red is late for what comes after their catch.
+    private const float CaughtLate = 0.7f;
+    // A strip kills this long after it hits, and until then there's a walk to go by.
+    private const float BeforeTheyDie = 0.9f;
     private static int SideOf(Route red) => red is Route.IceWest or Route.AeroWest ? 0 : 1;
     // Dark Blizzard's holder is caught first, as their Wyrmclaw is the short one.
     private static int CatchOf(Route red) => red is Route.IceWest or Route.IceEast ? 0 : 1;
@@ -301,7 +305,7 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
         {
             ActionId.Maelstrom => ByAnHourglass(f),
             ActionId.DarkWater => SharedHit(f, WaterNeeds, "Dark Water", MoveFor(f.HitTime)),
-            ActionId.UnholyDarkness => SharedHit(f, DarknessNeeds, "Unholy Darkness", MoveFor(f.HitTime)),
+            ActionId.UnholyDarkness => WithoutTheRed(f) ?? SharedHit(f, DarknessNeeds, "Unholy Darkness", MoveFor(f.HitTime)),
             ActionId.DarkBlizzard => InAnIceRing(f),
             ActionId.DarkAero or ActionId.DarkEruption => InTwoSpells(f),
             ActionId.LongingOfTheLost => HitByAHead(f),
@@ -371,7 +375,7 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
             Route.AeroWest or Route.AeroEast when OnThePurpleSide(route) => Do(role, time, $"{Had(role)}, and you throw the three blues across. When Dark Water goes off, step around them to the wall side, {Ground(SpotOf(role, SpellsAt))}, so they're between you and the middle. Stand still there until your Dark Aero goes off, then keep going along the wall toward {Toward(new Vector2(0f, 1f))}.", throws),
             Route.AeroWest or Route.AeroEast => Do(role, time, $"{Had(role)}, and the three blues aren't on your side. When the north and south hourglasses burst, go a few steps along the wall toward {Toward(new Vector2(0f, 1f))}, and stay there, away from everyone, until your Dark Aero goes off. Then keep going the same way.", throws),
             Route.Eruption => Do(role, time, $"{Had(role)}. Stay alone at {PurpleHourglass(north: true)}, at the wall, until your Dark Eruption goes off. The other three blues land next to you right after that, and then you stack.", "Dark Eruption hits a circle around you. It goes off at the same moment as Dark Aero, so nobody is with you yet."),
-            _ => Do(role, time, $"{Had(role)}, so Dark Aero throws you across the arena. When Dark Water goes off, stay where you are and let {You(Thrower)} step to the wall side of you. {They(Thrower)} should be right behind you, with {PurpleHourglass(north: true)}, straight ahead of you. When you land, don't stop: run the last few steps past the waymark to the wall.", throws),
+            _ => Do(role, time, $"{Had(role)}, so Dark Aero throws you across the arena. When Dark Water goes off, let {You(Thrower)} step past you to the wall, and line up a step or two in front of {Them(Thrower)}, with {PurpleHourglass(north: true)}, straight ahead of you. When you land, don't stop: run the last few steps past the waymark to the wall.", throws),
         };
     }
 
@@ -401,7 +405,7 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
         var north = Toward(new Vector2(0f, -1f));
         return RouteOf(role) switch
         {
-            Route.AeroWest or Route.AeroEast => Do(role, time, $"{Had(role)}. When the two hourglasses without a tether have burst, step in from the wall to the intercardinal waymark on your side, {Ground(SpotOf(role, CatchesAt[1]))}, into the dragon head's way. When it has caught you, go to {south}, near the wall, and stay there until the purple hourglasses burst.",
+            Route.AeroWest or Route.AeroEast => Do(role, time, $"{Had(role)}. When the two hourglasses without a tether have burst, step in from the wall to the intercardinal waymark on your side, {Toward(new Vector2(SideOf(RouteOf(role)) == 0 ? -1f : 1f, 1f))}, into the dragon head's way. When it has caught you, go to {south}, near the wall, and stay there until the purple hourglasses burst.",
                 $"{last} The head catches red with Dark Blizzard first and red with Dark Aero second. {strat.WhoGoesWest}."),
             Route.IceWest or Route.IceEast when !OnThePurpleSide(RouteOf(role)) => Do(role, time, $"{Had(role)}, so you were alone at the wall by {SideMark(role)}. When the two hourglasses without a tether have burst, go along the wall to {north}, next to the Fragment of Fate. Stay there until the purple hourglasses burst.", last),
             _ => Do(role, time, $"{Had(role)}, so you were in the Unholy Darkness stack. When it goes off, leave the purple hourglass right away and go along the wall to {north}, next to the Fragment of Fate. Stay there until the purple hourglasses burst.", last),
@@ -412,13 +416,18 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
 
     private Fix StripMove(PartyRole role, float time, bool second, int hit)
     {
-        var spot = SpotOf(role, time);
-        var strip = (int)MathF.Floor(Depth(spot, second) / StripDepth);
+        int StripOf(Vector2 at) => (int)MathF.Floor(Depth(at, second) / StripDepth);
+        // Halfway to ground that hasn't been hit, it's where they stop that counts.
+        var (spot, ahead) = (SpotOf(role, time), SpotOf(role, time + BeforeTheyDie));
+        if (StripOf(ahead) > hit && StripOf(ahead) != StripOf(spot)) spot = ahead;
+        var (strip, where) = (StripOf(spot), Ground(spot));
+        // The first two strips always go by at the wall.
+        if (!second && hit == 0 && strip < 2) (strip, where) = (2, $"{Toward(new Vector2(0f, spot.Y))}, near the wall");
         var puddle = MyPuddle(role) is { } mine && !(mine.TakenBy is not null && mine.Until < time) ? $" Your puddle, {Ground(mine.At)}, is on the way: step in it once the strip there has hit." : "";
         var next = second ? $"When the second strip has hit, go set your Return." : $"The second Tidal Light comes from the {WaveFrom(second: true)} and works the same way.";
         return Do(role, time, strip < hit
-            ? $"The {Nth(second ? 1 : 0)} Tidal Light came from the {WaveFrom(second)}. Wait right behind its {Nth(strip)} strip. The moment that one hits, step onto it, {Ground(spot)}, before the next one hits where you were.{puddle} {next}"
-            : $"The {Nth(second ? 1 : 0)} Tidal Light came from the {WaveFrom(second)}. Stay {Ground(spot)}, until the {Nth(strip - 1 < hit ? hit : strip - 1)} strip has hit in front of you. Then step onto that ground.{puddle} {next}",
+            ? $"The {Nth(second ? 1 : 0)} Tidal Light came from the {WaveFrom(second)}. Wait right behind its {Nth(strip)} strip. The moment that one hits, step onto it, {where}, before the next one hits where you were.{puddle} {next}"
+            : $"The {Nth(second ? 1 : 0)} Tidal Light came from the {WaveFrom(second)}. Stay {where}, until the {Nth(strip - 1 < hit ? hit : strip - 1)} strip has hit in front of you. Then step onto that ground.{puddle} {next}",
             $"The boss stands where each Tidal Light starts, before the first strip shows. Ground that was just hit is safe, so you always move toward the side it came from.{(HasClaw(role) ? "" : $" {PuddleOrder}")}");
     }
 
@@ -437,8 +446,24 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
             if (crooked.Count == 0)
                 return Stood(f, stopped => $"{You(stopped)} landed from Dark Aero in the right place, and {(stopped.All(r => OnTheWay(r, f.HitTime)) ? $"{Was(stopped)} still too close to {burst} when it burst" : $"stopped there, too close to {burst}")}.", MoveFor(f.HitTime), how);
         }
+        if (wave > 0 && f.Victims.Where(v => f.Hit.Covers(SpotOf(v, f.HitTime)) && WasCaughtLate(v, wave - 1)).ToList() is { Count: > 0 } late)
+            return BlameIn($"Catch {wave}", CatchesAt[wave - 1], late, $"The dragon head caught {You(late)} late, so {You(late)} {Was(late)} still in reach of {burst} when it burst.", how, late.Select(CatchFix));
         return Stood(f, by => Paced(by, f.HitTime, $"{You(by)} left {Their(by)} place before {burst} burst.", $"{You(by)} {Was(by)} still getting away from {burst} when it burst.",
                 $"{You(by)} {Was(by)} in reach of {burst} when it burst.", $"{You(by)} {Was(by)} in reach of {burst} when it burst."), MoveFor(f.HitTime), how);
+    }
+
+    private bool WasCaughtLate(PartyRole role, int number)
+        => HasClaw(role) && CatchOf(RouteOf(role)) == number && Catches(SideOf(RouteOf(role))).FirstOrDefault(c => c.Aimed == role) is { } mine && mine.Time > CatchesAt[number] + CaughtLate;
+
+    // A red goes to the stack once a head has caught them, so one it missed has no place in it yet.
+    private Finding? WithoutTheRed(Failure f)
+    {
+        var red = RoleOf(state.SlowNorthwest ? Route.IceWest : Route.IceEast);
+        if (!Alive(red, f.HitTime) || f.Hit.Hits.Contains(red) || f.Hit.Hits.Count != DarknessNeeds - 1) return null;
+        var never = Catches(SideOf(RouteOf(red))).All(c => c.Aimed != red);
+        if (!never && !WasCaughtLate(red, 0)) return null;
+        return BlameIn("Catch 1", CatchesAt[0], [red], $"The {SideName(SideOf(RouteOf(red)))} head {(never ? "never caught" : "caught")} {You(red)}{(never ? "" : " late")}.",
+            $"That left too few people for Unholy Darkness, which needs {DarknessNeeds} in a stack.", CatchFix(red));
     }
 
     private IReadOnlyList<PullHit> SpellsNow(float time) => Pull.HitsOf(Spells).Where(h => MathF.Abs(h.Time - time) < 0.3f && h.Aimed is not null).ToList();
@@ -662,10 +687,12 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
 
     private PullHit? WingHit(int wing) => Pull.HitsOf(ActionId.HallowedWingsKnockback).FirstOrDefault(h => MathF.Abs(h.Time - WingsAt[wing]) < 1f);
 
-    private IReadOnlyList<PartyRole> InLine(PullHit wing, Func<PartyRole, Vector2> p)
+    private IReadOnlyList<PartyRole> InLine(PullHit wing, Func<PartyRole, Vector2> p) => InLine(wing, p, Living(wing.Time));
+
+    private static IReadOnlyList<PartyRole> InLine(PullHit wing, Func<PartyRole, Vector2> p, IEnumerable<PartyRole> standing)
     {
         var along = wing.Area is { } area ? new Vector2(MathF.Sin(area.Source.Rotation), MathF.Cos(area.Source.Rotation)) : Vector2.Zero;
-        return Living(wing.Time).Where(r => wing.Covers(p(r))).OrderBy(r => Vector2.Dot(p(r) - wing.Caster, along)).ToList();
+        return standing.Where(r => wing.Covers(p(r))).OrderBy(r => Vector2.Dot(p(r) - wing.Caster, along)).ToList();
     }
 
     private Finding? WrongLineForAWing(Failure f)
@@ -684,7 +711,12 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
         by = WhoseFault(f.HitTime, Everyone, p => Front(f.Hit, p).Intersect(inFrontFirst).Any());
         // One Return decides both lines.
         if (by.Count == 0) by = WhoseFault(first.Time, Everyone, p => Front(first, p).Intersect(Front(f.Hit, r => p(r) == SpotOf(r, first.Time) ? SpotOf(r, f.HitTime) : Now(r))).Any());
+        if (by.Count == 0 && DeadBy(f.HitTime).Where(d => WouldHaveSpared(d)).ToList() is { Count: > 0 } missing)
+            return Follows(missing, $"That put {You(f.Victims)} in the front {Count(WingFront)} for both wings, and the second one kills.");
         return by.Count == 0 ? null : ReturnMistake(f.HitTime, by, wing, $"{You(f.Victims)} {Was(f.Victims)} in the front {Count(WingFront)} for both wings, and the second one kills.");
+
+        // With this one still alive and in place, nobody hit twice.
+        bool WouldHaveSpared(PartyRole dead) => !InLine(f.Hit, r => r == dead ? SpotOf(r, f.HitTime) : Now(r), Living(f.HitTime).Append(dead)).Take(WingFront).Intersect(f.Victims).Any();
     }
 
     // The tank on the first wing's side stays in front for the second.

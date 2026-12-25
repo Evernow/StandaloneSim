@@ -12,12 +12,11 @@ using static AnoMech.Scenarios.Fru.P3UltimateRelativity.FruP3UltimateRelativityS
 
 namespace AnoMech.Scenarios.Fru.P3UltimateRelativity;
 
-public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelativityState>, ISelfMarkingStrat, IRelativityStrat
+public sealed class FruP3UltimateRelativityJpAi : FruP3UltimateRelativityMovementAi, ISelfMarkingStrat
 {
-    public string Name => "JP · Mana";
-    public string Group => "JP";
+    public override string Name => "JP · Mana";
+    public override string Group => "JP";
 
-    private const float S = 1f / 2.358f;
     private const float WhoeverIsUnmarkedGetsASignAt = 19f;
 
     private static readonly string[] Compass = ["North", "North-east", "East", "South-east", "South", "South-west", "West", "North-west"];
@@ -45,39 +44,30 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
 
     public SelfMarkMacro SelfMarks => HourglassMarks;
 
-    private FruP3UltimateRelativityState state = null!;
-    private SimWorld world = null!;
     private readonly Dictionary<PartyRole, Sign> selfMarks = new();
 
-    public void Run(FruP3UltimateRelativityState stateParam, SimWorld worldParam)
+    protected override float GathersFrom => 14f;
+    protected override float GathersTo => 18.5f;
+
+    public override void Run(FruP3UltimateRelativityState state, SimWorld world)
     {
-        state = stateParam;
-        world = worldParam;
+        base.Run(state, world);
         SelfMarkInTheOrderEveryonePressesTheirMacro();
-        var ai = new AiManager(world);
-        ai.Move(1f, () => ByRole(CenterSpot));
-        ai.Move(19.2f, () => ByRole(role => FireSpot(role, 0)), arrivalTime: FireAt(0));
-        ai.Move(23.9f, () => ByRole(role => BaitSpot(role, 0)), arrivalTime: ReturnAt(earlyReturn: true));
-        LeaveLaserNowOthersArriveBy(ai, 28.6f, 0, role => FireSpot(role, 1, intermediate: true), arrivalTime: 30.6f);
-        ai.Move(30.6f, () => ByRole(role => FireSpot(role, 1)), jitter: 0f, arrivalTime: FireAt(1));
-        ai.Move(34f, () => ByRole(role => BaitSpot(role, 1)), arrivalTime: ReturnAt(earlyReturn: false));
-        LeaveLaserNowOthersArriveBy(ai, 38.7f, 1, role => FireSpot(role, 2), arrivalTime: FireAt(2));
-        ai.Move(45f, () => ByRole(role => BaitSpot(role, 2)), arrivalTime: LaserHitAt(2, 0));
-        LeaveLaserNowOthersArriveBy(ai, 49.1f, 2, CenterSpot, arrivalTime: 51f);
-        world.Events.Add(51f, () => FaceOutwardForShadoweye(world));
-        ai.Move(StunEndAt + 0.1f, () => ByRole(role => Direction(role) * 0.5f), arrivalTime: 59.2f);
         world.Events.Add(StunEndAt + 1f, world.Party.ClearMarks);
     }
+
+    protected override bool KnowsTheirHourglass(PartyRole role)
+        => World.Events.Elapsed >= WhoeverIsUnmarkedGetsASignAt || World.Party.Get(role) is { } member && World.Party.SignOn(member) is not null;
 
     private void SelfMarkInTheOrderEveryonePressesTheirMacro()
     {
         selfMarks.Clear();
-        state.PressOrder = HourglassMarks.PressAll(world, FamilyOf, "relativity-self-marks", state.PressOrder);
-        foreach (var role in state.PressOrder)
+        State.PressOrder = HourglassMarks.PressAll(World, FamilyOf, "relativity-self-marks", State.PressOrder);
+        foreach (var role in State.PressOrder)
             selfMarks[role] = FamilyOf(role).Marks.Select(m => m.Sign).First(sign => !selfMarks.ContainsValue(sign));
     }
 
-    private SelfMarkFamily FamilyOf(PartyRole role) => state.Debuff(role) switch
+    private SelfMarkFamily FamilyOf(PartyRole role) => State.Debuff(role) switch
     {
         RelativityDebuff.ShortDps => ShortDps,
         RelativityDebuff.ShortSupport => ShortSupport,
@@ -90,7 +80,7 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
     private Sign SignOf(PartyRole role)
     {
         foreach (var marked in Enum.GetValues<PartyRole>())
-            if (world.Party.Get(marked) is { } member && world.Party.SignOn(member) is { } shown && FamilyOf(marked).Marks.Any(m => m.Sign == shown))
+            if (World.Party.Get(marked) is { } member && World.Party.SignOn(member) is { } shown && FamilyOf(marked).Marks.Any(m => m.Sign == shown))
                 TradeForTheSignShown(marked, shown);
         return selfMarks[role];
     }
@@ -115,61 +105,11 @@ public sealed class FruP3UltimateRelativityJpAi : IScenarioAi<FruP3UltimateRelat
     private static SelfMarkJob HourglassJob(Sign sign)
         => new($"{Compass[Hourglasses.Clocks[sign]]} hourglass", StunAt, $"{Hourglasses.Notes.Single(note => note.Signs.Contains(sign)).Text}; the lone yellow is north");
 
-    private void LeaveLaserNowOthersArriveBy(AiManager ai, float time, int laserWave, Func<PartyRole, Vector3?> at, float arrivalTime)
-    {
-        ai.Move(time, () => ByRole(role => BaitedLaser(role, laserWave) ? at(role) : null));
-        ai.Move(time, () => ByRole(role => BaitedLaser(role, laserWave) ? null : at(role)), arrivalTime: arrivalTime);
-    }
-
-    private bool BaitedLaser(PartyRole role, int wave) => Wave(HourglassClock(role)) == wave;
-
-    private void FaceOutwardForShadoweye(SimWorld world)
-    {
-        foreach (var role in Enum.GetValues<PartyRole>())
-            if (world.Party.Get(role) is { } member && member.IsAlive())
-            {
-                member.StopMoving();
-                member.Face(member.Position + Direction(role) * 100f);
-            }
-    }
-
     private static int HourglassClockFromSingleYellowTetherNorth(int manaClock) => (manaClock + 4) % 8;
 
-    public int NorthClock => HourglassClockFromSingleYellowTetherNorth(0);
-    public string WhichIsNorth => "New north is the hourglass with a yellow tether that's on its own";
-    public string WhyHourglass(PartyRole role) => $"the sign over your head was {Voice.SignName(SignOf(role))}, and each sign has an hourglass of its own";
+    public override int NorthClock => HourglassClockFromSingleYellowTetherNorth(0);
+    public override string WhichIsNorth => "New north is the hourglass with a yellow tether that's on its own";
+    public override string WhyHourglass(PartyRole role) => $"the sign over your head was {Voice.SignName(SignOf(role))}, and each sign has an hourglass of its own";
 
-    public int HourglassClock(PartyRole role) => HourglassClockFromSingleYellowTetherNorth(Hourglasses.Clocks[SignOf(role)]);
-
-    private Vector3 Direction(PartyRole role) => state.Direction(HourglassClock(role));
-    private Vector3 At(PartyRole role, float radius) => Direction(role) * radius;
-
-    private Vector3 Bait(PartyRole role)
-    {
-        var direction = Direction(role);
-        var tangent = new Vector3(-direction.Z, 0f, direction.X);
-        return direction * (23f * S) + tangent * (state.Clockwise(HourglassClock(role)) ? -1f : 1f) * (4.1f * S);
-    }
-
-    public Vector3? FireSpot(PartyRole role, int wave) => FireSpot(role, wave, intermediate: false);
-
-    private Vector3? FireSpot(PartyRole role, int wave, bool intermediate)
-    {
-        var fireWave = FruP3UltimateRelativityState.FireWave(state.Debuff(role));
-        if (wave == 0 && state.Debuff(role) == RelativityDebuff.ShortSupport && !state.DpsIce) return At(role, 20.5f * S);
-        return At(role, fireWave == wave ? (intermediate ? 20.5f : 32.5f) * S : 3f * S);
-    }
-
-    public Vector3? BaitSpot(PartyRole role, int wave)
-    {
-        if (BaitedLaser(role, wave)) return Bait(role);
-        if (wave == 0) return At(role, state.DarkEruption(role) ? 20.5f * S : 3f * S);
-        if (wave == 1 && state.Debuff(role) is RelativityDebuff.MediumDps or RelativityDebuff.MediumSupport) return At(role, 10.25f * S);
-        return At(role, 3f * S);
-    }
-
-    private Vector3? CenterSpot(PartyRole role) => At(role, 3f * S);
-
-    private static IAiMove ByRole(Func<PartyRole, Vector3?> at)
-        => AiMove.Create(Enum.GetValues<PartyRole>().Select(role => at(role) is { } p ? new Vector2(p.X, p.Z) : (Vector2?)null).ToArray()).NaturalOrder();
+    public override int HourglassClock(PartyRole role) => HourglassClockFromSingleYellowTetherNorth(Hourglasses.Clocks[SignOf(role)]);
 }
