@@ -2,6 +2,7 @@ using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Implementations;
+using AnoMech.Core.Scenarios;
 using AnoMech.Multiplayer;
 
 namespace AnoMech;
@@ -95,7 +96,10 @@ internal sealed class RunController
     internal static RunScenarioParams? Params(ScenarioSelection selection, bool solo)
         => (solo ? !selection.Scenario.SupportsSolo : selection.Strat is null) ? null
             : new RunScenarioParams(selection.Scenario, new LocalPartyProvider { RoleOverride = selection.RoleOverride, Solo = solo },
-                solo ? null : selection.Strat, selection.Waymark, selection.Seed);
+                solo ? null : selection.Strat, selection.Waymark, selection.Seed, CanSpectate(selection.Scenario, solo) && selection.Spectate);
+
+    // Solo has no strat to watch.
+    internal static bool CanSpectate(IScenario scenario, bool solo) => !solo && scenario.Phase.Zone.CanSpectate;
 
     private void Switch(ScenarioSelection selection, bool solo)
     {

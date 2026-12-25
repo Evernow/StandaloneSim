@@ -82,6 +82,10 @@ public sealed class ScenarioSession
     // Set once the post-first-death freeze timer fires; Game stops ticking the sim while true.
     public bool Paused { get; private set; }
 
+    // The strat plays the player's seat and their controls are off, until they take over or the run is over.
+    public bool Spectating { get; private set; }
+    public bool WasSpectated { get; private set; }
+
     // Deaths (godmode's too) and failed mechanics, in the order they happened.
     public IReadOnlyList<RunIssue> Issues => issues;
     public bool Ended { get; private set; }
@@ -177,7 +181,8 @@ public sealed class ScenarioSession
         world.Failed += OnMechanicFailed;
         Plugin.Log.Info($"Game: {Scenario.Name} seed {Seed}");
         runInWords = $"seed {Seed}, strat {run.SelectedAi}, waymarks {run.SelectedWaymark}, tanks {(Mitigation.Required ? "need mitigation" : "need none")}, "
-            + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords() ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}";
+            + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords() ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}"
+            + (run.Spectate ? ", spectated" : "");
         world.ApplyParty(roster);
         instance.ApplyPhase(phase);
         Natives.Director.Commence();
@@ -192,6 +197,7 @@ public sealed class ScenarioSession
             recorder.Start();
             try
             {
+                if (run.Spectate) Spectate(true);
                 zone.Run(world);
                 phase.Run(world);
                 Scenario.Run(world, run.SelectedAi);
@@ -199,6 +205,7 @@ public sealed class ScenarioSession
             catch (Exception e)
             {
                 DiagnosticLog.Warn($"[ScenarioSession.Start] zone/phase/scenario.Run threw -- scenario load aborted here: {e}");
+                Spectate(false);
                 throw;
             }
             if (Plugin.Config.EnableMechanicResultMarks) markHelper = world.SpawnEnemy(MarkHelper);
@@ -237,6 +244,7 @@ public sealed class ScenarioSession
         finishedElapsed = (finishedElapsed ?? 0f) + deltaSeconds;
         if (finishedElapsed < MechanicResultSettleSeconds) return;
         resultReported = true;
+        Spectate(false);
         if (HasFailed)
         {
             SettleFailure();
@@ -358,13 +366,28 @@ public sealed class ScenarioSession
         world.Events.Add(FreezeDelaySeconds, () =>
         {
             Paused = true;
+            Spectate(false);
             SettleFailure();
         });
+    }
+
+    // At any moment of the run: whoever gets the seat goes on from where the character stands.
+    public void Spectate(bool on)
+    {
+        if (on == Spectating || on && (Mode != SessionMode.Local || Strat is null || !Scenario.Phase.Zone.CanSpectate || resultReported || Paused || Ended)) return;
+        Spectating = on;
+        WasSpectated |= on;
+        DebugBotControl.Enabled = on;
+        Natives.PlayerInput.BotPlays = on;
+        if (on) world.Party.Player?.HandToBot();
+        else world.Party.Player?.HandToPlayer();
+        DiagnosticLog.Info($"[ScenarioSession] {(on ? "The bot" : "The player")} plays {world.Party.PlayerRole} from t={elapsed:F2}.");
     }
 
     public void End()
     {
         Ended = true;
+        Spectate(false);
         FinishReview();
         world.Failed -= OnMechanicFailed;
         world.Events.Clear();

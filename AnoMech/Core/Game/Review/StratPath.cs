@@ -29,6 +29,9 @@ internal sealed class StratPath(SimCharacter seat, ObstacleField obstacles) : IN
     void INavigated.Halt() { }
     void INavigated.Turn(float rotation) => Rotation = rotation;
 
+    // Whoever takes the seat over goes on from their own spot.
+    public void HandTo(Navigator walker) => walker.TakeOver(Walk, Position);
+
     public void PlaceOnSeat()
     {
         Position = seat.Position;

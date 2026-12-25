@@ -35,7 +35,7 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
 
     public void PressAction()
     {
-        if (InputHeld) return;
+        if (InputHeld || BotPlays) return;
         pressed = true;
         Pressed?.Invoke();
     }
@@ -55,6 +55,7 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     // A held key or a steer still says where it's going; the client walks none of it (FakeGame), and
     // a press doesn't go through.
     public bool InputHeld { get; set; }
+    public bool BotPlays { get; set; }
 
     public void Steer(Vector2? direction, float speed)
     {

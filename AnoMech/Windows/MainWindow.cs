@@ -60,11 +60,12 @@ public unsafe class MainWindow : Window, IDisposable
     private IScenario? _selectedScenario;
 
     internal ScenarioSelection? Selection => _selectedScenario is { } scenario
-        ? new ScenarioSelection(scenario, HasStartableStrat() ? _selectedStrat : null, _selectedWaymark, SelectedSeed, _roleOverride)
+        ? new ScenarioSelection(scenario, HasStartableStrat() ? _selectedStrat : null, _selectedWaymark, SelectedSeed, _roleOverride, _spectate)
         : null;
 
     private PartyRole? _roleOverride;
     private bool _soloMode;
+    private bool _spectate;
 
     // Index into the selected scenario's AiStrats; reset to the first strat whenever the
     // selected scenario changes. -1 when a grouped scenario's selected region has no strats
@@ -836,6 +837,7 @@ public unsafe class MainWindow : Window, IDisposable
             SessionStatus.CompletedWithMistake => ("Cleared with mistakes", MistakeColor),
             _ when run.Ended => ("Stopped", StyleColor(ImGuiCol.TextDisabled)),
             SessionStatus.RunningWithMistake => ("Running with mistakes", MistakeColor),
+            _ when game.Spectating => ("Spectating", RunningColor),
             _ => ("Running", RunningColor),
         };
     }
@@ -1089,9 +1091,9 @@ public unsafe class MainWindow : Window, IDisposable
                 : "Run without simulated party members or party AI.");
     }
 
-    // God mode and auto-restart are disabled while a session is being set up or is live; forced
-    // off, not just disabled, so a stale value can't apply.
-    private static void DrawRunOptions(AnoMech.Core.Game.Game game, PracticeLoop practice, bool mpActive)
+    // God mode, auto-restart and spectating are disabled while a session is being set up or is live;
+    // forced off, not just disabled, so a stale value can't apply.
+    private void DrawRunOptions(AnoMech.Core.Game.Game game, PracticeLoop practice, bool mpActive)
     {
         ImGui.Spacing();
         if (mpActive) game.GodMode = false;
@@ -1115,7 +1117,28 @@ public unsafe class MainWindow : Window, IDisposable
                     ? "Restart the same scenario immediately after a successful run, using setup changes made during the run. A failed run turns this back off."
                     : "Restart the same scenario after every run, failed or not, using setup changes made during the run (Settings: Disable auto-restart on failure is off).");
         ImGui.SameLine();
+        DrawSpectateOption(game, mpActive);
         ImGui.TextDisabled($"Streak: {practice.Streak}");
+    }
+
+    // Hidden in a fight nobody can spectate yet.
+    private void DrawSpectateOption(AnoMech.Core.Game.Game game, bool mpActive)
+    {
+        if (mpActive && _spectate)
+        {
+            _spectate = false;
+            game.Spectate(false);
+        }
+        if (_selectedScenario is not { Phase.Zone.CanSpectate: true }) return;
+        var solo = SoloSelected;
+        ImGui.BeginDisabled(mpActive || solo);
+        if (ImGui.Checkbox("Spectate", ref _spectate)) game.Spectate(_spectate);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(mpActive ? MpDisabledReason
+                : solo ? "Solo has no bots to watch."
+                : "Watch a bot play your role. You can only move the camera.\nDuring a run, ticking it gives your character to the bot, and unticking it gives it back to you.");
+        ImGui.SameLine();
     }
 
     // Drawn below the strat picker for scenarios that declare WaymarkPresets. _selectedWaymark

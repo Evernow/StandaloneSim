@@ -33,6 +33,7 @@ public sealed class FruZone : IZone
     public string Name => "Futures Rewritten";
     public uint TerritoryId => 1238;
     public Vector3 Origin => new(100f, 0f, 100f);
+    public bool CanSpectate => true;
 
     public IReadOnlyList<WaymarkLayout> WaymarkPresets { get; } =
         [new WaymarkLayout("Inner Circle", InnerCircleWaymarks), FruJpWaymarks.Layout];

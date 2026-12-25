@@ -42,6 +42,9 @@ public interface IZone
     // When a tank LB3's status lands; null: on its recipients at the press.
     StatusLanding? TankLimitBreakLanding => null;
 
+    // Its bots move like real players, so people may watch one play their seat (RunScenarioParams.Spectate).
+    bool CanSpectate => false;
+
     // Zone-wide setup, first in the cascade.
     void Run(SimWorld world) { }
 }

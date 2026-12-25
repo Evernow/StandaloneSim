@@ -35,6 +35,10 @@ public interface ILocalPlayerInput : IDisposable
     // taking input. Steering is held too.
     bool InputHeld { get; set; }
 
+    // While set, a bot plays the character: the player's own input is refused as under InputHeld, but
+    // Steer, Jump and PressLimitBreakThree still go through. The camera stays theirs.
+    bool BotPlays { get; set; }
+
     // The player's own Jump action, which ends any emote or pose they're in. False when the client
     // refuses it.
     bool Jump();

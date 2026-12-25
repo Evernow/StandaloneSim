@@ -28,9 +28,11 @@ internal sealed class SelfMarkCard : Window
     {
         var game = Plugin.Game;
         if (!Plugin.Config.ShowSelfMarkCard || game.ActiveScenario is null || game.World.Party.Player is not { } me) return null;
-        return (game.ActiveStrat ?? Plugin.Multiplayer?.SeatNamingStrat(null)) is ISelfMarkingStrat { SelfMarks: { } macro }
+        var shown = (game.ActiveStrat ?? Plugin.Multiplayer?.SeatNamingStrat(null)) is ISelfMarkingStrat { SelfMarks: { } macro }
             ? macro.PromptFor(me, game.World.Party.PlayerRole, game.World.Party.SignOn(me), game.Events.Elapsed)
             : null;
+        // Someone spectating has nothing to press.
+        return game.Spectating && shown is { Press: not null } ? null : shown;
     }
 
     public override void PreDraw()

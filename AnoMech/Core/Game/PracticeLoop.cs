@@ -42,7 +42,7 @@ public sealed class PracticeLoop
 
     private void OnRunFinished(bool clean)
     {
-        if (clean) Streak++;
+        if (clean && !Spectated) Streak++;
         RestartIfStillOn();
     }
 
@@ -57,9 +57,12 @@ public sealed class PracticeLoop
 
     private void OnPartyMemberKilled(PartyRole role, string cause, uint? actionId, ushort? statusId) => EndStreak();
 
+    // The streak counts what the player did themselves.
+    private bool Spectated => game.LastRun is { WasSpectated: true };
+
     private void EndStreak()
     {
-        Streak = 0;
+        if (!Spectated) Streak = 0;
         if (AutoDisableAutoRestart) AutoRestart = false;
     }
 }

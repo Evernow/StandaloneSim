@@ -29,6 +29,7 @@ public sealed class Game : IDisposable
     // The strat the run plays by; null on a guest, whose strat is the host's.
     public IScenarioAi? ActiveStrat => run?.Strat;
     public bool Paused => run?.Paused ?? false;
+    public bool Spectating => run?.Spectating ?? false;
     public SessionStatus Status => run?.Status ?? (instance is null ? SessionStatus.Offline : SessionStatus.InZone);
     // The current run, else the one that ended last, so its result outlives a Stop.
     public ScenarioSession? LastRun => run ?? endedRun;
@@ -136,6 +137,8 @@ public sealed class Game : IDisposable
         if (!player.Exists) return;
         World.SeatParty(LightParty.Fit(p.Party.Roster(player.ClassJob), p.Scenario.Phase.Zone.SeatOrder));
     }
+
+    public void Spectate(bool on) => Plugin.Framework.Run(() => run?.Spectate(on));
 
     public void Reset() => Plugin.Framework.Run(() =>
     {
@@ -302,6 +305,7 @@ public sealed class Game : IDisposable
     // Framework.Run wrapper would never fire.
     public void Dispose()
     {
+        run?.Spectate(false);
         run = null;
         Events.Clear();
         instance?.Dispose();
@@ -346,4 +350,5 @@ public sealed class Game : IDisposable
 
 // A null Seed draws a fresh one on every start
 // A null SelectedAi runs no strat: solo, or a peer
-public sealed record RunScenarioParams(IScenario Scenario, IPartyProvider Party, int? SelectedAi, int SelectedWaymark, int? Seed = null);
+// Spectate: the strat plays the player's own seat too
+public sealed record RunScenarioParams(IScenario Scenario, IPartyProvider Party, int? SelectedAi, int SelectedWaymark, int? Seed = null, bool Spectate = false);

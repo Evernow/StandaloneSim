@@ -1,6 +1,7 @@
 using System;
 using System.Numerics;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 
@@ -158,9 +159,23 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
 
     public override void Stop() => navigator.Stop();
 
+    // The bot goes on with what the strat has the seat do, once nothing holds the character.
+    private StratPath? resumes;
+    public void HandToBot(StratPath? path) => resumes = path;
+
+    // The player has the stick back, in a run that may never tick again.
+    public void HandToPlayer()
+    {
+        resumes = null;
+        iceSlideTap = 0f;
+        EndRun();
+        navigator.Stop();
+    }
+
     public override void Clear()
     {
         iceSlideTap = 0f;
+        resumes = null;
         navigator.Clear();
         ForceFollow(null);
         holdRemaining = 0f;
@@ -314,6 +329,11 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
         TickForcedFollow(deltaSeconds);
         if (!DebugBotControl.Enabled || gates.MovementLocked) navigator.DropUnforced();
         if (TickRun(deltaSeconds)) return;
+        if (resumes is { } path && !gates.MovementLocked && !IsHeld)
+        {
+            resumes = null;
+            path.HandTo(navigator);
+        }
         navigator.Tick(deltaSeconds, held: IsHeld || gates.AnimationLocked, gates.SpeedFactor);
     }
 

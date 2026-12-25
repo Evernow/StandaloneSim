@@ -291,6 +291,16 @@ internal sealed class Navigator(INavigated walker)
         if (destination != null && !moveForced) Stop();
     }
 
+    // Goes on with what the strat last told another walker to do, or to where it stands.
+    public void TakeOver(Navigator other, Vector3 standsAt)
+    {
+        faceTarget = other.faceTarget;
+        if (other.interceptTether is { } tether) Intercept(tether, other.interceptMargin);
+        else if (other.followTarget is { } target && !other.followForced) Follow(target, other.speed, forced: false, other.followReach, other.followToCentre);
+        else if (other.destination is { } to && !other.moveForced) MoveTo(to, other.speed, other.finalRotation);
+        else MoveTo(standsAt, 6f, null);
+    }
+
     // Ends the walk in hand; a follow re-issues it next tick unless released too.
     public void Stop()
     {

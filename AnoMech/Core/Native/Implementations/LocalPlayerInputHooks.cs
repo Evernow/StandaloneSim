@@ -293,14 +293,26 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         => steerDirection = direction is { } d && d.LengthSquared() > 0f ? Vector2.Normalize(d) : null;
 
     public bool InputHeld { get; set; }
+    public bool BotPlays { get; set; }
+
+    // A press of ours, which BotPlays lets through. One queued behind a GCD runs later, by itself.
+    private bool ownPress;
+
+    private bool Refuses(ActionManager.UseActionMode mode = ActionManager.UseActionMode.None)
+        => InputHeld || BotPlays && !ownPress && mode != ActionManager.UseActionMode.Queue;
 
     private const uint JumpGeneralAction = 2;
 
-    public bool Jump() => ActionManager.Instance()->UseAction(ActionType.GeneralAction, JumpGeneralAction);
+    public bool Jump()
+    {
+        ownPress = true;
+        try { return ActionManager.Instance()->UseAction(ActionType.GeneralAction, JumpGeneralAction); }
+        finally { ownPress = false; }
+    }
 
     private void ReadMoveButtonsDetour(void* self)
     {
-        if (!InputHeld) moveButtonsHook!.Original(self);
+        if (!InputHeld && !BotPlays) moveButtonsHook!.Original(self);
     }
 
     private void RMIWalkDetour(void* self, float* sumLeft, float* sumForward, float* sumTurnLeft, byte* haveBackwardOrStrafe, byte* a6, byte bAdditiveUnk)
@@ -314,6 +326,12 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
             *haveBackwardOrStrafe = 0;
             MovementInputActive = false;
             return;
+        }
+        if (BotPlays)
+        {
+            *sumLeft = 0;
+            *sumForward = 0;
+            *haveBackwardOrStrafe = 0;
         }
         MovementInputActive = *sumLeft != 0 || *sumForward != 0;
         // bAdditiveUnk != 0 is the game's second, additive sample; bossmod only steers the first.
@@ -349,7 +367,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 
     private bool UseActionDetour(ActionManager* self, ActionType actionType, uint actionId, ulong targetId, uint extraParam, ActionManager.UseActionMode mode, uint comboRouteId, bool* outOptAreaTargeted)
     {
-        if (InputHeld) return false;
+        if (Refuses(mode)) return false;
         RecordRecentAction(actionId, actionType);
         // The hotbar presses the button's own id; what runs is what the button is adjusted to, which
         // the action itself can change (enchanted melee spending the mana its swap depends on).
@@ -374,7 +392,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     // comes here alone, from the client's targeting mode, once its ground point is placed.
     private bool UseActionLocationDetour(ActionManager* self, ActionType actionType, uint actionId, ulong targetId, Vector3* location, uint extraParam, byte a7)
     {
-        if (InputHeld) return false;
+        if (Refuses()) return false;
         var ran = actionType == ActionType.Action ? self->GetAdjustedActionId(actionId) : actionId;
         var result = useActionLocationHook.Original(self, actionType, actionId, targetId, location, extraParam, a7);
         if (result)
@@ -406,7 +424,12 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         if (limitBreak == null || actions == null) return false;
         var actionId = limitBreak->GetActionId((Character*)local.Address, 2);
         if (actionId == 0) return false;
-        if (worldLocation is not { } at) return actions->UseAction(ActionType.Action, actionId, targetId);
-        return actions->UseActionLocation(ActionType.Action, actionId, 0xE0000000, &at);
+        ownPress = true;
+        try
+        {
+            if (worldLocation is not { } at) return actions->UseAction(ActionType.Action, actionId, targetId);
+            return actions->UseActionLocation(ActionType.Action, actionId, 0xE0000000, &at);
+        }
+        finally { ownPress = false; }
     }
 }

@@ -33,6 +33,10 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
 
     internal override IBattleCharaProxy Proxy => Natives.BattleCharas.LocalPlayer;
 
+    // Unlike StopMoving, the strat's own walk for this seat goes on.
+    internal void HandToPlayer() => motion.HandToPlayer();
+    internal void HandToBot() => motion.HandToBot(StratPath);
+
     public void UseSprint(float duration)
     {
         if (DebugBotControl.Enabled && !Dead && !ActionsLocked) { AddStatus(JobActions.SprintStatus, duration, JobActions.SprintSpeed); HostReport.RoleStatus([Role], JobActions.SprintStatus, duration, JobActions.SprintSpeed); }
