@@ -29,7 +29,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
-    public float BgmSecondsAtStart => 9.73f + Practiced.Start;
+    public float BgmSecondsAtStart => 9.76f + Practiced.Start;
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
     public IReadOnlyList<string> SettingsSummary => settingsWindow.Summary();

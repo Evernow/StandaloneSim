@@ -24,7 +24,7 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 206, 734, new(ActionId.RunMiOmegaVersion, 1.2f));
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
-    public float BgmSecondsAtStart => 190.62f;
+    public float BgmSecondsAtStart => 190.31f;
 
     private SimWorld world = null!;
     private SimParty party = null!;

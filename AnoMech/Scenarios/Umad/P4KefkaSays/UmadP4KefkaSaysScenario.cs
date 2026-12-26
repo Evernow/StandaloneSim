@@ -24,6 +24,7 @@ public sealed class UmadP4KefkaSaysScenario : IMultiplayerReplayable
     public string Name => "Kefka Says";
     public IPhase Phase => UmadZone.P4;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 3, 8.3f, 733, new(ActionId.KefkaSays, 1.5f));
+    public float BgmSecondsAtStart => 344.29f;
     public bool SupportsMultiplayer => true;
 
     public void DrawSettings() => settingsWindow.Draw();

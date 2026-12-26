@@ -29,7 +29,7 @@ public sealed class UmadP1TeleTrouncingScenario : IMultiplayerReplayable
     public string Name => "Tele-trouncing";
     public IPhase Phase => UmadZone.P1;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 0, 144.8f, 145, new(UmadConstants.ActionId.TeleTrouncing, 1.6f));
-    public float BgmSecondsAtStart => 17.73f;
+    public float BgmSecondsAtStart => 16.24f;
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new UmadP1TeleTrouncingAi(), new UmadP1TeleTrouncingAi(lpdu: true), new UmadP1TeleTrouncingAi(filipinoBox: true)];
     public object SettingsOverrides => settingsWindow.Overrides;

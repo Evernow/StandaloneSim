@@ -23,7 +23,7 @@ public sealed class DsrP6WrothFlamesScenario : IMultiplayerReplayable
     public IPhase Phase => DsrZone.P6;
     public FightMoment? Moment { get; } = new(DsrZone.Opening, 5, 77.9f, 757, new(ActionId.WrothFlames, 2));
     public bool SupportsMultiplayer => true;
-    public float BgmSecondsAtStart => 61.05f;
+    public float BgmSecondsAtStart => 59.52f;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new DsrP6WrothFlamesAi()];
 

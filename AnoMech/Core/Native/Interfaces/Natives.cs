@@ -36,7 +36,7 @@ public static class Natives
     public static IInactivityTimer InactivityTimer { get; internal set; } = null!;
 
     // Only the services that must run every frame whether or not a sim is; the sim ticks the
-    // ones it drives (Bgm, weather) itself, so they stop with it. Each tick is isolated: the
+    // ones it drives (weather) itself, so they stop with it. Each tick is isolated: the
     // guard must run even when something else throws.
     public static void Tick(float deltaSeconds)
     {
@@ -44,6 +44,9 @@ public static class Natives
         catch (Exception e) { DiagnosticLog.Warn($"[Natives] Zone.TickGuard threw: {e}"); }
         try { UserActions.Tick(deltaSeconds); }
         catch (Exception e) { DiagnosticLog.Warn($"[Natives] UserActions.Tick threw: {e}"); }
+        // A paused run's music still follows the volume settings.
+        try { Bgm.Tick(deltaSeconds); }
+        catch (Exception e) { DiagnosticLog.Warn($"[Natives] Bgm.Tick threw: {e}"); }
         // Never outside a stay: a real duty keeps its own count.
         try { if (Zone.IsActive) InactivityTimer.Reset(); }
         catch (Exception e) { DiagnosticLog.Warn($"[Natives] InactivityTimer.Reset threw: {e}"); }

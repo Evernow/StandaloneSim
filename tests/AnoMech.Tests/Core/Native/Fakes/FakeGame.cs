@@ -23,6 +23,7 @@ internal sealed class FakeGame
     public FakeEmotes Emotes { get; }
     public FakeWeapon Weapon { get; }
     public FakeInactivityTimer InactivityTimer { get; }
+    public FakeMusicOutput Music { get; } = new();
 
     private readonly FakeRsvFunctions rsv;
     private readonly DataminingGameData data;
@@ -59,7 +60,7 @@ internal sealed class FakeGame
         PlayerConditions = new FakePlayerConditions(Timeline);
         director = new FakeInstanceContentDirector(Zone, Timeline);
         haterList = new FakeHaterList(Timeline);
-        bgm = new FakeBgm(Timeline);
+        bgm = new FakeBgm(Timeline, Music);
     }
 
     public static FakeGame Install()
@@ -103,7 +104,7 @@ internal sealed class FakeGame
 
     // One client frame in the real order: Dalamud drains queued Framework.Run work, then raises
     // Update (the plugin, UserActions first), then the game runs its own update (cast bars,
-    // carries, spawns, the inactivity count).
+    // carries, spawns, the inactivity count, the music).
     public void Frame(float deltaSeconds, Action<float> update)
     {
         Framework.RunPending();
@@ -114,6 +115,7 @@ internal sealed class FakeGame
         if (BattleCharas.Player.IsCasting) Zone.NoteBusy();
         BattleCharas.Tick(deltaSeconds);
         InactivityTimer.Tick(deltaSeconds);
+        Music.Tick(deltaSeconds);
     }
 
     private void WalkSteeredPlayer(float deltaSeconds)

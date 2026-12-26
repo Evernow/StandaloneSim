@@ -24,7 +24,7 @@ public sealed class UmadP3LimitCutScenario : IMultiplayerReplayable
     public string Name => "Limit Cut";
     public IPhase Phase => UmadZone.P3;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 2, 117.4f, 499, new(ActionId.VacuumWave, 8.1f));
-    public float BgmSecondsAtStart => 108.67f;
+    public float BgmSecondsAtStart => 107.05f;
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new UmadP3LimitCutAi()];

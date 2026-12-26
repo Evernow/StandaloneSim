@@ -40,6 +40,10 @@
     <None Include="$(DalamudLibPath)cimgui.dll" Link="cimgui.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Core\Game\Music\*.ogg" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- Real sheet data for DataminingGameData, from xivapi/ffxiv-datamining at a pinned commit. Each
        commit gets its own cache folder, so the network is only touched after a bump or a new sheet.
        Downloads land in partial/ first so an interrupted fetch is never mistaken for a cached file.

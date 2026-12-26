@@ -25,7 +25,7 @@ public sealed class DsrP5DeathOfTheHeavensScenario : IScenario<DsrP5DeathOfTheHe
     public IPhase Phase => DsrZone.P5;
     public FightMoment? Moment { get; } = new(DsrZone.Opening, 4, 98.8f, 587, new(ActionId.DeathOfTheHeavens, 2));
     public bool SupportsMultiplayer => true;
-    public float BgmSecondsAtStart => 84.4f;
+    public float BgmSecondsAtStart => 85.23f;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new DsrP5DeathOfTheHeavensAi()];
 

@@ -60,7 +60,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     private const float JailShown = 8f;
     private const float CorpseFade = 8.12f;
     // The P4 track has played this long by scenario start.
-    private const float BgmAtStart = 49.94f;
+    private const float BgmAtStart = 48.45f;
 
     private static readonly Vector3 CloneHome = new(-0.02f, 0f, -3.75f);
 

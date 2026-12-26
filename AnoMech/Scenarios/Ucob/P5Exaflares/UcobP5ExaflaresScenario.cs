@@ -26,6 +26,7 @@ public sealed class UcobP5ExaflaresScenario : IMultiplayerReplayable
     public string Name => "Exaflares";
     public IPhase Phase => UcobZone.P5;
     public FightMoment? Moment { get; } = new(UcobZone.Opening, 5, 80, 1244, new(ActionId.Exaflare, 3));
+    public float BgmSecondsAtStart => 18.91f;
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
 

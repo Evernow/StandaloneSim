@@ -29,7 +29,7 @@ internal static class GameNatives
         Natives.Emotes = new Emotes();
         Natives.Weapon = new Weapon();
         Natives.Chat = new Chat();
-        Natives.Bgm = new Bgm();
+        Natives.Bgm = new Bgm(new MusicOutput());
         Natives.ReadyCheck = new ReadyCheck(Plugin.GameInterop);
         Natives.InactivityTimer = new InactivityTimer();
     }

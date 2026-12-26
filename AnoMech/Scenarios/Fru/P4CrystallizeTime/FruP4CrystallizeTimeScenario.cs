@@ -23,6 +23,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     public string Name => "Crystallize Time";
     public IPhase Phase => FruZone.P4;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 2, 280, 694, new(ActionId.CrystallizeTimeOracle, 1));
+    public float BgmSecondsAtStart => 79.4f;
     public bool SupportsMultiplayer => true;
     // The strat reacts to the Wyrmclaw and Wyrmfang it sees going, and the Stun holds everyone.
     public bool MirrorsHostStatuses => true;

@@ -24,7 +24,7 @@ public sealed class TopP4BlueScreenScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(TopZone.Opening, 3, -2, 462, new(ActionId.P4WaveCannonVisualStart, 18.7f));
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
-    public float BgmSecondsAtStart => 169.16f;
+    public float BgmSecondsAtStart => 166.38f;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TopP4BlueScreenAi(), new TopP4BlueScreenAi(lpdu: true), new TopP4BlueScreenAi(jpElemental: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;

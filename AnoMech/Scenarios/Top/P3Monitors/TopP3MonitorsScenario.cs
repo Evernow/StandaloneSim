@@ -22,7 +22,7 @@ public sealed class TopP3MonitorsScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(TopZone.Opening, 2, 152, 428);
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
-    public float BgmSecondsAtStart => 139.2f;
+    public float BgmSecondsAtStart => 137.72f;
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();

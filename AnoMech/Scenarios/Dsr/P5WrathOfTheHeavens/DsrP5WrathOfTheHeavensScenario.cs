@@ -26,7 +26,7 @@ public sealed class DsrP5WrathOfTheHeavensScenario : IScenario<DsrP5WrathOfTheHe
     public IPhase Phase => DsrZone.P5;
     public FightMoment? Moment { get; } = new(DsrZone.Opening, 4, 38.3f, 527, new(ActionId.WrathOfTheHeavens, 2));
     public bool SupportsMultiplayer => true;
-    public float BgmSecondsAtStart => 24.1f;
+    public float BgmSecondsAtStart => 24.06f;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new DsrP5WrathOfTheHeavensAi()];
 

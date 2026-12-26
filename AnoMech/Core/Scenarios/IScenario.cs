@@ -27,7 +27,9 @@ public interface IScenario : IWorldEventListener
     // from each strat's IScenarioAi.Group.
     IReadOnlyList<IScenarioAi> AiStrats { get; }
 
-    // How far into the phase's track the real fight is when this scenario starts.
+    // How far into the phase's track the real fight is when this scenario starts; negative: the track
+    // starts that long into the run. Real tracks start 1.5 s after the server's change of track (director
+    // update 80000001), or at once if nothing had been sounding by then (3.5 s after a null track).
     float BgmSecondsAtStart => 0f;
 
     // Where in the real fight a run starts, for the player's own plugins. Null: they are left to

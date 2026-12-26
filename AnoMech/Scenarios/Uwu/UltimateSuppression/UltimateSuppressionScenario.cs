@@ -20,6 +20,7 @@ public class UltimateSuppressionScenario : IMultiplayerReplayable
     public string Name => "Ultimate Suppression";
     public IPhase Phase => UwuZone.Ultima;
     public FightMoment? Moment { get; } = new(UwuZone.Opening, 4, -2.4f, 896, new(ActionId.UltimateSuppression, 2.5f));
+    public float BgmSecondsAtStart => 202.78f;
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats =>
     [

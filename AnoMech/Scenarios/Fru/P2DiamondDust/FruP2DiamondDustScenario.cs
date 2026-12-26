@@ -20,6 +20,7 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
     public string Name => "Diamond Dust";
     public IPhase Phase => FruZone.P2;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 1, 24.3f, 184, new(ActionId.MirrorImage, 2));
+    public float BgmSecondsAtStart => 22.43f;
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new FruP2DiamondDustAi(), new FruP2DiamondDustJpAi(), new FruP2DiamondDustAi(lpdu: true)];

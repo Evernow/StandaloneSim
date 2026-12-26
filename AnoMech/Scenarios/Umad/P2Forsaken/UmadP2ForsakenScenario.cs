@@ -35,6 +35,7 @@ public sealed class UmadP2ForsakenScenario : IMultiplayerReplayable
     public string Name => "Forsaken";
     public IPhase Phase => UmadZone.P2;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 1, 28.5f, 226, new(ActionId.Forsaken, 2.5f));
+    public float BgmSecondsAtStart => 24.5f;
     public bool SupportsMultiplayer => true;
 
     public void DrawSettings() => settingsWindow.Draw();

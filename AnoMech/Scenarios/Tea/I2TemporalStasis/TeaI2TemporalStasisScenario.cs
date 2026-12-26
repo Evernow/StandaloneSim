@@ -45,7 +45,7 @@ public sealed class TeaI2TemporalStasisScenario : IMultiplayerReplayable
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
 
     // P2's track as the slowest real kill leaves it; Temporal Stasis' end changes it.
-    public float BgmSecondsAtStart => 193.87f;
+    public float BgmSecondsAtStart => 192.37f;
 
     private readonly TeaI2TemporalStasisSettingsWindow settingsWindow = new();
     private SimWorld world = null!;

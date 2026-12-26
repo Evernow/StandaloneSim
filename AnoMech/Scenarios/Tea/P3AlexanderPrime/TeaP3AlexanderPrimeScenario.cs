@@ -102,7 +102,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();
     public object SettingsOverrides => settingsWindow.Overrides;
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
-    public float BgmSecondsAtStart => Practiced.Start;
+    public float BgmSecondsAtStart => Practiced.Start - 2.29f;
 
     private readonly TeaP3AlexanderPrimeSettingsWindow settingsWindow = new();
     private P3PracticeEntry Practiced => TeaP3AlexanderPrimePractice.Of(settingsWindow.Overrides.Practice);

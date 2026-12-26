@@ -21,6 +21,7 @@ public sealed class AssBanishmentScenario : IScenario<AssBanishmentRolls>, IMult
     public string Name => "Banishment";
     public IPhase Phase => AssZone.Zeless;
     public FightMoment? Moment { get; } = new(AssZone.Opening, 0, 134.3f, 134, new(ActionId.InfernBrand, 5));
+    public float BgmSecondsAtStart => 132.35f;
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new AssBanishmentAi()];

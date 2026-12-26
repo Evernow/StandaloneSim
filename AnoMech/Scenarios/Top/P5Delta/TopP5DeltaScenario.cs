@@ -23,8 +23,7 @@ public sealed class TopP5DeltaScenario : IMultiplayerReplayable
     public IPhase Phase => TopZone.P5;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 33.3f, 561, new(ActionId.RunMiDeltaVersion, 2));
     public bool SupportsMultiplayer => true;
-    // The real track starts 19.92s before Run: ****mi*.
-    public float BgmSecondsAtStart => 17.92f;
+    public float BgmSecondsAtStart => 17.66f;
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();

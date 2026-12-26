@@ -22,7 +22,7 @@ public sealed class TopP2PartySynergyScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(TopZone.Opening, 1, 27.5f, 155, new(ActionId.PartySynergyM, 1.9f));
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
-    public float BgmSecondsAtStart => 26.11f;
+    public float BgmSecondsAtStart => 24.57f;
 
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

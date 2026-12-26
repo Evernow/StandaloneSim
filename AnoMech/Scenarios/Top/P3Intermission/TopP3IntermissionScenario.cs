@@ -25,7 +25,7 @@ public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(TopZone.Opening, 1, 88.9f, 216, new(ActionId.LaserShower, 0.5f));
     public bool SupportsMultiplayer => true;
     public bool UsesZoneHelperPool => false;
-    public float BgmSecondsAtStart => 142.91f;
+    public float BgmSecondsAtStart => 142.44f;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TopP3IntermissionAi(automarkers: true), new TopP3IntermissionAi(automarkers: false), new TopP3IntermissionAi(automarkers: false, lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

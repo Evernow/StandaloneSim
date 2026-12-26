@@ -22,6 +22,7 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
     public string Name => "Light Rampant";
     public IPhase Phase => FruZone.P2;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 1, 125.2f, 284, new(ActionId.LightRampant, 3));
+    public float BgmSecondsAtStart => 123.35f;
     public bool SupportsMultiplayer => true;
     // The strat reads each player's Lightsteeped stacks.
     public bool MirrorsHostStatuses => true;
