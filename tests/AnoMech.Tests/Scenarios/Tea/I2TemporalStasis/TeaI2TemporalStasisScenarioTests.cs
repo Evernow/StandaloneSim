@@ -48,11 +48,11 @@ public class TeaI2TemporalStasisScenarioTests
         Assert.That(run.Passed, run.ToString);
     }
 
-    // Picks P2's track up where the slowest real kill leaves it, 193.87s after J Kick started it.
+    // Picks P2's track up where the slowest real kill leaves it: 193.87s after J Kick changed the music, 1.5s of it before the first note.
     [Test]
     public void TemporalStasisPicksUpTheTrackAtTheSlowestKill()
         => Assert.That(ScenarioCatalog.Create().Scenarios.OfType<TeaI2TemporalStasisScenario>().Single().BgmSecondsAtStart,
-            Is.EqualTo(193.87f).Within(1e-3f));
+            Is.EqualTo(192.37f).Within(1e-3f));
 
     [Test]
     public void HouseArrestPartnersApartBothDie()

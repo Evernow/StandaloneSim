@@ -494,10 +494,10 @@ public class TopP6AlphaOmegaScenarioTests
         var scenario = new TopP6AlphaOmegaScenario();
         var overrides = (TopP6AlphaOmegaStateOverrides)scenario.SettingsOverrides;
         Assert.That(scenario.Phase, Is.SameAs(TopZone.P6Opening));
-        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(9.73f).Within(1e-3f));
+        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(9.76f).Within(1e-3f));
         overrides.Practice = P6Practice.CosmoArrowTwo;
         Assert.That(scenario.Phase, Is.SameAs(TopZone.P6));
-        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(101.73f).Within(1e-3f));
+        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(101.76f).Within(1e-3f));
         overrides.Practice = P6Practice.MagicNumberOne;
         Assert.That(scenario.Phase.ArenaMapEffectOverrides[0x15], Is.EqualTo(1));
     }

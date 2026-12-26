@@ -595,9 +595,9 @@ public class TeaP4PerfectAlexanderScenarioTests
         var scenario = new TeaP4PerfectAlexanderScenario();
         var overrides = (TeaP4PerfectAlexanderStateOverrides)scenario.SettingsOverrides;
         Assert.That(scenario.Phase, Is.SameAs(TeaZone.P4));
-        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(49.94f).Within(1e-3f));
+        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(48.45f).Within(1e-3f));
         overrides.Practice = P4Practice.FateCalibrationBeta;
-        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(177.94f).Within(1e-3f));
+        Assert.That(scenario.BgmSecondsAtStart, Is.EqualTo(176.45f).Within(1e-3f));
     }
 
     [Test]
