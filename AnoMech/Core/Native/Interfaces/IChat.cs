@@ -6,7 +6,7 @@ namespace AnoMech.Core.Native.Interfaces;
 // The native chat, lent to a multiplayer session: its party channel is "Multiplayer chat".
 public interface IChat
 {
-    // On: typing defaults to the party channel, the first tab is named for it and shows party chat
+    // On: typing defaults to the party channel, the open tab is named for it and shows party chat
     // only, and every party line typed stays on this PC for TakeOwnLines. Off: all as it was. In
     // memory only: no saved setting changes. False when the client can't be lent.
     bool Claim(bool claimed);
