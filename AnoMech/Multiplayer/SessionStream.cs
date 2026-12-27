@@ -17,9 +17,6 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
     public const int MaxLogged = 5_000;
     // An asked-for gap not filled by then is asked for again.
     public const long GapRetryMs = 1000;
-    // A peer asking the host again sooner, for no later message, is ignored: each answer goes to
-    // every peer.
-    private const long MinResendIntervalMs = 500;
 
     private sealed class Remote
     {
@@ -32,8 +29,12 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
         public long Acknowledged;
         public long GapFrom;
         public long GapAskedAt = long.MinValue;
-        public long ResendFrom;
-        public long ResentAt = long.MinValue;
+        // Host: the last answer on its way to that peer, the ping it went out behind, and the newest
+        // ping the peer has answered.
+        public long AnswerFrom;
+        public long AnswerPing = long.MinValue;
+        public long PingAnswered;
+        public bool AnswerPending => PingAnswered <= AnswerPing;
     }
 
     // Each message as it was sent: one built on live state (a scenario's dictionary) would go
@@ -41,6 +42,7 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
     private readonly Queue<(long Seq, byte[] Json)> log = new();
     private readonly Dictionary<Guid, Remote> remotes = new();
     private bool logFullWarned;
+    private long lastPing;
 
     public Guid Self => self;
     public bool IsHost => isHost;
@@ -122,18 +124,24 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
         if (!remotes.TryGetValue(peer, out var remote) || remote.Epoch != peerEpoch)
             remotes[peer] = remote = new Remote { Epoch = peerEpoch, Started = true, Acknowledged = Sent };
         if (peerReceived >= 0) remote.Acknowledged = Math.Max(remote.Acknowledged, peerReceived);
+        // An answer on its old connection went with it.
+        remote.AnswerPing = long.MinValue;
         Trim();
         return new StreamStateMessage(peer, peerEpoch, Sent, remote.Received);
     }
 
-    public (long Sent, List<StreamCursor> Received) PingFields()
-        => (Sent, remotes.Select(r => new StreamCursor(r.Key, r.Value.Epoch, r.Value.Received)).ToList());
+    public (long Sent, List<StreamCursor> Received) PingFields(long sentAt)
+    {
+        lastPing = sentAt;
+        return (Sent, remotes.Select(r => new StreamCursor(r.Key, r.Value.Epoch, r.Value.Received)).ToList());
+    }
 
     // A message the peer sent last is missing here when its Pong says more went out; a Pong from a
     // stream this host hasn't had the Hello of yet says nothing about the one it has.
-    public MpMessage? Pong(Guid peer, long peerEpoch, long peerSent, long peerReceived)
+    public MpMessage? Pong(Guid peer, long pingSentAt, long peerEpoch, long peerSent, long peerReceived)
     {
         if (!remotes.TryGetValue(peer, out var remote)) return null;
+        remote.PingAnswered = Math.Max(remote.PingAnswered, pingSentAt);
         remote.Acknowledged = Math.Max(remote.Acknowledged, peerReceived);
         Trim();
         return peerEpoch == remote.Epoch && peerSent > remote.Received ? AskGap(peer, remote) : null;
@@ -152,15 +160,22 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
     public IReadOnlyList<MpMessage> Resend(Guid requester, long from)
     {
         if (from > Sent) return [];
-        if (isHost && remotes.TryGetValue(requester, out var remote))
-        {
-            var now = nowMs();
-            if (from <= remote.ResendFrom && now - remote.ResentAt < MinResendIntervalMs) return [];
-            remote.ResendFrom = from;
-            remote.ResentAt = now;
-        }
+        // A peer asks again every GapRetryMs, and one seconds behind can't have had the answer yet:
+        // more of them would only keep it from ever getting there.
+        if (isHost && remotes.TryGetValue(requester, out var remote) && remote.AnswerPending && from >= remote.AnswerFrom) return [];
         if (log.Count == 0 || log.Peek().Seq > from)
             return [new StreamLostMessage(isHost ? requester : self, log.Count > 0 ? log.Peek().Seq : Sent + 1) { Epoch = isHost ? 0 : epoch }];
+        return Again(from);
+    }
+
+    private IReadOnlyList<MpMessage> Again(long from)
+    {
+        // It goes to every peer, so it answers them all.
+        foreach (var remote in remotes.Values)
+        {
+            remote.AnswerFrom = remote.AnswerPending ? Math.Min(remote.AnswerFrom, from) : from;
+            remote.AnswerPing = lastPing;
+        }
         return log.Where(m => m.Seq >= from).Select(m => JsonSerializer.Deserialize<MpMessage>(m.Json)!).ToList();
     }
 

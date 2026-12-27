@@ -117,8 +117,8 @@ public sealed partial class MultiplayerManager
     private void SendPingAndRefreshStatuses()
     {
         var nowMs = NowMs;
-        var (streamSent, streamReceived) = stream?.PingFields() ?? (0, null!);
         var sentAt = PingClockMs();
+        var (streamSent, streamReceived) = stream?.PingFields(sentAt) ?? (0, null!);
         pingsSentMs.Enqueue(sentAt);
         while (pingsSentMs.Count > KeptPings) pingsSentMs.Dequeue();
         _ = Send(new PingMessage(sentAt, streamSent, streamReceived, HostRunClock()));

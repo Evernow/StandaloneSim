@@ -123,7 +123,7 @@ public class SessionStreamTests
                 if (Host.Connected && now >= nextPing)
                 {
                     nextPing = now + PingIntervalMs;
-                    var (sent, received) = Host.Stream.PingFields();
+                    var (sent, received) = Host.Stream.PingFields(now);
                     Transmit(Host, new PingMessage(now, sent, received));
                 }
                 if (!active && CaughtUp()) break;
@@ -339,7 +339,7 @@ public class SessionStreamTests
                     break;
                 }
                 case PongMessage pong when to.IsHost:
-                    if (to.Stream.Pong(pong.PeerId, pong.StreamEpoch, pong.StreamSent, pong.StreamReceived) is { } askPeer) Transmit(to, askPeer);
+                    if (to.Stream.Pong(pong.PeerId, pong.SentAtMs, pong.StreamEpoch, pong.StreamSent, pong.StreamReceived) is { } askPeer) Transmit(to, askPeer);
                     break;
                 case StreamGapMessage gap when to.IsHost:
                     Transmit(to, to.Stream.Resend(gap.PeerId, gap.From));

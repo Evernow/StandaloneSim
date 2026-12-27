@@ -1,6 +1,7 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Tea.I1LimitCut;
 
 namespace AnoMech.Tests;
 
@@ -37,5 +38,23 @@ public class FallingBehindTests
         // A frame's slack: a ping can reach the peer a frame before its answer reaches the host.
         Assert.That(behind, Is.GreaterThan(LimitSeconds - 0.1), "the run ended before the peer was that far behind");
         Assert.That(run.Peers[0].Multiplayer.RunEndReason, Is.EqualTo(reason), "the peer never learned why its run ended");
+        Assert.That(behind, Is.LessThan(2 * LimitSeconds), "the peer only fell further behind");
     }
+
+    // What the host sent as its link dropped is missing from what the peer gets seconds later, and
+    // the peer asks for it again for as long as the answer takes to reach it.
+    [Test]
+    public void ALatePeerCatchesUpOnWhatTheHostsDroppedLinkLost()
+    {
+        ISessionNetwork network = null!;
+        var run = MultiplayerRun.Play(typeof(TeaI1LimitCutScenario), 0, 1, new PlayerSeat(PartyRole.MeleeDpsA), [new PlayerSeat(PartyRole.CasterDps)],
+            peerLink: Starved, immortal: true, network: n => network = n,
+            inputs: [(HangAt, 0, _ => network.Schedule(0, network.Now, new LinkDrops(0)))]);
+        TestContext.Out.WriteLine($"Fell {run.Relay.MaxHostDelay:F1}s behind; {run.Host.Multiplayer.RunEndReason ?? "the run went on"} at {run.EndedAt - run.StartedAt:F1}s.");
+        Assert.That(run.Failure, Is.Null);
+        Assert.That(run.Relay.MaxHostDelay, Is.LessThan(2 * LimitSeconds), "the peer only fell further behind");
+    }
+
+    // Into the fight, with most of it still to come.
+    private const double HangAt = 15;
 }
