@@ -170,6 +170,7 @@ public sealed partial class MultiplayerManager
         if (deltaSeconds is > 0f and < MaxFrameSampleSeconds)
             averageFrameSeconds += (deltaSeconds - averageFrameSeconds) * FrameSmoothing;
         sincePacketSend += deltaSeconds;
+        posesDue = Math.Min(posesDue + deltaSeconds * MaxPosesPerSecond, 2f);
         StampEventClock(deltaSeconds);
         SubscribeGameEventsOnce();
         TickStartHold(deltaSeconds);

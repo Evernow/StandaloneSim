@@ -1,6 +1,8 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Umad.P3BlackHole;
+using AnoMech.Scenarios.Umad.P3LimitCut;
 
 namespace AnoMech.Tests;
 
@@ -38,7 +40,15 @@ public class RemotePlayerMotionTests
         from link in Links
         select new TestCaseData(scenario.GetType(), link).SetArgDisplayNames(scenario.FullName(), link.Name);
 
+    // More frames than a client sends positions.
+    private static IEnumerable<TestCaseData> FastClients() =>
+        from scenario in new[] { typeof(UmadP3BlackHoleScenario), typeof(UmadP3LimitCutScenario) }
+        from fps in new[] { 144, 277 }
+        from link in new[] { TestRelay.Perfect, LongLine }
+        select new TestCaseData(scenario, link with { Name = $"{fps} fps players, {link.Name}", PeerFps = fps }).SetArgDisplayNames(scenario.Name, $"{fps} fps players, {link.Name}");
+
     [TestCaseSource(nameof(Cases))]
+    [TestCaseSource(nameof(FastClients))]
     public void EveryClientShowsTheOtherPlayersMovingSmoothly(Type scenarioType, ConnectionProfile link)
     {
         var track = new MotionTrack();

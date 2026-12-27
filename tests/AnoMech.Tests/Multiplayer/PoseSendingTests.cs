@@ -7,7 +7,8 @@ namespace AnoMech.Tests;
 
 // A client sends its own pose as it changes, and an unchanged one again only once a second, for
 // whoever missed it; the host sends the players' seats the same way. Everyone here is a player who
-// only moves when the test moves them, with an immortal host so the fight runs to its end.
+// only moves when the test moves them, with an immortal host so the fight runs to its end. However
+// fast a peer's game draws, a slow host isn't sent more than it can take in.
 public class PoseSendingTests
 {
     private static readonly PlayerSeat Host = new(PartyRole.MeleeDpsA, BotControlled: false);
@@ -41,6 +42,32 @@ public class PoseSendingTests
             TestContext.Out.WriteLine($"client {client}: {poses.Count} poses in {seconds:F1}s");
         }
         Assert.That(problems, Is.Empty, string.Join(Environment.NewLine, problems.Take(20)));
+    }
+
+    // A hundred a second, and no fewer than the frames there are: a client a little over the limit
+    // mustn't lose every second one.
+    [TestCase(60, 58)]
+    [TestCase(120, 95)]
+    [TestCase(144, 95)]
+    [TestCase(277, 95)]
+    public void AWalkingPeerSendsUpToAHundredPosesASecond(double fps, int atLeast)
+    {
+        var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, Host, Peers, immortal: true, peerLink: TestRelay.Perfect with { PeerFps = fps },
+            beforeFrame: client =>
+            {
+                if (client.IsHost || client.Game.ActiveScenario is null) return;
+                var turn = (float)(client.Fake.Timeline.Clock() * 1.5);
+                client.Fake.PlayerInput.Steer(new Vector2(MathF.Sin(turn), MathF.Cos(turn)), 6f);
+            });
+        Assert.That(run.Failure, Is.Null);
+        for (var peer = 1; peer <= Peers.Length; peer++)
+        {
+            var sent = run.Relay.Sends.Where(s => s.From == peer && s.Message is SelfPoseMessage).Select(s => s.At).ToList();
+            var perSecond = Enumerable.Range((int)Math.Ceiling(SettleSeconds), 10)
+                .Select(second => sent.Count(at => at >= run.StartedAt + second && at < run.StartedAt + second + 1)).ToList();
+            TestContext.Out.WriteLine($"peer {peer} at {fps} fps, poses each second: {string.Join(" ", perSecond)}");
+            Assert.That(perSecond, Has.All.InRange(atLeast, 102));
+        }
     }
 
     // Peer1's link drops for a moment while it and Peer2 each walk a few steps: the host never

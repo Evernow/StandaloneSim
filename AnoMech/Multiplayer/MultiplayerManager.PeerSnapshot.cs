@@ -44,6 +44,11 @@ public sealed partial class MultiplayerManager
     private SelfPoseMessage? lastSelfPose;
     private long lastSelfPoseMs;
 
+    // A fast client's every frame would fill a slow download on the host's side. Counted up rather
+    // than timed since the last one, which would halve the rate of a client just above it.
+    private const float MaxPosesPerSecond = 100f;
+    private float posesDue;
+
     private void SendSelfPose()
     {
         if (pendingSelfPoseSend is not (null or { IsCompleted: true })) return;
@@ -52,6 +57,8 @@ public sealed partial class MultiplayerManager
         var pose = new SelfPoseMessage(MyPeerId, player.Position.X, player.Position.Y, player.Position.Z, player.Rotation,
             ownVelocity.X, ownVelocity.Z, Natives.PlayerInput.IsJumping, Natives.Weapon.OwnDrawn);
         if (pose == lastSelfPose && NowMs - lastSelfPoseMs < PoseRefreshMs) return;
+        if (posesDue < 1f) return;
+        posesDue--;
         lastSelfPose = pose;
         lastSelfPoseMs = NowMs;
         pendingSelfPoseSend = Send(pose);
