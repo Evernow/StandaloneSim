@@ -106,6 +106,9 @@ public interface IBattleCharaProxy
     // client shows none.
     StatusSlot? FindStatus(ushort statusId);
 
+    // The same for one StatusManager slot; null when it's empty.
+    StatusSlot? StatusAt(int statusSlot);
+
     // ── Effects ──────────────────────────────────────────────────────────────
 
     ushort GetTetherId(byte slot);

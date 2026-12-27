@@ -479,6 +479,15 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
         PacketDispatcherPointers.HandleStatusEffectListDoublePacket(((GameObject*)obj)->EntityId, &packet, 0);
     }
 
+    public StatusSlot? StatusAt(int statusSlot)
+    {
+        var obj = Ptr;
+        if (obj == null) return null;
+        var statuses = obj->StatusManager.Status;
+        if (statusSlot < 0 || statusSlot >= statuses.Length || statuses[statusSlot] is not { StatusId: not 0 } status) return null;
+        return new StatusSlot(status.StatusId, status.Param, status.RemainingTime, status.SourceObject.ObjectId);
+    }
+
     public StatusSlot? FindStatus(ushort statusId)
     {
         var obj = Ptr;

@@ -332,9 +332,13 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     {
         if (Actor is not { } a || statusId == 0) return null;
         var slot = Array.FindIndex(a.StatusSlots, s => s.StatusId == statusId);
-        if (slot < 0) return null;
-        var held = a.StatusSlots[slot];
-        return held.RemainingTime > 0f ? held with { RemainingTime = MathF.Max(0.01f, held.RemainingTime - a.StatusAges[slot]) } : held;
+        return StatusAt(slot);
+    }
+
+    public StatusSlot? StatusAt(int statusSlot)
+    {
+        if (Actor is not { } a || statusSlot < 0 || statusSlot >= a.StatusSlots.Length || a.StatusSlots[statusSlot] is not { StatusId: not 0 } held) return null;
+        return held.RemainingTime > 0f ? held with { RemainingTime = MathF.Max(0.01f, held.RemainingTime - a.StatusAges[statusSlot]) } : held;
     }
 
     // status_gain / status_lose for what the client's statuses gain and lose, from either packet; for

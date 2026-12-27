@@ -289,6 +289,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
     public byte TargetableStatus => inner.TargetableStatus;
     public ushort GetTetherId(byte slot) => inner.GetTetherId(slot);
     public StatusSlot? FindStatus(ushort statusId) => inner.FindStatus(statusId);
+    public StatusSlot? StatusAt(int statusSlot) => inner.StatusAt(statusSlot);
     public string DescribeDrawState() => inner.DescribeDrawState();
     public string DescribeActionTimeline() => inner.DescribeActionTimeline();
     public string DescribeTimelineSlotIds() => inner.DescribeTimelineSlotIds();
@@ -349,6 +350,8 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
 
     private StatusSlot[] hostStatuses = new StatusSlot[StatusSlots];
     private StatusSlot[] ownStatuses = new StatusSlot[StatusSlots];
+    // Where the client shows each of ours; -1 for one it doesn't.
+    private readonly int[] ownShownAt = Enumerable.Repeat(-1, StatusSlots).ToArray();
     private byte hostShield;
 
     // From our own sim: only what our presses put on us, since every status the run puts on us
@@ -356,6 +359,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
     public void ReceiveStatusList(IReadOnlyList<StatusSlot> statuses, uint health, uint mana, byte shield)
     {
         if (Seat != PeerSeat.LocalPlayer) return;
+        for (var i = 0; i < StatusSlots; i++) hostStatuses[i] = AsCountedDown(hostStatuses[i], i);
         ownStatuses = Fill(statuses);
         WriteStatuses(inner.Health, inner.Mana, Math.Max(hostShield, shield));
     }
@@ -363,6 +367,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
     // The host's statuses for our seat, with its health already on our scale.
     public void ApplyHostStatuses(IReadOnlyList<StatusSlot> statuses, uint health, uint mana, byte shield)
     {
+        for (var i = 0; i < StatusSlots; i++) ownStatuses[i] = AsCountedDown(ownStatuses[i], ownShownAt[i]);
         hostStatuses = Fill(statuses);
         hostShield = shield;
         WriteStatuses(health, mana, shield);
@@ -377,14 +382,25 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
         var combined = hostStatuses.ToArray();
         for (var i = 0; i < ownStatuses.Length; i++)
         {
+            ownShownAt[i] = -1;
             var own = ownStatuses[i];
             if (own.StatusId == 0 || HostReport.IsReported(own.StatusId)) continue;
             if (Array.Exists(combined, s => s.StatusId == own.StatusId)) continue;
             var slot = combined[i].StatusId == 0 ? i : Array.FindIndex(combined, s => s.StatusId == 0);
-            if (slot >= 0) combined[slot] = own;
+            if (slot < 0) continue;
+            combined[slot] = own;
+            ownShownAt[i] = slot;
         }
         inner.ReceiveStatusList(combined, health, mana, shield);
     }
+
+    // A list restarts every timer on it, and each side sends its own only when that side changes, so
+    // the other side's go out again with the time the client has them at. UNVERIFIED: that time is
+    // negative while the client only predicts the status.
+    private StatusSlot AsCountedDown(StatusSlot status, int slot)
+        => status.RemainingTime > 0f && slot >= 0 && inner.StatusAt(slot) is { } shown && shown.StatusId == status.StatusId
+            ? status with { RemainingTime = Math.Abs(shown.RemainingTime) }
+            : status;
 
     private static StatusSlot[] Fill(IReadOnlyList<StatusSlot> statuses)
     {
