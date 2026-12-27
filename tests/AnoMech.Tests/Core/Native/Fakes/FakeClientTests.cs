@@ -101,6 +101,21 @@ public class FakeClientTests
         Assert.That(charas.Player.Position, Is.EqualTo(start));
     }
 
+    [TestCase(false, ExpectedResult = true)]
+    [TestCase(true, ExpectedResult = false)]
+    public bool OnlyItsEndStopsAMarchTheZoneChangesUnder(bool ended)
+    {
+        var charas = game.BattleCharas;
+        var control = new ActorControl(() => charas.LocalPlayer);
+        game.Zone.Enter(AnyZone, new Vector3(100f, 0f, 100f));
+        control.ForcedMarchStep(charas.Player.Position + new Vector3(0, 0, 2f), 0f, 6f);
+        if (ended) control.ForcedMarchEnd(charas.Player.Position, 0f);
+        game.Zone.Revert();
+        var inn = charas.Player.Position;
+        for (var i = 0; i < Frames; i++) charas.Tick(1f / 60f);
+        return Vector3.Distance(charas.Player.Position, inn) > Moved;
+    }
+
     // Press to stop, measured on real clients: 21.9y along 1.06 s after the press, and done inside
     // 1.7 s. Mid-slide they cover 26-28 y/s, behind about 0.25 s of wind-up; the two windows take
     // in what the sampling can't tell apart. A strat times its slides to this.

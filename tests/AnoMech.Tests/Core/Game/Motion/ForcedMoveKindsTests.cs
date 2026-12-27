@@ -22,6 +22,10 @@ public class ForcedMoveKindsTests
     private const float Tolerance = 1f;
     // Direction 6: the one kind of row the server sends as a push.
     private const uint ServerPushRow = 94;
+    private const float MidMove = 0.4f;
+    // The rest of a push or a carry; a move the client is left with goes on past it.
+    private const float RunsOut = 2f;
+    private const uint AnyHit = 32373;
 
     private sealed record Kind(Type Move, Action<SimCharacter, Vector3, SimCharacter> Order);
 
@@ -79,5 +83,36 @@ public class ForcedMoveKindsTests
         Assert.That(Vector3.Distance(start, end), Is.GreaterThan(Tolerance), "it never moved");
         if (((Kind)kind).Move != typeof(ForcedMove.Follow) && ((Kind)kind).Move != typeof(ForcedMove.Knockback))
             Assert.That(Vector3.Distance(end, to), Is.LessThan(Tolerance), $"from {start} to {end}, not {to}");
+    }
+
+    private static IEnumerable<TestCaseData> WaysOut()
+        => from kind in Kinds
+           from dead in new[] { false, true }
+           select new TestCaseData(kind, dead).SetArgDisplayNames(kind.Move.Name, dead ? "dead" : "alive");
+
+    [TestCaseSource(nameof(WaysOut))]
+    public void AForcedMoveDoesNotFollowThePlayerToTheInn(object kind, bool dead)
+    {
+        using var party = new SeatedParty();
+        var who = party[SeatedParty.PlayerRole];
+        var start = who.Position;
+        ((Kind)kind).Order(who, start + Vector3.Normalize(new Vector3(-start.X, 0, -start.Z)) * Distance, party[Bot]);
+        party.RunFor(MidMove);
+        if (dead)
+        {
+            who.Die(AnyHit);
+            party.Frame();
+        }
+
+        party.Game.Leave();
+        Frames(RunsOut);
+        var stood = party.Fake.BattleCharas.Player.Position;
+        Frames(1f);
+        Assert.That(party.Fake.BattleCharas.Player.Position, Is.EqualTo(stood), "still moving in the inn");
+
+        void Frames(float seconds)
+        {
+            for (var t = 0f; t < seconds; t += ScenarioRun.FrameSeconds) party.Frame();
+        }
     }
 }

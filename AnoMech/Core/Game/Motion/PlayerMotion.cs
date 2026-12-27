@@ -179,7 +179,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
         navigator.Clear();
         ForceFollow(null);
         holdRemaining = 0f;
-        march = null;
+        EndMarch();
         run = null;
     }
 
@@ -228,7 +228,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
     }
 
     // Retail streams the next point of the march every ~0.25s, ~0.37s ahead of where the player is,
-    // then the end point with speed 0. UNVERIFIED how the client walks its player on them.
+    // then the end point with speed 0. The client walks its player to the last point it was given.
     private const float MarchStepSeconds = 0.25f;
     private const float MarchLeadSeconds = 0.37f;
 
@@ -265,6 +265,14 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
         if (marchStepIn > 0f) return;
         marchStepIn = MarchStepSeconds;
         actorControl.ForcedMarchStep(coordinates.ToGlobal(walk.Ahead(MarchLeadSeconds)), marchHeading, marchSpeed);
+    }
+
+    // Cut short. A zone change alone leaves the client walking to a point it can no longer reach.
+    private void EndMarch()
+    {
+        if (march is null) return;
+        march = null;
+        actorControl.ForcedMarchEnd(coordinates.ToGlobal(Position), marchHeading);
     }
 
     // True while the run holds the character, so an order waits it out.
@@ -321,7 +329,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
         {
             if (navigator.HasOrders) navigator.Clear();
             ForceFollow(null);
-            march = null;
+            EndMarch();
             EndRun();
             return;
         }
