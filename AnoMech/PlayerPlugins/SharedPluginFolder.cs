@@ -19,21 +19,28 @@ internal sealed unsafe class SharedPluginFolder : IDisposable
 
     private delegate int GetKnownFolderPath(Guid* folder, uint flags, nint token, nint* path);
 
+    private readonly string own;
     private readonly string pluginConfigs;
     private Hook<GetKnownFolderPath>? hook;
 
-    public SharedPluginFolder(string pluginConfigs) => this.pluginConfigs = pluginConfigs;
+    // own: AnoMech's config folder, beside those of the other plugins.
+    public SharedPluginFolder(string own)
+    {
+        this.own = own;
+        pluginConfigs = Path.GetDirectoryName(own)!;
+    }
 
     // The real one, which nothing in the app may change.
     public static string Real => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Shared);
 
-    // Before `internalName` loads.
-    public void Prepare(string internalName)
+    // Before `plugin` loads.
+    public (SettingsLeft Left, bool IsNew) Prepare(FoundPlugin plugin)
     {
-        if (internalName != Owner || hook != null) return;
+        if (plugin.InternalName != Owner || hook != null) return default;
+        var left = default((SettingsLeft, bool));
         try
         {
-            CopyOnce(Real, Path.Combine(pluginConfigs, Owner, Shared));
+            left = Copy(Real, Path.Combine(pluginConfigs, Owner), own, plugin.SettingsCopied ?? DateTime.Now);
             hook = Plugin.GameInterop.HookFromSymbol<GetKnownFolderPath>("shell32.dll", "SHGetKnownFolderPath", Detour);
             hook.Enable();
         }
@@ -41,23 +48,28 @@ internal sealed unsafe class SharedPluginFolder : IDisposable
         {
             DiagnosticLog.Warn($"[PlayerPlugins] {Owner} couldn't get its own {Shared} folder: {e}");
         }
+        return left;
     }
 
-    // Gone again whenever its settings are copied anew.
-    internal static void CopyOnce(string from, string to)
+    // Into `to`, whose copy is gone again whenever its settings are copied anew: at settingsCopied.
+    internal static (SettingsLeft Left, bool IsNew) Copy(string real, string to, string own, DateTime settingsCopied)
     {
-        if (Directory.Exists(to)) return;
-        var unfinished = to + ".new";
-        if (Directory.Exists(unfinished)) Directory.Delete(unfinished, recursive: true);
-        Directory.CreateDirectory(unfinished);
-        if (Directory.Exists(from))
-            foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        var name = Path.GetFileName(real);
+        var copy = new SettingsCopy(Path.GetDirectoryName(real)!, to, name, SettingsCopy.RecordFile(own, $"{Owner}-{name}"));
+        var folder = Path.Combine(to, name);
+        if (Directory.Exists(folder))
+        {
+            // What's there still works.
+            try { return copy.Follow(settingsCopied.ToUniversalTime()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                var target = Path.Combine(unfinished, Path.GetRelativePath(from, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(file, target);
+                DiagnosticLog.Warn($"[PlayerPlugins] {Owner}'s {name} folder stays as it was: {e.Message}");
+                return default;
             }
-        Directory.Move(unfinished, to);
+        }
+        copy.Take();
+        Directory.CreateDirectory(folder);
+        return default;
     }
 
     internal static bool AskedBy(StackTrace trace, string assemblyName)

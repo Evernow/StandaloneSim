@@ -19,6 +19,9 @@ internal sealed class SplatoonLink : IFightLink
 
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
+    // A shield healers give the whole party.
+    private const ushort Galvanize = 297;
+
     private readonly object plugin;
     private readonly PropertyInfo clock;
     private readonly PropertyInfo phase;
@@ -99,6 +102,15 @@ internal sealed class SplatoonLink : IFightLink
         if ((int)phase.GetValue(plugin)! != number) phase.SetValue(plugin, number);
         outcome = $"phase {number}, {moment.SecondsSincePull:F0} s since the pull";
         return true;
+    }
+
+    // Only its scripts hear of a status landing; everything else reads the ones that are there.
+    public void Shielded(IReadOnlyList<uint> party)
+    {
+        var tell = SplatoonType("Splatoon.SplatoonScripting.ScriptingProcessor").GetMethod("OnGainBuffEffect", Any) ?? throw new MissingMethodException("OnGainBuffEffect");
+        var shield = Activator.CreateInstance(tell.GetParameters()[1].ParameterType)!;
+        shield.GetType().GetField("StatusId", Any)!.SetValue(shield, Galvanize);
+        foreach (var member in party) tell.Invoke(null, [member, shield]);
     }
 
     // It resets the rest itself as the player leaves combat. A list the player changed since is theirs.

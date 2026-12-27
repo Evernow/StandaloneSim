@@ -6,30 +6,33 @@ namespace AnoMech.Tests;
 // BossMod works on a copy of the folder it shares between games, and only BossMod is sent there.
 public class SharedPluginFolderTests
 {
-    private string root = null!, real = null!, own = null!;
+    private string root = null!, real = null!, app = null!, own = null!;
 
     [SetUp]
     public void Folders()
     {
         root = Directory.CreateTempSubdirectory("shared-plugin-folder").FullName;
         real = Path.Combine(root, "vbm");
-        own = Path.Combine(root, "app", "vbm");
+        app = Path.Combine(root, "app");
+        own = Path.Combine(app, "vbm");
     }
 
     [TearDown]
     public void Remove() => Directory.Delete(root, recursive: true);
 
     [Test]
-    public void TheCopyIsTakenOnceAndThenTheApps()
+    public void TheCopyFollowsTheGameAndKeepsWhatTheAppChanged()
     {
         Write(Path.Combine(real, "autorot", "presets.db.json"), "from the game");
-        SharedPluginFolder.CopyOnce(real, own);
+        Copy();
         var preset = Path.Combine(own, "autorot", "presets.db.json");
         Assert.That(File.ReadAllText(preset), Is.EqualTo("from the game"));
         File.WriteAllText(preset, "changed in the app");
-        SharedPluginFolder.CopyOnce(real, own);
+        Write(Path.Combine(real, "modules", "BossMod.Ultimate.dll"), "new in the game");
+        Copy();
         Assert.Multiple(() =>
         {
+            Assert.That(File.Exists(Path.Combine(own, "modules", "BossMod.Ultimate.dll")));
             Assert.That(File.ReadAllText(preset), Is.EqualTo("changed in the app"));
             Assert.That(File.ReadAllText(Path.Combine(real, "autorot", "presets.db.json")), Is.EqualTo("from the game"));
         });
@@ -40,7 +43,7 @@ public class SharedPluginFolderTests
     {
         Write(Path.Combine(real, "modules", "BossMod.Ultimate.dll"), "module");
         Write(Path.Combine(own + ".new", "half.dll"), "left over");
-        SharedPluginFolder.CopyOnce(real, own);
+        Copy();
         Assert.Multiple(() =>
         {
             Assert.That(File.Exists(Path.Combine(own, "modules", "BossMod.Ultimate.dll")));
@@ -51,7 +54,7 @@ public class SharedPluginFolderTests
     [Test]
     public void APlayerWhoNeverUsedItGetsAnEmptyOne()
     {
-        SharedPluginFolder.CopyOnce(real, own);
+        Copy();
         Assert.That(Directory.Exists(own));
     }
 
@@ -64,6 +67,8 @@ public class SharedPluginFolderTests
             Assert.That(SharedPluginFolder.AskedBy(new StackTrace(), "BossMod"), Is.False);
         });
     }
+
+    private void Copy() => SharedPluginFolder.Copy(real, app, Path.Combine(root, "AnoMech"), DateTime.Now);
 
     private static void Write(string path, string text)
     {

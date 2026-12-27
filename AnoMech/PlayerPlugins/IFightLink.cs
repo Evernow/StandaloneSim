@@ -20,5 +20,8 @@ internal interface IFightLink
     // False while the plugin can't be put there yet; the caller retries.
     bool Join(FightMoment moment, float elapsed, Vector3 center, out string outcome);
 
+    // A status that says nothing about the fight landed on these, by entity id.
+    void Shielded(IReadOnlyList<uint> party);
+
     void RunEnded();
 }

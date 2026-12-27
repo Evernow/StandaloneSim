@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using AnoMech.Offline;
@@ -147,14 +146,25 @@ internal sealed class PlayerPluginsWindow : Window
                 ImGui.TextDisabled(plugin.Version);
                 break;
         }
-        if (!on || plugin.SettingsCopied is not { } copied) return;
+        if (!on || plugin.SettingsCopied is null) return;
+        if (plugin.SettingsLeft != SettingsLeft.None)
+        {
+            ImGui.Indent();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(MultiplayerUi.WarnColor, "Newer settings in your normal game");
+            ImGui.Unindent();
+        }
         ImGui.SameLine();
         ImGui.BeginDisabled(plugins.CopiesSettings(name));
         if (ImGui.SmallButton($"{(plugins.CopiesSettings(name) ? "Settings copied at the next start" : "Copy settings again")}###copy-{name}")) plugins.CopySettings(name);
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip($"Its settings here are a copy, taken from your normal game on {copied.ToString("MMMM d", CultureInfo.InvariantCulture)}.\n" +
-                             "What you change here stays here, and the other way around.\nA new copy replaces what you changed here.");
+            ImGui.SetTooltip(plugin.SettingsLeft switch
+            {
+                SettingsLeft.ChangedHereToo => "Some of its settings changed both here and in your normal game. The ones here were kept.",
+                SettingsLeft.TooLarge => $"Its new settings are too large to copy each time you open {AppName}.",
+                _ => $"What you change in your normal game comes here the next time you open {AppName}.\nWhat you change here stays here.",
+            } + "\nA new copy replaces what you changed here.");
     }
 
     private static void DrawWarningSign()

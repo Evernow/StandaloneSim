@@ -46,6 +46,25 @@ public class PlayerPluginLoaderTests
     }
 
     [Test]
+    public void ThePlayerHearsOnceOfNewerSettingsThatDidntComeAlong()
+    {
+        Start("Splatoon", "ChibiChaos");
+        loaded.UnionWith(["Splatoon", "ChibiChaos"]);
+        var found = PlayerPluginFiles.Read<FoundPlugins>(folder, PlayerPluginFiles.Found);
+        var splatoon = found.Plugins.Single(p => p.InternalName == "Splatoon");
+        (splatoon.SettingsLeft, splatoon.SettingsLeftIsNew) = (SettingsLeft.ChangedHereToo, true);
+        PlayerPluginFiles.Write(folder, PlayerPluginFiles.Found, found);
+        Tick(Load(), 10);
+        Assert.That(said, Has.Count.EqualTo(1).And.Exactly(1).Contains("Splatoon has newer settings"));
+
+        said.Clear();
+        splatoon.SettingsLeftIsNew = false;
+        PlayerPluginFiles.Write(folder, PlayerPluginFiles.Found, found);
+        Tick(Load(), 10);
+        Assert.That(said, Is.Empty);
+    }
+
+    [Test]
     public void TheOneTheGameWentDownWithStaysOffAndIsNamed()
     {
         var loader = Start("Splatoon", "ChibiChaos");

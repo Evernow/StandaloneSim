@@ -71,6 +71,9 @@ internal sealed partial class BossModLink : IFightLink
         return seated == party.Count;
     }
 
+    // It reads the statuses that are there.
+    public void Shielded(IReadOnlyList<uint> party) { }
+
     public void RunEnded()
     {
         foreach (var (id, before) in assignedBefore)

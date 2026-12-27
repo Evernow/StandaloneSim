@@ -137,12 +137,13 @@ internal sealed unsafe class OfflineSession : IDisposable
         if (OfflineApp.Active)
         {
             var settings = Plugin.PluginInterface.ConfigDirectory;
-            var shared = sharedPluginFolder = new SharedPluginFolder(settings.Parent!.FullName);
+            var shared = sharedPluginFolder = new SharedPluginFolder(settings.FullName);
             PlayerPlugins = new PlayerPluginLoader(settings.FullName, OfflinePlugins.IsLoaded, TurnOn, text => Plugin.ChatGui.Print($"[AnoMech] {text}"));
 
             void TurnOn(string internalName)
             {
-                shared.Prepare(internalName);
+                var plugin = PlayerPlugins!.Found.Plugins.First(p => p.InternalName == internalName);
+                PlayerPlugins.Left(plugin, shared.Prepare(plugin));
                 OfflinePlugins.TurnOn(internalName);
             }
         }

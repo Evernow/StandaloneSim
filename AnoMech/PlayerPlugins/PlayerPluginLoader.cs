@@ -64,6 +64,7 @@ internal sealed class PlayerPluginLoader
             Save();
             notices.Enqueue($"The game closed while {NameOf(last)} was starting last time, so it's off now. Settings has it under your plugins.");
         }
+        foreach (var plugin in Found.Plugins.Where(p => p.SettingsLeftIsNew)) SayLeft(plugin);
         atStart = [.. Found.Plugins.Where(p => p.Brought && IsPicked(p.InternalName)).Select(p => p.InternalName)];
         waiting = new Queue<string>(atStart);
         HoldsScreen = waiting.Count > 0;
@@ -108,6 +109,17 @@ internal sealed class PlayerPluginLoader
         picked.CopySettings.Add(internalName);
         Save();
     }
+
+    // Of settings the plugin keeps outside the ones the launcher copies.
+    public void Left(FoundPlugin plugin, (SettingsLeft Left, bool IsNew) outside)
+    {
+        if (outside.Left == SettingsLeft.None) return;
+        if (outside.IsNew && !plugin.SettingsLeftIsNew) SayLeft(plugin);
+        plugin.SettingsLeft = outside.Left;
+    }
+
+    private void SayLeft(FoundPlugin plugin)
+        => notices.Enqueue($"{plugin.Name} has newer settings in your normal game that weren't copied. Settings has it under your plugins.");
 
     public PlayerPluginState StateOf(string internalName)
         => IsPicked(internalName) != atStart.Contains(internalName) ? PlayerPluginState.NextStart

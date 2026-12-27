@@ -15,19 +15,17 @@ internal sealed class PlayerPluginCopies(string xivLauncher, string appDalamud, 
     private const long LargestSettings = 1L << 30;
     // The app itself, in the player's normal game.
     private static readonly string[] Ours = ["AnoMech", "AnoMechOfflineBoot"];
-    // Records a plugin keeps beside its settings; BossMod's replays run to gigabytes.
-    private static readonly string[] Records = ["replays", "backups", "logs"];
 
     private readonly string plugins = Path.Combine(appDalamud, "installedPlugins");
     private readonly string settings = Path.Combine(appDalamud, "pluginConfigs");
     private readonly string realSettings = Path.Combine(xivLauncher, "pluginConfigs");
+    private readonly string own = Path.Combine(appDalamud, "pluginConfigs", OwnConfigFolder);
 
     private sealed record Installed(string Folder, FoundPlugin Plugin, Guid WorkingId, string? Repository);
 
     // Whatever goes wrong here costs the player's plugins, never the start.
     public IReadOnlyList<BroughtPlugin> Bring()
     {
-        var own = Path.Combine(settings, OwnConfigFolder);
         var found = new FoundPlugins();
         var brought = new List<BroughtPlugin>();
         try
@@ -44,11 +42,7 @@ internal sealed class PlayerPluginCopies(string xivLauncher, string appDalamud, 
                 try
                 {
                     Mirror(one.Folder, Path.Combine(plugins, name, one.Plugin.Version));
-                    if (one.Plugin.SettingsCopied == null || picked.CopySettings.Contains(name))
-                    {
-                        CopySettings(name);
-                        one.Plugin.SettingsCopied = DateTime.Now;
-                    }
+                    BringSettings(one.Plugin, anew: picked.CopySettings.Contains(name));
                     one.Plugin.Brought = true;
                     brought.Add(new BroughtPlugin(name, one.WorkingId, one.Repository));
                 }
@@ -158,46 +152,28 @@ internal sealed class PlayerPluginCopies(string xivLauncher, string appDalamud, 
         => list.ValueKind == JsonValueKind.Object && list.TryGetProperty("$values", out var values) ? Items(values)
             : list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
 
-    private void CopySettings(string name)
+    private void BringSettings(FoundPlugin plugin, bool anew)
     {
-        var from = new DirectoryInfo(Path.Combine(realSettings, name));
-        if (from.Exists && Files(from).Sum(f => f.File.Length) > LargestSettings) throw new IOException("its settings are larger than 1 GB");
-        var single = new FileInfo(Path.Combine(realSettings, name + ".json"));
-        var to = Path.Combine(settings, name);
-        // The app's own stay until the whole copy is there.
-        var unfinished = to + ".new";
-        if (Directory.Exists(unfinished)) Directory.Delete(unfinished, recursive: true);
-        if (from.Exists)
-            foreach (var (file, relative) in Files(from)) CopySetting(file, Path.Combine(unfinished, relative));
-        if (single.Exists) CopySetting(single, unfinished + ".json");
-        if (Directory.Exists(to)) Directory.Delete(to, recursive: true);
-        if (Directory.Exists(unfinished)) Directory.Move(unfinished, to);
-        File.Delete(to + ".json");
-        if (single.Exists) File.Move(unfinished + ".json", to + ".json");
+        var name = plugin.InternalName;
+        var copy = new SettingsCopy(realSettings, settings, name, SettingsCopy.RecordFile(own, name), OurFolders);
+        if (plugin.SettingsCopied is { } copied && !anew)
+        {
+            // What it already has still works.
+            try { (plugin.SettingsLeft, plugin.SettingsLeftIsNew) = copy.Follow(copied.ToUniversalTime()); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return;
+        }
+        if (copy.Size > LargestSettings) throw new IOException("its settings are larger than 1 GB");
+        copy.Take();
+        plugin.SettingsCopied = DateTime.Now;
     }
 
     // Some settings name a folder beside them, e.g. for records; here that is one of the app's.
-    private void CopySetting(FileInfo from, string to)
+    private string OurFolders(string json)
     {
-        Copy(from, to);
-        if (!from.Extension.Equals(".json", StringComparison.OrdinalIgnoreCase)) return;
-        var text = File.ReadAllText(to);
-        var ours = text.Replace(InJson(realSettings), InJson(settings), StringComparison.OrdinalIgnoreCase);
-        if (ours == text) return;
-        File.WriteAllText(to, ours);
-        File.SetLastWriteTimeUtc(to, from.LastWriteTimeUtc);
+        return json.Replace(InJson(realSettings), InJson(settings), StringComparison.OrdinalIgnoreCase);
 
         string InJson(string folder) => forGame(folder).Replace(@"\", @"\\");
-    }
-
-    private static IEnumerable<(FileInfo File, string Relative)> Files(DirectoryInfo folder, string relative = "")
-    {
-        foreach (var file in folder.EnumerateFiles()) yield return (file, Path.Combine(relative, file.Name));
-        foreach (var inner in folder.EnumerateDirectories())
-        {
-            if (Records.Contains(inner.Name, StringComparer.OrdinalIgnoreCase)) continue;
-            foreach (var file in Files(inner, Path.Combine(relative, inner.Name))) yield return file;
-        }
     }
 
     private static void Mirror(string from, string to)

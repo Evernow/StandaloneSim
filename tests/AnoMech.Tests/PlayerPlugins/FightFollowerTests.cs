@@ -5,6 +5,8 @@ using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.PlayerPlugins;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru;
+using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Umad.P3BlackHole;
 
@@ -42,6 +44,8 @@ public class FightFollowerTests
             return true;
         }
 
+        public void Shielded(IReadOnlyList<uint> party) { }
+
         public void RunEnded() => Ended++;
     }
 
@@ -51,6 +55,7 @@ public class FightFollowerTests
         public void RunStarted(uint territory) => throw new MissingMemberException("renamed");
         public bool Seat(IReadOnlyDictionary<uint, PartyRole> party) => throw new MissingMemberException("renamed");
         public bool Join(FightMoment moment, float elapsed, Vector3 center, out string outcome) => throw new MissingMemberException("renamed");
+        public void Shielded(IReadOnlyList<uint> party) => throw new MissingMemberException("renamed");
         public void RunEnded() => throw new MissingMemberException("renamed");
     }
 
@@ -110,7 +115,56 @@ public class FightFollowerTests
             return true;
         }
 
+        public void Shielded(IReadOnlyList<uint> party) { }
         public void RunEnded() { }
+    }
+
+    // As Splatoon's script for Crystallize Time: it reads a player's debuffs when a status lands on
+    // them, once an hourglass is there, and those come after the debuffs.
+    private sealed class DebuffReadingLink(TestClient client) : IFightLink
+    {
+        public Dictionary<uint, float> Read { get; } = [];
+
+        public string Name => "Debuff reading";
+        public void RunStarted(uint territory) { }
+        public bool Seat(IReadOnlyDictionary<uint, PartyRole> party) => true;
+
+        public bool Join(FightMoment moment, float elapsed, Vector3 center, out string outcome)
+        {
+            outcome = "";
+            return true;
+        }
+
+        public void Shielded(IReadOnlyList<uint> party)
+        {
+            var world = client.Game.World;
+            if (!world.Children.OfType<SimEnemy>().Any(e => e.BNpcBaseId == FruConstants.BNpcBaseId.SorrowsHourglassP4)) return;
+            foreach (var member in Enum.GetValues<PartyRole>().Select(world.Party.Get).OfType<SimCharacter>().Where(m => party.Contains(m.EntityId)))
+                if (client.Fake.BattleCharas.Find(member.EntityId)!.Statuses.Keys.Any(s => s.StatusId is FruConstants.StatusId.Wyrmclaw or FruConstants.StatusId.Wyrmfang))
+                    Read.TryAdd(member.EntityId, client.Game.Events.Elapsed);
+        }
+
+        public void RunEnded() { }
+    }
+
+    [Test]
+    public void EachClientsScriptsLearnEveryonesDebuffsBeforeTheFirstHourglassGoesOff()
+    {
+        var links = new Dictionary<TestClient, DebuffReadingLink>();
+        var followers = new Dictionary<TestClient, FightFollower>();
+        var run = MultiplayerRun.Play(typeof(FruP4CrystallizeTimeScenario), 0, 1, new PlayerSeat(PartyRole.MeleeDpsA), [new PlayerSeat(PartyRole.MainTank)],
+            stopAt: 21.5f,
+            configure: client =>
+            {
+                var link = links[client] = new DebuffReadingLink(client);
+                followers[client] = new FightFollower(client.Game, () => [link], () => 1238);
+            },
+            beforeFrame: client => followers[client].Tick(ScenarioRun.FrameSeconds));
+        Assert.That(run.Failure, Is.Null);
+        Assert.Multiple(() =>
+        {
+            foreach (var (client, link) in links) Assert.That(link.Read, Has.Count.EqualTo(8), client.Name);
+        });
     }
 
     private const int ArrivalFrames = 10;

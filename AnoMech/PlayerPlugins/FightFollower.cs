@@ -19,6 +19,9 @@ internal sealed class FightFollower : IDisposable
     // The plugins have seen combat start by now.
     private const float JoinAt = 0.5f;
     private const float GiveUpAt = 10f;
+    // In a real party healers' shields and mitigation keep landing on everyone, and that's when some
+    // scripts look at who has which debuff. The bots use neither.
+    private const float ShieldEvery = 2.5f;
 
     private readonly Game game;
     private readonly Func<IEnumerable<IFightLink>> findLinks;
@@ -26,9 +29,11 @@ internal sealed class FightFollower : IDisposable
     private readonly List<IFightLink> links = [];
     private readonly HashSet<IFightLink> unseated = [];
     private readonly HashSet<IFightLink> waiting = [];
+    private readonly HashSet<IFightLink> unshieldable = [];
     private FightMoment? moment;
     private float elapsed;
     private bool enemiesIn;
+    private float shieldAt;
 
     public FightFollower(Game game) : this(game, LoadedPlugins, () => Plugin.ClientState.TerritoryType) { }
 
@@ -43,8 +48,10 @@ internal sealed class FightFollower : IDisposable
 
     public void Tick(float deltaSeconds)
     {
-        if (waiting.Count == 0 && unseated.Count == 0 || game.Paused) return;
+        if (links.Count == 0 || game.Paused) return;
         elapsed += deltaSeconds * game.EventTimeScale;
+        Shield();
+        if (waiting.Count == 0 && unseated.Count == 0) return;
         foreach (var link in unseated.ToList())
         {
             var seated = false;
@@ -85,7 +92,9 @@ internal sealed class FightFollower : IDisposable
         links.Clear();
         unseated.Clear();
         waiting.Clear();
+        unshieldable.Clear();
         elapsed = 0f;
+        shieldAt = ShieldEvery;
         enemiesIn = false;
         moment = run.Scenario.Moment;
         if (moment is null) return;
@@ -102,6 +111,15 @@ internal sealed class FightFollower : IDisposable
         waiting.Clear();
         foreach (var link in links) Try(link, link.RunEnded);
         links.Clear();
+    }
+
+    private void Shield()
+    {
+        if (elapsed < shieldAt) return;
+        shieldAt = elapsed + ShieldEvery;
+        var party = Enum.GetValues<PartyRole>().Select(game.World.Party.Get).Where(member => member?.IsAlive() == true).Select(member => member!.EntityId).ToList();
+        foreach (var link in links.Where(link => !unseated.Contains(link) && !unshieldable.Contains(link)))
+            if (!Try(link, () => link.Shielded(party))) unshieldable.Add(link);
     }
 
     // The client creates an enemy some frames after its spawn, most of a second when it stutters.

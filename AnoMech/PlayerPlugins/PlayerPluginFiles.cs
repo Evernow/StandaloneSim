@@ -96,6 +96,9 @@ internal sealed class FoundPlugin
     // In the app's plugin folder for this start.
     public bool Brought { get; set; }
     public DateTime? SettingsCopied { get; set; }
+    // Newer settings in the normal game that didn't come along, and whether the player has yet to hear of it.
+    public SettingsLeft SettingsLeft { get; set; }
+    public bool SettingsLeftIsNew { get; set; }
     // Why it can't be brought.
     public string? Problem { get; set; }
 }

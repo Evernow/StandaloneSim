@@ -125,6 +125,20 @@ namespace AnoMech.Tests
             Assert.That(window.Assignments, Is.Empty);
         }
 
+        // As a script that learns the debuffs when a healer shields everyone.
+        [Test]
+        public void SplatoonsScriptsHearOfAShieldOnEveryoneInTheParty()
+        {
+            global::Splatoon.Splatoon.P = new global::Splatoon.Splatoon();
+            var script = new Splatoon.SplatoonScripting.SplatoonScript<int>([1238]);
+            Splatoon.SplatoonScripting.ScriptingProcessor.Scripts = [script];
+            var link = SplatoonLink.Of(GetType().Assembly)!;
+            link.RunStarted(1238);
+            link.Shielded([.. Eight.Keys]);
+            Assert.That(script.Gained.Select(g => g.Source), Is.EquivalentTo(Eight.Keys));
+            Assert.That(script.Gained.Select(g => (int)g.StatusId), Is.All.EqualTo(297), "Galvanize");
+        }
+
         private static ECommons.PartyFunctions.UniversalPartyMember Member(uint id)
             => new() { Name = $"Member {id:X}", ClassJob = (ECommons.ExcelServices.Job)(id & 7), IGameObject = new ECommons.PartyFunctions.Character(id) };
 
@@ -240,6 +254,12 @@ namespace Splatoon.SplatoonScripting
     internal static class ScriptingProcessor
     {
         internal static IReadOnlyList<SplatoonScript> Scripts { get; set; } = [];
+
+        internal static void OnGainBuffEffect(uint sourceId, FFXIVClientStructs.FFXIV.Client.Game.Status status)
+        {
+            foreach (var script in Scripts)
+                if (script.IsEnabled) script.Gained.Add((sourceId, status.StatusId));
+        }
     }
 
     // Splatoon's own scripts come from a generic class on top of this one, as most of the wiki's do.
@@ -248,6 +268,7 @@ namespace Splatoon.SplatoonScripting
         public abstract HashSet<uint>? ValidTerritories { get; }
         public bool IsEnabled { get; private set; }
         public bool DisabledByUser { get; init; }
+        public List<(uint Source, ushort StatusId)> Gained { get; } = [];
 
         internal bool Enable()
         {

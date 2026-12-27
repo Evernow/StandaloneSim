@@ -21,6 +21,8 @@
   <ItemGroup>
     <Compile Include="..\AnoMech\Offline\LoadingProgress.cs" Link="LoadingProgress.cs" />
     <Compile Include="..\AnoMech\PlayerPlugins\PlayerPluginFiles.cs" Link="PlayerPluginFiles.cs" />
+    <Compile Include="..\AnoMech\PlayerPlugins\SettingsCopy.cs" Link="SettingsCopy.cs" />
+    <Compile Include="..\AnoMech\PlayerPlugins\SettingsMerge.cs" Link="SettingsMerge.cs" />
   </ItemGroup>
 
   <ItemGroup>
