@@ -7,7 +7,7 @@ namespace AnoMech.Tests;
 // Starts in the inn; Enter puts the player at the spawn and loads in LoadSeconds, at once by
 // default; Revert puts them back. As in the real client the zone takes packets from the start,
 // loaded or not.
-internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline) : IZoneControl
+internal sealed class FakeZoneControl(FakeCharacter player, FakeArena arena, SimTimeline timeline) : IZoneControl
 {
     private Vector3 innPosition;
     private float innRotation;
@@ -62,6 +62,7 @@ internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline
         IsActive = true;
         loadedAt = timeline.Clock() + LoadSeconds;
         loaded = false;
+        arena.Load(territoryId);
         return true;
     }
 
@@ -71,11 +72,17 @@ internal sealed class FakeZoneControl(FakeCharacter player, SimTimeline timeline
         player.Position = innPosition;
         player.Rotation = innRotation;
         IsActive = false;
+        arena.Load(0);
     }
 
-    public void ApplyWeather(byte weatherId) => timeline.Add("weather", id: weatherId.ToString(), name: "Weather", detail: "apply");
-    public void SetWeather(byte weatherId, float transition = 0.5f)
-        => timeline.Add("weather", id: weatherId.ToString(), name: "Weather", detail: $"transition={SimTimeline.F(transition, "F1")}");
+    public void ApplyWeather(byte weatherId) => ShowWeather(weatherId, "apply");
+    public void SetWeather(byte weatherId, float transition = 0.5f) => ShowWeather(weatherId, $"transition={SimTimeline.F(transition, "F1")}");
+    private void ShowWeather(byte weatherId, string detail)
+    {
+        timeline.Add("weather", id: weatherId.ToString(), name: "Weather", detail: detail);
+        arena.SetWeather(weatherId);
+    }
+
     public void TickWeather() { }
     public void TickGuard() { }
     public bool InjectIncomingPacket(uint sourceEntityId, ushort opcode, ReadOnlySpan<byte> body, string what) => false;

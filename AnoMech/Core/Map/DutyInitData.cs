@@ -14,4 +14,8 @@ public sealed record DutyInitData(
     HelperPool HelperPool,
     IReadOnlyList<ushort> MapEffectSnapshot,
     IReadOnlyList<byte[]> Rsv,
-    IReadOnlyList<byte[]> Rsf);
+    IReadOnlyList<byte[]> Rsf)
+{
+    // The director value a wipe puts the arena back with; null where the duty's director draws none of it.
+    public byte? RestingDirectorValue { get; init; }
+}

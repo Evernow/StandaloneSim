@@ -13,6 +13,8 @@ public class ZoneLoadTests
 {
     private const float SlowLoad = 4f;
     private const float FrameSeconds = 1f / 60f;
+    // Past what a run raises a second in.
+    private const float Opened = 1.5f;
 
     private static IEnumerable<TestCaseData> All()
         => ScenarioCatalog.Create().Scenarios.Select(s => new TestCaseData(s.GetType()).SetName($"Zone load {s.FullName()}"));
@@ -28,6 +30,7 @@ public class ZoneLoadTests
             Assert.That(instant.StartedAt, Is.EqualTo(2f).Within(0.1f), "loaded at once: seconds from the zone-in to the run");
             Assert.That(slow.StartedAt, Is.InRange(SlowLoad + 0.5f, SlowLoad + 2f), "loaded slowly: seconds from the zone-in to the run");
             Assert.That(slow.Arena, Is.EqualTo(instant.Arena), "what the run did to the arena");
+            Assert.That(FakeArena.Difference(slow.Look, instant.Look), Is.Null, $"the arena {Opened} s in");
         });
     }
 
@@ -64,7 +67,7 @@ public class ZoneLoadTests
     private static List<string> Rows(FakeGame fake, string kind)
         => fake.Timeline.Rows.Where(r => r["kind"] == kind).Select(r => $"{r["kind"]} {r["id"]} {r["detail"]}").ToList();
 
-    private static (float StartedAt, List<string> Arena) Start(Type scenarioType, float loadSeconds)
+    private static (float StartedAt, List<string> Arena, IReadOnlyDictionary<string, string> Look) Start(Type scenarioType, float loadSeconds)
     {
         var fake = FakeGame.Install();
         fake.Zone.LoadSeconds = loadSeconds;
@@ -89,8 +92,9 @@ public class ZoneLoadTests
             }
             Assert.That(refusal, Is.Null);
             Assert.That(game.ActiveScenario, Is.Not.Null, "the run came up");
-            for (var i = 0; i < 60; i++) fake.Frame(FrameSeconds, game.Tick);
-            return (elapsed, fake.Timeline.Rows.Where(r => r["kind"].StartsWith("map_effect")).Select(r => $"{r["kind"]} {r["id"]} {r["detail"]}").ToList());
+            while (game.Events.Elapsed < Opened) fake.Frame(FrameSeconds, game.Tick);
+            return (elapsed, fake.Timeline.Rows.Where(r => r["kind"].StartsWith("map_effect")).Select(r => $"{r["kind"]} {r["id"]} {r["detail"]}").ToList(),
+                fake.Arena.Look);
         }
         finally
         {

@@ -5,7 +5,7 @@ using AnoMech.Core.SimObjects;
 namespace AnoMech.Tests;
 
 // EventObjectManager's 40-slot pool.
-internal sealed class FakeEventObjects(SimTimeline timeline) : IEventObjects
+internal sealed class FakeEventObjects(SimTimeline timeline, FakeArena arena) : IEventObjects
 {
     private const int SlotCount = 40;
     private const uint EntityIdBase = 0x40100000u;
@@ -30,8 +30,10 @@ internal sealed class FakeEventObjects(SimTimeline timeline) : IEventObjects
                     + $"radius={SimTimeline.F(config.Radius)} event_state={config.EventState} targetable={config.TargetableStatus} "
                     + $"visibility={(config.Hidden ? 1 : 0)} timeline_state={config.TimelineState} arg2=0x{config.Arg2:X}",
             data: new SpawnData(config, placement));
-        var obj = new FakeEventObject(slot, entityId, placement.Position, placement.Rotation, timeline, $"EObj{config.EObjId}");
+        var obj = new FakeEventObject(slot, entityId, placement.Position, placement.Rotation, timeline, $"EObj{config.EObjId}",
+            state => arena.SetPiece(config.GimmickId, state));
         slots[slot] = obj;
+        arena.SetPiece(config.GimmickId, config.TimelineState);
         return obj;
     }
 

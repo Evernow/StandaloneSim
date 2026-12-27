@@ -31,7 +31,7 @@ public sealed class TeaZone : IZone
         world.Map.AddEffect(0x00020001, 5);
         world.Map.AddEffect(0x00020001, 3);
         world.Map.AddEffect(0x00020001, 4);
-        Instance.SpawnArenaFeatures(world);
+        Instance.LightArenaFeatures(world);
     });
 
     private static readonly (uint LayoutId, uint GimmickId)[] ArenaFeatureLayouts =
@@ -41,6 +41,8 @@ public sealed class TeaZone : IZone
         (ArenaFeatureLayoutId.SouthWestJail, 0x7C5C42), (ArenaFeatureLayoutId.WestJail, 0x7C5C43),
         (ArenaFeatureLayoutId.NorthWestJail, 0x7C5C44), (ArenaFeatureLayoutId.WholeArena, 0x7C5C45),
     ];
+
+    private const ushort ArenaFeatureDark = 4;
 
     // A beat only lands once the piece's SharedGroup has attached, about 1s after the spawn.
     private const float ArenaFeatureBeatAt = 1f;
@@ -73,6 +75,7 @@ public sealed class TeaZone : IZone
             var state = ArenaStates[i];
             world.Map.AddEffect(((uint)state << 16) | state, (byte)(i + 1));
         }
+        SpawnArenaFeatures(world);
     }
 
     public IReadOnlyList<EnemySpawnConfig> StandingActors { get; } =
@@ -87,6 +90,7 @@ public sealed class TeaZone : IZone
     // 0-6 the jails in landing order, 7 the whole arena's.
     public SimEventObject? ArenaFeature(int index) => arenaFeatures[index];
 
+    // In every phase: no weather hides P4's clocks, and each piece keeps its look when its EObj goes.
     private void SpawnArenaFeatures(SimWorld world)
     {
         for (var i = 0; i < ArenaFeatureLayouts.Length; i++)
@@ -97,10 +101,13 @@ public sealed class TeaZone : IZone
                 TargetableStatus = 5,
                 LayoutId = ArenaFeatureLayouts[i].LayoutId,
                 GimmickId = ArenaFeatureLayouts[i].GimmickId,
+                TimelineState = ArenaFeatureDark,
             });
-        world.Events.Add(ArenaFeatureBeatAt, () =>
+    }
+
+    private void LightArenaFeatures(SimWorld world)
+        => world.Events.Add(ArenaFeatureBeatAt, () =>
         {
             foreach (var feature in arenaFeatures) feature?.PlayBeat(1, 2);
         });
-    }
 }

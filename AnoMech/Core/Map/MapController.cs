@@ -21,6 +21,7 @@ public sealed class MapController
     private readonly List<PendingMapEffect> pendingEffects = new();
     private readonly List<PendingDirectorUpdate> pendingDirectorUpdates = new();
     private readonly List<PendingBattleTalk> pendingBattleTalks = new();
+    private bool directorValueSet;
 
     // IsInInstance goes true in Enter and false in Unload, so this also refuses to queue a
     // call that would otherwise fire on the next run.
@@ -94,6 +95,7 @@ public sealed class MapController
         pendingSnapshot = null;
         pendingDirectorUpdates.Clear();
         pendingBattleTalks.Clear();
+        directorValueSet = false;
         layerDumpFrame = int.MaxValue;
     }
 
@@ -256,6 +258,22 @@ public sealed class MapController
             DiagnosticLog.Warn($"[MapEffect] DirectorUpdate category=0x{category:X8} not ready yet -- queued for retry.");
             pendingDirectorUpdates.Add(new PendingDirectorUpdate { Category = category, Arg1 = arg1, Arg2 = arg2, Arg3 = arg3, Arg4 = arg4, Arg5 = arg5, Arg6 = arg6, FramesLeft = RetryMaxFrames });
         }
+    }
+
+    // The part of the arena the duty's director draws: each bit newly set plays that bit's look, and
+    // clearing one undoes nothing.
+    public void SetDirectorValue(byte value)
+    {
+        if (!InSim(nameof(SetDirectorValue))) return;
+        Natives.Director.SetDirectorData(1, 0, [value]);
+        directorValueSet = true;
+    }
+
+    // Never a stay's first value: the client looks up what the values draw once, as the first one
+    // comes, and in a zone still loading it would find nothing for the whole stay.
+    public void ResetDirectorValue(byte resting)
+    {
+        if (directorValueSet) SetDirectorValue(resting);
     }
 
     // A boss line (IInstanceContentDirector.BattleTalk); retried like DirectorUpdate.

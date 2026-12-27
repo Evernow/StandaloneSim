@@ -44,11 +44,8 @@ public class UwuUtils(SimWorld world)
         target.ActorControl.HeadMarker(lockonId);
     }
 
-    public void UpdateArena(byte value)
-    {
-        byte[] unionData = [value];
-        Natives.Director.SetDirectorData(1, 0, unionData);
-    }
+    // Ultima's platform, one bit for each of its looks.
+    public void UpdateArena(byte value) => world.Map.SetDirectorValue(value);
 
     // The awakening is earned: each charge adds an Aetherially Charged stack, which Awaken swaps for Woken.
     public static void Charge(SimEnemy? enemy) => enemy?.AddStatus(StatusId.AetheriallyCharged);

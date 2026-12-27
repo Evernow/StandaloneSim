@@ -93,6 +93,8 @@ public sealed class InstanceSession
         world.Map.SetPhaseWeather(phase.Weather, zoneIn);
         if (Zone.DutyInitData.MapEffectSnapshot.Count > 0)
             world.Map.SetEffectSnapshot(ArenaMapEffects(phase), zoneIn);
+        if (Zone.DutyInitData.RestingDirectorValue is { } resting)
+            world.Map.ResetDirectorValue(resting);
     }
 
     // Entering the zone always starts at spawn; later runs only recenter a player standing outside

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
@@ -16,6 +15,8 @@ public partial class RestartTests
     private const float StayOpened = 2.5f;
     // The pets keep one clock for the whole stay, which rounds.
     private const float AFrame = 1.5f * ScenarioRun.FrameSeconds;
+
+    private const float MostPlayed = 100f;
 
     // In shares of the run's length.
     private static readonly float[] Cuts = [0.09f, 0.17f, 0.27f, 0.38f, 0.5f, 0.63f, 0.77f, 0.92f];
@@ -35,17 +36,36 @@ public partial class RestartTests
         });
     }
 
-    private static (float Length, List<(float Time, string What)> Rows) Shown(Type scenario, int seed, int cutShort, float at)
+    private static IEnumerable<TestCaseData> InSharedZones()
+        => ScenarioCatalog.Create().Scenarios.Where(s => s.AiStrats.Count > 0 && ArenaLeavings.SameFight(s.GetType()).Count > 1)
+            .Select(s => new TestCaseData(s.GetType()).SetName($"NothingIsLeftOverFromTheRestOfTheFight({s.FullName()})"));
+
+    // The fight's other scenarios one after another without leaving the zone, each stopped somewhere in it.
+    [TestCaseSource(nameof(InSharedZones))]
+    public void NothingIsLeftOverFromTheRestOfTheFight(Type scenario)
+    {
+        var (cutShort, next) = (Random.Shared.Next(), Random.Shared.Next());
+        var others = ArenaLeavings.SameFight(scenario).Where(s => s != scenario).Select(s => new EarlierRun(Random.Shared.Next(), Random.Shared.NextSingle() * MostPlayed, s)).ToArray();
+        Random.Shared.Shuffle(others);
+        var expected = Shown(scenario, next, cutShort, BeforeAnythingHappens).Rows;
+        Assert.That(Difference(Shown(scenario, next, cutShort, BeforeAnythingHappens, others).Rows, expected), Is.Null,
+            $"seed {next} after seed {cutShort}, then {string.Join(", ", others.Select(o => $"{o.Scenario!.Name} seed {o.Seed} to {o.CutAt:F1} s"))}");
+    }
+
+    private static (float Length, List<(float Time, string What)> Rows) Shown(Type scenario, int seed, int cutShort, float at, params IReadOnlyList<EarlierRun> between)
     {
         var rows = new List<(float, string)>();
         var run = ScenarioRun.Execute(scenario, 0, seed, new ScenarioRunOptions
         {
-            PlayerRole = PartyRole.MainTank, Before = [(cutShort, StayOpened), (cutShort, at)], WriteArtifactsOnFailure = false,
-            Finished = fake => rows.AddRange(fake.Timeline.RunRows.Select(r => (float.Parse(r["t"], CultureInfo.InvariantCulture), What(r)))),
+            PlayerRole = PartyRole.MainTank, Before = [new(cutShort, StayOpened), .. between, new(cutShort, at)], WriteArtifactsOnFailure = false,
+            Finished = fake => rows.AddRange(fake.Timeline.RunRows.Where(r => !PutsTheArenaBack(r)).Select(r => (ShownRun.Time(r), What(r)))),
         });
         Assert.That(run.Failure, Is.Null);
         return (run.Elapsed, rows);
     }
+
+    // Sent only when the stay has changed what it puts back. ArenaTests holds a start to the arena it leaves.
+    private static bool PutsTheArenaBack(Dictionary<string, string> row) => row["kind"] == "director_data" && ShownRun.Time(row) == 0f;
 
     private static string What(Dictionary<string, string> row)
     {

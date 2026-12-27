@@ -17,6 +17,8 @@ public class FakeClientTests
     private const uint AnyNpc = 8725u;
     private const ushort ThinIce = 911;
     private const ushort ThinIceSlide = 320;
+    private const uint AnyZone = 1;
+    private const uint AnyPiece = 0x7C5C3E;
 
     private FakeGame game = null!;
 
@@ -103,6 +105,64 @@ public class FakeClientTests
         }
 
         Assert.That(Vector3.Distance(game.BattleCharas.Player.Position, start), Is.InRange(least, most));
+    }
+
+    // The piece is the zone's own: the EObj only sets how it looks.
+    [Test]
+    public void AnArenaPieceKeepsItsLookWhenItsEventObjectGoes()
+    {
+        game.Zone.Enter(AnyZone, default);
+        var config = new EventObjectSpawnConfig { EObjId = 1, GimmickId = AnyPiece, TimelineState = 4 };
+        var piece = game.EventObjects.Spawn(config, new Placement())!;
+        piece.ActorControl(0x19D, 1, 2);
+        piece.Despawn();
+        Assert.That(game.Arena.Look[FakeArena.Piece(AnyPiece)], Is.EqualTo("1"));
+        game.EventObjects.Spawn(config with { TimelineState = 0 }, new Placement());
+        Assert.That(game.Arena.Look[FakeArena.Piece(AnyPiece)], Is.EqualTo("1"), "spawned at 0");
+        game.EventObjects.Spawn(config, new Placement());
+        Assert.That(game.Arena.Look[FakeArena.Piece(AnyPiece)], Is.EqualTo("4"), "spawned at 4");
+    }
+
+    [Test]
+    public void TheDirectorOnlyDrawsWhatItNewlySets()
+    {
+        game.Zone.Enter(AnyZone, default);
+        var looks = new List<string>();
+        foreach (byte value in new byte[] { 1, 2, 2, 0, 0x42, 1 })
+        {
+            Natives.Director.SetDirectorData(1, 0, [value]);
+            looks.Add(game.Arena.Look[FakeArena.Director]);
+        }
+        Assert.That(looks, Is.EqualTo(new[] { "0x01", "0x02", "0x02", "0x02", "0x42", "0x01" }));
+    }
+
+    // UNVERIFIED in game: read from the client, which keeps an empty look-up for the stay.
+    [TestCase(true, ExpectedResult = null)]
+    [TestCase(false, ExpectedResult = "0x01")]
+    public string? AFirstDirectorValueSentWhileTheZoneLoadsDrawsNothingAllStay(bool whileLoading)
+    {
+        game.Zone.LoadSeconds = 1f;
+        var now = 0f;
+        game.Timeline.Clock = () => now;
+        game.Zone.Enter(AnyZone, default);
+        if (whileLoading) Natives.Director.SetDirectorData(1, 0, [2]);
+        now = 2f;
+        Natives.Director.SetDirectorData(1, 0, [1]);
+        return game.Arena.Look.GetValueOrDefault(FakeArena.Director);
+    }
+
+    [Test]
+    public void OnlyTheNextZoneLoadClearsTheArena()
+    {
+        game.Zone.Enter(AnyZone, default);
+        game.MapEffects.Loaded = true;
+        game.Zone.SetWeather(29);
+        game.MapEffects.Apply(0x00020001, 4);
+        for (var i = 0; i < Frames; i++) game.Frame(1f / 60f, _ => { });
+        Assert.That(game.Arena.Look, Has.Count.EqualTo(2));
+        game.Zone.Revert();
+        game.Zone.Enter(AnyZone, default);
+        Assert.That(game.Arena.Look, Is.Empty);
     }
 
     // UNVERIFIED: what the client does with a key still held as a slide stops. The fake takes the

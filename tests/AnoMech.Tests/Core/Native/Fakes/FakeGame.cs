@@ -11,6 +11,7 @@ internal sealed class FakeGame
     public FakeEventObjects EventObjects { get; }
     public FakeFramework Framework { get; } = FakeFramework.Create();
     public FakeZoneControl Zone { get; }
+    public FakeArena Arena { get; }
     public FakeMapEffects MapEffects { get; }
     public FakeUserActions UserActions { get; } = new();
     public FakeLocalPlayerInput PlayerInput { get; }
@@ -48,9 +49,10 @@ internal sealed class FakeGame
         PartyHud = new FakePartyHud(BattleCharas);
         Chat = new FakeChat(Timeline);
         PlayerActionState = new FakePlayerActionState(BattleCharas);
-        EventObjects = new FakeEventObjects(Timeline);
-        MapEffects = new FakeMapEffects(Timeline, () => Zone!.HasLoaded);
-        Zone = new FakeZoneControl(BattleCharas.Player, Timeline);
+        Arena = new FakeArena(() => Timeline.Clock(), () => Zone!.HasLoaded);
+        EventObjects = new FakeEventObjects(Timeline, Arena);
+        MapEffects = new FakeMapEffects(Timeline, Arena, () => Zone!.HasLoaded);
+        Zone = new FakeZoneControl(BattleCharas.Player, Arena, Timeline);
         InactivityTimer = new FakeInactivityTimer(Zone);
         PlayerInput = new FakeLocalPlayerInput(BattleCharas.Player, UserActions) { Pressed = Zone.NoteBusy, TookOff = Emotes.EndLoop };
         Zone.Airborne = () => PlayerInput.IsJumping;
@@ -58,7 +60,7 @@ internal sealed class FakeGame
         Zone.Posing = () => Emotes.InLoop;
         limitBreak = new FakeLimitBreakController(BattleCharas.Player);
         PlayerConditions = new FakePlayerConditions(Timeline);
-        director = new FakeInstanceContentDirector(Zone, Timeline);
+        director = new FakeInstanceContentDirector(Zone, Arena, Timeline);
         haterList = new FakeHaterList(Timeline);
         bgm = new FakeBgm(Timeline, Music);
     }

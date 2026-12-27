@@ -38,6 +38,7 @@ internal sealed class MultiplayerRun
     private readonly List<Death> deaths = [];
     private readonly List<(double At, int Client, Action<TestClient> Input)> inputs = [];
     private readonly bool live;
+    private readonly List<TestClient> joined = [];
     private Action<TestClient>? beforeFrame;
     private (int Client, double Seconds)? startHitch;
     // Simulated time a frame's game took (slowSetup): every frame due meanwhile waits for it.
@@ -87,13 +88,16 @@ internal sealed class MultiplayerRun
     // real time, the links' own limits left out. network: the session's network, either kind,
     // before anyone connects. startHitch: a client's game frozen that long from its first frame
     // after the host's first run starts, while the host's Start comes in. slowSetup: a client's
-    // game that long setting its first run up, everyone's frames waiting.
+    // game that long setting its first run up, everyone's frames waiting. before: runs of the fight's
+    // scenarios first, each stopped by the host's Reset that many seconds in. lastJoinsAfter: how many
+    // of those the last peer comes too late for. stopAt: the same Reset for the fight itself.
     public static MultiplayerRun Play(Type scenarioType, int strat, int seed, PlayerSeat host, IReadOnlyList<PlayerSeat> peers,
         ConnectionProfile? hostLink = null, ConnectionProfile? peerLink = null, double timeout = 600, bool immortal = false, int runs = 1,
         Action<TestRelay>? interrupt = null, IEnumerable<(double At, int Client, Action<TestClient> Input)>? inputs = null,
         Action<TestClient>? configure = null, Action<TestClient>? beforeFrame = null, bool liveConnection = false,
         Action<ISessionNetwork>? network = null, double between = 0, (int Client, double Seconds)? startHitch = null,
-        (int Client, double Seconds)? slowSetup = null, double lobby = 0)
+        (int Client, double Seconds)? slowSetup = null, double lobby = 0,
+        IReadOnlyList<(Type Scenario, float StopAt)>? before = null, int lastJoinsAfter = 0, float? stopAt = null)
     {
         using var outside = new PluginServicesState();
         (host, peers) = InSeats(host, peers, ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType).Phase.Zone.SeatOrder);
@@ -120,8 +124,15 @@ internal sealed class MultiplayerRun
         run.Host.Game.PartyMemberKilled += (role, cause, actionId, statusId) => run.deaths.Add(new Death(role, cause, actionId, statusId, run.Host.Game.World.Events.Elapsed, ""));
         try
         {
-            run.Lobby(host, peers);
+            run.Lobby(host);
+            run.Join(peers.SkipLast(lastJoinsAfter > 0 ? 1 : 0).ToList());
             if (lobby > 0) run.Stay(lobby);
+            foreach (var (scenario, stop) in before ?? [])
+            {
+                run.Fight(scenario, 0, seed, timeout, stop);
+                run.Reset();
+                if (run.Fights.Count == lastJoinsAfter) run.Join([peers[^1]]);
+            }
             for (var i = 0; i < runs; i++)
             {
                 if (i > 0)
@@ -130,7 +141,7 @@ internal sealed class MultiplayerRun
                     run.Reset();
                     run.Stay(between);
                 }
-                run.Fight(scenarioType, strat, seed, timeout);
+                run.Fight(scenarioType, strat, seed, timeout, stopAt);
             }
         }
         catch (Exception e)
@@ -161,7 +172,7 @@ internal sealed class MultiplayerRun
         return (seatedHost, peers.Take(seats.Count - 1).Select(Seat).ToList());
     }
 
-    private void Lobby(PlayerSeat host, IReadOnlyList<PlayerSeat> peers)
+    private void Lobby(PlayerSeat host)
     {
         Host.Do(() =>
         {
@@ -170,23 +181,25 @@ internal sealed class MultiplayerRun
             Host.Multiplayer.ClaimRole(host.Role);
         });
         RunUntil(() => Host.Multiplayer.SessionCode != null, LobbySeconds, "the relay to give the host a session code");
+    }
+
+    // The next of the peers, in order.
+    private void Join(IReadOnlyList<PlayerSeat> seats)
+    {
         var code = Host.Multiplayer.SessionCode!;
-        for (var i = 0; i < Peers.Count; i++)
+        var joining = Peers.Skip(joined.Count).Take(seats.Count).Zip(seats).ToList();
+        joined.AddRange(joining.Select(j => j.First));
+        foreach (var (peer, seat) in joining)
         {
-            var (peer, seat) = (Peers[i], peers[i]);
             peer.Do(() =>
             {
                 peer.Multiplayer.JoinSession(Network.Address, code);
                 peer.Multiplayer.SetDebugBotControlled(seat.BotControlled);
             });
         }
-        RunUntil(() => Peers.All(p => p.Multiplayer.Session.Names.ContainsKey(p.Multiplayer.MyPeerId)), LobbySeconds, "peers joining the lobby");
-        for (var i = 0; i < Peers.Count; i++)
-        {
-            var (peer, seat) = (Peers[i], peers[i]);
-            peer.Do(() => peer.Multiplayer.ClaimRole(seat.Role));
-        }
-        RunUntil(() => Peers.All(p => p.Multiplayer.MyClaimedRole == p.Seat), LobbySeconds, "peers claiming their seats");
+        RunUntil(() => joined.All(p => p.Multiplayer.Session.Names.ContainsKey(p.Multiplayer.MyPeerId)), LobbySeconds, "peers joining the lobby");
+        foreach (var (peer, seat) in joining) peer.Do(() => peer.Multiplayer.ClaimRole(seat.Role));
+        RunUntil(() => joined.All(p => p.Multiplayer.MyClaimedRole == p.Seat), LobbySeconds, "peers claiming their seats");
         // In real time the lobby lasts until each peer has the round trips its clock lead is built
         // on, as a real lobby does. Ones measured while this process was still starting up, its
         // clients connecting for the first time, would lead each peer by the CPU it was short of.
@@ -222,7 +235,7 @@ internal sealed class MultiplayerRun
         RunUntil(() => Host.Game.ActiveScenario == null && Peers.All(p => p.Game.ActiveScenario == null), ResetSeconds, "everyone resetting");
     }
 
-    private void Fight(Type scenarioType, int strat, int seed, double timeout)
+    private void Fight(Type scenarioType, int strat, int seed, double timeout, float? stopAt = null)
     {
         // As a player would: Start does nothing while the host's link is down.
         RunUntil(() => Host.Multiplayer.IsConnected, StartSeconds, "the host's link to be up");
@@ -231,10 +244,11 @@ internal sealed class MultiplayerRun
         bool Refused() => Host.Multiplayer.StartCheckFailureReason != null || Host.Multiplayer.RunEndReason != null;
         RunUntil(() => Host.Game.ActiveScenario != null || Refused(), StartSeconds, "the host starting the fight");
         StartedAt = Network.Now;
-        RunUntil(() => Peers.All(p => p.Game.ActiveScenario != null) || Refused(), StartSeconds, "everyone entering the fight");
+        RunUntil(() => joined.All(p => p.Game.ActiveScenario != null) || Refused(), StartSeconds, "everyone entering the fight");
         if ((Host.Multiplayer.StartCheckFailureReason ?? Host.Multiplayer.RunEndReason) is { } refused) throw new InvalidOperationException(refused);
         RunUntil(() => Host.Game.Status is SessionStatus.Succeeded or SessionStatus.CompletedWithMistake or SessionStatus.CompletedFailed or SessionStatus.Frozen
-                       || Host.Game.ActiveScenario == null, timeout, "the fight to end");
+                       || Host.Game.ActiveScenario == null || Host.Game.Events.Elapsed >= stopAt, timeout, "the fight to end");
+        if (Host.Game.Events.Elapsed >= stopAt) Host.Do(() => Host.Game.Reset());
         HostOutcome = Host.Game.ActiveScenario != null ? Host.Game.Status : null;
         EndedAt = Network.Now;
         Fights.Add((StartedAt, EndedAt));
