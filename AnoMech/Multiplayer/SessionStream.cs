@@ -39,7 +39,7 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
 
     // Each message as it was sent: one built on live state (a scenario's dictionary) would go
     // again as it is by then.
-    private readonly Queue<(long Seq, byte[] Json)> log = new();
+    private readonly Queue<(long Seq, long At, byte[] Json)> log = new();
     private readonly Dictionary<Guid, Remote> remotes = new();
     private bool logFullWarned;
     private long lastPing;
@@ -55,7 +55,7 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
     {
         if (message is IUnsequencedMessage) return message;
         var numbered = message with { Seq = ++Sent, Epoch = isHost ? 0 : epoch };
-        log.Enqueue((numbered.Seq, JsonSerializer.SerializeToUtf8Bytes(numbered)));
+        log.Enqueue((numbered.Seq, nowMs(), JsonSerializer.SerializeToUtf8Bytes(numbered)));
         if (isHost) Trim();
         if (log.Count > MaxLogged)
         {
@@ -167,6 +167,10 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
             return [new StreamLostMessage(isHost ? requester : self, log.Count > 0 ? log.Peek().Seq : Sent + 1) { Epoch = isHost ? 0 : epoch }];
         return Again(from);
     }
+
+    // Host: what it numbered since then, for a new connection to start with.
+    public IReadOnlyList<MpMessage> SentSince(long atMs)
+        => log.Where(m => m.At >= atMs).Select(m => m.Seq).DefaultIfEmpty(0).First() is > 0 and var from ? Again(from) : [];
 
     private IReadOnlyList<MpMessage> Again(long from)
     {

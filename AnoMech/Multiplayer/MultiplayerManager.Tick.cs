@@ -237,7 +237,16 @@ public sealed partial class MultiplayerManager
             }
 
             if (deferredLeaveMs.Count > 0) ConfirmDeferredLeaves();
-            if (running && Plugin.Game.World.Map.IsInInstance) EndRunIfBehind();
+            if (running && Plugin.Game.World.Map.IsInInstance)
+            {
+                EndRunIfBehind();
+                if (ShouldReplaceHostLink())
+                {
+                    linksReplaced++;
+                    ReplaceQuietLink($"Everyone else went quiet ({HowFarBehind()})");
+                    return true;
+                }
+            }
         }
         else if (IsSessionNotFound)
         {
@@ -251,7 +260,7 @@ public sealed partial class MultiplayerManager
         }
         else if (IsHostStale && hostHeardOnLink)
         {
-            ReplaceQuietLink();
+            ReplaceQuietLink("The host went quiet");
             return true;
         }
         else if (IsHostStale)
