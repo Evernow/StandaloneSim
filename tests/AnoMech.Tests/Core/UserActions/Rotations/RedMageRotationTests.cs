@@ -106,6 +106,20 @@ public class RedMageRotationTests
         });
     }
 
+    // Any spell but the finisher throws the Mana Stacks away; weaponskills and abilities keep them.
+    [TestCase(Verthunder, 0)]
+    [TestCase(Acceleration, 1)]
+    [TestCase(EnchantedZwerchhau, 2)]
+    public void ASpellInTheMeleeComboLosesItsManaStacks(uint pressed, int left)
+    {
+        using var rig = new RotationRig(JobId.RedMage, 80);
+        rig.Press(Manafication, after: 0.6f);
+        rig.Press(EnchantedRiposte, after: 1.5f);
+        Assert.That(rig.Gauge.RedMage.ManaStacks, Is.EqualTo(1));
+        rig.Press(pressed, after: 5.5f);
+        Assert.That(rig.Gauge.RedMage.ManaStacks, Is.EqualTo(left));
+    }
+
     // Verflare procs Verfire Ready for certain when White Mana leads before its gain.
     [TestCase((byte)80)]
     [TestCase((byte)100)]

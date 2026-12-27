@@ -1,4 +1,5 @@
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Tests;
 
@@ -16,6 +17,10 @@ internal sealed class FakeUserActions : IUserActions
     public void OnScenarioStart() { }
     public void OnSessionEnd() { }
     public void Tick(float deltaSeconds) { }
+    public void OnPartyHit(SimCharacter member) => PartyHit?.Invoke(member);
+
+    // What the player's client is told of the enemies' hits.
+    public event Action<SimCharacter>? PartyHit;
     public bool OutsideSim { get; set; }
 
     public void Dispose() { }

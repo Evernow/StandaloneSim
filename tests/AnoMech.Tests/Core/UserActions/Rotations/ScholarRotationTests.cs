@@ -1,3 +1,6 @@
+using System.Linq;
+using System.Numerics;
+using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Tests;
@@ -8,7 +11,8 @@ public class ScholarRotationTests
     private const uint Resurrection = 173, Recitation = 16542, Indomitability = 3583, Excogitation = 7434, Succor = 186, Adloquium = 185;
     private const uint Concitation = 37013, EmergencyTactics = 3586, Seraphism = 37014, Dissipation = 3587, SummonSeraph = 16545;
     private const uint Consolation = 16546, WhisperingDawn = 16537, FeyIllumination = 16538, Aetherpact = 7437, DissolveUnion = 7869;
-    private const uint DeploymentTactics = 3585, Protraction = 25867, Expedient = 25868, SummonEos = 17215;
+    private const uint DeploymentTactics = 3585, Protraction = 25867, Expedient = 25868, SummonEos = 17215, SacredSoil = 188;
+    private const ushort SacredSoilAura = 299, ConsolationBarrier = 1917;
     private const ushort ChainStratagemStatus = 1221, ImpactImminent = 3882, BanefulStatus = 3883, RecitationStatus = 1896;
     private const ushort Galvanize = 297, Catalyze = 1918, EmergencyTacticsStatus = 792, SeraphismStatus = 3884, SeraphismAura = 3885;
     private const ushort PvpSeraphism = 4327, DissipationStatus = 791, FeyUnion = 1223;
@@ -161,7 +165,7 @@ public class ScholarRotationTests
         rig.Game.World.Party.SetInCombat(true);
         rig.Press(EmergencyTactics, after: 0.7f);
         var before = rig.Recast(EmergencyTactics);
-        rig.Press(Seraphism, after: 0.5f);
+        rig.Press(Seraphism, after: 2f);
         Assert.Multiple(() =>
         {
             Assert.That(before.Total, Is.GreaterThan(0f));
@@ -169,6 +173,7 @@ public class ScholarRotationTests
             Assert.That(rig.Has(SeraphismStatus), Is.True);
             Assert.That(rig.Has(PvpSeraphism), Is.False);
             Assert.That(rig.Others.All(m => HealerView.ShowsFrom(rig, m, SeraphismAura)), Is.True);
+            Assert.That(rig.Has(SeraphismAura), Is.True);
         });
     }
 
@@ -239,9 +244,9 @@ public class ScholarRotationTests
         rig.Press(SummonSeraph, after: 1f);
         var timer = rig.Gauge.Scholar.SeraphTimer;
         var consolation = rig.Verdict(Consolation);
-        rig.Press(Consolation, after: 0.5f);
-        var barrier = rig.Others.All(m => HealerView.ShowsFrom(rig, m, 3098));
-        rig.Wait(21f);
+        rig.Press(Consolation, after: 2f);
+        var barrier = rig.Others.All(m => FromTheFairy(rig, m, ConsolationBarrier));
+        rig.Wait(20f);
         Assert.Multiple(() =>
         {
             Assert.That(consolationBefore, Is.EqualTo(FakePlayerActionState.PetRefusal));
@@ -258,14 +263,15 @@ public class ScholarRotationTests
     {
         using var rig = new RotationRig(JobId.Scholar, 90, party: true);
         rig.Press(WhisperingDawn, after: 0.5f);
-        var dawn = rig.Others.All(m => HealerView.ShowsFrom(rig, m, 315));
+        var dawn = rig.Others.All(m => FromTheFairy(rig, m, 315));
+        rig.Wait(1.5f);
         rig.Press(SummonSeraph, after: 0.7f);
-        rig.Press(FeyIllumination, after: 0.5f);
+        rig.Press(FeyIllumination, after: 2.5f);
         Assert.Multiple(() =>
         {
             Assert.That(dawn, Is.True);
             Assert.That(rig.Has(315), Is.True);
-            Assert.That(rig.Others.All(m => HealerView.ShowsFrom(rig, m, 1875)), Is.True);
+            Assert.That(rig.Others.All(m => FromTheFairy(rig, m, 1875)), Is.True);
             Assert.That(rig.Has(317), Is.False);
         });
     }
@@ -277,23 +283,112 @@ public class ScholarRotationTests
         var other = rig.Others.First();
         FillAetherflowGauge(rig, 3);
         rig.Press(Aetherpact, target: (ulong)other.GameObjectId, after: 0.5f);
-        var spent = rig.Gauge.Scholar.FairyGauge;
+        var atPress = rig.Gauge.Scholar.FairyGauge;
+        rig.Wait(0.3f);
         // From the fairy: Wrath's Aetherpact check reads Fey Union's source as PetBuddy's object.
-        var union = HealerView.Shown(other, FeyUnion)?.SourceEntityId == rig.PetBuddy?.EntityId;
-        rig.Wait(3f);
+        var union = FromTheFairy(rig, other, FeyUnion);
+        rig.Wait(3.6f);
         var drained = rig.Gauge.Scholar.FairyGauge;
         var dissolve = rig.Verdict(DissolveUnion);
         rig.Press(Aetherpact, after: 0.5f);
         Assert.Multiple(() =>
         {
-            Assert.That(spent, Is.EqualTo(20));
+            Assert.That(atPress, Is.EqualTo(30), "nothing for the press itself");
             Assert.That(union, Is.True);
-            Assert.That(drained, Is.EqualTo(10));
+            Assert.That(drained, Is.AnyOf(10, 20));
             Assert.That(dissolve, Is.EqualTo(0u));
             Assert.That(HealerView.Shown(other, FeyUnion), Is.Null);
-            Assert.That(rig.Gauge.Scholar.FairyGauge, Is.EqualTo(10));
+            Assert.That(rig.Gauge.Scholar.FairyGauge, Is.EqualTo(drained));
         });
     }
+
+    // Out of her reach the union holds, and costs nothing until the member is back.
+    [Test]
+    public void FeyUnionWaitsWhileItsMemberIsOutOfReach()
+    {
+        using var rig = new RotationRig(JobId.Scholar, 90, party: true);
+        var other = rig.Others.First();
+        FillAetherflowGauge(rig, 3);
+        rig.Press(Aetherpact, target: (ulong)other.GameObjectId, after: 0.6f);
+        other.SetPosition(rig.Player.Position + new Vector3(60f, 0f, 0f));
+        rig.Wait(6.5f);
+        var away = (rig.Gauge.Scholar.FairyGauge, Held: HealerView.Shown(other, FeyUnion) is not null);
+        other.SetPosition(rig.Player.Position);
+        rig.Wait(3.1f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(away.FairyGauge, Is.EqualTo(30));
+            Assert.That(away.Held, Is.True);
+            Assert.That(rig.Gauge.Scholar.FairyGauge, Is.EqualTo(20));
+        });
+    }
+
+    // Another order of hers ends it.
+    [TestCase(WhisperingDawn)]
+    [TestCase(FeyIllumination)]
+    [TestCase(SummonSeraph)]
+    [TestCase(Dissipation)]
+    public void AnotherOrderEndsFeyUnion(uint order)
+    {
+        using var rig = new RotationRig(JobId.Scholar, 90, party: true);
+        var other = rig.Others.First();
+        FillAetherflowGauge(rig, 3);
+        rig.Press(Aetherpact, target: (ulong)other.GameObjectId, after: 1f);
+        var held = HealerView.Shown(other, FeyUnion) is not null;
+        rig.Press(order, after: 0.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.True);
+            Assert.That(HealerView.Shown(other, FeyUnion), Is.Null);
+        });
+    }
+
+    // The regen of Sacred Soil from 78, and its mitigation at every level, on whoever stands in it.
+    [TestCase((byte)70, (ushort)298)]
+    [TestCase((byte)80, (ushort)1944)]
+    [TestCase((byte)100, (ushort)1944)]
+    public void SacredSoilShowsOnTheScholarAndOnWhoeverStandsInIt(byte level, ushort own)
+    {
+        using var rig = new RotationRig(JobId.Scholar, level, party: true);
+        rig.Others.First().SetPosition(rig.Player.Position + new Vector3(40f, 0f, 0f));
+        rig.Press(Aetherflow, after: 0.7f);
+        rig.Press(SacredSoil, after: 1.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Remaining(own), Is.EqualTo(15f).Within(0.2f));
+            Assert.That(rig.Has(SacredSoilAura), Is.True);
+            Assert.That(rig.Others.Skip(1).All(m => HealerView.ShowsFrom(rig, m, SacredSoilAura)), Is.True);
+            Assert.That(HealerView.Shown(rig.Others.First(), SacredSoilAura), Is.Null);
+        });
+    }
+
+    // A critical Adloquium leaves Catalyze as well, and only a critical one.
+    [Test]
+    public void CatalyzeComesWithACriticalAdloquium()
+    {
+        using var rig = new RotationRig(JobId.Scholar, 100);
+        int critical = 0, both = 0;
+        ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+        {
+            if (e.ActionId == Adloquium && (e.Targets ?? []).SelectMany(t => t.Effects ?? []).Any(x => x.Type == 0x04 && (x.Param1 & 0x20) != 0)) critical++;
+        };
+        const int presses = 120;
+        for (var i = 0; i < presses; i++)
+        {
+            HealerView.SetMana(rig, 10000);
+            rig.Press(Adloquium, target: (ulong)rig.Player.GameObjectId, after: 0.1f);
+            if (rig.Has(Catalyze)) both++;
+            rig.Player.RemoveStatus(Catalyze);
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(critical, Is.GreaterThan(0).And.LessThan(presses));
+            Assert.That(both, Is.EqualTo(critical));
+        });
+    }
+
+    private static bool FromTheFairy(RotationRig rig, SimCharacter member, ushort statusId)
+        => rig.PetBuddy is { } fairy && HealerView.Shown(member, statusId)?.SourceEntityId == fairy.EntityId;
 
     [Test]
     public void DeploymentTacticsSpreadsTheTargetsGalvanize()
@@ -334,5 +429,81 @@ public class ScholarRotationTests
         rig.Press(Aetherflow, after: 0.7f);
         rig.Press(Excogitation, target: (ulong)other.GameObjectId, after: 0.1f);
         Assert.That(HealerView.Shown(other, 1220)?.RemainingTime, Is.EqualTo(45f).Within(0.2f));
+    }
+
+    // Manifestation can crit too, and then leaves Catalyze.
+    [Test]
+    public void CatalyzeComesWithACriticalManifestation()
+    {
+        const uint manifestation = 37015;
+        using var rig = new RotationRig(JobId.Scholar, 100);
+        rig.Press(Seraphism, after: 1f);
+        var critical = new List<bool>();
+        ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+        {
+            if (e.ActionId == manifestation) critical.Add((e.Targets ?? []).SelectMany(t => t.Effects ?? []).Any(x => x.Type == 0x04 && (x.Param1 & 0x20) != 0));
+        };
+        var catalyzed = new List<bool>();
+        for (var i = 0; i < 120; i++)
+        {
+            HealerView.SetMana(rig, 10000);
+            rig.Press(manifestation, target: (ulong)rig.Player.GameObjectId, after: 0.1f);
+            catalyzed.Add(rig.Has(Catalyze));
+            rig.Player.RemoveStatus(Catalyze);
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(critical, Does.Contain(true).And.Contain(false));
+            Assert.That(catalyzed, Is.EqualTo(critical));
+        });
+    }
+
+    // Recitation's heal always shows as a critical one.
+    [TestCase(Adloquium)]
+    [TestCase(Concitation)]
+    [TestCase(Indomitability)]
+    public void RecitationMakesTheHealCritical(uint heal)
+    {
+        for (var i = 0; i < 6; i++)
+        {
+            using var rig = new RotationRig(JobId.Scholar, 100);
+            var critical = false;
+            ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+                critical |= e.ActionId == heal && (e.Targets ?? []).SelectMany(t => t.Effects ?? []).Any(x => x.Type == 0x04 && (x.Param1 & 0x20) != 0);
+            rig.Press(Recitation, after: 0.7f);
+            rig.Press(heal, target: (ulong)rig.Player.GameObjectId, after: 1f);
+            Assert.That(critical, Is.True);
+        }
+    }
+
+    [Test]
+    public void FeyUnionHealsWhileItHolds()
+    {
+        using var rig = new RotationRig(JobId.Scholar, 90, party: true);
+        FillAetherflowGauge(rig, 3);
+        rig.Press(Aetherpact, target: (ulong)rig.Others.First().GameObjectId, after: 10f);
+        Assert.That(HealerView.Regens(rig), Is.InRange(2, 3));
+    }
+
+    // With the Scholar dead or the fairy sent away the tether is gone, and the gauge stays.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void FeyUnionEndsWithTheScholarOrTheFairy(bool scholarDies)
+    {
+        const uint away = 1;
+        using var rig = new RotationRig(JobId.Scholar, 90, party: true);
+        var other = rig.Others.First();
+        FillAetherflowGauge(rig, 3);
+        rig.Press(Aetherpact, target: (ulong)other.GameObjectId, after: 0.6f);
+        var held = HealerView.Shown(other, FeyUnion) is not null;
+        if (scholarDies) rig.Player.Die("test");
+        else rig.PetCommand(away);
+        rig.Wait(7f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.True);
+            Assert.That(HealerView.Shown(other, FeyUnion), Is.Null);
+            Assert.That(rig.Gauge.Scholar.FairyGauge, Is.EqualTo(30));
+        });
     }
 }

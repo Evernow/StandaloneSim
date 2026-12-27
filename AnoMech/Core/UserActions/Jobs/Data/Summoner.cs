@@ -30,23 +30,31 @@ internal static unsafe partial class JobActions
         25823, 25825, 25827, 25828, 25829, 25832, 25834,
     ];
 
+    private static readonly IActionPredicate[] SmnSummons =
+    [
+        ActionId(7427), ActionId(25831), ActionId(36992),
+        ActionId(25805), ActionId(25806), ActionId(25807), ActionId(25838), ActionId(25839), ActionId(25840),
+    ];
+
     private static JobTable Summoner()
     {
         var actions = new Dictionary<uint, IActionEffect[]>
         {
             [25801] = [TargetStatus(2703, 20f), Unlocks(36991, Status(3873, 30f))],   // Searing Light (party, 30 y) + Ruby's Glimmer
-            [36992] = [Status(3874, 30f)],                     // Summon Solar Bahamut → Refulgent Lux
+            // What a summon gives is there at the press, before the pet has hit anything.
+            [36992] = [Regardless(Status(3874, 30f))],         // Summon Solar Bahamut → Refulgent Lux
+            [25831] = [ByPet(16517, new TargetStatusEffect(1868, 21f) { ByPet = true })],   // Summon Phoenix → Everlasting Flight, the demi's
             [16508] = [SetGauge(SmnAetherflow, 2), AtLevel(62, Status(2701, 60f))],   // Energy Drain → Aetherflow II + Further Ruin
             [16510] = [SetGauge(SmnAetherflow, 2), AtLevel(62, Status(2701, 60f))],   // Energy Siphon
-            [25838] = [Status(2724, 0f)],                      // Summon Ifrit II → Ifrit's Favor
-            [25805] = [Unlocks(25835, Status(2724, 0f))],      // Summon Ifrit (86-89)
-            [25840] = [Status(2725, 0f)],                      // Summon Garuda II → Garuda's Favor
-            [25807] = [Unlocks(25837, Status(2725, 0f))],      // Summon Garuda (86-89)
-            [25824] = [Unlocks(25836, Status(2853, 0f)), ExtraMpCost()],   // Topaz Rite → Titan's Favor (Elemental Mastery, 86)
-            [25833] = [Unlocks(25836, Status(2853, 0f)), ExtraMpCost()],   // Topaz Catastrophe
-            [25835] = [Status(4403, 0f)],                      // Crimson Cyclone → Crimson Strike Ready
+            [25838] = [Regardless(Status(2724, 0f))],                    // Summon Ifrit II → Ifrit's Favor
+            [25805] = [Regardless(Unlocks(25835, Status(2724, 0f)))],    // Summon Ifrit (86-89)
+            [25840] = [Regardless(Status(2725, 0f))],                    // Summon Garuda II → Garuda's Favor
+            [25807] = [Regardless(Unlocks(25837, Status(2725, 0f)))],    // Summon Garuda (86-89)
+            [25824] = [EvenImmune(Unlocks(25836, Status(2853, 0f))), ExtraMpCost()],   // Topaz Rite → Titan's Favor (Elemental Mastery, 86)
+            [25833] = [EvenImmune(Unlocks(25836, Status(2853, 0f))), ExtraMpCost()],   // Topaz Catastrophe
+            [25835] = [EvenImmune(Status(4403, 0f))],                      // Crimson Cyclone → Crimson Strike Ready
             [25799] = [ByPet(25841, Status(2702, 30f))],       // Radiant Aegis, with Carbuncle's
-            [25830] = [TargetStatus(2704, 30f)],               // Rekindle (the Undying Flame it turns into is a heal)
+            [25830] = [TargetStatus(2704, 30f, 75)],               // Rekindle; Undying Flame after it: SummonerStateHandler
         };
         foreach (var id in SmnAspected) actions[id] = [ExtraMpCost()];
         return new(JobId.Summoner)
@@ -55,7 +63,9 @@ internal static unsafe partial class JobActions
             Clears = new()
             {
                 [2701] = [ActionId(7426)], [3873] = [ActionId(36991)], [3874] = [ActionId(36997)],
-                [2724] = [ActionId(25835)], [2725] = [ActionId(25837)], [2853] = [ActionId(25836)], [4403] = [ActionId(25885)],
+                // An unused Favor is lost to the next summon, whichever it is.
+                [2724] = [ActionId(25835), .. SmnSummons], [2725] = [ActionId(25837), .. SmnSummons],
+                [2853] = [ActionId(25836), .. SmnSummons], [4403] = [ActionId(25885), .. SmnSummons],
             },
             CostGauges = new()
             {

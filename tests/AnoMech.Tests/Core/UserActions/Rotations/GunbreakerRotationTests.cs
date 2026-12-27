@@ -42,7 +42,7 @@ public class GunbreakerRotationTests
         rig.Press(Bloodfest, after: 0.1f);
         var during = rig.Gauge.Gunbreaker.Ammo;
         var status = rig.Remaining(BloodfestStatus);
-        rig.Wait(30f);
+        rig.Wait(31f);
         Assert.Multiple(() =>
         {
             Assert.That(during, Is.EqualTo(raised));
@@ -240,6 +240,24 @@ public class GunbreakerRotationTests
         {
             Assert.That(held?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
             Assert.That(rig.Has(RoyalGuardStatus), Is.False);
+        });
+    }
+
+    // The route's time left is on the gauge, for the plugins that read it there.
+    [Test]
+    public void TheGaugeTellsTheTimeLeftOnTheRoute()
+    {
+        using var rig = new RotationRig(JobId.Gunbreaker, 100);
+        var idle = rig.Gauge.Gunbreaker.MaxTimerDuration;
+        rig.Press(Bloodfest, after: 1f);
+        rig.Press(GnashingFang, after: 5f);
+        var during = rig.Gauge.Gunbreaker.MaxTimerDuration;
+        rig.Wait(27f);
+        Assert.Multiple(() =>
+        {
+            Assert.That((int)idle, Is.EqualTo(0));
+            Assert.That((int)during, Is.InRange(24000, 26000));
+            Assert.That((int)rig.Gauge.Gunbreaker.MaxTimerDuration, Is.EqualTo(0));
         });
     }
 }

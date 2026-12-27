@@ -1,3 +1,4 @@
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Tests;
@@ -45,7 +46,8 @@ public class WarriorRotationTests
         StormsEyeCombo(rig);
         Assert.Multiple(() =>
         {
-            Assert.That(first, Is.EqualTo(27.5f).Within(0.2f));
+            // The first is counted from its landing, 1.6 s after the press; more time is added at the press.
+            Assert.That(first, Is.EqualTo(29.1f).Within(0.2f));
             Assert.That(second, Is.EqualTo(first - 7.5f + 30f).Within(0.2f));
             Assert.That(Left(rig, SurgingTempest), Is.EqualTo(57.5f).Within(0.2f));
         });
@@ -60,13 +62,54 @@ public class WarriorRotationTests
         rig.Wait(60f);
         StormsEyeCombo(rig);
         var before = Left(rig, SurgingTempest);
-        rig.Press(InnerRelease, after: 0.1f);
+        rig.Press(InnerRelease, after: 1f);
         Assert.Multiple(() =>
         {
             Assert.That(without, Is.False);
-            Assert.That(Left(rig, SurgingTempest), Is.EqualTo(before + 10f - 0.1f).Within(0.2f));
+            Assert.That(Left(rig, SurgingTempest), Is.EqualTo(before + 10f - 1f).Within(0.2f));
         });
     }
+
+    // Pressed before Storm's Eye has landed, Inner Release still adds its ten seconds to the full thirty,
+    // which run from the landing.
+    [Test]
+    public void InnerReleaseAddsToASurgingTempestStillOnItsWay()
+    {
+        using var rig = new RotationRig(JobId.Warrior, 90);
+        rig.Press(HeavySwing);
+        rig.Press(Maim);
+        rig.Press(StormsEye, after: 0.7f);
+        rig.Press(InnerRelease, after: 0.1f);
+        var shown = rig.Remaining(SurgingTempest);
+        rig.Wait(40.5f);
+        var lasts = rig.Has(SurgingTempest);
+        rig.Wait(0.6f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(shown, Is.EqualTo(40f).Within(0.2f));
+            Assert.That(lasts, Is.True);
+            Assert.That(rig.Has(SurgingTempest), Is.False);
+        });
+    }
+
+    // More time is shown as time, not as a new buff.
+    [Test]
+    public void AnExtensionShowsNoNewGain()
+    {
+        using var rig = new RotationRig(JobId.Warrior, 90);
+        StormsEyeCombo(rig);
+        var gains = Gains(rig);
+        StormsEyeCombo(rig);
+        rig.Press(InnerRelease);
+        Assert.Multiple(() =>
+        {
+            Assert.That(gains, Is.EqualTo(1));
+            Assert.That(Gains(rig), Is.EqualTo(gains));
+        });
+    }
+
+    private static int Gains(RotationRig rig) => rig.Fake.Timeline.Given.Select(g => g.Data).OfType<ActionEffectData>()
+        .SelectMany(e => e.Targets ?? []).SelectMany(t => t.Effects ?? []).Count(e => e.Type is 0x0E or 0x0F && e.Value == SurgingTempest);
 
     [Test]
     public void MythrilTempestExtendsSurgingTempest()
@@ -76,7 +119,7 @@ public class WarriorRotationTests
         rig.Press(MythrilTempest);
         rig.Press(Overpower);
         rig.Press(MythrilTempest);
-        Assert.That(Left(rig, SurgingTempest), Is.EqualTo(25f + 30f - RotationRig.Gcd).Within(0.2f));
+        Assert.That(Left(rig, SurgingTempest), Is.EqualTo(25f + 30f - RotationRig.Gcd + 0.5f).Within(0.2f));
     }
 
     [TestCase((byte)70, 0)]
@@ -123,9 +166,12 @@ public class WarriorRotationTests
         rig.Press(FellCleave);
         var stacks = rig.Stacks(BurgeoningFury);
         rig.Press(FellCleave);
+        var shown = 0;
+        rig.Watch(() => shown = Math.Max(shown, rig.Stacks(BurgeoningFury)));
         rig.Press(FellCleave);
         Assert.Multiple(() =>
         {
+            Assert.That(shown, Is.LessThan(3));
             Assert.That(stacks, Is.EqualTo(wrathful ? 1 : 0));
             Assert.That(rig.Has(InnerReleaseStatus), Is.False);
             Assert.That(rig.Has(BurgeoningFury), Is.False);
@@ -256,7 +302,7 @@ public class WarriorRotationTests
         using var rig = new RotationRig(JobId.Warrior, 100);
         rig.Press(Damnation, after: 14f);
         var during = rig.Has(PrimevalImpulse);
-        rig.Wait(1.5f);
+        rig.Wait(2f);
         Assert.Multiple(() =>
         {
             Assert.That(during, Is.False);
@@ -285,6 +331,24 @@ public class WarriorRotationTests
         {
             Assert.That(held?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
             Assert.That(rig.Has(DefianceStatus), Is.False);
+        });
+    }
+
+    // Shake It Off ends Damnation early, and what follows it comes at once and heals.
+    [Test]
+    public void ShakeItOffTurnsDamnationIntoPrimevalImpulse()
+    {
+        using var rig = new RotationRig(JobId.Warrior, 100);
+        rig.Press(Damnation, after: 2f);
+        var before = HealerView.Regens(rig);
+        rig.Press(ShakeItOff, after: 0.1f);
+        var held = (Damnation: rig.Has(DamnationStatus), Impulse: rig.Has(PrimevalImpulse));
+        rig.Wait(8f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.EqualTo((false, true)));
+            Assert.That(before, Is.EqualTo(0));
+            Assert.That(HealerView.Regens(rig), Is.GreaterThan(0));
         });
     }
 }

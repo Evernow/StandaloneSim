@@ -20,10 +20,11 @@ internal sealed unsafe class AutoAttackHandler : IUserActionHandler
     private const float MeleeRange = 2.1f;
     private const float RangedRange = 25f;
     private const float FallbackDelay = 3f;
+    private const ushort PassageOfArms = 1175;
 
-    // Counts down even while out of range or idle, as the server's does, so re-engaging
-    // after the delay has run out swings at once.
-    private float swingCooldown;
+    // Counts even while out of range or idle, as the server's does, so re-engaging after the delay has run
+    // out swings at once. Haste gained on the way shortens the wait under way.
+    private float sinceSwing, weaponDelay;
     private byte swingCount;
     private readonly System.Random rng = new();
 
@@ -34,17 +35,19 @@ internal sealed unsafe class AutoAttackHandler : IUserActionHandler
 
     public void OnScenarioStart()
     {
-        swingCooldown = 0f;
+        sinceSwing = weaponDelay = 0f;
         swingCount = 0;
     }
 
+    public bool StopsWithTime => false;
+
     public void OnTick(float deltaSeconds)
     {
-        if (swingCooldown > 0f) swingCooldown -= deltaSeconds;
-        if (swingCooldown > 0f) return;
+        sinceSwing += deltaSeconds;
         if (!Natives.PlayerInput.IsAutoAttacking) return;
-        // Stun and death only hold the swing; autos stay on.
-        if (Plugin.Game is not { } game || game.Player is not { Dead: false, ActionsLocked: false }) return;
+        // Stun, death and Passage of Arms only hold the swing; autos stay on.
+        if (Plugin.Game is not { } game || game.Player is not { Dead: false, ActionsLocked: false } || game.Player.HasStatus(PassageOfArms)) return;
+        if (sinceSwing < weaponDelay * HasteHandler.AutoAttackFactor(game.Player)) return;
 
         var player = (BattleChara*)(Plugin.ObjectTable.LocalPlayer?.Address ?? 0);
         if (player == null || player->CastInfo.IsCasting) return;
@@ -54,12 +57,14 @@ internal sealed unsafe class AutoAttackHandler : IUserActionHandler
         if (!InReach(player, enemy, ReachOf(job))) return;
 
         var actionId = JobActions.AutoAttackActionId((byte)job);
-        swingCooldown = WeaponDelay();
+        sinceSwing = 0f;
+        weaponDelay = WeaponDelay();
         using (var result = ActionResult.Begin(game.Player, actionId, (ulong)enemy.GameObjectId))
         {
             JobActions.ApplyAutoAttack(game.Player, actionId, enemy.GameObjectId, rng);
             Swing(actionId, enemy, result);
         }
+        game.Player.RemoveStatus(Jobs.AstrologianStateHandler.CollectiveUnconscious);
         game.Player.CountAutoAttackSwing();
         Swung?.Invoke(actionId, (ulong)enemy.GameObjectId);
         EnemyHitHandler.Report(enemy, game.Player);
@@ -70,7 +75,7 @@ internal sealed unsafe class AutoAttackHandler : IUserActionHandler
     private void Swing(uint actionId, SimEnemy enemy, ActionResult result)
     {
         var player = BattleCharaProxy.LocalPlayer;
-        var targets = result.Build(enemy.GameObjectId, comboMarker: false);
+        var targets = result.Build(enemy.GameObjectId, comboMarker: null);
         if (targets.Count == 0) targets = [new ActionEffectTarget(enemy.GameObjectId)];
         var sequence = player.ReceiveActionEffect(new ActionEffectData(
             actionId, ActionType.Action, SwingLock, (ushort)actionId, (byte)(swingCount++ % 3), 0, player.Rotation, player.Position,

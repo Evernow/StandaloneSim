@@ -41,11 +41,11 @@ internal static unsafe partial class JobActions
             // Bloodfest's cap first, then the cartridges on top of what is held:
             [16164] = [Status(GnbBloodfest, 30f), Below(88, Gauge(GnbAmmo, 2)), AtLevel(88, Gauge(GnbAmmo, 3)), AtLevel(100, Status(3840, 30f))],   // Bloodfest (+ Ready to Reign)
             // Routes + the Ready-to status that lights the Continuation:
-            [16146] = [SetGauge(GnbAmmoComboStep, 1), Status(1842, 10f)],   // Gnashing Fang → Ready to Rip
-            [16147] = [SetGauge(GnbAmmoComboStep, 2), Status(1843, 10f)],   // Savage Claw → Ready to Tear
+            [16146] = [EvenImmune(SetGauge(GnbAmmoComboStep, 1)), Status(1842, 10f)],   // Gnashing Fang → Ready to Rip
+            [16147] = [EvenImmune(SetGauge(GnbAmmoComboStep, 2)), Status(1843, 10f)],   // Savage Claw → Ready to Tear
             [16150] = [SetGauge(GnbAmmoComboStep, 0), Status(1844, 10f)],   // Wicked Talon → Ready to Gouge
-            [36937] = [SetGauge(GnbAmmoComboStep, 3)],   // Reign of Beasts
-            [36938] = [SetGauge(GnbAmmoComboStep, 4)],   // Noble Blood
+            [36937] = [EvenImmune(SetGauge(GnbAmmoComboStep, 3))],   // Reign of Beasts
+            [36938] = [EvenImmune(SetGauge(GnbAmmoComboStep, 4))],   // Noble Blood
             [36939] = [SetGauge(GnbAmmoComboStep, 0)],   // Lion Heart
             // buffs / Continuation procs / DoTs:
             [16138] = [Status(1831, 20f), Status(3886, 30f)],   // No Mercy (+ Ready to Break)
@@ -63,7 +63,7 @@ internal static unsafe partial class JobActions
             [16151] = [TargetStatus(1835, 18f)],                // Aurora
             [16160] = [TargetStatus(1839, 15f)],                // Heart of Light
             [16161] = [TargetStatus(1840, 7f), new GnbShareBrutalShellEffect()],   // Heart of Stone (+ Brutal Shell to a party member)
-            [25758] = [TargetStatus(2683, 8f), TargetStatus(2684, 4f), TargetStatus(2685, 20f), new GnbShareBrutalShellEffect()],   // Heart of Corundum + Clarity + Catharsis
+            [25758] = [TargetStatus(2683, 8f), TargetStatus(2684, 4f), TargetStatus(2685, 20f, 50), new GnbShareBrutalShellEffect()],   // Heart of Corundum + Clarity + Catharsis
         },
         Clears = new()
         {
@@ -81,7 +81,7 @@ internal static unsafe partial class JobActions
         },
         TimedGauges =
         [
-            new(JobId.Gunbreaker, GnbAmmoComboStep, 30f, decay: true),   // route window (UNVERIFIED length); no visual timer field
+            new(JobId.Gunbreaker, GnbAmmoComboStep, 30f, decay: true, writeTimer: (jgm, v) => jgm->Gunbreaker.MaxTimerDuration = (short)v),   // the route's time left
         ],
     };
 }

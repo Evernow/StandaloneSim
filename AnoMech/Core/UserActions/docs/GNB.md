@@ -9,7 +9,11 @@ Cartridges (`GunbreakerGauge.Ammo`): cap 2, 3 from 88 (Cartridge Charge II); Blo
 while it lasts, and what is over the base cap is lost when it ends (`GunbreakerStateHandler`).
 Routes (`AmmoComboStep`): Gnashing Fang 1 → Savage Claw 2 → Wicked Talon 0; Reign of Beasts 3 → Noble Blood 4 →
 Lion Heart 0. Each opener sets its step outright, so the two routes break each other; the basic combo actions break
-both. The routes send no linear-combo marker.
+both. Burst Strike, Fated Circle, Sonic Break, Double Down and Lightning Shot leave them alone. A step ends 30 s after
+the route's last action. The routes send no linear-combo marker.
+
+A press that hits nobody gives nothing. From an immune enemy the routes still go on, but there is no cartridge, Brutal
+Shell, Ready to Rip / Tear / Gouge / Blast / Raze or DoT. What a press spends is spent either way.
 
 ## Actions
 | Action | ID | Status | Note |
@@ -50,9 +54,6 @@ both. The routes send no linear-combo marker.
 Rampart, Reprisal, Arm's Length, Provoke: `Roles.cs`. Low Blow's stun, Interject, Shirk: not simulated.
 
 ## Unverified / not simulated
-- **Route window**: the sim's 30 s decay; `MaxTimerDuration` is never written (its meaning is undocumented).
-- **Route breakers**: Solid Barrel / Demon Slaughter (The Balance) and the other basic combo actions (as the sim had
-  it) break the routes; Burst Strike, Fated Circle, Sonic Break, Double Down and Lightning Shot don't.
-- **Bloodfest expiry** dropping the excess cartridges: every plugin assumes it; no tooltip says so.
-- **Brutal Shell's barrier** is counted as a 200-potency shield (the heal it restored).
+- `MaxTimerDuration` is the time a route has left, in ms.
+- **Brutal Shell's barrier** is counted as a 200-potency shield (the heal it restored); the heal itself is not shown.
 - Superbolide's HP drop; Catharsis of Corundum's early heal; Low Blow's stun.

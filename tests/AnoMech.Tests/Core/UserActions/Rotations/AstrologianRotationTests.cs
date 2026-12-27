@@ -1,5 +1,9 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
+using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
+using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
 namespace AnoMech.Tests;
 
@@ -12,6 +16,8 @@ public class AstrologianRotationTests
     private const uint SunSign = 37031, Synastry = 3612, Lightspeed = 3606, Exaltation = 25873, CelestialIntersection = 16556, CelestialOpposition = 16553;
     private const ushort DivinationStatus = 1878, Divining = 3893, NeutralSectStatus = 1892, Suntouched = 3895, NeutralSectBarrier = 1921;
     private const ushort EarthlyDominance = 1224, GiantDominance = 1248, HoroscopeStatus = 1890, HoroscopeHelios = 1891, MacrocosmosStatus = 2718;
+    private const uint StellarBurst = 7440, StellarExplosion = 7441, MaleficIII = 7442, Swiftcast = 7561;
+    private const ushort SwiftcastStatus = 167;
     private const ushort CollectiveStatus = 848, CollectiveParty = 849, WheelOfFortune = 956;
 
     [TestCase((byte)70, CombustII, (ushort)843)]
@@ -81,7 +87,7 @@ public class AstrologianRotationTests
     public void HoroscopeUpgradesOnAHeliosAndBecomesItsReading(byte level, uint helios, ushort regen)
     {
         using var rig = new RotationRig(JobId.Astrologian, level, party: true);
-        rig.Press(Horoscope, after: 0.5f);
+        rig.Press(Horoscope, after: 1.1f);
         var horoscope = rig.Others.All(m => HealerView.ShowsFrom(rig, m, HoroscopeStatus));
         var lifted = HealerView.Refusal(rig, HoroscopeReading);
         rig.Press(helios);
@@ -156,17 +162,111 @@ public class AstrologianRotationTests
         using var rig = new RotationRig(JobId.Astrologian, 70);
         rig.Press(EarthlyStar, after: 0.5f);
         var earthly = rig.Has(EarthlyDominance);
+        var soon = HealerView.Refusal(rig, StellarDetonation);
+        rig.Wait(0.6f);
         var lifted = HealerView.Refusal(rig, StellarDetonation);
-        rig.Wait(9.7f);
+        rig.Wait(9.1f);
         var giant = rig.Has(GiantDominance) && !rig.Has(EarthlyDominance);
         rig.Wait(10f);
         Assert.Multiple(() =>
         {
             Assert.That(earthly, Is.True);
+            Assert.That(soon, Is.Null, "shut for the first second");
             Assert.That(lifted, Is.EqualTo(0u));
             Assert.That(giant, Is.True);
             Assert.That(rig.Has(GiantDominance), Is.False);
             Assert.That(HealerView.Refusal(rig, StellarDetonation), Is.Null);
+        });
+    }
+
+    // Left behind in the arena, it doesn't go off at the inn.
+    [Test]
+    public void TheStarStaysBehindWhenThePlayerLeaves()
+    {
+        using var rig = new RotationRig(JobId.Astrologian, 90);
+        var small = HealerView.Healed(rig, StellarBurst);
+        var big = HealerView.Healed(rig, StellarExplosion);
+        rig.Press(EarthlyStar, after: 5f);
+        rig.Module.OnSessionEnd();
+        rig.Wait(25f);
+        Assert.That(small.Count + big.Count, Is.Zero);
+    }
+
+    // It goes off once: small when pressed before its ten seconds are up, big after or by itself.
+    [TestCase(5f, true, StellarBurst)]
+    [TestCase(12f, true, StellarExplosion)]
+    [TestCase(21f, false, StellarExplosion)]
+    public void TheStarGoesOffWithTheSizeItHasGrownTo(float after, bool pressed, uint blast)
+    {
+        using var rig = new RotationRig(JobId.Astrologian, 90);
+        var small = HealerView.Healed(rig, StellarBurst);
+        var big = HealerView.Healed(rig, StellarExplosion);
+        rig.Press(EarthlyStar, after: after);
+        if (pressed) rig.Press(EarthlyStar, after: 1f);
+        rig.Wait(25f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(small, Has.Count.EqualTo(blast == StellarBurst ? 1 : 0));
+            Assert.That(big, Has.Count.EqualTo(blast == StellarExplosion ? 1 : 0));
+        });
+    }
+
+    // Where it was put, not where the Astrologian is by then.
+    [Test]
+    public void TheStarGoesOffWhereItWasPut()
+    {
+        using var rig = new RotationRig(JobId.Astrologian, 90);
+        var struck = new List<ulong>();
+        ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+        {
+            if (e.ActionId == StellarExplosion) struck.AddRange((e.Targets ?? []).Select(t => (ulong)t.Id));
+        };
+        rig.Press(EarthlyStar, after: 11f);
+        rig.Player.SetPosition(rig.Player.Position + new Vector3(30f, 0f, 0f));
+        rig.Press(EarthlyStar, after: 1f);
+        Assert.That(struck, Does.Contain((ulong)rig.Dummy.GameObjectId).And.Not.Contain((ulong)rig.Player.GameObjectId));
+    }
+
+    // Every pull starts with the Astral hand dealt and the Umbral Draw next.
+    [TestCase((byte)70)]
+    [TestCase((byte)80)]
+    [TestCase((byte)90)]
+    [TestCase((byte)100)]
+    public void APullStartsWithTheAstralHand(byte level)
+    {
+        using var rig = new RotationRig(JobId.Astrologian, level);
+        Assert.Multiple(() =>
+        {
+            // The Balance, the Arrow, the Spire and Lord of Crowns.
+            Assert.That((int)rig.Gauge.Astrologian.Cards, Is.EqualTo(0x7631));
+            Assert.That(rig.Gauge.Astrologian.CurrentDraw, Is.EqualTo(AstrologianDraw.Umbral));
+        });
+    }
+
+    // Lightspeed leaves Swiftcast nothing to do for a spell of 2.5 s, but a raise is longer.
+    [TestCase(MaleficIII, true)]
+    [TestCase(Ascend, false)]
+    public void SwiftcastWaitsUnderLightspeed(uint spell, bool kept)
+    {
+        using var rig = new RotationRig(JobId.Astrologian, 80, party: true);
+        var other = rig.Others.First();
+        if (spell == Ascend) other.Die(SimCharacterDeathExtensions.Environment, "test");
+        rig.Press(Lightspeed, after: 0.7f);
+        rig.Press(Swiftcast, after: 0.7f);
+        rig.Press(spell, target: spell == Ascend ? (ulong)other.GameObjectId : null, after: 0.5f);
+        Assert.That(rig.Has(SwiftcastStatus), Is.EqualTo(kept));
+    }
+
+    // Whoever stands in the ring holds a fresh Wheel of Fortune, for some seconds after it ends too.
+    [Test]
+    public void TheRingRenewsWheelOfFortune()
+    {
+        using var rig = new RotationRig(JobId.Astrologian, 80, party: true);
+        rig.Press(CollectiveUnconscious, after: 8f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Remaining(WheelOfFortune), Is.EqualTo(15f).Within(0.5f));
+            Assert.That(rig.Others.All(m => HealerView.ShowsFrom(rig, m, WheelOfFortune)), Is.True);
         });
     }
 
@@ -176,10 +276,13 @@ public class AstrologianRotationTests
         using var rig = new RotationRig(JobId.Astrologian, 90);
         rig.Press(EarthlyStar, after: 10.5f);
         var giant = rig.Has(GiantDominance);
-        rig.Press(EarthlyStar, after: 0.5f);
+        rig.Press(EarthlyStar, after: 1f);
+        var lingers = rig.Has(GiantDominance);
+        rig.Wait(1f);
         Assert.Multiple(() =>
         {
             Assert.That(giant, Is.True);
+            Assert.That(lingers, Is.True, "until the star is gone");
             Assert.That(rig.Has(GiantDominance), Is.False);
             Assert.That(rig.Has(EarthlyDominance), Is.False);
         });
@@ -262,5 +365,16 @@ public class AstrologianRotationTests
             Assert.That(HealerView.ShowsFrom(rig, other, 1889), Is.True);
             Assert.That(rig.Others.All(m => HealerView.ShowsFrom(rig, m, 1879)), Is.True);
         });
+    }
+
+    // The button that follows stays shut for a second, so a double tap doesn't use it up.
+    [TestCase(EarthlyStar, StellarDetonation)]
+    [TestCase(Horoscope, HoroscopeReading)]
+    public void TheButtonThatFollowsWaitsASecond(uint first, uint followUp)
+    {
+        using var rig = new RotationRig(JobId.Astrologian, 90);
+        rig.Press(first, after: 0f);
+        rig.Frame();
+        Assert.That(rig.Recast(followUp), Is.EqualTo((0f, 1f)).Using<(float Elapsed, float Total)>((a, b) => System.MathF.Abs(a.Elapsed - b.Elapsed) < 0.05f && a.Total == b.Total));
     }
 }

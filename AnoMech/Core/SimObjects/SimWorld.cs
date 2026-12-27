@@ -160,6 +160,13 @@ public sealed class SimWorld : ISimObject, IDisposable
         return eo;
     }
 
+    internal SimAreaObject? SpawnAreaObject(AreaObjectSpawnConfig config)
+    {
+        var area = SimAreaObject.Spawn(config, Coordinates);
+        if (area != null) children.Add(area);
+        return area;
+    }
+
     // EventObject tower variant — picks `states[count]` each tick based on how
     // many party members stand within `radius` of the EObj (counts past the
     // array length clamp to the last entry), only those `occupant` accepts when

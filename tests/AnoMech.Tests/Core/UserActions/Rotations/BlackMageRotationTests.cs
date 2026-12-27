@@ -1,3 +1,6 @@
+using System.Numerics;
+using AnoMech.Core.Game;
+using AnoMech.Core.SimObjects;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
 
@@ -103,7 +106,8 @@ public class BlackMageRotationTests
         rig.Wait(100f);
         Assert.Multiple(() =>
         {
-            Assert.That(timer, Is.EqualTo(20000).Within(100));
+            // The element comes half a second before the cast bar ends.
+            Assert.That(timer, Is.EqualTo(19500).Within(100));
             Assert.That(rig.Gauge.BlackMage.PolyglotStacks, Is.EqualTo(cap));
         });
     }
@@ -254,13 +258,19 @@ public class BlackMageRotationTests
     }
 
     [Test]
-    public void BlizzardIIIOutOfAstralFireRefillsMp()
+    public void AnIceSpellRestoresByTheIceItWasCastIn()
     {
         using var rig = new RotationRig(JobId.BlackMage, 100);
-        rig.Client.Cost = id => id == BlizzardIII ? 0u : SheetMp(id);
+        rig.Client.Cost = id => id == FireIII ? 8000u : 0u;
         rig.Press(FireIII);
         rig.Press(BlizzardIII);
-        Assert.That(rig.Mana, Is.EqualTo(10000));
+        var outOfFire = rig.Mana;
+        rig.Press(BlizzardIV);
+        Assert.Multiple(() =>
+        {
+            Assert.That(outOfFire, Is.EqualTo(2000), "nothing out of Astral Fire");
+            Assert.That(rig.Mana, Is.EqualTo(10000));
+        });
     }
 
     [TestCase((byte)70)]
@@ -279,7 +289,7 @@ public class BlackMageRotationTests
         {
             Assert.That(rig.Gauge.BlackMage.ElementStance, Is.EqualTo(-2));
             Assert.That(rig.Gauge.BlackMage.UmbralHearts, Is.EqualTo(1));
-            Assert.That(rig.Mana, Is.EqualTo(before + 5000));
+            Assert.That(rig.Mana, Is.EqualTo(before + 2500), "the first stack's, not the one it leaves");
         });
     }
 
@@ -315,7 +325,7 @@ public class BlackMageRotationTests
     }
 
     [Test]
-    public void FlareWithHeartsKeepsAThirdOfTheMpAndDespairTakesItAll()
+    public void FlareWithHeartsKeeps34PercentOfTheMpAndDespairTakesItAll()
     {
         using var rig = new RotationRig(JobId.BlackMage, 90);
         rig.Press(BlizzardIII);
@@ -328,7 +338,7 @@ public class BlackMageRotationTests
         rig.Press(Despair);
         Assert.Multiple(() =>
         {
-            Assert.That(afterFlare, Is.EqualTo(before / 3));
+            Assert.That(afterFlare, Is.EqualTo(before * 34 / 100).Within(1));
             Assert.That(hearts, Is.EqualTo(0));
             Assert.That(rig.Mana, Is.EqualTo(0));
         });
@@ -356,7 +366,9 @@ public class BlackMageRotationTests
     public void LeyLinesGivesCircleOfPowerWhileStandingInIt()
     {
         using var rig = new RotationRig(JobId.BlackMage, 90);
-        rig.Press(LeyLines, after: 0.6f);
+        rig.Press(LeyLines, after: 0.4f);
+        Assert.That(rig.Has(CircleOfPower), Is.False, "half a second after the press");
+        rig.Wait(0.2f);
         var inCircle = rig.Has(CircleOfPower);
         rig.Wait(20f);
         Assert.Multiple(() =>
@@ -365,6 +377,62 @@ public class BlackMageRotationTests
             Assert.That(rig.Has(LeyLinesStatus), Is.False);
             Assert.That(rig.Has(CircleOfPower), Is.False);
         });
+    }
+
+    [Test]
+    public void LeyLinesDrawsItsCircleWhereItWasLaid([Values(70, 80, 90, 100)] int level)
+    {
+        using var rig = new RotationRig(JobId.BlackMage, (byte)level);
+        var at = rig.Player.Position;
+        rig.Press(LeyLines, after: 0.6f);
+        var early = rig.Circles.Count();
+        rig.Player.SetPosition(new Placement(at + new Vector3(8f, 0f, 0f), 0f));
+        rig.Wait(0.2f);
+        var drawn = rig.Circles.Select(c => (c.AreaId, c.Radius, c.Placement.Position)).ToList();
+        rig.Wait(19f);
+        var lasting = rig.Circles.Count();
+        rig.Wait(1.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(early, Is.EqualTo(0));
+            Assert.That(drawn, Is.EqualTo(new[] { (0x179u, 3f, at) }));
+            Assert.That(lasting, Is.EqualTo(1));
+            Assert.That(rig.Circles, Is.Empty);
+        });
+    }
+
+    // In real play the old circle stays drawn too, until Ley Lines ends.
+    [Test]
+    public void RetraceDrawsTheCircleAtTheNewPlace()
+    {
+        using var rig = new RotationRig(JobId.BlackMage, 100);
+        var laid = rig.Player.Position;
+        rig.Press(LeyLines, after: 5f);
+        var there = rig.Player.Position + new Vector3(8f, 0f, 0f);
+        rig.Player.SetPosition(new Placement(there, 0f));
+        rig.Wait(0.1f);
+        var left = rig.Has(CircleOfPower);
+        rig.Press(36988, after: 1f);
+        var moved = rig.Has(CircleOfPower);
+        var drawn = rig.Circles.Select(c => c.Placement.Position).ToList();
+        rig.Wait(15f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(left, Is.False);
+            Assert.That(moved, Is.True);
+            Assert.That(drawn, Is.EquivalentTo(new[] { laid, there }));
+            Assert.That(rig.Circles, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void AnotherRunStartsWithNoCircle()
+    {
+        using var rig = new RotationRig(JobId.BlackMage, 90);
+        rig.Press(LeyLines, after: 2f);
+        Assume.That(rig.Circles.Count(), Is.EqualTo(1));
+        rig.Module.OnScenarioStart();
+        Assert.That(rig.Circles, Is.Empty);
     }
 
     [Test]
@@ -384,6 +452,20 @@ public class BlackMageRotationTests
         rig.Press(Triplecast, after: 0.6f);
         rig.Press(Despair);
         Assert.That(rig.Stacks(TriplecastStatus), Is.EqualTo(left));
+    }
+
+    [Test]
+    public void SwiftcastGoesBeforeTriplecast()
+    {
+        using var rig = new RotationRig(JobId.BlackMage, 100);
+        rig.Press(Triplecast, after: 1f);
+        rig.Press(Swiftcast, after: 0.7f);
+        rig.Press(FireIII);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Has(SwiftcastStatus), Is.False);
+            Assert.That(rig.Stacks(TriplecastStatus), Is.EqualTo(3));
+        });
     }
 
     [TestCase((byte)70, false)]

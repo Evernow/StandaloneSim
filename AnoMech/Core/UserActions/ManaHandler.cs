@@ -25,6 +25,8 @@ internal sealed class ManaHandler : IUserActionHandler
         Add(player, -(int)Natives.PlayerActionState.MpCost(actionId));
     }
 
+    public bool StopsWithTime => false;
+
     public void OnTick(float deltaSeconds)
     {
         if (Plugin.Game?.Player is not { } player) return;
@@ -39,7 +41,8 @@ internal sealed class ManaHandler : IUserActionHandler
     {
         if (amount == 0 || character.Proxy is not { Exists: true } chara) return;
         var mana = Math.Clamp((long)chara.Mana + amount, 0, chara.MaxMana);
-        if (mana > chara.Mana) ActionResult.Collecting?.NoteMpGain(character, (int)(mana - chara.Mana));
+        // The packet names all of it, also what doesn't fit.
+        if (amount > 0) ActionResult.Collecting?.NoteMpGain(character, amount);
         if (mana != chara.Mana) character.SendMana((uint)mana);
     }
 }

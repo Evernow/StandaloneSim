@@ -9,17 +9,17 @@ using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
 namespace AnoMech.Core.UserActions.Jobs;
 
-// Monk's Masterful Blitz gauge: the Blitz window Perfect Balance opens, the Nadi the finishers move, and
+// Monk's Masterful Blitz gauge: the window the third Beast Chakra opens, the Nadi the finishers move, and
 // the chakra party members under the monk's Meditative Brotherhood open for it. The form weaponskills'
 // own effects (forms, Fury, Beast Chakra, chakra from crits) are JobActions' Monk table.
 internal sealed unsafe class MonkStateHandler : IUserActionHandler
 {
-    private const uint PerfectBalance = 69;
-    private const int EnhancedPerfectBalanceLevel = 60;
     private const ushort BlitzWindowMs = 20000;
     // A party member lands a GCD each base recast; each opens a chakra 20% of the time (Brotherhood tooltip).
     private const float PartyGcdSeconds = 2.5f;
     private const float PartyChakraChance = 0.2f;
+
+    internal static readonly LandingHits Hits = new();
 
     private readonly Random rng = new();
     private readonly Dictionary<SimCharacter, float> nextPartyGcd = [];
@@ -35,41 +35,58 @@ internal sealed unsafe class MonkStateHandler : IUserActionHandler
 
         switch (actionId)
         {
-            case PerfectBalance when Natives.PlayerActionState.Level >= EnhancedPerfectBalanceLevel:
-                g->BlitzTimeRemaining = BlitzWindowMs;
-                break;
-
             // Masterful Blitz base + the finishers it resolves to, at every level (Elixir Field / Burst,
             // Celestial Revolution, Flint Strike / Rising Phoenix, Tornado Kick / Phantom Rush).
             case 25764 or 3545 or 36948 or 25765 or 25882 or 25768 or 3543 or 25769: ReleaseBlitz(g); break;
         }
+        if (g->BeastChakra3 == BeastChakraType.None) blitzLeft = 0f;
+        else if (blitzLeft <= 0f)
+        {
+            blitzLeft = BlitzWindowMs / 1000f;
+            g->BlitzTimeRemaining = BlitzWindowMs;
+        }
     }
 
-    public void OnScenarioStart() => nextPartyGcd.Clear();
+    // The client counts the gauge's timer down itself.
+    private float blitzLeft;
+
+    public void OnScenarioStart()
+    {
+        nextPartyGcd.Clear();
+        blitzLeft = 0f;
+        Hits.Clear();
+        // Form Shift before the pull.
+        if (PlayerJob.Current == JobId.Monk && Plugin.Game?.Player is { } player) player.AddStatus(JobActions.MnkFormlessFist, 30f).ShownAsFrom(player);
+    }
 
     public void OnTick(float deltaSeconds)
     {
         if (PlayerJob.Current != JobId.Monk) return;
+        Hits.Tick(deltaSeconds);
         TickBlitzWindow(deltaSeconds);
         TickPartyBrotherhood(deltaSeconds);
+        CloseExtraChakra();
     }
 
-    // Beast Chakra not spent by the end of the window are lost, else a Perfect Balance cut short would lock
-    // out both Perfect Balance and Masterful Blitz.
-    private static void TickBlitzWindow(float deltaSeconds)
+    // Chakra past the five go with Brotherhood.
+    private static void CloseExtraChakra()
     {
+        if (JobActions.MnkChakra.Now <= JobActions.MnkChakra.MaxNow) return;
         using var edit = JobGaugeEdit.Begin();
-        var jgm = edit.Gauge;
-        if (jgm == null) return;
-        var g = &jgm->Monk;
-        if (g->BlitzTimeRemaining == 0) return;
+        if (edit.Gauge != null) JobActions.MnkChakra.Add(edit.Gauge, 0);
+    }
 
-        var ms = g->BlitzTimeRemaining - deltaSeconds * 1000f;
-        if (ms > 0f)
-        {
-            g->BlitzTimeRemaining = (ushort)ms;
-            return;
-        }
+    // Beast Chakra are lost at the end of the window, or with Perfect Balance when it leaves fewer than three.
+    private void TickBlitzWindow(float deltaSeconds)
+    {
+        if (blitzLeft > 0f && (blitzLeft -= deltaSeconds) > 0f) return;
+        blitzLeft = 0f;
+        var peek = JobGaugeEdit.Peek();
+        if (peek == null || peek->Monk.BeastChakra1 == BeastChakraType.None && peek->Monk.BlitzTimeRemaining == 0) return;
+        if (peek->Monk.BeastChakra3 == BeastChakraType.None && Plugin.Game?.Player?.HasStatus(JobActions.MnkPerfectBalance) == true) return;
+        using var edit = JobGaugeEdit.Begin();
+        if (edit.Gauge == null) return;
+        var g = &edit.Gauge->Monk;
         g->BlitzTimeRemaining = 0;
         g->BeastChakra1 = g->BeastChakra2 = g->BeastChakra3 = BeastChakraType.None;
     }

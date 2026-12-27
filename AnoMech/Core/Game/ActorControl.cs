@@ -243,6 +243,10 @@ public sealed class ActorControl
     // only; the status list that follows carries HP.
     public void DotTick(uint amount, uint sourceEntityId) => Send(DotTickCategory, 0, amount, sourceEntityId, uint.MaxValue);
 
+    // One status's own damage, apart from that sum: Wildfire going off.
+    public static void StatusDamage(IBattleCharaProxy target, ushort statusId, uint amount, uint sourceEntityId)
+        => target.ActorControl(DotTickCategory, statusId, amount, sourceEntityId, uint.MaxValue);
+
     public void HotTick(uint amount, uint sourceEntityId) => Send(HotTickCategory, 0, amount, sourceEntityId, uint.MaxValue);
 
     public void SetTargetable(bool targetable) => Send(TargetableCategory, targetable ? 1u : 0u);

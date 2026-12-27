@@ -1,4 +1,6 @@
 using System;
+using System.Numerics;
+using AnoMech.Core.Game;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -6,27 +8,36 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace AnoMech.Core.UserActions.Jobs;
 
-// White Mage's server state: the Lily that fills only in combat, the spells Thin Air and Freecure make
-// free, Temperance's party aura, and Liturgy of the Bell's second press, which the client shows only
-// while the bell (an object the sim can't spawn) stands. Runs between ManaHandler and JobActionHandler:
-// Thin Air and Freecure are read before the clears end them.
+// White Mage's server state: the Lily that fills only in combat, the spell that spends Thin Air, what Temperance
+// and Asylum give whoever is in reach, and Liturgy of the Bell's second press, which the client shows only
+// while the bell (an object the sim can't spawn) stands, with the heal for the stacks it has left. Runs between
+// ManaHandler, whose cost reads Thin Air and Freecure, and JobActionHandler, whose clears end Freecure.
 internal sealed unsafe class WhiteMageStateHandler : IUserActionHandler
 {
-    private const uint CureII = 135, Liturgy = 25862, LiturgyAgain = 28509;
+    private const uint CureII = 135, Asylum = 3569, Liturgy = 25862, LiturgyAgain = 28509, LiturgyHeal = 25864;
     private const ushort Freecure = 155, ThinAir = 1217, Temperance = 1872, TemperanceAura = 1873, LiturgyStatus = 2709;
-    private const float LilySeconds = 20f, TemperanceRadius = 50f;
+    private const ushort AsylumAura = 1912;
+    private const float LilySeconds = 20f, TemperanceRadius = 50f, AsylumRadius = 15f, AuraSeconds = 5f;
+    private const float BellHealsAfter = 0.13f;
     private const int SecretOfTheLily = 52, MaxLilies = 3;
 
-    private readonly ManaBeforePress mana = new();
     private float lilyTimer;
+    private readonly Aura temperance = new(), asylum = new();
+    private Placement asylumSpot, bell;
 
-    public void OnScenarioStart() => lilyTimer = 0f;
+    public void OnScenarioStart()
+    {
+        lilyTimer = 0f;
+        temperance.End();
+        asylum.End();
+    }
 
     public void OnTick(float deltaSeconds)
     {
         if (PlayerJob.Current != JobId.WhiteMage || Plugin.Game?.Player is not { } player) return;
-        mana.Track(player);
-        HealerParty.SyncAura(player, Temperance, TemperanceAura, TemperanceRadius);
+        temperance.TickAura(deltaSeconds, player, Temperance, TemperanceAura, AuraSeconds, TemperanceRadius);
+        asylum.TickAura(deltaSeconds, player, JobActions.AsylumStatus, AsylumAura, AuraSeconds, AsylumRadius, asylumSpot);
+        if (player.FindStatus(LiturgyStatus) is { } standing) standing.RanOut = () => Ring(standing.Stacks, BellHealsAfter);
         TickLily(deltaSeconds);
     }
 
@@ -54,20 +65,23 @@ internal sealed unsafe class WhiteMageStateHandler : IUserActionHandler
         g.LilyTimer = (short)(g.Lily >= MaxLilies ? 0 : lilyTimer * 1000f);
     }
 
-    // The client's cost doesn't cover these (RSR's HasEnoughMP special-cases both), so the server
-    // gives back what was charged. Freecure covers Cure II first, leaving Thin Air for the next spell.
-    public void OnAction(ActionType actionType, uint actionId)
+    // Freecure covers Cure II first, leaving Thin Air for the next spell.
+    public void OnAction(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.WhiteMage || Plugin.Game?.Player is not { } player) return;
+        if (actionId == Asylum) asylumSpot = player.SpotOf(location);
+        else if (actionId == Liturgy) bell = player.SpotOf(location);
+        else if (actionId == LiturgyAgain && player.FindStatus(LiturgyStatus) is { Stacks: > 0 and var left }) Ring(left, BellHealsAfter);
         if (Natives.Data.Action(actionId) is not { PrimaryCostType: ManaHandler.MpCostType, PrimaryCostValue: > 0 }) return;
-        if (actionId == CureII && player.HasStatus(Freecure))
-        {
-            mana.Refund(player, actionId);
-            return;
-        }
-        if (!player.HasStatus(ThinAir)) return;
-        mana.Refund(player, actionId);
+        if (actionId == CureII && player.HasStatus(Freecure)) return;
         player.RemoveStatus(ThinAir);
+    }
+
+    // The bell's heal for every stack nobody's wounds have spent.
+    private void Ring(int stacks, float after)
+    {
+        var spot = bell;
+        Plugin.Game?.Events.Add(after, () => ActionEffectHandler.Follow(LiturgyHeal, spot, stacks));
     }
 
     public uint? AdjustActionId(uint actionId)
@@ -82,27 +96,6 @@ internal sealed unsafe class WhiteMageStateHandler : IUserActionHandler
     // The bell lasts exactly as long as its stacks on the White Mage.
     private static bool BellStands()
         => PlayerJob.Current == JobId.WhiteMage && Plugin.Game?.Player is { } player && player.HasStatus(LiturgyStatus);
-}
-
-// The player's MP just before a press, to give back what ManaHandler charged for it when the server
-// makes the action free. MP only moves between presses on the regen tick, which runs before Track.
-internal sealed class ManaBeforePress
-{
-    private uint before;
-
-    public void Track(SimCharacter player)
-    {
-        if (player.Proxy is { Exists: true } chara) before = chara.Mana;
-    }
-
-    public void Refund(SimCharacter player, uint actionId)
-    {
-        if (player.Proxy is not { Exists: true } chara) return;
-        var cost = Natives.PlayerActionState.MpCost(actionId);
-        // MP left means the whole cost came off; at 0 it took only what there was.
-        var spent = chara.Mana > 0 ? cost : Math.Min(cost, before);
-        ManaHandler.Add(player, (int)spent);
-    }
 }
 
 internal static class HealerRecast

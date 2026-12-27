@@ -25,17 +25,17 @@ internal static unsafe partial class JobActions
             [7485]  = [SamuraiCombo(Gauge(SamKenki, 10), Status(1299, 40f))],   // Oka (+ Fuka)
             [7486]  = [Gauge(SamKenki, 10)],         // Enpi
             [7489]  = [EnemyStatus(1228, 60f), SamMeditationStack],             // Higanbana (DoT)
-            [7488]  = [TsubameReady(3852), SamMeditationStack],                 // Tenka Goken
-            [7487]  = [TsubameReady(4216), SamMeditationStack],                 // Midare Setsugekka
-            [36965] = [TsubameReady(4217), SamMeditationStack],                 // Tendo Goken
-            [36966] = [TsubameReady(4218), SamMeditationStack],                 // Tendo Setsugekka
+            [7488]  = [EvenImmune(TsubameReady(3852)), SamMeditationStack],                 // Tenka Goken
+            [7487]  = [EvenImmune(TsubameReady(4216)), SamMeditationStack],                 // Midare Setsugekka
+            [36965] = [EvenImmune(TsubameReady(4217)), SamMeditationStack],                 // Tendo Goken
+            [36966] = [EvenImmune(TsubameReady(4218)), SamMeditationStack],                 // Tendo Setsugekka
             [25781] = [SamMeditationStack],                                     // Ogi Namikiri
             [16482] = [Gauge(SamKenki, 50), Unlocks(25781, Status(2959, 30f)), Unlocks(36964, Status(3855, 30f))],   // Ikishoten (+ Ogi Namikiri Ready 90, Zanshin Ready 96)
             [7493]  = [Status(1236, 15f)],           // Hissatsu: Yaten → Enhanced Enpi
             [7499]  = [Status(SamMeikyoShisui, 20f, 3), Unlocks(36966, Status(3856, 30f))],   // Meikyo Shisui (3 stk) + Tendo (100)
-            [7497]  = [Status(1231, 15f)],           // Meditate
-            [7498]  = [Status(1232, 4f)],            // Third Eye
-            [36962] = [Status(3853, 4f)],            // Tengentsu
+            [7497]  = [Status(1231, 15f, 0x1438)],           // Meditate
+            [7498]  = [Status(1232, 4f, 10)],            // Third Eye
+            [36962] = [Status(3853, 4f, 10)],            // Tengentsu
         },
         Clears = new()
         {
@@ -63,19 +63,23 @@ internal static unsafe partial class JobActions
 
     private sealed class SamuraiComboEffect(IActionEffect[] inner) : IActionEffect
     {
+        public HitNeed Needs => HitNeed.Nothing;
+
         public void Apply(ActionContext ctx)
         {
             if (!ctx.CasterIsPlayer || !PlayerCombo.IsActiveContinuation(ctx.ActionId) && !ctx.Caster.HasStatus(SamMeikyoShisui)) return;
-            foreach (var e in inner) e.Apply(ctx);
+            ctx.Run(inner);
         }
     }
 
     private sealed class SamuraiMeikyoEffect(IActionEffect[] inner) : IActionEffect
     {
+        public HitNeed Needs => HitNeed.Nothing;
+
         public void Apply(ActionContext ctx)
         {
             if (!ctx.Caster.HasStatus(SamMeikyoShisui)) return;
-            foreach (var e in inner) e.Apply(ctx);
+            ctx.Run(inner);
         }
     }
 }

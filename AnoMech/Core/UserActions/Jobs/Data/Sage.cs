@@ -1,10 +1,13 @@
 using System.Collections.Generic;
+using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Implementations;
+using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.UserActions;
 
 internal static unsafe partial class JobActions
 {
-    private const ushort Eukrasia = 2606, Zoe = 2611;
+    private const ushort Eukrasia = 2606, Zoe = 2611, EukrasianDiagnosis = 2607;
 
     private static JobTable Sage() => new(JobId.Sage)
     {
@@ -12,9 +15,9 @@ internal static unsafe partial class JobActions
         Actions = new()
         {
             [24290] = [Status(Eukrasia, 0f), Gauge(SgeEukrasia, 1)],   // Eukrasia (toggle, no expiry)
-            [24291] = [Gauge(SgeEukrasia, -1), TargetStatus(2607, 30f)],   // Eukrasian Diagnosis
-            [24292] = [Gauge(SgeEukrasia, -1), TargetStatus(2609, 30f)],   // Eukrasian Prognosis: party 20y
-            [37034] = [Gauge(SgeEukrasia, -1), TargetStatus(2609, 30f)],   // Eukrasian Prognosis II
+            [24291] = [Gauge(SgeEukrasia, -1), TargetStatus(EukrasianDiagnosis, 30f), IfItCrits(TargetStatus(2608, 30f))],   // Eukrasian Diagnosis (+ Differential Diagnosis)
+            [24292] = [Gauge(SgeEukrasia, -1), TargetStatusUnless(EukrasianDiagnosis, 2609, 30f)],   // Eukrasian Prognosis: party 20y
+            [37034] = [Gauge(SgeEukrasia, -1), TargetStatusUnless(EukrasianDiagnosis, 2609, 30f)],   // Eukrasian Prognosis II
             [24293] = [Gauge(SgeEukrasia, -1), EnemyStatus(2614, 30f)],    // Eukrasian Dosis (the lv70 form)
             [24308] = [Gauge(SgeEukrasia, -1), EnemyStatus(2615, 30f)],    // Eukrasian Dosis II
             [24314] = [Gauge(SgeEukrasia, -1), EnemyStatus(2616, 30f)],    // Eukrasian Dosis III
@@ -48,11 +51,50 @@ internal static unsafe partial class JobActions
             [68] = [SgeAddersgall],
             [69] = [SgeAddersting],
         },
-        // Addersgall fills out of combat too (trait 370), so a Sage walks into a pull with all 3.
-        StartingResources = [SetGauge(SgeAddersgall, 3)],
+        // Every pull starts with all three of both.
+        StartingResources = [SetGauge(SgeAddersgall, 3), SetGauge(SgeAddersting, 3)],
         TimedGauges =
         [
             new(JobId.Sage, SgeAddersgall, 20f, decay: false, writeTimer: (jgm, v) => jgm->Sage.AddersgallTimer = (short)v), // Addersgall: +1 every 20s, in or out of combat (trait 370)
         ],
     };
+
+    internal static void SgeGiveAddersting()
+    {
+        using var edit = JobGaugeEdit.Begin();
+        if (edit.Gauge != null) SgeAddersting.Add(edit.Gauge, 1);
+    }
+
+    private static IActionEffect IfItCrits(params IActionEffect[] inner) => new IfItCritsEffect(inner);
+    private static IActionEffect TargetStatusUnless(ushort held, ushort statusId, float duration) => new TargetStatusUnlessEffect(held, statusId, duration);
+
+    // What the heal on its one target leaves when it crits.
+    private sealed class IfItCritsEffect(IActionEffect[] inner) : IActionEffect
+    {
+        public HitNeed Needs => HitNeed.Nothing;
+
+        public void Apply(ActionContext ctx)
+        {
+            if (ActionTargets.Friendly(ctx) is [var target, ..] && ActionResult.Collecting?.HealCrits(target) == true) ctx.Run(inner);
+        }
+    }
+
+    // On everyone it reaches who doesn't hold the caster's `held`.
+    private sealed class TargetStatusUnlessEffect(ushort held, ushort statusId, float duration) : IActionEffect
+    {
+        public HitNeed Needs => HitNeed.Nothing;
+
+        public void Apply(ActionContext ctx)
+        {
+            var roles = new List<PartyRole>();
+            var startsIn = 0f;
+            foreach (var member in ActionTargets.Friendly(ctx))
+            {
+                if (member.FindStatus(held) is { } own && own.ShownSource == ctx.Caster.GameObjectId) continue;
+                startsIn = member.AddStatus(statusId, duration).ShownAsFrom(ctx.Caster).StartsIn;
+                if (member is ISimPartyMember slot) roles.Add(slot.Role);
+            }
+            HostReport.PressedStatus(roles, statusId, duration, startsIn, 0);
+        }
+    }
 }

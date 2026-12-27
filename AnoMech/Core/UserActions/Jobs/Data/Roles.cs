@@ -14,7 +14,7 @@ internal static unsafe partial class JobActions
         {
             // All jobs
             [Sprint]     = [Status(SprintStatus, 10f, SprintSpeed)],
-            [ArmsLength] = [Status(1209, 6f)],
+            [ArmsLength] = [Status(1209, 6f, 100)],
             [Surecast]   = [Status(160, 6f)],
 
             // Tank role
@@ -32,8 +32,8 @@ internal static unsafe partial class JobActions
             [7562] = [Status(1204, 21f)],   // Lucid Dreaming: MP each tick (ManaPerTick)
 
             // Cleanses
-            [7568] = [Dispel()],   // Esuna
-            [3561] = [Dispel()],   // The Warden's Paean (its barrier on an unafflicted target is not modelled)
+            [7568] = [Dispel(DispelEffect.Esuna)],   // Esuna
+            [3561] = [Dispel(DispelEffect.WardensPaean)],   // The Warden's Paean (+ its barrier: BardStateHandler)
 
             // Tank LB3
             [199]   = [LimitBreakStatus(196, 8f)],    // Last Bastion

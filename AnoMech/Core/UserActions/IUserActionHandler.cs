@@ -1,4 +1,5 @@
 using System.Numerics;
+using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace AnoMech.Core.UserActions;
@@ -15,7 +16,7 @@ internal interface IUserActionHandler
     // The same for one action, and for the frames its cast is up.
     bool RunsWhenDisabledFor(ActionType actionType, uint actionId) => RunsWhenDisabled;
 
-    // A player action resolved: at once for an instant action, when the cast bar completes
+    // A player action resolved: at once for an instant action, once the cast is committed
     // for a hard cast. UserActions dedupes this to once per actual execution (a
     // queued/spammed press or our own re-entrant fire won't call it again).
     void OnAction(ActionType actionType, uint actionId) { }
@@ -29,10 +30,22 @@ internal interface IUserActionHandler
     // A player action began a cast bar; OnAction follows if it completes, OnCastInterrupted if not.
     void OnCastStart(ActionType actionType, uint actionId) { }
 
+    // Same, for a handler that needs who it is aimed at.
+    void OnCastStart(ActionType actionType, uint actionId, ulong targetId) => OnCastStart(actionType, actionId);
+
     void OnCastInterrupted(ActionType actionType, uint actionId) { }
+
+    // An enemy's damage landed on a party member.
+    void OnPartyHit(SimCharacter member) { }
 
     // A scenario started — reset cooldowns/gauges the server would otherwise track.
     void OnScenarioStart() { }
+
+    // The player leaves for the inn, where the module may run on: what waits in the arena is dropped.
+    void OnSessionEnd() { }
+
+    // Its clocks stand still while the player's time does (TimeStop).
+    bool StopsWithTime => true;
 
     // Per-frame, for continuous behaviour (e.g. cast interruption).
     void OnTick(float deltaSeconds) { }

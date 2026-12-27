@@ -1,3 +1,5 @@
+using System.Numerics;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
@@ -17,6 +19,7 @@ public class BardRotationTests
     private const ushort RadiantFinaleSelf = 2722, RadiantFinaleParty = 2964, RadiantEncoreReady = 3863;
     private const ushort Minuet = 2216, Ballad = 2217, Paeon = 2218, ArmysMuse = 1932, ArmysEthos = 1933;
     private const ushort CausticBiteDot = 1200, BattleVoiceStatus = 141, TroubadourStatus = 1934, NaturesMinneStatus = 1202;
+    private const ushort Throttle = 700;
     private const ushort WardensBarrier = 866, PelotonStatus = 1199;
     private const SongFlags Codas = SongFlags.MagesBalladCoda | SongFlags.ArmysPaeonCoda | SongFlags.WanderersMinuetCoda;
 
@@ -76,6 +79,37 @@ public class BardRotationTests
             Assert.That(dot?.RemainingTime, Is.EqualTo(45f).Within(0.2f));
             Assert.That(dot?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
         });
+    }
+
+    // A renewed DoT ticks for what the bard has at the renewal: twice the crits, or a damage buff, show at once.
+    [TestCase((byte)70)]
+    [TestCase((byte)100)]
+    public void IronJawsRenewsTheDotsWithTheBuffsItIsPressedUnder(byte level)
+    {
+        double Mean(bool buffed)
+        {
+            var sum = 0.0;
+            const int runs = 12;
+            for (var k = 0; k < runs; k++)
+            {
+                using var rig = new RotationRig(JobId.Bard, level);
+                rig.Press(CausticBite, after: 1f);
+                rig.Press(Stormbite, after: 1f);
+                if (buffed)
+                {
+                    // Big enough to stand out of the spread of single ticks.
+                    foreach (ushort buff in new ushort[] { 125, 1831, 76, 2677 }) rig.Player.AddStatus(buff, 5f);
+                    rig.Frame();
+                }
+                rig.Press(IronJaws, after: 6f);
+                var from = rig.Fake.Timeline.Rows.Count;
+                rig.Wait(24f);
+                sum += rig.Fake.Timeline.Rows.Skip(from).Where(r => r["kind"] == "ac" && r["id"] == "0x605")
+                    .Average(r => (double)Convert.ToUInt32(r["p"].Split(',')[1][2..], 16));
+            }
+            return sum / runs;
+        }
+        Assert.That(Mean(true) / Mean(false), Is.EqualTo(1.15 * 1.2 * 1.25 * 1.1).Within(0.2));
     }
 
     [TestCase((byte)70, false)]
@@ -176,6 +210,18 @@ public class BardRotationTests
         Assert.That(rig.Gauge.Bard.SongTimer, Is.EqualTo(35000).Within(50));
     }
 
+    // The gauge's second timer: what is left to the song's next three-second mark.
+    [Test]
+    public void TheGaugeTellsTheTimeToTheNextRepertoire()
+    {
+        using var rig = new RotationRig(JobId.Bard, 90);
+        rig.Press(WanderersMinuet, after: 7f);
+        var gauge = rig.Client.Gauge;
+        int left;
+        unsafe { left = *(ushort*)(gauge.Values + 2); }
+        Assert.That(left, Is.EqualTo(2000).Within(50));
+    }
+
     // No DoT on anything: the song still procs (80% every 3s; none in 18s is 1 in 15,000).
     [Test]
     public void TheMinuetGrantsRepertoireWithNoDotsUp()
@@ -216,7 +262,7 @@ public class BardRotationTests
     }
 
     [Test]
-    public void TheSongReachesThePartyAndEndsWithItsTimer()
+    public void TheSongReachesThePartyAndItsBuffOutlivesTheTimer()
     {
         using var rig = new RotationRig(JobId.Bard, 90, party: true);
         rig.Press(WanderersMinuet, after: 1f);
@@ -226,15 +272,40 @@ public class BardRotationTests
             Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(Minuet)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
             Assert.That(Song(rig) & (SongFlags)3, Is.EqualTo(SongFlags.WanderersMinuet));
         });
-        rig.Wait(45f);
+        rig.Wait(44.2f);
         Assert.Multiple(() =>
         {
-            Assert.That(rig.Has(Minuet), Is.False);
-            Assert.That(rig.Others.Any(m => m.HasStatus(Minuet)), Is.False);
+            // Five seconds at a time, the last at the 45 s mark or just before.
+            Assert.That(rig.Has(Minuet), Is.True);
             Assert.That(Song(rig) & (SongFlags)3, Is.EqualTo(SongFlags.None));
             Assert.That(Song(rig) & SongFlags.WanderersMinuetLastPlayed, Is.EqualTo(SongFlags.WanderersMinuetLastPlayed));
             Assert.That(rig.Gauge.Bard.SongTimer, Is.EqualTo(0));
             Assert.That(rig.Gauge.Bard.Repertoire, Is.EqualTo(0));
+        });
+        rig.Wait(5.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Has(Minuet), Is.False);
+            Assert.That(rig.Others.Any(m => m.HasStatus(Minuet)), Is.False);
+        });
+    }
+
+    // Whoever comes into reach while the song plays gets it with the next renewal.
+    [Test]
+    public void TheSongReachesALatecomer()
+    {
+        using var rig = new RotationRig(JobId.Bard, 90, party: true);
+        var late = rig.Others.First();
+        late.SetPosition(new Vector3(0f, 0f, 90f));
+        rig.Frame();
+        rig.Press(WanderersMinuet, after: 1f);
+        var before = late.HasStatus(Minuet);
+        late.SetPosition(new Vector3(0f, 0f, 5f));
+        rig.Wait(3f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.False);
+            Assert.That(late.HasStatus(Minuet), Is.True);
         });
     }
 
@@ -337,6 +408,40 @@ public class BardRotationTests
         using var rig = new RotationRig(JobId.Bard, 90);
         rig.Press(WardensPaean, target: (ulong)rig.Player.GameObjectId, after: 0.1f);
         Assert.That(rig.Remaining(WardensBarrier), Is.EqualTo(30f).Within(0.2f));
+    }
+
+    // The Paean lifts an ailment six tenths after the press, whoever has it.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void TheWardensPaeanCleansesAsItLands(bool oneself)
+    {
+        using var rig = new RotationRig(JobId.Bard, 80, party: true);
+        var target = oneself ? rig.Player : rig.Others.First();
+        target.AddStatus(Throttle, 30f);
+        rig.Press(WardensPaean, target: (ulong)target.GameObjectId, after: 0.5f);
+        var before = target.HasStatus(Throttle);
+        rig.Wait(0.2f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.True);
+            Assert.That(target.HasStatus(Throttle), Is.False);
+        });
+    }
+
+    [Test]
+    public void TheSongEndsWithTheBardsDeath()
+    {
+        using var rig = new RotationRig(JobId.Bard, 100, party: true);
+        rig.Press(MagesBallad, after: 5f);
+        var singing = Song(rig) & (SongFlags)3;
+        rig.Player.Die("test");
+        rig.Wait(0.2f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(singing, Is.EqualTo(SongFlags.MagesBallad));
+            Assert.That(Song(rig) & (SongFlags)3, Is.EqualTo((SongFlags)0));
+            Assert.That(rig.Gauge.Bard.SongTimer, Is.EqualTo(0));
+        });
     }
 
     [Test]

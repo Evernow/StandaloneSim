@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -15,22 +16,23 @@ namespace AnoMech.Core.UserActions.Jobs;
 // frame, as the server's countdown.
 internal sealed unsafe class DarkKnightStateHandler : IUserActionHandler
 {
-    private const uint LivingShadow = 16472, BlackestNight = 7393;
+    private const uint LivingShadow = 16472, BlackestNight = 7393, SaltedEarth = 3639, SaltAndDarkness = 25755, SaltAndDarknessHit = 25756;
     private static readonly uint[] EdgeAndFlood = [16466, 16467, 16469, 16470];
     private const ushort BlackestNightStatus = 1178, BloodWeapon = 742;
     private const float DarksideSeconds = 30f, DarksideMaxSeconds = 60f;
-    // UNVERIFIED: whether the timer also covers the simulacrum's ~6.8 s lead-in.
-    private const float ShadowSeconds = 22f;
+    // The timer starts once the shadow is out.
+    private const float ShadowSeconds = 22f, ShadowDelay = 0.71f;
     private const int BloodWeaponBlood = 10, BloodWeaponBloodLevel = 66, BloodWeaponMp = 600, MaxBlood = 100;
     // A barrier gone with more left than this was used up; one that ran out had a frame's worth at most.
     private const float UsedUpSeconds = 0.1f;
 
-    private float darkside, shadow;
+    private float darkside, shadow, shadowDue;
+    private Placement patch;
     private readonly List<(SimCharacter Holder, SimStatus Barrier, float Left)> barriers = [];
 
     public void OnScenarioStart()
     {
-        darkside = shadow = 0f;
+        darkside = shadow = shadowDue = 0f;
         barriers.Clear();
     }
 
@@ -38,15 +40,18 @@ internal sealed unsafe class DarkKnightStateHandler : IUserActionHandler
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.DarkKnight || Plugin.Game?.Player is not { } player) return;
         if (Natives.Data.Action(actionId) is { ActionCategory: 2 or 3 }) SpendBloodWeapon(player);
-        if (EdgeAndFlood.Contains(actionId)) EdgeOrFlood(player, actionId);
-        else if (actionId == LivingShadow) shadow = ShadowSeconds;
+        if (EdgeAndFlood.Contains(actionId)) EdgeOrFlood();
+        else if (actionId == LivingShadow) shadowDue = ShadowDelay;
         else if (actionId == BlackestNight) TrackBarriers(player);
+        else if (actionId == SaltedEarth) patch = player.Placement();
+        else if (actionId == SaltAndDarkness) Plugin.Game?.Events.Add(0f, () => ActionEffectHandler.Follow(SaltAndDarknessHit, patch));
     }
 
     public void OnTick(float deltaSeconds)
     {
         if (PlayerJob.Current != JobId.DarkKnight) return;
         WatchBarriers();
+        if (shadowDue > 0f && (shadowDue -= deltaSeconds) <= 0f) shadow = ShadowSeconds;
         if (darkside <= 0f && shadow <= 0f) return;
         darkside = MathF.Max(darkside - deltaSeconds, 0f);
         shadow = MathF.Max(shadow - deltaSeconds, 0f);
@@ -55,7 +60,8 @@ internal sealed unsafe class DarkKnightStateHandler : IUserActionHandler
 
     private static void SpendBloodWeapon(SimPlayer player)
     {
-        if (!player.HasStatus(BloodWeapon)) return;
+        // The one stack that waits for a hit: on the first enemy named, whatever befalls the others.
+        if (!player.HasStatus(BloodWeapon) || !Hit.FirstBit) return;
         player.RemoveStatus(BloodWeapon, stacks: 1);
         ManaHandler.Add(player, BloodWeaponMp);
         if (Natives.PlayerActionState.Level < BloodWeaponBloodLevel) return;
@@ -63,17 +69,13 @@ internal sealed unsafe class DarkKnightStateHandler : IUserActionHandler
         if (edit.Gauge != null) edit.Gauge->DarkKnight.Blood = (byte)Math.Min(edit.Gauge->DarkKnight.Blood + BloodWeaponBlood, MaxBlood);
     }
 
-    // Dark Arts is spent in place of the MP the client's cost charged, read while it still holds.
-    private void EdgeOrFlood(SimPlayer player, uint actionId)
+    // Dark Arts is spent in place of the MP: the client's cost is 0 while it holds.
+    private void EdgeOrFlood()
     {
-        darkside = MathF.Min(darkside + DarksideSeconds, DarksideMaxSeconds);
+        if (Hit.Bit) darkside = MathF.Min(darkside + DarksideSeconds, DarksideMaxSeconds);
         using var edit = JobGaugeEdit.Begin();
         if (edit.Gauge == null) return;
-        if (edit.Gauge->DarkKnight.DarkArtsState != 0)
-        {
-            ManaHandler.Add(player, (int)Natives.PlayerActionState.MpCost(actionId));
-            edit.Gauge->DarkKnight.DarkArtsState = 0;
-        }
+        edit.Gauge->DarkKnight.DarkArtsState = 0;
         Write(edit.Gauge);
     }
 

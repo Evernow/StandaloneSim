@@ -65,7 +65,8 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
     private readonly Dictionary<uint, SimTether> tethers = new();
     // Our own limit break gauge before the host's faked one, put back by Clear.
     private LimitBreakBars? gaugeAsFound;
-    private readonly Dictionary<uint, uint> effectSequences = new();
+    // Damaged: which of its targets an enemy's action takes HP from.
+    private readonly Dictionary<uint, (uint Sequence, bool[] Damaged)> effectSequences = new();
     private readonly Queue<uint> effectOrder = new();
     // An effect waiting for its caster holds back the results that name it.
     private readonly Dictionary<uint, uint> waitingEffects = new();
@@ -476,19 +477,21 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         var sequence = caster.ReceiveActionEffect(new ActionEffectData(p.ActionId, p.ActionType, NetGuard.Clamp(p.AnimationLock, 0f, 60f),
             p.SpellId, p.AnimationVariation, p.Flags, NetGuard.Rotation(p.Rotation), position, ObjectIdOf(p.AnimationTarget),
             p.Targets == null ? null : targets, ObjectIdOf(p.Ballista)));
-        if (effectSequences.TryAdd(p.Sequence, sequence)) effectOrder.Enqueue(p.Sequence);
+        var damaged = targets.Select(t => !PacketActor.IsSeat(p.Actor, out _) && t.Effects?.Any(e => e.IsDamage) == true).ToArray();
+        if (effectSequences.TryAdd(p.Sequence, (sequence, damaged))) effectOrder.Enqueue(p.Sequence);
         while (effectOrder.Count > RememberedEffects) effectSequences.Remove(effectOrder.Dequeue());
     }
 
     private void EffectResult(EffectResultPacket p)
     {
-        if (!effectSequences.TryGetValue(p.Sequence, out var sequence) || Character(p.Actor) is not { } target) return;
+        if (!effectSequences.TryGetValue(p.Sequence, out var effect) || Character(p.Actor) is not { } target) return;
         var statuses = p.Statuses is null ? null : NetGuard.Cap(p.Statuses, EffectResultMaxStatuses)
             .Where(s => s.Slot < StatusSlots)
             .Select(s => new EffectResultStatus(s.Slot, new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, 0f, 86_400f),
                 StatusSource(p.Actor, s.StatusId, s.Source))))
             .ToList();
-        target.ReceiveEffectResult(sequence, p.TargetIndex, Scale(p.Health, p.MaxHealth, target.MaxHealth), statuses);
+        target.ReceiveEffectResult(effect.Sequence, p.TargetIndex, Scale(p.Health, p.MaxHealth, target.MaxHealth), statuses);
+        if (effect.Damaged.ElementAtOrDefault(p.TargetIndex) && SeatCharacter(p.Actor) is { } member) Natives.UserActions.OnPartyHit(member);
     }
 
     private void Control(ControlPacket p)

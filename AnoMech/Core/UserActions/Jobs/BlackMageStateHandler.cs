@@ -19,19 +19,22 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
     private const uint Blizzard = 142, BlizzardII = 25793, HighBlizzardII = 25795, BlizzardIII = 154, BlizzardIV = 3576;
     private const uint Freeze = 159, Flare = 162, FlareStar = 36989, Despair = 16505;
     private const uint UmbralSoul = 16506, Transpose = 149, Manafont = 158, Paradox = 25797;
+    private const int FlarePercent = 66;
     private const uint LeyLines = 3573, Retrace = 36988;
     private const ushort Firestarter = 165, Thunderhead = 3870, LeyLinesStatus = 737, CircleOfPower = 738;
-    private const float PolyglotSeconds = 30f, CircleRadius = 3f;
+    private const float PolyglotSeconds = 30f, CircleDelay = 0.5f;
 
     // Seconds to the next Polyglot, kept here so frames don't lose the fraction the short drops.
-    private float polyglotLeft;
-    private Vector3? circle;
+    private float polyglotLeft, circleIn;
+    private readonly GroundCircle circle = new(areaId: 0x179, radius: 3f, appears: 0.7f);
 
     public void OnScenarioStart()
     {
         polyglotLeft = 0f;
-        circle = null;
+        circle.Lift();
     }
+
+    public void OnSessionEnd() => circle.Lift();
 
     public void OnAction(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
     {
@@ -40,7 +43,8 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
         if (actionId is LeyLines or Retrace)
         {
             // Retrace moves the circle without touching Ley Lines' timer.
-            circle = player.Position;
+            circle.Lay(player.Position);
+            circleIn = CircleDelay;
             return;
         }
 
@@ -49,6 +53,7 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
         if (edit.Gauge == null) return;
         var g = &edit.Gauge->BlackMage;
         int stance = g->ElementStance, cap = StanceCap(level);
+        var bit = Hit.Bit;
 
         switch (actionId)
         {
@@ -77,20 +82,20 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
 
             case FireIV:
                 SpendHearts(g, 1);
-                if (level >= 100) g->AstralSoulStacks = Math.Min(g->AstralSoulStacks + 1, 6);
+                if (level >= 100 && bit) g->AstralSoulStacks = Math.Min(g->AstralSoulStacks + 1, 6);
                 break;
 
-            // Despair and Flare take all MP; with hearts Flare costs a third less and spends them all.
+            // Despair and Flare take all MP; with hearts Flare leaves 34% of it and spends them all.
             case Despair:
                 SetMana(player, 0);
                 Aspect(g, 3, player, level);
                 break;
 
             case Flare:
-                SetMana(player, g->UmbralHearts > 0 ? Mana(player) / 3 : 0);
+                SetMana(player, g->UmbralHearts > 0 ? Mana(player) - Mana(player) * FlarePercent / 100 : 0);
                 g->UmbralHearts = 0;
                 Aspect(g, 3, player, level);
-                if (level >= 100) g->AstralSoulStacks = Math.Min(g->AstralSoulStacks + 3, 6);
+                if (level >= 100 && bit) g->AstralSoulStacks = Math.Min(g->AstralSoulStacks + 3, 6);
                 break;
 
             case FlareStar:
@@ -99,22 +104,22 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
 
             case Blizzard:
                 Aspect(g, stance > 0 ? 0 : Math.Max(stance - 1, -cap), player, level);
-                IceLanded(g, player);
+                IceLanded(stance, player);
                 break;
 
             case BlizzardII or HighBlizzardII:
                 Aspect(g, level >= 35 ? -3 : stance > 0 ? 0 : Math.Max(stance - 1, -cap), player, level);
-                IceLanded(g, player);
+                IceLanded(stance, player);
                 break;
 
             case BlizzardIII:
                 Aspect(g, -3, player, level);
-                IceLanded(g, player);
+                IceLanded(stance, player);
                 break;
 
             case Freeze or BlizzardIV:
-                if (level >= 58) g->UmbralHearts = 3;
-                IceLanded(g, player);
+                if (level >= 58 && bit) g->UmbralHearts = 3;
+                IceLanded(stance, player);
                 break;
 
             // Out of combat it fills the stance, the hearts and the MP at once.
@@ -127,7 +132,7 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
             case UmbralSoul:
                 Aspect(g, Math.Max(stance - 1, -cap), player, level);
                 if (level >= 58) g->UmbralHearts = (byte)Math.Min(g->UmbralHearts + 1, 3);
-                ManaHandler.Add(player, IceRestore(g->ElementStance));
+                ManaHandler.Add(player, IceRestore(stance));
                 break;
 
             case Transpose:
@@ -144,7 +149,7 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
             // In Astral Fire it grants Firestarter. In Umbral Ice it adds no stack (7.2 removed that).
             case Paradox:
                 g->ParadoxActive = false;
-                if (stance > 0) player.AddStatus(Firestarter).ShownAsFrom(player);
+                if (stance > 0 && bit) player.AddStatus(Firestarter).ShownAsFrom(player);
                 break;
         }
     }
@@ -153,7 +158,8 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
     private void Aspect(BlackMageGauge* g, int stance, SimPlayer player, int level)
     {
         int old = g->ElementStance;
-        if (stance == old) return;
+        // A spell that damages nobody changes no element; Transpose and the like are no attack.
+        if (stance == old || !Hit.Bit) return;
         var swap = old != 0 && stance != 0 && Math.Sign(old) != Math.Sign(stance);
         if (old == 0 || swap) player.AddStatus(Thunderhead).ShownAsFrom(player);
         // Aspect Mastery V: armed by leaving Astral Fire III, or Umbral Ice III with 3 hearts, for the other element.
@@ -175,8 +181,11 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
         }
     }
 
-    // An Ice spell landing in Umbral Ice, after its own stance change.
-    private static void IceLanded(BlackMageGauge* g, SimPlayer player) => ManaHandler.Add(player, IceRestore(g->ElementStance));
+    // An Ice spell restores by the Umbral Ice it was cast in, not the one it leaves: nothing out of Astral Fire.
+    private static void IceLanded(int stance, SimPlayer player)
+    {
+        if (Hit.Bit) ManaHandler.Add(player, IceRestore(stance));
+    }
 
     private static int IceRestore(int stance) => stance switch { -1 => 2500, -2 => 5000, <= -3 => 10000, _ => 0 };
 
@@ -192,8 +201,12 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
 
     public void OnTick(float deltaSeconds)
     {
-        if (PlayerJob.Current != JobId.BlackMage || Plugin.Game?.Player is not { } player) return;
-        TickCircle(player);
+        if (PlayerJob.Current != JobId.BlackMage || Plugin.Game?.Player is not { } player)
+        {
+            circle.Lift();
+            return;
+        }
+        TickCircle(player, deltaSeconds);
 
         var level = Natives.PlayerActionState.Level;
         if (level < 70) return;
@@ -212,16 +225,12 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
     }
 
     // Circle of Power: held while standing in the circle Ley Lines drew, for as long as Ley Lines lasts.
-    private void TickCircle(SimPlayer player)
+    private void TickCircle(SimPlayer player, float deltaSeconds)
     {
-        var inside = false;
-        if (circle is { } c && player.HasStatus(LeyLinesStatus))
-        {
-            var dx = player.Position.X - c.X;
-            var dz = player.Position.Z - c.Z;
-            inside = dx * dx + dz * dz <= CircleRadius * CircleRadius;
-        }
-        else circle = null;
+        circleIn -= deltaSeconds;
+        if (!player.HasStatus(LeyLinesStatus)) circle.Lift();
+        circle.Tick(player, deltaSeconds);
+        var inside = circleIn <= 0f && circle.Holds(player);
         if (inside && !player.HasStatus(CircleOfPower)) player.AddStatus(CircleOfPower).ShownAsFrom(player);
         else if (!inside && player.HasStatus(CircleOfPower)) player.RemoveStatus(CircleOfPower);
     }

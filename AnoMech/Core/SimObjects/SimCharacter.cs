@@ -84,10 +84,10 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // Set by whoever seats or spawns the character in a world.
     internal SimEvents? SimEvents { get; set; }
 
-    private void EndStatuses(StatusLossReason? reason)
+    private void EndStatuses(StatusLossReason? reason, Func<ushort, bool>? keep = null)
     {
-        foreach (var status in statusList) status.End(reason);
-        statusList.Clear();
+        foreach (var status in statusList.Where(s => keep?.Invoke(s.StatusId) != true)) status.End(reason);
+        statusList.RemoveAll(s => keep?.Invoke(s.StatusId) != true);
     }
 
     // -------------------------
@@ -272,6 +272,23 @@ public abstract class SimCharacter : ISimObject, IPositioned
         var status = AddStatus(statusId, duration, statusParam, sourceObject, announceGain: !inActionEffect, hidden: false, listed: true, appliedBy: null);
         if (inActionEffect) result!.NoteStatusGain(this, status);
         return status;
+    }
+
+    // More time for one it holds: the client is shown the new time, and no gain.
+    internal SimStatus LengthenStatus(SimStatus status, float duration)
+        => AddStatus(status.StatusId, duration, SimStatus.IsStacking(status.StatusId) ? (ushort)0 : status.StatusParam, status.SourceObject,
+            announceGain: false, hidden: false, listed: true, appliedBy: null);
+
+    // One the action's packet doesn't name: it only appears in the status list.
+    internal SimStatus AddStatusUnnamed(ushort statusId, float duration)
+        => AddStatus(statusId, duration, null, default, announceGain: false, hidden: false, listed: true, appliedBy: null);
+
+    // A new param for one it holds, its time running on.
+    internal void ChangeStatusParam(SimStatus status, ushort param)
+    {
+        if (!status.IsActive || status.StatusParam == param) return;
+        status.Refresh(0f, param);
+        if (status.Slot >= 0 && !status.Hidden) statusListChanged = true;
     }
 
     // An action's effect: its ActionEffect carries the gain unless announceGain, and `hidden` keeps a
@@ -541,7 +558,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
     {
         ActorControl.PlayDeathAnimation();
         ActorControl.SetMode(CharacterModes.Dead);
-        EndStatuses(StatusLossReason.Died);
+        EndStatuses(StatusLossReason.Died, LastingBond.Outlives);
         SendStatusList(0, 0);
     }
 

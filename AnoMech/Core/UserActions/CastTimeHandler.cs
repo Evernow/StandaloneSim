@@ -24,7 +24,8 @@ namespace AnoMech.Core.UserActions;
 internal sealed class CastTimeHandler : IUserActionHandler
 {
     private const ushort SwiftcastStatus = 167, DualcastStatus = 1249, TriplecastStatus = 1211;
-    private const ushort Acceleration = 1238, Firestarter = 165, Thunderhead = 3870, RainbowBright = 3679;
+    private const ushort Acceleration = 1238, Firestarter = 165, Thunderhead = 3870, RainbowBright = 3679, Lightspeed = 841;
+    private const float LightspeedSeconds = 2.5f;
     private const uint SwiftcastAction = 7561, TriplecastAction = 7421, Foul = 7422, Despair = 16505, GrandImpact = 37006, RainbowDrip = 34688;
 
     // The hard cast in progress (0 = none), and whether resolving it grants Dualcast.
@@ -100,8 +101,8 @@ internal sealed class CastTimeHandler : IUserActionHandler
         // the priority, and a spell-specific status (Acceleration/Firestarter/Thunderhead) already took it.
         if (isCastTimeSpell && !dualcastConsumed && !SpellSpecific(player, actionId))
         {
-            if (player.HasStatus(TriplecastStatus)) player.RemoveStatus(TriplecastStatus, stacks: 1);
-            else if (player.HasStatus(SwiftcastStatus)) player.RemoveStatus(SwiftcastStatus);
+            if (player.HasStatus(SwiftcastStatus)) player.RemoveStatus(SwiftcastStatus);
+            else if (player.HasStatus(TriplecastStatus)) player.RemoveStatus(TriplecastStatus, stacks: 1);
         }
 
         return isCastTimeSpell && !dualcastConsumed && PlayerJob.Current == JobId.RedMage;
@@ -109,8 +110,10 @@ internal sealed class CastTimeHandler : IUserActionHandler
 
     // A spell-specific instant status the player holds that applies to this spell (Acceleration →
     // Verthunder III/Veraero III/Impact; Firestarter → Fire III; Thunderhead → the Thunder line).
+    // Lightspeed leaves nothing of a cast up to 2.5 s for Swiftcast to take.
     private static bool SpellSpecific(SimPlayer p, uint actionId)
     {
+        if (p.HasStatus(Lightspeed) && Natives.Data.Action(actionId) is { CastSeconds: <= LightspeedSeconds }) return true;
         if (p.HasStatus(Acceleration) && Accelerated(actionId)) return true;
         if (p.HasStatus(RainbowBright) && actionId == RainbowDrip) return true;
         if (p.HasStatus(Firestarter) && actionId == 152) return true;

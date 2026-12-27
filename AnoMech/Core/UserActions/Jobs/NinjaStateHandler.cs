@@ -2,6 +2,7 @@ using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using System;
 using System.Collections.Generic;
+using AnoMech.Core.Game;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.SimObjects.Pets;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -43,6 +44,12 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
     private const float RaijuReadySeconds = 30f;
     private const int EnhancedRaitonLevel = 90;
     private const uint ThrowingDagger = 2247, PhantomKamaitachi = 25774;
+    // Hollow Nozuchi: the shadow's or a Katon-like attack while Doton lies there.
+    private const uint Katon = 2266, HakkeMujinsatsu = 16488, HollowNozuchi = 25776;
+    private static readonly uint[] Dotons = [2270, 18880];
+    private const ushort DotonStatus = 501;
+    private const int HollowNozuchiLevel = 86;
+    private const float HollowNozuchiAfter = 0.27f;
     // A failed (Rabbit Medium) sequence.
     private const ushort FailedMudraParam = 255;
 
@@ -56,6 +63,9 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
     private float mudraLeft;
     // Another action came between the mudras and Ninjutsu: it fails (Ninjutsu tooltip).
     private bool mudrasBroken;
+    // A sign repeated: the sequence fails as it stands, whatever is pressed next.
+    private bool mudrasClosed;
+    private Placement doton;
     private readonly List<int> tenChiJinSpent = [];
 
     public void OnScenarioStart()
@@ -97,9 +107,11 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
         if (ShadowFollows.Matches(actionId) && player.HasStatus(BunshinStatus))
         {
             player.RemoveStatus(BunshinStatus, stacks: 1);
-            if (PartyPets.ShadowAttackOf(actionId) is { } shadow) JobActions.NinShadowHit(player, shadow.ActionId);
+            if (Hit.Bit && PartyPets.ShadowAttackOf(actionId) is { } shadow) JobActions.NinShadowHit(player, shadow.ActionId);
         }
-        if (mudras.Count > 0 && Mudra(actionId) is null && !IsJutsu(actionId) && actionId != Ninjutsu && TenChiJinMudra(actionId) is null)
+        if (Array.IndexOf(Dotons, actionId) >= 0) doton = player.Placement();
+        else if (CallsNozuchi(actionId, player)) Plugin.Game.Events.Add(HollowNozuchiAfter, () => ActionEffectHandler.Follow(HollowNozuchi, doton));
+        if (mudras.Count > 0 && !mudrasClosed && Mudra(actionId) is null && !IsJutsu(actionId) && actionId != Ninjutsu && TenChiJinMudra(actionId) is null)
         {
             if (!mudrasBroken) mudraLeft = FailedMudraSeconds;
             mudrasBroken = true;
@@ -122,7 +134,9 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
         // "Only ninjutsu available while active": a mudra under Ten Chi Jin signs nothing.
         else if (Mudra(actionId) is { } mudra && !InTenChiJin())
         {
+            if (mudrasClosed) return;
             if (mudras.Count == 0) mudraLeft = MudraSeconds;
+            mudrasClosed = mudras.Contains(mudra);
             mudras.Add(mudra);
             ShowMudras(player);
         }
@@ -133,6 +147,10 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
             if (actionId == Raiton) GrantRaijuReady(player);
         }
     }
+
+    private static bool CallsNozuchi(uint actionId, SimPlayer player)
+        => (actionId is PhantomKamaitachi or Katon or GokaMekkyaku || actionId == HakkeMujinsatsu && PlayerCombo.IsActiveContinuation(actionId))
+           && Natives.PlayerActionState.Level >= HollowNozuchiLevel && player.FindStatus(DotonStatus) is { Landed: true };
 
     // Mudra's param, in the same update as the sign's action effect: each sign in 2 bits, in order.
     private void ShowMudras(SimCharacter player)
@@ -156,7 +174,7 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
 
     private static void GrantRaijuReady(SimCharacter player)
     {
-        if (Natives.PlayerActionState.Level >= EnhancedRaitonLevel) player.AddStatus(RaijuReadyStatus, RaijuReadySeconds).ShownAsFrom(player);
+        if (Natives.PlayerActionState.Level >= EnhancedRaitonLevel && Hit.Landed) player.AddStatus(RaijuReadyStatus, RaijuReadySeconds).ShownAsFrom(player);
     }
 
     private static int? Mudra(uint actionId) => actionId switch
@@ -190,7 +208,7 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
     {
         mudras.Clear();
         mudraLeft = 0f;
-        mudrasBroken = false;
+        mudrasBroken = mudrasClosed = false;
         Plugin.Game?.Player?.RemoveStatus(MudraStatus);
     }
 }

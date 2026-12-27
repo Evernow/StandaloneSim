@@ -51,7 +51,8 @@ internal sealed class GameData : IGameData
             row.MaxCharges,
             (sbyte)row.ClassJob.RowId,
             row.IsRoleAction,
-            row.IsPvP);
+            row.IsPvP,
+            row.CanTargetHostile);
     }
 
     public IEnumerable<uint> ComboPrerequisites()

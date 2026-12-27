@@ -8,7 +8,7 @@ internal static unsafe partial class JobActions
     internal const int DrgLifeOfTheDragonMs = 20000;
     internal const byte DrgLifeOfTheDragonActive = 2;
 
-    // Life of the Dragon is a gauge state, not a status (3177 is PvP's): the timer the DragoonStateHandler
+    // Life of the Dragon is a gauge state, not a status (3177 is PvP's): a timer the client
     // counts down, and LotdState 2 while it runs (Stardiver / Starcross cost 76:2).
     private static readonly ResourceGauge DrgLotdTimer = new()
     {
@@ -42,10 +42,10 @@ internal static unsafe partial class JobActions
             [16477] = [Combo(AtLevel(82, Status(1863, 30f)))],   // Coerthan Torment → Draconian Fire (Enhanced Coerthan Torment)
             [16478] = [Status(1243, 15f)], [92] = [AtLevel(68, Status(1243, 15f))],   // High Jump/Jump → Dive Ready
             [94]    = [Status(1870, 15f)],   // Elusive Jump → Enhanced Piercing Talon
-            [96]    = [Unlocks(36953, Status(3845, 30f))],   // Dragonfire Dive → Dragon's Flight (Enhanced Dragonfire Dive)
+            [96]    = [EvenImmune(Unlocks(36953, Status(3845, 30f)))],   // Dragonfire Dive → Dragon's Flight (Enhanced Dragonfire Dive)
             // Geirskogul → Life of the Dragon + Nastrond Ready (trait 163, 70); Blood of the Dragon below is unmodelled.
-            [3555]  = [AtLevel(70, SetGauge(DrgLotdTimer, DrgLifeOfTheDragonMs), SetGauge(DrgLotdState, DrgLifeOfTheDragonActive), Status(3844, 20f))],
-            [16480] = [Unlocks(36956, Status(DrgStarcrossReady, 20f))],   // Stardiver → Starcross Ready (Enhanced Stardiver); ends with Life of the Dragon
+            [3555]  = [AtLevel(70, EvenImmune(SetGauge(DrgLotdTimer, DrgLifeOfTheDragonMs), SetGauge(DrgLotdState, DrgLifeOfTheDragonActive)), Status(3844, 20f))],
+            [16480] = [EvenImmune(Unlocks(36956, Status(DrgStarcrossReady, 20f)))],   // Stardiver → Starcross Ready (Enhanced Stardiver); ends with Life of the Dragon
         },
         Clears = new()
         {

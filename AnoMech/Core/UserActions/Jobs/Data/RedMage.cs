@@ -85,12 +85,15 @@ internal sealed unsafe class RdmManaEffect(int white, int black) : IActionEffect
 // Leaf: Verthunder/Veraero's proc, 50%, or certain when Acceleration made the cast instant, which it spends.
 internal sealed class RdmAcceleratedProcEffect(ushort proc) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     private const ushort Acceleration = 1238;
 
     public void Apply(ActionContext ctx)
     {
         var accelerated = ctx.Caster.HasStatus(Acceleration);
         if (accelerated) ctx.Caster.RemoveStatus(Acceleration);
+        if (ctx.Reached < HitNeed.Bite) return;
         if (accelerated || ctx.Rng.NextSingle() < 0.5f) ctx.Caster.AddStatus(proc, 30f).ShownAsFrom(ctx.Caster);
     }
 }

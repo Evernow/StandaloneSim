@@ -27,7 +27,8 @@ public sealed partial class PartyPets
     private const float DespawnDelay = 3.65f;
     private const float ZoneInSettleDelay = 1.5f;
     // A landing a job handler waits on runs from the owner if no pet action came by then.
-    private const float LandingTimeout = 1f;
+    // Longer than any of them takes (Phoenix's Everlasting Flight 1.03 s).
+    private const float LandingTimeout = 1.5f;
 
     private sealed class Owned(SimCharacter owner)
     {
@@ -39,12 +40,35 @@ public sealed partial class PartyPets
         public byte Order = PetIdentities.Heel, Stance, Sic;
         public bool Dead;
         public float NextAuto;
+        // When its pet came out, and when the lock of its last action ends.
+        public float OutAt, BusyUntil;
+        // A demi's: when it was summoned, whether its owner has hit something since, its attacks so far, and when
+        // it next looks for one.
+        public float SummonedAt, NextLook;
+        public bool OwnerHit;
+        public int DemiAttacks;
+        // A robot's: when its last attack begins by itself. An Overdrive from then on does nothing.
+        public float FinisherAt;
+        // A fairy's: the orders she has yet to carry out or land, when a summoned one is ready for the first, and
+        // whom she is tethered to by Fey Union.
+        public readonly List<FairyOrder> Orders = [];
+        public float ReadyAt;
+        public SimCharacter? Union;
+        public float UnionUntil;
         public SimCharacter? Target;
         // Bunshin's shadow: the stacks it has left to strike with, Phantom Kamaitachi Ready, whether it is
         // shown, and its last strike.
         public int ShadowStrikes;
         public bool ShadowKamaitachi, ShadowShown;
         public int ShadowStrike;
+    }
+
+    private sealed class FairyOrder(uint actionId, uint petActionId)
+    {
+        public uint ActionId { get; } = actionId;
+        public uint PetActionId { get; } = petActionId;
+        // Null until she plays it.
+        public float? LandsAt { get; set; }
     }
 
     private readonly record struct Timer(float At, Owned? Owner, int Generation, Action Run);
@@ -175,6 +199,7 @@ public sealed partial class PartyPets
             {
                 pet.Tick(deltaSeconds);
                 TickAuto(o, pet);
+                TickDemi(o, pet);
             }
         }
         for (var i = fading.Count - 1; i >= 0; i--) fading[i].Tick(deltaSeconds);
@@ -200,7 +225,7 @@ public sealed partial class PartyPets
     {
         for (var i = landings.Count - 1; i >= 0; i--)
         {
-            if (landings[i].At > clock) continue;
+            if (landings[i].At > clock || StillToPlay(landings[i])) continue;
             var landing = landings[i];
             landings.RemoveAt(i);
             landing.Land(landing.Owner);
@@ -281,7 +306,10 @@ public sealed partial class PartyPets
             return false;
         }
         o.Pet = pet;
-        o.NextAuto = clock + AutoFirstDelay;
+        o.NextAuto = clock + (identity.Kind == PetKind.Seraph ? SeraphFirstHeal : AutoFirstDelay);
+        o.ReadyAt = identity.Kind == PetKind.Seraph ? clock + SeraphReady : clock;
+        o.OutAt = clock;
+        o.BusyUntil = clock;
         SendBuddy(o, identity.Row, pet.EntityId);
         if (summoned) SendPetInfo(o, identity);
         Station(o, pet);
@@ -315,6 +343,8 @@ public sealed partial class PartyPets
             return;
         }
         o.Generation++;
+        LoseOrders(o);
+        o.Union = null;
         var had = o.Pet is not null || o.Coming is not null;
         o.Coming = null;
         if (had)

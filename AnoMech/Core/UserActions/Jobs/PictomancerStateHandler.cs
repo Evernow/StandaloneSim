@@ -1,4 +1,3 @@
-using System.Numerics;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -17,24 +16,25 @@ namespace AnoMech.Core.UserActions.Jobs;
 // is the concrete Pom/Winged/Clawed/Fanged Muse.
 internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
 {
-    private const uint StarryMuse = 34675, TemperaCoat = 34685, TemperaGrassa = 34686;
+    private const uint StarryMuse = 34675, TemperaCoat = 34685, TemperaGrassa = 34686, StarPrism = 34681, StarPrismHeal = 34682;
+    private const float StarPrismHealsAfter = 1.24f;
     private const ushort Hyperphantasia = 3688, Inspiration = 3689, RainbowBright = 3679;
     private const ushort TemperaCoatStatus = 3686, TemperaGrassaStatus = 3687;
-    // The landscape's radius: Starry Muse's own 30 y (UNVERIFIED).
-    private const float LandscapeRadius = 30f;
     // A barrier gone with more left than a frame was used up, not run out.
     private const float AbsorbedIfLeft = 0.1f;
 
-    private Vector3? landscape;
+    private readonly GroundCircle landscape = new(areaId: 0x6DF, radius: 8f, appears: 0.8f);
     private float coatLeft, grassaLeft;
     private bool coatTraded;
 
     public void OnScenarioStart()
     {
-        landscape = null;
+        landscape.Lift();
         coatLeft = grassaLeft = 0f;
         coatTraded = false;
     }
+
+    public void OnSessionEnd() => landscape.Lift();
 
     public void OnAction(ActionType actionType, uint actionId)
     {
@@ -42,10 +42,11 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
         if (PlayerJob.Current != JobId.Pictomancer || Plugin.Game?.Player is not { } player) return;
         var level = Natives.PlayerActionState.Level;
 
-        if (actionId == StarryMuse) landscape = player.Position;
+        if (actionId == StarryMuse) landscape.Lay(player.Position);
+        if (actionId == StarPrism) Plugin.Game.Events.Add(StarPrismHealsAfter, () => ActionEffectHandler.Follow(StarPrismHeal));
         if (actionId == TemperaGrassa) coatTraded = true;
         if (actionId == TemperaCoat) coatTraded = false;
-        if (SpendsHyperphantasia(actionId) && InLandscape(player) && player.HasStatus(Hyperphantasia))
+        if (SpendsHyperphantasia(actionId) && landscape.Holds(player) && player.HasStatus(Hyperphantasia))
         {
             player.RemoveStatus(Hyperphantasia, stacks: 1);
             if (!player.HasStatus(Hyperphantasia) && level >= 92) player.AddStatus(RainbowBright, 30f).ShownAsFrom(player);
@@ -77,7 +78,7 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
                 g.CreatureFlags |= CreatureFlags.Wings;
                 if (g.CreatureFlags.HasFlag(CreatureFlags.Pom))
                     g.CreatureFlags |= CreatureFlags.MooglePortait;
-                // Below 96 the cycle is Pom, Wing only: the next motif is Pom again (byte value UNVERIFIED).
+                // Below 96 the cycle is Pom, Wing only: the next motif is Pom again.
                 if (level < 96) g.CreatureFlags &= ~(CreatureFlags.Pom | CreatureFlags.Wings);
                 break;
             case 34672:                                                  // Clawed Muse
@@ -103,21 +104,18 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
     private static bool SpendsHyperphantasia(uint actionId)
         => actionId is >= 34650 and <= 34663 or 34681;
 
-    private bool InLandscape(SimPlayer player)
-    {
-        if (landscape is not { } c) return false;
-        var dx = player.Position.X - c.X;
-        var dz = player.Position.Z - c.Z;
-        return dx * dx + dz * dz <= LandscapeRadius * LandscapeRadius;
-    }
-
     public void OnTick(float deltaSeconds)
     {
-        if (PlayerJob.Current != JobId.Pictomancer || Plugin.Game?.Player is not { } player) return;
+        if (PlayerJob.Current != JobId.Pictomancer || Plugin.Game?.Player is not { } player)
+        {
+            landscape.Lift();
+            return;
+        }
 
         // Inspiration: inside the landscape while Hyperphantasia lasts; the landscape goes with it.
-        if (!player.HasStatus(Hyperphantasia)) landscape = null;
-        var inspired = player.HasStatus(Hyperphantasia) && InLandscape(player);
+        if (!player.HasStatus(Hyperphantasia)) landscape.Lift();
+        landscape.Tick(player, deltaSeconds);
+        var inspired = landscape.Holds(player);
         if (inspired && !player.HasStatus(Inspiration)) player.AddStatus(Inspiration).ShownAsFrom(player);
         else if (!inspired && player.HasStatus(Inspiration)) player.RemoveStatus(Inspiration);
 

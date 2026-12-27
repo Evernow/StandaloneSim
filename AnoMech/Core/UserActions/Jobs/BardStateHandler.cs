@@ -35,11 +35,20 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
     private const int SoulVoiceLevel = 80, ArmysMuseLevel = 78, CodaLevel = 90;
     // A Ballad Repertoire cuts the group by half a charge.
     private const float BalladRecastCut = 7.5f;
+    private const uint BalladRepertoire = 0x5EE;
     private const SongFlags SongMask = (SongFlags)3, LastPlayedMask = SongFlags.WanderersMinuetLastPlayed;
     private const SongFlags CodaMask = SongFlags.MagesBalladCoda | SongFlags.ArmysPaeonCoda | SongFlags.WanderersMinuetCoda;
 
+    // The Repertoire the client holds, and how many coda the last Radiant Finale spent.
+    internal static int Repertoire => JobGaugeEdit.Snapshot().Bard.Repertoire;
+    internal static int FinaleCoda => JobGaugeEdit.Snapshot().Bard.RadiantFinaleCoda;
+
+    // The codas a Radiant Finale pressed now would spend.
+    internal static int CodasHeld => BitOperations.PopCount((uint)(JobGaugeEdit.Snapshot().Bard.SongFlags & CodaMask));
+
     private readonly Random rng = new();
     private float songLeft, nextProcAt;
+    private readonly Aura aura = new();
 
     public void OnScenarioStart() => songLeft = nextProcAt = 0f;
 
@@ -48,7 +57,7 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.Bard || Plugin.Game?.Player is not { } player) return;
         switch (actionId)
         {
-            case IronJaws: RefreshDots(targetId); break;
+            case IronJaws when Hit.Bit: RefreshDots(targetId); break;
             case StraightShot or RefulgentArrow or WideVolley or Shadowbite: SpendShotProc(player); break;
             case WardensPaean: WardensBarrier(player, targetId); break;
         }
@@ -63,7 +72,7 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
             case ArmysPaeon: Sing(player, g, SongFlags.ArmysPaeon); break;
             case WanderersMinuet: Sing(player, g, SongFlags.WanderersMinuet); break;
             case PitchPerfect: g->Repertoire = 0; break;
-            case EmpyrealArrow: Repertoire(g); break;
+            case EmpyrealArrow when Hit.Bit: GrantRepertoire(g); break;
             case RadiantFinale:
                 g->RadiantFinaleCoda = (byte)BitOperations.PopCount((uint)(g->SongFlags & CodaMask));
                 g->SongFlags &= ~CodaMask;
@@ -81,25 +90,35 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
         using var edit = JobGaugeEdit.Begin();
         if (edit.Gauge == null) return;
         var g = &edit.Gauge->Bard;
-        // A song ends early with its status (the bard died).
-        if (!player.HasStatus(SongStatus(g->SongFlags)))
+        if (player.Dead || songLeft <= 0f)
         {
             EndSong(player, g, ranOut: false);
             return;
         }
         songLeft -= deltaSeconds;
+        aura.Tick(deltaSeconds, SongStatus(g->SongFlags), JobActions.SongPulse, player, player.Placement(), JobActions.SongReach);
         for (; nextProcAt > 0f && songLeft <= nextProcAt; nextProcAt -= ProcSeconds)
-            if (rng.NextSingle() < RepertoireChance) Repertoire(g);
+            if (rng.NextSingle() < RepertoireChance) GrantRepertoire(g);
         if (songLeft <= 0f) EndSong(player, g, ranOut: true);
-        else g->SongTimer = (ushort)(songLeft * 1000f);
+        else SetTimers(g, songLeft);
     }
+
+    // The song's time left, and what is left of it to the next 3 s mark (not in ClientStructs).
+    private static void SetTimers(BardGauge* g, float seconds)
+    {
+        var left = (int)(seconds * 1000f);
+        g->SongTimer = (ushort)left;
+        *(ushort*)((byte*)g + ProcTimerOffset) = (ushort)(left == 0 ? 0 : (left - 1) % (int)(ProcSeconds * 1000f) + 1);
+    }
+
+    private const int ProcTimerOffset = 0x0A;
 
     // Iron Jaws renews the DoTs already on its target, and applies none.
     private static void RefreshDots(ulong targetId)
     {
         if (Plugin.Game?.World.Children.OfType<SimEnemy>().FirstOrDefault(e => e.IsActive && (ulong)e.GameObjectId == targetId) is not { } enemy) return;
         foreach (var dot in Dots.Where(enemy.HasStatus))
-            enemy.AddStatus(dot, DotSeconds);
+            enemy.AddStatus(dot, DotSeconds, enemy.FindStatus(dot)?.StatusParam);
     }
 
     // One proc per shot, Barrage before Hawk's Eye.
@@ -126,7 +145,8 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
             if (leaving == SongFlags.ArmysPaeon && g->Repertoire > 0) Muse(player, g->Repertoire);
             else if (player.FindStatus(ArmysEthos) is { } ethos) Muse(player, ethos.StatusParam);
         }
-        if (leaving != 0) EndSongStatus(SongStatus(leaving));
+        if (leaving != 0 && leaving != song) EndSongStatus(SongStatus(leaving));
+        aura.Restart();
 
         var coda = Natives.PlayerActionState.Level < CodaLevel ? SongFlags.None : song switch
         {
@@ -135,14 +155,13 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
             _ => SongFlags.WanderersMinuetCoda,
         };
         g->SongFlags = (g->SongFlags & ~(SongMask | LastPlayedMask)) | song | (SongFlags)((int)song << 2) | coda;
-        g->SongTimer = (ushort)(SongSeconds * 1000f);
+        SetTimers(g, SongSeconds);
         g->Repertoire = 0;
         songLeft = SongSeconds;
         nextProcAt = SongSeconds - ProcSeconds;
     }
 
-    // Army's Muse replaces Ethos (same exclusion group), carrying the Paeon's stack count. The count as
-    // the status param is UNVERIFIED.
+    // Army's Muse replaces Ethos (same exclusion group), carrying the Paeon's stack count.
     private static void Muse(SimPlayer player, ushort repertoire)
     {
         player.RemoveStatus(ArmysEthos);
@@ -154,14 +173,14 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
         var song = g->SongFlags & SongMask;
         if (ranOut && song == SongFlags.ArmysPaeon && g->Repertoire > 0 && Natives.PlayerActionState.Level >= ArmysMuseLevel)
             player.AddStatus(ArmysEthos, EthosSeconds, g->Repertoire).ShownAsFrom(player);
-        EndSongStatus(SongStatus(song));
+        // Its buff runs out by itself.
         g->SongFlags &= ~SongMask;
-        g->SongTimer = 0;
+        SetTimers(g, 0f);
         g->Repertoire = 0;
         songLeft = nextProcAt = 0f;
     }
 
-    // The song's buff ends on everyone it reached.
+    // Another song takes the place of its buff on everyone it reached.
     private static void EndSongStatus(ushort statusId)
     {
         if (Plugin.Game is not { } game) return;
@@ -171,7 +190,7 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
 
     // A Repertoire for the song playing; none outside one. Soul Voice comes with every one granted, a
     // stack past the cap or a Ballad cut on a full group included ("each time Repertoire is granted").
-    private static void Repertoire(BardGauge* g)
+    private static void GrantRepertoire(BardGauge* g)
     {
         switch (g->SongFlags & SongMask)
         {
@@ -184,10 +203,12 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
             g->SoulVoice = (byte)Math.Min(g->SoulVoice + SoulVoicePerRepertoire, SoulVoiceMax);
     }
 
-    // Bloodletter / Heartbreak Shot and Rain of Death share the group.
+    // Bloodletter / Heartbreak Shot and Rain of Death share the group. The bard is told of each one,
+    // a full group's included.
     private static void CutBloodletterRecast()
     {
         var state = Natives.PlayerActionState;
+        state.Self.ActorControl(BalladRepertoire, 1);
         state.AdvanceRecast(state.RecastGroup(Bloodletter), BalladRecastCut);
     }
 

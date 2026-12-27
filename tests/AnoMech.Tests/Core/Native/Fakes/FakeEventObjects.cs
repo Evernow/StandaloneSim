@@ -37,6 +37,18 @@ internal sealed class FakeEventObjects(SimTimeline timeline, FakeArena arena) : 
         return obj;
     }
 
+    // The circles on the ground: what the client draws, how large and where.
+    internal IEnumerable<AreaObjectSpawnConfig> Areas => slots.Where(o => o is { Exists: true, Area: not null }).Select(o => o!.Area!);
+
+    public IEventObjectProxy? SpawnArea(AreaObjectSpawnConfig config, Placement placement)
+    {
+        var slot = FindFreeSlot();
+        if (slot < 0) return null;
+        var obj = new FakeEventObject(slot, EntityIdBase + (uint)slot, placement.Position, placement.Rotation, timeline, $"Area{config.AreaId}", _ => { }) { Area = config };
+        slots[slot] = obj;
+        return obj;
+    }
+
     private int FindFreeSlot()
     {
         for (var k = 0; k < slots.Length; k++)

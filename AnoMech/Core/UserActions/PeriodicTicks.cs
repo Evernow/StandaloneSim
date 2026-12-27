@@ -31,6 +31,15 @@ internal sealed class PeriodicTicks : IUserActionHandler
     // A reapplied status is the same SimStatus refreshed: its snapshot is replaced.
     internal static void Add(Snapshot snapshot) => Current?.Hold(snapshot);
 
+    // A regen that starts by itself, on the player's numbers then.
+    internal static void Regen(SimPlayer player, SimCharacter holder, SimStatus status, int potency)
+    {
+        int level = Natives.PlayerActionState.Level;
+        var job = (byte)PlayerJob.Current;
+        var stats = DamageModel.StatsOf(player, job, level);
+        Add(new Snapshot(holder, status, player, true, DamageModel.Base(stats, job, level, potency, DamageModel.Kind.Periodic), stats, level, DamageModel.CritRate(stats, level), 0f, 1.0));
+    }
+
     internal static IReadOnlyCollection<Snapshot> Active => Current?.snapshots.Values ?? (IReadOnlyCollection<Snapshot>)[];
 
     private void Hold(Snapshot snapshot)
@@ -45,6 +54,8 @@ internal sealed class PeriodicTicks : IUserActionHandler
         nextTick.Clear();
         now = 0f;
     }
+
+    public bool StopsWithTime => false;
 
     public void OnTick(float deltaSeconds)
     {

@@ -1,3 +1,4 @@
+using AnoMech.Core.SimObjects;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
 
@@ -43,6 +44,37 @@ public class PictomancerRotationTests
             Assert.That(rig.Has(StarryMuseStatus), Is.True);
             Assert.That(rig.Others.Count(), Is.EqualTo(7));
             Assert.That(rig.Others.Select(m => m.FindStatus(StarryMuseStatus)?.ShownSource), Is.All.EqualTo(rig.Player.GameObjectId));
+        });
+    }
+
+    // Every pull starts with the creature, the weapon and the landscape painted.
+    [Test]
+    public void ThePullStartsWithAllThreeCanvasesPainted([Values(70, 80, 90, 100)] int level)
+    {
+        using var rig = new RotationRig(JobId.Pictomancer, (byte)level);
+        Assert.That((int)rig.Gauge.Pictomancer.CanvasFlags, Is.EqualTo(0x31));
+    }
+
+    // Its edge is where Inspiration ends.
+    [TestCase((byte)90)]
+    [TestCase((byte)100)]
+    public void StarryMuseDrawsItsLandscapeUntilTheLastHyperphantasiaIsSpent(byte level)
+    {
+        using var rig = new RotationRig(JobId.Pictomancer, level);
+        var at = rig.Player.Position;
+        rig.Press(StarryMuse, after: 0.7f);
+        var early = rig.Circles.Count();
+        rig.Wait(0.2f);
+        var drawn = rig.Circles.Select(c => (c.AreaId, c.Radius, c.Placement.Position)).ToList();
+        for (var i = 0; i < 4; i++) rig.Press(FireInRed);
+        var lasting = rig.Circles.Count();
+        rig.Press(FireInRed);
+        Assert.Multiple(() =>
+        {
+            Assert.That(early, Is.EqualTo(0));
+            Assert.That(drawn, Is.EqualTo(new[] { (0x6DFu, 8f, at) }));
+            Assert.That(lasting, Is.EqualTo(1));
+            Assert.That(rig.Circles, Is.Empty);
         });
     }
 
@@ -136,7 +168,7 @@ public class PictomancerRotationTests
         Assert.Multiple(() =>
         {
             Assert.That((int)rig.Gauge.Pictomancer.CreatureFlags, Is.EqualTo(creatures));
-            Assert.That((int)rig.Gauge.Pictomancer.CanvasFlags, Is.EqualTo(0));
+            Assert.That((int)rig.Gauge.Pictomancer.CanvasFlags, Is.EqualTo(0x30), "the other two canvases stay");
             Assert.That(rig.Has(MooglePortrait), Is.False);
         });
     }
@@ -222,5 +254,44 @@ public class PictomancerRotationTests
             Assert.That((int)rig.Gauge.Pictomancer.Paint, Is.EqualTo(paint));
             Assert.That((int)rig.Gauge.Pictomancer.PalleteGauge, Is.EqualTo(25));
         });
+    }
+
+    // Its heal on the party comes a moment after the hit.
+    [Test]
+    public void StarPrismHealsTheParty()
+    {
+        const uint starPrism = 34681, starPrismHeal = 34682;
+        using var rig = new RotationRig(JobId.Pictomancer, 100, party: true);
+        rig.Player.AddStatus(Starstruck, 20f);
+        var healed = new HashSet<ulong>();
+        ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+        {
+            if (e.ActionId == starPrismHeal) healed.UnionWith((e.Targets ?? []).Where(t => (t.Effects ?? []).Any(x => x.Type == 0x04 && x.Value > 0)).Select(t => (ulong)t.Id));
+        };
+        rig.Press(starPrism, after: 1f);
+        var early = healed.Count;
+        rig.Wait(0.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(early, Is.EqualTo(0));
+            Assert.That(healed, Has.Count.EqualTo(8));
+        });
+    }
+
+    // Rainbow Bright's time is its own thirty seconds, whichever spell brings it.
+    [Test]
+    public void RainbowBrightLastsThirtySeconds()
+    {
+        using var rig = new RotationRig(JobId.Pictomancer, 100);
+        rig.Press(StarryMuse, after: 0.6f);
+        for (var i = 0; i < 4; i++) rig.Press(FireInRed);
+        float? from = null, until = null;
+        rig.Watch(() =>
+        {
+            if (from is null && rig.Has(RainbowBright)) from = rig.Time;
+            if (from is not null && until is null && !rig.Has(RainbowBright)) until = rig.Time;
+        });
+        rig.Press(FireInRed, after: 35f);
+        Assert.That(until - from, Is.EqualTo(30f).Within(0.1f));
     }
 }

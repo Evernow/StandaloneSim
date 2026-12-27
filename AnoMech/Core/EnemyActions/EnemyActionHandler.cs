@@ -324,6 +324,9 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         foreach (var (who, index) in delivery.Confirmations)
             if (!delivery.StatusConfirmations.Any(c => c.Target == who) && who.Proxy is { Exists: true } chara)
                 chara.ReceiveEffectResult(delivery.Sequence, index, chara.Health);
+        if (caster is SimEnemy)
+            foreach (var outcome in delivery.Outcomes)
+                if (outcome.Target is ISimPartyMember && outcome.Damage is { Amount: > 0 }) Natives.UserActions.OnPartyHit(outcome.Target);
         if (!caster.Dead)
             foreach (var (_, apply) in delivery.CasterStates)
                 apply(caster);

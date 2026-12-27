@@ -1,5 +1,6 @@
 using AnoMech.Core.Native.Implementations.Pointers;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.UserActions;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace AnoMech.Tests;
@@ -27,6 +28,43 @@ internal sealed class FakePlayerActionState(FakeBattleCharas battleCharas) : IPl
             return packet;
         }
     }
+
+    // The client counts its gauge's timers down (WHM's and SGE's fill rings up) on its own.
+    private unsafe void CountGauge(float seconds)
+    {
+        var jgm = GaugeNow;
+        var before = Gauge;
+        milliseconds += seconds * 1000f;
+        var step = (int)milliseconds;
+        milliseconds -= step;
+        void Down(ref ushort timer) => timer = (ushort)Math.Max(0, timer - step);
+        void DownShort(ref short timer) => timer = (short)Math.Max(0, timer - step);
+        switch ((JobId)ClassJob)
+        {
+            case JobId.Dragoon: DownShort(ref jgm.Dragoon.LotdTimer); break;
+            case JobId.Monk: Down(ref jgm.Monk.BlitzTimeRemaining); break;
+            case JobId.Summoner:
+                Down(ref jgm.Summoner.SummonTimer);
+                Down(ref jgm.Summoner.AttunementTimer);
+                break;
+            case JobId.Bard: Down(ref jgm.Bard.SongTimer); break;
+            case JobId.DarkKnight:
+                Down(ref jgm.DarkKnight.DarksideTimer);
+                Down(ref jgm.DarkKnight.ShadowTimer);
+                break;
+            case JobId.Reaper: Down(ref jgm.Reaper.EnshroudedTimeRemaining); break;
+            case JobId.Viper: Down(ref jgm.Viper.ReawakenedTimer); break;
+            case JobId.Machinist:
+                DownShort(ref jgm.Machinist.OverheatTimeRemaining);
+                DownShort(ref jgm.Machinist.SummonTimeRemaining);
+                break;
+            default: return;
+        }
+        System.Buffer.MemoryCopy((byte*)&jgm + ActorGaugePacket.ManagerValuesOffset, before.Values, ActorGaugePacket.ValuesLength, ActorGaugePacket.ValuesLength);
+        gauge = before;
+    }
+
+    private float milliseconds;
 
     // How many ActorGauge packets the client was sent.
     public int GaugePackets { get; private set; }
@@ -156,6 +194,7 @@ internal sealed class FakePlayerActionState(FakeBattleCharas battleCharas) : IPl
     // The client counting every recast down; one that ends leaves the group free.
     public void Tick(float seconds)
     {
+        if (HasJobGauge) CountGauge(seconds);
         foreach (var group in recasts.Keys.ToList())
         {
             var (elapsed, total) = recasts[group];
@@ -170,15 +209,34 @@ internal sealed class FakePlayerActionState(FakeBattleCharas battleCharas) : IPl
         recasts[group] = (Math.Min(recast.Elapsed + seconds, recast.Total), recast.Total);
     }
 
+    public void SetRecast(int group, uint actionId, float seconds) => recasts[group] = (0f, seconds);
+
     public void ClearRecasts() => recasts.Clear();
 
     public ushort LastActionSequence { get; set; }
 
-    // The sheet's cost unless a test says otherwise; the client's modifiers aren't modelled.
+    // The sheet's cost unless a test says otherwise, and none for what the client knows to be free now
+    // (ffxiv_dx11's cost function, asked with statuses in mind); its other modifiers aren't modelled.
     public Func<uint, uint>? Cost { get; set; }
 
     public uint MpCost(uint actionId)
-        => Cost?.Invoke(actionId) ?? (Natives.Data.Action(actionId) is { PrimaryCostType: 3 } row ? row.PrimaryCostValue * 100u : 0u);
+        => Free(actionId) ? 0u : Cost?.Invoke(actionId) ?? (Natives.Data.Action(actionId) is { PrimaryCostType: 3 } row ? row.PrimaryCostValue * 100u : 0u);
+
+    private bool Free(uint actionId)
+    {
+        bool Has(ushort status) => battleCharas.LocalPlayer.FindStatus(status) is not null;
+        return actionId switch
+        {
+            135 when Has(155) => true,                                                        // Cure II under Freecure
+            152 when Has(165) => true,                                                        // Fire III under Firestarter
+            185 or 186 or 3583 or 7434 or 37013 when Has(1896) => true,                       // under Recitation
+            16466 or 16467 or 16469 or 16470 => GaugeNow.DarkKnight.DarkArtsState != 0,       // under Dark Arts
+            _ => Natives.Data.Action(actionId) is { ActionCategory: 2 } && battleCharas.LocalPlayer.FindStatus(1217)?.Param == unchecked((ushort)-100),   // Thin Air: its value is the percent
+        };
+    }
+
+    public int Haste { get; private set; } = 100;
+    public void SendHaste(int percent) => Haste = percent;
 
     // None unless a test gives the player some.
     public int Piety { get; set; }

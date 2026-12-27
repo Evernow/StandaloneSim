@@ -12,13 +12,13 @@ namespace AnoMech.Core.UserActions.Jobs;
 // stacks: the state a plain ResourceGauge or a table row can't hold. Sen count drives the Iaijutsu
 // button (1→Higanbana, 2→Tenka Goken, 3→Midare Setsugekka) via GetAdjustedActionId. Since 7.0
 // Tsubame-gaeshi reads the Ready statuses (the Kaeshi actions' cost), so the Kaeshi byte holds only
-// Namikiri, which a non-Tsubame Iaijutsu leaves standing (VBM: "ogi 1 -> bana -> ogi 2").
+// Namikiri, which an Iaijutsu leaves standing and Tsubame-gaeshi doesn't.
 //
 // Runs after JobActionHandler, so Meikyo is still up for the press's Sen; its stack is spent here last.
 internal sealed unsafe class SamuraiStateHandler : IUserActionHandler
 {
     private const ushort MeikyoShisui = 1233, Meditate = 1231;
-    private const uint MeditateAction = 7497;
+    private const uint MeditateAction = 7497, KaeshiNamikiri = 25782;
     private const int KenkiPerSen = 10, MeditateKenki = 10, MaxKenki = 100, MaxMeditation = 3;
     private const float MeditateTickSeconds = 3f;
     // Meditate's 15 s give 5 ticks (50 Kenki): 4 while it runs, the last as it runs out.
@@ -44,7 +44,7 @@ internal sealed unsafe class SamuraiStateHandler : IUserActionHandler
         var jgm = edit.Gauge;
         if (jgm == null) return;
         var g = &jgm->Samurai;
-        var combo = PlayerCombo.IsActiveContinuation(actionId) || player.HasStatus(MeikyoShisui);
+        var combo = Hit.Bit && (PlayerCombo.IsActiveContinuation(actionId) || player.HasStatus(MeikyoShisui));
 
         switch (actionId)
         {
@@ -56,7 +56,7 @@ internal sealed unsafe class SamuraiStateHandler : IUserActionHandler
             case 7485 when combo: g->SenFlags |= SenFlags.Ka;    break;   // Oka
             // Iaijutsu spend every Sen:
             case 7489 or 7488 or 7487 or 36965 or 36966: g->SenFlags = SenFlags.None; break;
-            case 25781: g->Kaeshi = KaeshiAction.Namikiri; break;   // Ogi Namikiri
+            case 25781 when Hit.Landed: g->Kaeshi = KaeshiAction.Namikiri; break;   // Ogi Namikiri
             case 7495:   // Hagakure
                 g->Kenki = (byte)Math.Min(MaxKenki, g->Kenki + KenkiPerSen * SenCount(g->SenFlags));
                 g->SenFlags = SenFlags.None;
@@ -65,6 +65,12 @@ internal sealed unsafe class SamuraiStateHandler : IUserActionHandler
 
         if (g->Kaeshi == KaeshiAction.Namikiri && EndsNamikiri(actionId)) g->Kaeshi = default;
         if (SpendsMeikyo(actionId)) player.RemoveStatus(MeikyoShisui, stacks: 1);
+    }
+
+    // So does starting to cast.
+    public void OnCastStart(ActionType actionType, uint actionId)
+    {
+        if (PlayerJob.Current == JobId.Samurai && Plugin.Game?.Player is { } player) StopMeditate(player);
     }
 
     public void OnTick(float deltaSeconds)
@@ -76,7 +82,7 @@ internal sealed unsafe class SamuraiStateHandler : IUserActionHandler
             meditating = null;
             return;
         }
-        meditateElapsed += deltaSeconds;
+        if (status.Landed) meditateElapsed += deltaSeconds;
         while (meditateTicks < MeditateRunningTicks && meditateElapsed >= MeditateTickSeconds * (meditateTicks + 1))
         {
             meditateTicks++;
@@ -132,9 +138,15 @@ internal sealed unsafe class SamuraiStateHandler : IUserActionHandler
     private static int SenCount(SenFlags sen)
         => ((sen & SenFlags.Setsu) != 0 ? 1 : 0) + ((sen & SenFlags.Getsu) != 0 ? 1 : 0) + ((sen & SenFlags.Ka) != 0 ? 1 : 0);
 
-    // Every weaponskill but a non-Tsubame Iaijutsu (VBM xan SAM) and Ogi Namikiri, which arms it.
-    private static bool EndsNamikiri(uint actionId)
-        => actionId is not (7489 or 7488 or 7487 or 36965 or 36966 or 25781) && Natives.Data.Action(actionId)?.ActionCategory is 2 or 3;
+    // Itself, Tsubame-gaeshi or a combo weaponskill: Enpi and Iaijutsu leave it.
+    private static bool EndsNamikiri(uint actionId) => actionId is KaeshiNamikiri or 16485 or 16486 or 36967 or 36968 || SpendsMeikyo(actionId);
+
+    // From 74 (Enhanced Iaijutsu) these cast in 1.3 s whatever the player's speed.
+    private const int SwiftCastLevel = 74, SwiftCastMs = 1300;
+
+    public int? AdjustCastTime(ActionType actionType, uint actionId)
+        => actionType == ActionType.Action && PlayerJob.Current == JobId.Samurai && Natives.PlayerActionState.Level >= SwiftCastLevel
+           && actionId is 7487 or 7488 or 7489 or 36965 or 36966 or 25781 or 7867 ? SwiftCastMs : null;
 
     // The melee combo weaponskills: not Enpi, Iaijutsu, Tsubame-gaeshi or Ogi/Kaeshi: Namikiri.
     private static bool SpendsMeikyo(uint actionId)

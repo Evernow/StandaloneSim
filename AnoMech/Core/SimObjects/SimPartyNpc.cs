@@ -44,7 +44,7 @@ public sealed class SimPartyNpc : SimNpc, ISimPartyMember
         var at = (target ?? this).GameObjectId;
         using var result = ActionResult.Begin(this, actionId, (ulong)at);
         JobActions.ApplyEffects(this, actionId, (ulong)at, Random.Shared);
-        var targets = result.Build(at, comboMarker: false);
+        var targets = result.Build(at, comboMarker: null);
         var sequence = Casting.NativeActionEffect(actionId, 0.6f, (ushort)actionId, 0, ActionType.Action, 0,
             animationTargetId: at, targets: targets.Count > 0 ? targets : [new ActionEffectTarget(at)]);
         result.Confirm(sequence, direct: false);

@@ -239,9 +239,9 @@ public class SamuraiRotationTests
         });
     }
 
-    // Kaeshi: Namikiri stays armed through a non-Tsubame Iaijutsu and ends on another weaponskill.
+    // Kaeshi: Namikiri stays armed through an Iaijutsu and Enpi; a combo weaponskill ends it.
     [Test]
-    public void OgiNamikiriArmsItsKaeshiUntilAnotherWeaponskill()
+    public void OgiNamikiriArmsItsKaeshiUntilAComboWeaponskill()
     {
         using var rig = new RotationRig(JobId.Samurai, 90);
         rig.Press(Hakaze);
@@ -256,8 +256,39 @@ public class SamuraiRotationTests
         });
         rig.Press(Higanbana);
         Assert.That(rig.Gauge.Samurai.Kaeshi, Is.EqualTo(KaeshiAction.Namikiri));
+        rig.Press(Enpi);
+        Assert.That(rig.Gauge.Samurai.Kaeshi, Is.EqualTo(KaeshiAction.Namikiri));
         rig.Press(Hakaze);
         Assert.That(rig.Gauge.Samurai.Kaeshi, Is.EqualTo(default(KaeshiAction)));
+    }
+
+    [Test]
+    public void TsubameGaeshiThrowsTheArmedKaeshiAway()
+    {
+        using var rig = new RotationRig(JobId.Samurai, 90);
+        ThreeSen(rig, 90);
+        rig.Press(Ikishoten, after: 0.7f);
+        rig.Press(OgiNamikiri);
+        rig.Press(MidareSetsugekka);
+        Assert.That(rig.Gauge.Samurai.Kaeshi, Is.EqualTo(KaeshiAction.Namikiri));
+        rig.Press(KaeshiSetsugekka);
+        Assert.That(rig.Gauge.Samurai.Kaeshi, Is.EqualTo(default(KaeshiAction)));
+    }
+
+    // 1.3 s from 74 on, whatever Fuka does to the rest.
+    [TestCase((byte)80)]
+    [TestCase((byte)90)]
+    [TestCase((byte)100)]
+    public void AnIaijutsuCastsInOnePointThreeSecondsUnderFukaToo(byte level)
+    {
+        using var rig = new RotationRig(JobId.Samurai, level);
+        rig.Player.AddStatus(Fuka, 40f);
+        rig.Press(Hakaze);
+        rig.Press(Yukikaze);
+        var seconds = 0f;
+        rig.Watch(() => seconds += rig.Casting ? 1f / 60f : 0f);
+        rig.Press(Higanbana);
+        Assert.That(seconds, Is.EqualTo(1.3f).Within(0.05f));
     }
 
     [Test]
@@ -283,7 +314,7 @@ public class SamuraiRotationTests
         rig.Game.World.Party.SetInCombat(true);
         rig.Press(Meditate, after: 0.1f);
         Assert.That(rig.Has(MeditateStatus), Is.True);
-        rig.Wait(15.5f);
+        rig.Wait(16f);
         Assert.Multiple(() =>
         {
             Assert.That(rig.Gauge.Samurai.Kenki, Is.EqualTo(50));
@@ -292,12 +323,34 @@ public class SamuraiRotationTests
         });
     }
 
+    // Starting a cast ends it, before the cast is done.
+    [Test]
+    public void StartingACastEndsMeditate()
+    {
+        using var rig = new RotationRig(JobId.Samurai, 90);
+        rig.Press(Hakaze);
+        rig.Press(Yukikaze);
+        rig.Press(Meditate, after: 0.7f);
+        var meditating = rig.Has(MeditateStatus);
+        var both = false;
+        rig.Watch(() => both |= rig.Casting && rig.Has(MeditateStatus));
+        rig.Press(Higanbana);
+        Assert.Multiple(() =>
+        {
+            Assert.That(meditating, Is.True);
+            Assert.That(both, Is.False);
+        });
+    }
+
     [Test]
     public void AnotherActionEndsMeditate()
     {
         using var rig = new RotationRig(JobId.Samurai, 90);
         rig.Game.World.Party.SetInCombat(true);
-        rig.Press(Meditate, after: 3.2f);
+        // Its ticks count from the status, 0.6 s after the press.
+        rig.Press(Meditate, after: 3.4f);
+        Assert.That(rig.Gauge.Samurai.Kenki, Is.EqualTo(0));
+        rig.Wait(0.4f);
         Assert.That(rig.Gauge.Samurai.Kenki, Is.EqualTo(10));
         rig.Press(TrueNorth, after: 0.1f);
         rig.Wait(6f);

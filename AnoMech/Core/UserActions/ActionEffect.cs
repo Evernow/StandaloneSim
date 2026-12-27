@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
@@ -15,7 +16,14 @@ namespace AnoMech.Core.UserActions;
 internal interface IActionEffect
 {
     void Apply(ActionContext ctx);
+
+    // What an attack must have done to give this (see ActionResult.Landed); an action that isn't one gives
+    // it always. Costs and whatever finds its own targets need nothing.
+    HitNeed Needs => HitNeed.Bite;
 }
+
+// Nothing; an enemy hit, immune or not; an enemy hit that isn't immune.
+internal enum HitNeed { Nothing, Hit, Bite }
 
 // Per-dispatch state an effect may need. The caster is the local player for a real press, or
 // a bot for its limit break (SimPartyNpc.CastLimitBreak).
@@ -26,14 +34,58 @@ internal sealed class ActionContext(uint actionId, ulong targetId, SimCharacter 
     public SimCharacter Caster { get; } = caster;
     // Where an area the action's row gives is centred: the caster, or the pet a job's order sends.
     public SimCharacter AreaCentre { get; init; } = caster;
+    // Or a spot of its own.
+    public Placement? At { get; init; }
     // The job gauge and combo state are the local player's alone.
     public bool CasterIsPlayer => Caster is SimPlayer;
     public Random Rng { get; } = rng;
+
+    // How far this action's attack got; the furthest for anything else.
+    public HitNeed Reached { get; init; } = Hit.Reached(actionId, caster);
+
+    public void Run(IReadOnlyList<IActionEffect> effects)
+    {
+        foreach (var effect in effects)
+            if (effect.Needs <= Reached) effect.Apply(this);
+    }
+
+    public ActionContext As(HitNeed reached) => new(ActionId, TargetId, Caster, Rng) { AreaCentre = AreaCentre, At = At, Reached = reached };
+}
+
+// What the press being resolved did to its enemies, for the state handlers.
+internal static class Hit
+{
+    public static HitNeed Reached(uint actionId, SimCharacter caster)
+        => ActionResult.Collecting is { } result && result.ActionId == actionId && ReferenceEquals(result.Source, caster) ? result.Reached : HitNeed.Bite;
+
+    // The player's own press landed on anyone / on anyone who isn't immune, or was no attack.
+    public static bool Landed => (ActionResult.Collecting?.Reached ?? HitNeed.Bite) >= HitNeed.Hit;
+    public static bool Bit => (ActionResult.Collecting?.Reached ?? HitNeed.Bite) >= HitNeed.Bite;
+    // It landed on an enemy that isn't immune, for damage or not.
+    public static bool OnEnemy => ActionResult.Collecting is { IsAttack: true, Reached: HitNeed.Bite };
+    // The first enemy it names isn't immune.
+    public static bool FirstBit => ActionResult.Collecting?.FirstBit ?? true;
+}
+
+// Wrapper: what the action gives whatever it hits (Formless Fist after a blitz).
+internal sealed class RegardlessEffect(IActionEffect[] inner) : IActionEffect
+{
+    public HitNeed Needs => HitNeed.Nothing;
+    public void Apply(ActionContext ctx) => ctx.As(HitNeed.Bite).Run(inner);
+}
+
+// Wrapper: what the action gives for hitting even an immune enemy (Titan's Favor).
+internal sealed class EvenImmuneEffect(IActionEffect[] inner) : IActionEffect
+{
+    public HitNeed Needs => HitNeed.Hit;
+    public void Apply(ActionContext ctx) => ctx.As(HitNeed.Bite).Run(inner);
 }
 
 // Leaf: add an amount to a job gauge (ResourceGauge.Add clamps to [0, Max]).
 internal sealed unsafe class GaugeEffect(ResourceGauge gauge, int amount) : IActionEffect
 {
+    public HitNeed Needs => amount < 0 ? HitNeed.Nothing : HitNeed.Bite;
+
     public void Apply(ActionContext ctx)
     {
         if (!ctx.CasterIsPlayer) return;
@@ -45,6 +97,8 @@ internal sealed unsafe class GaugeEffect(ResourceGauge gauge, int amount) : IAct
 // Leaf: set a job gauge to an absolute value, clamped like Add.
 internal sealed unsafe class SetGaugeEffect(ResourceGauge gauge, int value) : IActionEffect
 {
+    public HitNeed Needs => value == 0 ? HitNeed.Nothing : HitNeed.Bite;
+
     public void Apply(ActionContext ctx)
     {
         if (!ctx.CasterIsPlayer) return;
@@ -56,10 +110,13 @@ internal sealed unsafe class SetGaugeEffect(ResourceGauge gauge, int value) : IA
 // Leaf: grant a status to the player for `duration` seconds; statusParam: see SimCharacter.AddStatus.
 internal sealed class StatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
+    // The action's packet doesn't name it.
+    public bool Unnamed { get; init; }
+
     public void Apply(ActionContext ctx)
     {
-        var status = ctx.Caster.AddStatus(statusId, duration, statusParam).ShownAsFrom(ctx.Caster);
-        if (ctx.Caster is ISimPartyMember member) HostReport.RoleStatus([member.Role], statusId, duration, status.StatusParam);
+        var status = (Unnamed ? ctx.Caster.AddStatusUnnamed(statusId, duration) : ctx.Caster.AddStatus(statusId, duration, statusParam)).ShownAsFrom(ctx.Caster);
+        if (ctx.Caster is ISimPartyMember member) HostReport.PressedStatus([member.Role], statusId, duration, status.StartsIn, status.StatusParam);
     }
 }
 
@@ -78,6 +135,10 @@ internal static class HostReport
             Plugin.Multiplayer?.ReportAppliedRoleStatus(roles, statusId, duration, (ushort)stacks);
     }
 
+    // A press's, whose time runs only `startsIn` seconds from now.
+    public static void PressedStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, float startsIn, int stacks)
+        => RoleStatus(roles, statusId, duration > 0f ? duration + startsIn : duration, stacks);
+
     // True when a host now owns the cleanse.
     public static bool Dispelled(PartyRole role) => Plugin.Multiplayer?.ReportDispelled(role) ?? false;
 
@@ -95,24 +156,26 @@ internal static class HostReport
 }
 
 // Leaf: remove the first dispellable status (Status sheet CanDispel) from each friendly recipient.
-// The status is picked at the press and comes off 1.11s later, as the game's does. On a peer the
-// host's copy, which holds the statuses, does both.
-internal sealed class DispelEffect : IActionEffect
+// The status is picked at the press and comes off as the action lands. On a peer the host's copy, which holds the
+// statuses, does both.
+internal sealed class DispelEffect(float lands) : IActionEffect
 {
-    private const float Delay = 1.11f;
+    public HitNeed Needs => HitNeed.Nothing;
+
+    public const float Esuna = 1.11f, WardensPaean = 0.62f;
 
     public void Apply(ActionContext ctx)
     {
         foreach (var member in ActionTargets.Friendly(ctx))
             if (member is not ISimPartyMember slot || !HostReport.Dispelled(slot.Role))
-                Dispel(member);
+                Dispel(member, lands);
     }
 
-    public static void Dispel(SimCharacter member)
+    public static void Dispel(SimCharacter member, float lands = Esuna)
     {
         if (member.ActiveStatuses.FirstOrDefault(s => Natives.Data.Status(s.StatusId) is { CanDispel: true }) is not { } status) return;
         void Remove() => member.RemoveStatus(status.StatusId, sourceObject: status.SourceObject);
-        if (Plugin.Game is { } game) game.Events.Add(Delay, Remove);
+        if (Plugin.Game is { } game) game.Events.Add(lands, Remove);
         else Remove();
     }
 }
@@ -121,6 +184,8 @@ internal sealed class DispelEffect : IActionEffect
 // (SimEnemy.Provoked).
 internal sealed class ProvokeEffect : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         var enemies = ActionTargets.Hostile(ctx);
@@ -130,18 +195,26 @@ internal sealed class ProvokeEffect : IActionEffect
 }
 
 // Leaf: grant a status to the action's friendly recipients (see ActionTargets).
+// ByPet: from the pet that acts, for whom it runs LandsAfter longer.
 internal sealed class TargetStatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+    public bool ByPet { get; init; }
+    public float LandsAfter { get; init; }
+
     public void Apply(ActionContext ctx)
     {
         var roles = new List<PartyRole>();
         ushort param = 0;
+        var startsIn = 0f;
         foreach (var member in ActionTargets.Friendly(ctx))
         {
-            param = member.AddStatus(statusId, duration, statusParam).ShownAsFrom(ctx.Caster).StatusParam;
+            var status = member.AddStatus(statusId, duration, statusParam).ShownAsFrom(ByPet ? ctx.AreaCentre : ctx.Caster);
+            if (LandsAfter > 0f && ctx.CasterIsPlayer) status.StartIn(LandsAfter);
+            (param, startsIn) = (status.StatusParam, status.StartsIn);
             if (member is ISimPartyMember slot) roles.Add(slot.Role);
         }
-        HostReport.RoleStatus(roles, statusId, duration, param);
+        HostReport.PressedStatus(roles, statusId, duration, startsIn, param);
     }
 }
 
@@ -150,27 +223,37 @@ internal sealed class TargetStatusEffect(ushort statusId, float duration, ushort
 // around the owner where no pet here acts (a multiplayer peer).
 internal sealed class PetActionEffect(uint petActionId, IActionEffect[] inner) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         void Land(SimCharacter centre)
         {
-            var landed = new ActionContext(petActionId, ctx.TargetId, ctx.Caster, ctx.Rng) { AreaCentre = centre };
-            foreach (var effect in inner) effect.Apply(landed);
+            var reached = ActionResult.Collecting is { } result && result.ActionId == petActionId ? result.Reached : ctx.Reached;
+            var landed = new ActionContext(petActionId, ctx.TargetId, ctx.Caster, ctx.Rng) { AreaCentre = centre, Reached = reached };
+            landed.Run(inner);
         }
         if (Plugin.Game?.World.Party.Pets.WhenActs(ctx.Caster, petActionId, Land) != true) Land(ctx.Caster);
     }
 }
 
-// A fairy order's status on the members around the fairy, shown from the Scholar: Eos's action and
-// status, or Seraph's while she is out; nothing with no fairy.
+// A fairy order's status on the members around the fairy, from her: Eos's action and status, or Seraph's
+// while she is out; nothing with no fairy.
 internal sealed class FairyOrderEffect(uint eosAction, ushort eosStatus, uint seraphAction, ushort seraphStatus, float duration) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         if (FairyOf(ctx.Caster) is not { } fairy) return;
         var seraph = fairy == PetKind.Seraph;
-        new PetActionEffect(seraph ? seraphAction : eosAction, [new TargetStatusEffect(seraph ? seraphStatus : eosStatus, duration)]).Apply(ctx);
+        var status = new TargetStatusEffect(seraph ? seraphStatus : eosStatus, duration) { ByPet = true, LandsAfter = seraphStatus == ConsolationBarrier ? 0f : OrderLandsAfter };
+        new PetActionEffect(seraph ? seraphAction : eosAction, [status]).Apply(ctx);
     }
+
+    // A regen or a mitigation of hers runs from a moment after she acts, her barrier from the act itself.
+    private const float OrderLandsAfter = 1.45f;
+    private const ushort ConsolationBarrier = 1917;
 
     // The player's as their client holds it (PetInfo); anyone else's as the sim has it out.
     private static PetKind? FairyOf(SimCharacter caster)
@@ -196,6 +279,8 @@ internal sealed class LimitBreakStatusEffect(ushort statusId, float duration) : 
 {
     private readonly TargetStatusEffect atThePress = new(statusId, duration);
 
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         if (Plugin.Game is not { Zone.TankLimitBreakLanding: { } landing } game)
@@ -220,12 +305,14 @@ internal sealed class LimitBreakStatusEffect(ushort statusId, float duration) : 
     }
 }
 
-// Leaf: debuff the enemies the action hits (Reprisal).
+// Leaf: debuff the enemies the action hits (Reprisal), but the immune.
 internal sealed class EnemyStatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
-        foreach (var enemy in ActionTargets.Hostile(ctx))
+        foreach (var enemy in ActionTargets.Hostile(ctx).Where(e => !Immunity.Holds(e)))
             enemy.AddStatus(statusId, duration, statusParam).ShownAsFrom(ctx.Caster);
     }
 }
@@ -233,10 +320,12 @@ internal sealed class EnemyStatusEffect(ushort statusId, float duration, ushort?
 // Wrapper: apply the inner effects only when the action lands as a valid combo continuation.
 internal sealed class ComboEffect(IActionEffect[] inner) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         if (!ctx.CasterIsPlayer || !PlayerCombo.IsActiveContinuation(ctx.ActionId)) return;
-        foreach (var e in inner) e.Apply(ctx);
+        ctx.Run(inner);
     }
 }
 
@@ -244,20 +333,24 @@ internal sealed class ComboEffect(IActionEffect[] inner) : IActionEffect
 // trait's Ready status granted below it would turn a button into an action the player can't use yet.
 internal sealed class UnlocksEffect(uint actionId, IActionEffect[] inner) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         if (ctx.CasterIsPlayer && Natives.PlayerActionState.Level < Natives.Data.Action(actionId)?.ClassJobLevel) return;
-        foreach (var e in inner) e.Apply(ctx);
+        ctx.Run(inner);
     }
 }
 
 // Wrapper: apply the inner effects with `chance` probability (procs, e.g. DNC feathers).
 internal sealed class RandomEffect(float chance, IActionEffect[] inner) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         if (ctx.Rng.NextSingle() >= chance) return;
-        foreach (var e in inner) e.Apply(ctx);
+        ctx.Run(inner);
     }
 }
 
@@ -267,11 +360,13 @@ internal sealed class LevelEffect(int level, bool from, IActionEffect[] inner) :
 {
     public const int BotLevel = 100;
 
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         var casterLevel = ctx.CasterIsPlayer ? Natives.PlayerActionState.Level : BotLevel;
         if (casterLevel >= level != from) return;
-        foreach (var e in inner) e.Apply(ctx);
+        ctx.Run(inner);
     }
 }
 
@@ -283,9 +378,9 @@ internal sealed class ExtendStatusEffect(ushort statusId, float seconds, float c
     {
         if (ctx.Caster.FindStatus(statusId) is { } status)
         {
-            // A stacking status keeps its stacks: AddStatus adds the param to them.
-            var param = SimStatus.IsStacking(statusId) ? (ushort)0 : status.StatusParam;
-            ctx.Caster.AddStatus(statusId, MathF.Min(status.RemainingTime + seconds, cap), param).ShownAsFrom(ctx.Caster);
+            // One still on its way lands when it would have.
+            var startsIn = status.StartsIn;
+            ctx.Caster.LengthenStatus(status, MathF.Min(status.RemainingTime + seconds, cap)).ShownAsFrom(ctx.Caster).StartIn(startsIn);
         }
         else if (!extendOnly) ctx.Caster.AddStatus(statusId, MathF.Min(seconds, cap)).ShownAsFrom(ctx.Caster);
     }
@@ -294,6 +389,8 @@ internal sealed class ExtendStatusEffect(ushort statusId, float seconds, float c
 // Leaf: take a status off the caster (a stance released).
 internal sealed class RemoveStatusEffect(ushort statusId) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx) => ctx.Caster.RemoveStatus(statusId);
 }
 

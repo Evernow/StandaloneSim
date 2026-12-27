@@ -3,6 +3,7 @@ using System.Linq;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions.Jobs;
 using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
 namespace AnoMech.Core.UserActions;
@@ -14,7 +15,7 @@ internal static unsafe partial class JobActions
     internal const int MnkOpoFury = 0, MnkRaptorFury = 2, MnkCoeurlFury = 4;
 
     // Ten while the monk's own Brotherhood is up (only the player grants it in the sim).
-    private static readonly ResourceGauge MnkChakra = new MonkChakraGauge
+    internal static readonly ResourceGauge MnkChakra = new()
     {
         Read = jgm => jgm->Monk.Chakra,
         Write = (jgm, v) => jgm->Monk.Chakra = (byte)v,
@@ -30,8 +31,8 @@ internal static unsafe partial class JobActions
             [25766] = [Status(2687, 15f), Unlocks(36949, Status(3842, 15f))],   // Riddle of Wind + Wind's Rumination
             [7396]  = [TargetStatus(MnkBrotherhood, 20f), TargetStatus(MnkMeditativeBrotherhood, 20f)],   // Brotherhood: self + party within 30y
             [65]    = [TargetStatus(102, 15f)],                 // Mantra: self + party within 30y
-            [69]    = [Status(MnkPerfectBalance, 20f, 3)],      // Perfect Balance (3 stk); the handler opens the Blitz window
-            [4262]  = [Status(MnkFormlessFist, 30f)],           // Form Shift: no hit, so no chakra
+            [69]    = [Status(MnkPerfectBalance, 20f, 3)],      // Perfect Balance (3 stk); the third Beast Chakra opens the Blitz window
+            [4262]  = [new MonkUnbalancedEffect([Status(MnkFormlessFist, 30f)])],   // Form Shift: no hit, so no chakra
             [7394]  = [Status(1179, 10f), Status(3841, 30f)],   // Riddle of Earth + Earth's Rumination
             [36940] = [Meditation()], [36941] = [Meditation()], [36942] = [Meditation()], [36943] = [Meditation()],
 
@@ -54,9 +55,9 @@ internal static unsafe partial class JobActions
 
             // Masterful Blitz and every finisher it resolves to at 70-100 → Formless Fist; the handler moves the Nadi.
             [25764] = Blitz(), [3545] = Blitz(), [36948] = Blitz(), [25765] = Blitz(), [25882] = Blitz(), [25768] = Blitz(), [3543] = Blitz(), [25769] = Blitz(),
-            [16476] = [SetGauge(MnkChakra, 0), MnkChakraOn(MonkCrit.Never), Status(2514, 5f)],   // Six-sided Star: closes all chakra, its crits open none
+            [16476] = [SetGauge(MnkChakra, 0), MnkChakraOn(MonkCrit.Never), Status(2514, 5f, 20)],   // Six-sided Star: closes all chakra, its crits open none
             [36949] = [MnkChakraOn(MonkCrit.Roll)],                                       // Wind's Reply
-            [36950] = [MnkChakraOn(MonkCrit.Roll), Status(MnkFormlessFist, 30f)],         // Fire's Reply → Formless Fist
+            [36950] = [MnkChakraOn(MonkCrit.Roll), EvenImmune(new MonkUnbalancedEffect([Status(MnkFormlessFist, 30f)]))],   // Fire's Reply → Formless Fist, not under Perfect Balance
         },
         Clears = new()
         {
@@ -66,9 +67,11 @@ internal static unsafe partial class JobActions
         {
             [28] = [MnkChakra],
         },
+        // Meditation before the pull; Form Shift's is MonkStateHandler's.
+        StartingResources = [SetGauge(MnkChakra, 5)],
     };
 
-    private static IActionEffect[] Blitz() => [MnkChakraOn(MonkCrit.Roll), Status(MnkFormlessFist, 30f)];
+    private static IActionEffect[] Blitz() => [MnkChakraOn(MonkCrit.Roll), Regardless(Status(MnkFormlessFist, 30f))];
 
     private static IActionEffect MnkChakraOn(MonkCrit crit) => new MonkChakraEffect(crit);
     private static IActionEffect MnkForm(ushort next, BeastChakraType chakra) => new MonkFormEffect(next, chakra);
@@ -86,13 +89,6 @@ internal static unsafe partial class JobActions
         if (count <= 0) return;
         using var edit = JobGaugeEdit.Begin();
         if (edit.Gauge != null) MnkChakra.Add(edit.Gauge, count);
-    }
-
-    // Up to `value`; never closes any.
-    internal static void MnkOpenChakraTo(int value)
-    {
-        using var edit = JobGaugeEdit.Begin();
-        if (edit.Gauge != null && MnkChakra.Read(edit.Gauge) < value) MnkChakra.Add(edit.Gauge, value - MnkChakra.Read(edit.Gauge));
     }
 
     // Slots fill left to right.
@@ -119,17 +115,6 @@ internal static unsafe partial class JobActions
     }
 }
 
-// Chakra past the cap (opened under Brotherhood) is kept when the cap drops back to 5, until spent.
-internal sealed unsafe class MonkChakraGauge : ResourceGauge
-{
-    public override void Add(FFXIVClientStructs.FFXIV.Client.Game.JobGaugeManager* jgm, int amount)
-    {
-        var value = Read(jgm);
-        if (amount > 0 && value >= MaxNow) return;
-        base.Add(jgm, amount);
-    }
-}
-
 // How a weaponskill's hit can crit for chakra: a roll, guaranteed by the Opo-opo Form Bonus (Bootshine,
 // Leaping Opo, Shadow of the Destroyer), or never counted (Six-sided Star).
 internal enum MonkCrit { Roll, OpoFormBonus, Never }
@@ -147,43 +132,25 @@ internal sealed class MonkChakraEffect(MonkCrit crit) : IActionEffect
         if (!ctx.CasterIsPlayer) return;
         var player = ctx.Caster;
         var level = Natives.PlayerActionState.Level;
+        // The very crit the hit shows, one chakra however many enemies it was on.
         var crits = crit == MonkCrit.OpoFormBonus && JobActions.MnkInOpoForm(player)
-                    || crit != MonkCrit.Never && ctx.Rng.NextSingle() < MonkCritRate.Of(player, ctx.TargetId);
+                    || crit != MonkCrit.Never && ActionResult.Collecting is { AnyCrit: true };
         var opened = 0;
         if (crits && level >= DeepMeditationLevel && (level >= DeepMeditationIILevel || ctx.Rng.NextSingle() < DeepMeditationChance)) opened++;
-        if (player.HasStatus(JobActions.MnkMeditativeBrotherhood) && (level >= EnhancedBrotherhoodLevel || ctx.Rng.NextSingle() < BrotherhoodChance)) opened++;
         JobActions.MnkOpenChakra(opened);
+        // Brotherhood's own waits for the hit to land, and for what the monk holds then.
+        var chance = level >= EnhancedBrotherhoodLevel ? 1f : BrotherhoodChance;
+        MonkStateHandler.Hits.Add(LandsAfter.GetValueOrDefault(ctx.ActionId, 0.8f), () =>
+        {
+            if (player.HasStatus(JobActions.MnkMeditativeBrotherhood) && (chance >= 1f || ctx.Rng.NextSingle() < chance)) JobActions.MnkOpenChakra(1);
+        });
     }
-}
 
-// The chance a hit of the player's crits: a synced character's base rate, plus the crit-rate buffs on the
-// player and on the target.
-internal static class MonkCritRate
-{
-    // UNVERIFIED: a typical synced melee's base rate; the sim has no read of the character's Critical Hit
-    // stat at the sync level.
-    public const float Base = 0.25f;
-
-    private static readonly (ushort Status, float Rate)[] OnPlayer =
-    [
-        (786, 0.10f),    // Battle Litany
-        (1825, 0.20f),   // Devilment
-        (2216, 0.02f),   // The Wanderer's Minuet
-    ];
-
-    private const ushort ChainStratagem = 1221;
-    private const float ChainStratagemRate = 0.10f;
-
-    public static float Of(SimCharacter player, ulong targetId)
+    // Seconds from the press to the hit.
+    private static readonly Dictionary<uint, float> LandsAfter = new()
     {
-        var rate = Base;
-        foreach (var (status, bonus) in OnPlayer)
-            if (player.HasStatus(status)) rate += bonus;
-        if (Plugin.Game?.World.Children.OfType<SimEnemy>().FirstOrDefault(e => e.IsActive && (ulong)e.GameObjectId == targetId) is { } target
-            && target.HasStatus(ChainStratagem))
-            rate += ChainStratagemRate;
-        return rate;
-    }
+        [66] = 1.60f, [36950] = 1.39f, [74] = 1.24f, [36949] = 1.16f, [36947] = 0.97f, [36946] = 0.91f, [61] = 0.85f, [25768] = 0.73f, [16476] = 0.58f, [36945] = 0.54f, [25767] = 0.38f,
+    };
 }
 
 // Leaf: a form weaponskill's stance. Under Perfect Balance it spends a stack, ends the held form and grants
@@ -191,6 +158,8 @@ internal static class MonkCritRate
 // and the held form and changes form.
 internal sealed class MonkFormEffect(ushort nextForm, BeastChakraType chakra) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     private const int EnhancedPerfectBalanceLevel = 60;
     private const float FormSeconds = 30f;
     private static readonly ushort[] Forms = [JobActions.MnkOpoForm, JobActions.MnkRaptorForm, JobActions.MnkCoeurlForm];
@@ -200,6 +169,9 @@ internal sealed class MonkFormEffect(ushort nextForm, BeastChakraType chakra) : 
         if (!ctx.CasterIsPlayer) return;
         var player = ctx.Caster;
         var balanced = player.HasStatus(JobActions.MnkPerfectBalance);
+        // Under Perfect Balance a miss opens its chakra all the same, which is how a blitz is readied with
+        // nothing in reach; without it the form stays.
+        if (!balanced && ctx.Reached < HitNeed.Bite) return;
         foreach (var form in Forms) player.RemoveStatus(form);
         if (balanced)
         {
@@ -215,10 +187,23 @@ internal sealed class MonkFormEffect(ushort nextForm, BeastChakraType chakra) : 
 // Wrapper: the Opo-opo Form Bonus (Dragon Kick's Fury), read before MonkFormEffect ends the form.
 internal sealed class MonkOpoFormBonusEffect(IActionEffect[] inner) : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         if (!ctx.CasterIsPlayer || !JobActions.MnkInOpoForm(ctx.Caster)) return;
-        foreach (var e in inner) e.Apply(ctx);
+        ctx.Run(inner);
+    }
+}
+
+// Wrapper: Formless Fist, which Perfect Balance keeps off.
+internal sealed class MonkUnbalancedEffect(IActionEffect[] inner) : IActionEffect
+{
+    public HitNeed Needs => HitNeed.Nothing;
+
+    public void Apply(ActionContext ctx)
+    {
+        if (!ctx.Caster.HasStatus(JobActions.MnkPerfectBalance)) ctx.Run(inner);
     }
 }
 
@@ -239,7 +224,6 @@ internal sealed class MonkMeditationEffect : IActionEffect
     public void Apply(ActionContext ctx)
     {
         if (!ctx.CasterIsPlayer) return;
-        if (Plugin.Game?.World.Party.InCombat == true) JobActions.MnkOpenChakra(1);
-        else JobActions.MnkOpenChakraTo(OutOfCombatChakra);
+        JobActions.MnkOpenChakra(Plugin.Game?.World.Party.InCombat == true ? 1 : OutOfCombatChakra);
     }
 }

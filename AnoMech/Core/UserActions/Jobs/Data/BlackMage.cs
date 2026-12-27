@@ -70,6 +70,8 @@ internal static unsafe partial class JobActions
 // Leaf: spend the MP the client's own GetActionCost gives the action.
 internal sealed class ExtraMpCostEffect : IActionEffect
 {
+    public HitNeed Needs => HitNeed.Nothing;
+
     public void Apply(ActionContext ctx)
     {
         if (!ctx.CasterIsPlayer) return;

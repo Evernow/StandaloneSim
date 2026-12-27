@@ -20,7 +20,8 @@ public class PetTests
     // A frame either side of retail's midpoint.
     private const float Slack = 0.05f;
 
-    private const uint SummonEos = 17215, SummonSeraph = 16545, Dissipation = 3587, WhisperingDawn = 16537;
+    private const uint SummonEos = 17215, SummonSeraph = 16545, Dissipation = 3587, WhisperingDawn = 16537, FeyIllumination = 16538, Consolation = 16546;
+    private const ushort WhisperingDawnRegen = 315;
     private const uint RadiantAegis = 25799, SummonBahamut = 7427, SummonPhoenix = 25831, SummonSolarBahamut = 36992;
     private const uint AstralImpulse = 25820, FountainOfFire = 16514, UmbralImpulse = 36994, EnkindleBahamut = 7429;
     private const uint SummonIfrit = 25805, SummonIfritII = 25838;
@@ -278,8 +279,47 @@ public class PetTests
         rig.Press(SummonSeraph, after: 1f);
         var seraph = Entity(LastSpawn(rig, SeraphBase)!);
         var pressed = rig.Time;
-        rig.Press(WhisperingDawn, after: 1f);
+        rig.Press(WhisperingDawn, after: 2.5f);
         Assert.That(Acts(rig, seraph, pressed).Select(a => a.Id), Is.EqualTo(new[] { 16550u }));
+    }
+
+    // An order waits for what she is still at, and for a summoned Seraph to be ready.
+    [Test]
+    public void AnOrderWaitsUntilTheFairyIsFree()
+    {
+        using var rig = Rig(JobId.Scholar, 100, party: true);
+        var eos = Entity(LastSpawn(rig, EosBase)!);
+        var pressed = rig.Time;
+        rig.Press(WhisperingDawn, after: 0.7f);
+        rig.Press(FeyIllumination, after: 3f);
+        var eosActs = Acts(rig, eos, pressed);
+        pressed = rig.Time;
+        rig.Press(SummonSeraph, after: 0.7f);
+        rig.Press(Consolation, after: 3f);
+        var seraphActs = Acts(rig, Entity(LastSpawn(rig, SeraphBase)!), pressed);
+        Assert.Multiple(() =>
+        {
+            Assert.That(eosActs, Has.Count.EqualTo(2));
+            Assert.That(eosActs[1].At, Is.EqualTo(0.17f + 1.6f).Within(2 * Slack));
+            Assert.That(seraphActs, Has.Count.EqualTo(1));
+            Assert.That(seraphActs[0].At, Is.InRange(2.3f, 2.6f));
+        });
+    }
+
+    // Replaced before her order has reached anyone, it is lost: nobody keeps it and it can be given again.
+    [TestCase(0.7f, false)]
+    [TestCase(2f, true)]
+    public void AnOrderIsLostWhenTheFairyLeavesTooSoon(float after, bool lands)
+    {
+        using var rig = Rig(JobId.Scholar, 100, party: true);
+        rig.Press(WhisperingDawn, after: after);
+        rig.Press(SummonSeraph, after: 2f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Has(WhisperingDawnRegen), Is.EqualTo(lands));
+            Assert.That(rig.Others.All(m => HealerView.Shown(m, WhisperingDawnRegen) is not null), Is.EqualTo(lands));
+            Assert.That(rig.Recast(WhisperingDawn).Total > 0f, Is.EqualTo(lands));
+        });
     }
 
     // Retail removes the pet in the tick of its owner's death and nothing brings it back.
@@ -316,7 +356,7 @@ public class PetTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.PetRow, Is.EqualTo(6));
-            Assert.That(At(eos!) - pressed, Is.InRange(1.5f, 1.5f + 0.4f + 2 * Slack));
+            Assert.That(At(eos!) - pressed, Is.EqualTo(1f + 0.4f).Within(2 * Slack), "0.4 s after the cast lands, half a second before its bar ends");
         });
     }
 
@@ -400,26 +440,63 @@ public class PetTests
         });
     }
 
-    // The demi's attack follows its owner's spell by about 0.6 s, 1.08 s at level 70; Enkindle's by 0.19 s.
-    [TestCase((byte)70, SummonBahamut, 6982u, AstralImpulse, 7428u, 1.08f, EnkindleBahamut, 7449u)]
-    [TestCase((byte)90, SummonPhoenix, 10488u, FountainOfFire, 16519u, 0.6f, 16516u, 16518u)]
-    [TestCase((byte)100, SummonSolarBahamut, 16926u, UmbralImpulse, 36993u, 0.6f, 36998u, 36999u)]
-    public void TheDemiAnswersItsOwnersSpells(byte level, uint summon, uint demiBase, uint spell, uint attack, float delay, uint enkindle, uint blast)
+    // Four attacks a trance.
+    [TestCase((byte)70, SummonBahamut, 6982u, AstralImpulse, 7428u, new[] { 3.16f, 6.32f, 9.48f, 12.11f })]
+    [TestCase((byte)80, SummonPhoenix, 10488u, FountainOfFire, 16519u, new[] { 3.61f, 6.24f, 9.40f, 12.57f })]
+    [TestCase((byte)100, SummonSolarBahamut, 16926u, UmbralImpulse, 36993u, new[] { 3.16f, 6.32f, 9.48f, 12.11f })]
+    public void TheDemiAttacksFourTimesATrance(byte level, uint summon, uint demiBase, uint spell, uint attack, float[] at)
     {
         using var rig = Rig(JobId.Summoner, level);
-        rig.Press(summon, after: 1f);
+        var summoned = rig.Time;
+        rig.Press(summon, after: 2f);
         var demi = Entity(LastSpawn(rig, demiBase)!);
-        var cast = rig.Time;
-        rig.Press(spell, after: 2.5f);
+        for (var i = 0; i < 6; i++) rig.Press(spell, after: 2.2f);
+        Assert.That(Acts(rig, demi, summoned).Where(a => a.Id == attack).Select(a => a.At), Is.EqualTo(at).Within(0.06f));
+    }
+
+    // It waits for its owner's first hit, then attacks within a moment and catches up.
+    [Test]
+    public void TheDemiWaitsForItsOwnersFirstHit()
+    {
+        using var rig = Rig(JobId.Summoner, 100);
+        var summoned = rig.Time;
+        rig.Press(SummonSolarBahamut, after: 7f);
+        var solar = Entity(LastSpawn(rig, 16926)!);
+        rig.Press(UmbralImpulse, after: 7.9f);
+        var acts = Acts(rig, solar, summoned).Where(a => a.Id == 36993).Select(a => a.At).ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(acts, Has.Count.EqualTo(4));
+            Assert.That(acts[0], Is.InRange(7f, 7.6f));
+            Assert.That(acts[1] - acts[0], Is.EqualTo(1.56f).Within(0.06f));
+        });
+    }
+
+    // The demi attacks on its own clock; Enkindle's comes at once, and holds up the next.
+    [TestCase((byte)70, SummonBahamut, 6982u, AstralImpulse, 7428u, EnkindleBahamut, 7449u, new[] { 3.16f, 6.32f, 9.48f })]
+    [TestCase((byte)90, SummonPhoenix, 10488u, FountainOfFire, 16519u, 16516u, 16518u, new[] { 3.61f, 6.24f, 9.40f })]
+    [TestCase((byte)100, SummonSolarBahamut, 16926u, UmbralImpulse, 36993u, 36998u, 36999u, new[] { 3.16f, 6.32f, 9.48f })]
+    public void TheDemiAttacksOnItsOwnClock(byte level, uint summon, uint demiBase, uint spell, uint attack, uint enkindle, uint blast, float[] first)
+    {
+        using var rig = Rig(JobId.Summoner, level);
+        var summoned = rig.Time;
+        rig.Press(summon, after: 2f);
+        var demi = Entity(LastSpawn(rig, demiBase)!);
+        for (var i = 0; i < 3; i++) rig.Press(spell);
+        // Between its third attack and its fourth.
+        rig.Wait(summoned + 11.2f - rig.Time);
         var enkindled = rig.Time;
-        rig.Press(enkindle, after: 1f);
-        var spellActs = Acts(rig, demi, cast).Where(a => a.Id == attack).ToList();
+        rig.Press(enkindle, after: 7f);
+        var spellActs = Acts(rig, demi, summoned).Where(a => a.Id == attack).ToList();
         var blastActs = Acts(rig, demi, enkindled).Where(a => a.Id == blast).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(spellActs.Select(a => a.At), Is.EqualTo(new[] { delay }).Within(Slack));
-            Assert.That(spellActs.Select(a => a.Lock), Is.EqualTo(new[] { 1.6f }).Within(0.01f));
-            Assert.That(blastActs.Select(a => a.At), Is.EqualTo(new[] { 0.19f }).Within(Slack));
+            // The last falls due while the demi is still busy with Enkindle's.
+            Assert.That(spellActs.Take(3).Select(a => a.At), Is.EqualTo(first).Within(Slack));
+            Assert.That(spellActs, Has.Count.EqualTo(4));
+            Assert.That(spellActs[3].At, Is.EqualTo(11.2f + 0.12f + 2.1f).Within(2 * Slack));
+            Assert.That(spellActs.Select(a => a.Lock), Is.All.EqualTo(1.6f).Within(0.01f));
+            Assert.That(blastActs.Select(a => a.At), Is.EqualTo(new[] { 0.12f }).Within(Slack));
             Assert.That(blastActs.Select(a => a.Lock), Is.EqualTo(new[] { 2.1f }).Within(0.01f));
         });
     }
@@ -435,10 +512,11 @@ public class PetTests
     }
 
     // Below 90 the egis are Ifrit-Egi and kin (rows 27-29) with a 2.1 s lock; from 90 Ruby Ifrit and kin
-    // (30-32) with 4.1 s. The action comes 2.1 s after the press; Carbuncle is back 6.1 s plus its return.
-    [TestCase((byte)70, SummonIfrit, 13502u, 27, 25849u, 2.1f)]
-    [TestCase((byte)90, SummonIfritII, 13505u, 30, 25852u, 4.1f)]
-    public void AnEgiActsOnceAndCarbuncleComesBack(byte level, uint summon, uint egiBase, int row, uint action, float animationLock)
+    // (30-32) with 4.1 s. It acts 2.1 s after the press and is gone 2 s later, from 90 4 s.
+    [TestCase((byte)70, SummonIfrit, 13502u, 27, 25849u, 2.1f, 2.1f, 4.1f)]
+    [TestCase((byte)80, SummonIfrit, 13502u, 27, 25849u, 2.1f, 2.1f, 4.1f)]
+    [TestCase((byte)90, SummonIfritII, 13505u, 30, 25852u, 4.1f, 2.1f, 6.1f)]
+    public void AnEgiActsOnceAndCarbuncleComesBack(byte level, uint summon, uint egiBase, int row, uint action, float animationLock, float acts, float leaves)
     {
         using var rig = Rig(JobId.Summoner, level);
         var pressed = rig.Time;
@@ -452,9 +530,29 @@ public class PetTests
             Assert.That(egi, Is.Not.Null);
             Assert.That(during, Is.EqualTo(row));
             Assert.That(Acts(rig, Entity(egi!), pressed).Select(a => (a.Id, a.Lock)), Is.EqualTo(new[] { (action, animationLock) }));
-            Assert.That(Acts(rig, Entity(egi!), pressed)[0].At, Is.EqualTo(2.1f).Within(Slack));
-            Assert.That(At(carbuncle!) - pressed, Is.EqualTo(6.1f + 0.25f).Within(Slack));
+            Assert.That(Acts(rig, Entity(egi!), pressed)[0].At, Is.EqualTo(acts).Within(Slack));
+            Assert.That(At(carbuncle!) - pressed, Is.EqualTo(leaves + 0.25f).Within(Slack));
             Assert.That(rig.PetRow, Is.EqualTo(23));
+        });
+    }
+
+    // Below 90 Ifrit runs in from farther out, and stays that much longer; the gauge says so too.
+    [TestCase((byte)70, 3.9f)]
+    [TestCase((byte)90, 2.1f)]
+    public void AnEgiSentFromAfarRunsInFirst(byte level, float acts)
+    {
+        using var rig = Rig(JobId.Summoner, level);
+        rig.Dummy.SetPosition(rig.Player.Position + new Vector3(0f, 0f, 12f + rig.Dummy.HitboxRadius));
+        rig.Frame();
+        var pressed = rig.Time;
+        float? left = null;
+        rig.Watch(() => { if (rig.Time - pressed > 1f && rig.Gauge.Summoner.SummonTimer == 0) left ??= rig.Time - pressed; });
+        rig.Press(level < 90 ? SummonIfrit : SummonIfritII, after: 7f);
+        var egi = Entity(LastSpawn(rig, level < 90 ? 13502u : 13505u)!);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Acts(rig, egi, pressed)[0].At, Is.EqualTo(acts).Within(Slack));
+            Assert.That(left, Is.EqualTo(acts + (level < 90 ? 2f : 4f)).Within(Slack));
         });
     }
 
@@ -465,7 +563,7 @@ public class PetTests
     {
         using var rig = Rig(JobId.Machinist, 70);
         var pressed = rig.Time;
-        rig.Press(RookAutoturret, after: 15f);
+        rig.Press(RookAutoturret, after: 19f);
         var rook = LastSpawn(rig, RookBase)!;
         var acts = Acts(rig, Entity(rook), pressed);
         var gone = rig.Fake.Timeline.Rows.First(r => r["kind"] == "despawn" && r["actor"] == rook["actor"]);
@@ -477,14 +575,14 @@ public class PetTests
             Assert.That(acts.First().At, Is.EqualTo(2.7f).Within(Slack));
             Assert.That(acts.Last().Id, Is.EqualTo(7416u));
             Assert.That(acts.Last().At, Is.EqualTo(9.6f).Within(Slack));
-            Assert.That(At(gone) - pressed, Is.EqualTo(9.66f + 3.65f).Within(Slack));
+            Assert.That(At(gone) - pressed, Is.EqualTo(14.3f + 3.65f).Within(Slack));
             Assert.That(rig.PetRow, Is.EqualTo(0));
         });
     }
 
-    // Crowned Collider from 86; the Queen leaves at 20 s with it, 18 s without.
-    [TestCase((byte)80, false, 18f)]
-    [TestCase((byte)100, true, 20f)]
+    // Crowned Collider from 86; the Queen leaves at 20.5 s with it, 15.5 s without.
+    [TestCase((byte)80, false, 15.5f)]
+    [TestCase((byte)100, true, 20.5f)]
     public void TheQueenPunchesThenFinishes(byte level, bool collider, float goneAt)
     {
         using var rig = Rig(JobId.Machinist, level);
@@ -754,15 +852,15 @@ public class PetTests
         });
     }
 
-    // Unused, it leaves as Bunshin ends (30 s), or Phantom Kamaitachi Ready (45 s) from 82.
-    [TestCase((byte)80, 30f)]
-    [TestCase((byte)90, 45f)]
-    [TestCase((byte)100, 45f)]
+    // Unused, it leaves as Bunshin ends (30.7 s after the press), or Phantom Kamaitachi Ready (45.7 s) from 82.
+    [TestCase((byte)80, 30.7f)]
+    [TestCase((byte)90, 45.7f)]
+    [TestCase((byte)100, 45.7f)]
     public void AnUnusedShadowLeavesAsTheLastOfItsStatusesEnds(byte level, float seconds)
     {
         using var rig = Rig(JobId.Ninja, level);
         var pressed = rig.Time;
-        rig.Press(Bunshin, after: 46f);
+        rig.Press(Bunshin, after: 47f);
         var withdraw = Controls(rig, Shadow(rig), "0x69");
         Assert.That(withdraw.Select(r => At(r) - pressed), Is.EqualTo(new[] { seconds }).Within(Slack));
     }
@@ -874,7 +972,7 @@ public class PetTests
         var far = Enemy(rig, new Vector3(30f, 0f, 30f));
         rig.Press(SummonBahamut, after: 1f);
         var demi = Entity(LastSpawn(rig, DemiBahamutBase)!);
-        for (var i = 0; i < 6; i++) rig.Press(EnkindleBahamut, after: 1f);
+        for (var i = 0; i < 6; i++) rig.Press(EnkindleBahamut, after: 2.2f);
         var blasts = Effects(rig, demi, AkhMorn);
         Assert.That(blasts, Has.Count.EqualTo(6));
         Assert.Multiple(() =>
@@ -929,9 +1027,9 @@ public class PetTests
         });
     }
 
-    // Whispering Dawn's regen ticks (0x604) in the Scholar's name, as the status it ticks for shows.
+    // Whispering Dawn's regen ticks (0x604) in the fairy's name, as the status it ticks for shows.
     [Test]
-    public void TheFairysRegenTicksInTheScholarsName()
+    public void TheFairysRegenTicksInHerName()
     {
         using var rig = Rig(JobId.Scholar, 90, party: true);
         rig.Press(WhisperingDawn, after: 4f);
@@ -939,7 +1037,7 @@ public class PetTests
         Assert.Multiple(() =>
         {
             Assert.That(ticks, Is.Not.Empty);
-            Assert.That(ticks.Select(r => r["p"].Split(',')[2]), Has.All.EqualTo($"0x{rig.PlayerEntityId:X}"));
+            Assert.That(ticks.Select(r => r["p"].Split(',')[2]), Has.All.EqualTo($"0x{rig.PetBuddy!.EntityId:X}"));
         });
     }
 
@@ -1010,7 +1108,7 @@ public class PetTests
         using var rig = Rig(JobId.Summoner, 70);
         rig.Dummy.SetPosition(new Vector3(0f, 0f, 15f));
         rig.Frame();
-        rig.Press(SummonIfrit, after: 3f);
+        rig.Press(SummonIfrit, after: 5f);
         var inferno = Effects(rig, Entity(LastSpawn(rig, IfritEgiBase)!), 25849).Single();
         Assert.That(DamageOn(inferno, rig.Dummy), Is.GreaterThan(0));
     }
@@ -1019,19 +1117,50 @@ public class PetTests
     [Test]
     public void APetsDamageGrowsWithTheSyncLevel()
     {
-        var medians = new[] { (byte)70, (byte)80, (byte)90, (byte)100 }.Select(level =>
+        var smallest = new[] { (byte)70, (byte)80, (byte)90, (byte)100 }.Select(level =>
         {
             using var rig = Rig(JobId.Summoner, level);
             rig.Press(SummonBahamut, after: 1f);
             var demi = Entity(LastSpawn(rig, DemiBahamutBase)!);
-            for (var i = 0; i < 5; i++) rig.Press(EnkindleBahamut, after: 1f);
-            return Median(Effects(rig, demi, AkhMorn).Select(b => DamageOn(b, rig.Dummy)));
+            for (var i = 0; i < 5; i++) rig.Press(EnkindleBahamut, after: 2.2f);
+            // The smallest is no critical hit.
+            return Effects(rig, demi, AkhMorn).Select(b => DamageOn(b, rig.Dummy)).Min();
         }).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(medians, Is.All.GreaterThan(0));
-            Assert.That(medians, Is.Ordered.Ascending.And.Unique);
+            Assert.That(smallest, Is.All.GreaterThan(0));
+            Assert.That(smallest, Is.Ordered.Ascending.And.Unique);
         });
+    }
+
+    // A demi's or egi's hit is worth less than its owner's own at the same potency: Akh Morn's 1300 next to Astral Impulse's.
+    [TestCase((byte)70, 0.775)]
+    [TestCase((byte)80, 0.78)]
+    [TestCase((byte)90, 0.78)]
+    [TestCase((byte)100, 0.795)]
+    public void ASummonHitsForLessThanItsOwner(byte level, double share)
+    {
+        var (demis, owners) = (new List<long>(), new List<long>());
+        for (var press = 0; press < 40; press++)
+        {
+            using var rig = Rig(JobId.Summoner, level);
+            SteadyStats(rig, Intelligence);
+            rig.Press(SummonBahamut, after: 1.5f);
+            var demi = Entity(LastSpawn(rig, DemiBahamutBase)!);
+            ActionEffectData? own = null;
+            ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e => own = e.ActionId == AstralImpulse ? e : own;
+            rig.Press(AstralImpulse, after: 1f);
+            rig.Press(EnkindleBahamut, after: 1f);
+            Note(demis, Effects(rig, demi, AkhMorn).Single(), rig.Dummy);
+            Note(owners, own!.Value, rig.Dummy);
+        }
+        Assert.That((double)(demis.Min() + demis.Max()) / (owners.Min() + owners.Max()) * (level < 100 ? 440 : 500) / 1300, Is.EqualTo(share).Within(share * 0.012));
+
+        // Critical and direct hits left out: the rest are within 5% of their middle.
+        static void Note(List<long> to, ActionEffectData effect, SimCharacter who)
+        {
+            if (EntriesOf(effect, who).First(e => e.Type == DamageEntry).Param0 == 0) to.Add(DamageOn(effect, who));
+        }
     }
 
     // A pet has no stats: twice its owner's main stat, about twice its hits.

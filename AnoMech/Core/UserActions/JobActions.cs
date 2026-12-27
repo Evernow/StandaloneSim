@@ -23,6 +23,16 @@ internal unsafe class ResourceGauge
 
     public int MaxNow => Cap?.Invoke() ?? Max;
 
+    // What the client holds now.
+    public int Now
+    {
+        get
+        {
+            var jgm = JobGaugeEdit.Snapshot();
+            return Read(&jgm);
+        }
+    }
+
     public virtual void Add(JobGaugeManager* jgm, int amount)
     {
         var value = Read(jgm) + amount;
@@ -87,7 +97,7 @@ internal static unsafe partial class JobActions
     };
 
     // Second NIN gauge: Armor Crush stores 2 (cap 5), Aeolian Edge spends 1.
-    private static readonly ResourceGauge NinKazematoi = new()
+    internal static readonly ResourceGauge NinKazematoi = new()
     {
         Read = jgm => jgm->Ninja.Kazematoi,
         Write = (jgm, v) => jgm->Ninja.Kazematoi = (byte)v,
@@ -153,6 +163,7 @@ internal static unsafe partial class JobActions
     };
 
     // Aetherflow the action refills to full; Add(+3) clamped to Max=3 gives that.
+    public static int AetherflowNow => PlayerJob.Current == JobId.Summoner ? SmnAetherflow.Now : SchAetherflow.Now;
     private static readonly ResourceGauge SchAetherflow = new()
     {
         Read = jgm => jgm->Scholar.Aetherflow,
@@ -174,7 +185,7 @@ internal static unsafe partial class JobActions
         Max = 5,
     };
 
-    // Blood Lily; the healing Lily it's fed from fills passively (a timer, not modelled).
+    // Blood Lily; the healing Lily it's fed from fills by itself (WhiteMageStateHandler).
     private static readonly ResourceGauge WhmBloodLily = new()
     {
         Read = jgm => jgm->WhiteMage.BloodLily,
@@ -206,7 +217,7 @@ internal static unsafe partial class JobActions
     // Extra scalar gauges: some are spender-only (ApplyCost targets, no in-sim generation yet, so
     // cost no-ops at 0); DncEsprit / PctPalette / PctPaint below now also generate.
     private static readonly ResourceGauge DncEsprit = new() { Read = jgm => jgm->Dancer.Esprit, Write = (jgm, v) => jgm->Dancer.Esprit = (byte)v, Max = 100 };
-    private static readonly ResourceGauge BrdSoulVoice = new() { Read = jgm => jgm->Bard.SoulVoice, Write = (jgm, v) => jgm->Bard.SoulVoice = (byte)v, Max = 100 };
+    internal static readonly ResourceGauge BrdSoulVoice = new() { Read = jgm => jgm->Bard.SoulVoice, Write = (jgm, v) => jgm->Bard.SoulVoice = (byte)v, Max = 100 };
     private static readonly ResourceGauge SamMeditation = new() { Read = jgm => jgm->Samurai.MeditationStacks, Write = (jgm, v) => jgm->Samurai.MeditationStacks = (byte)v, Max = 3 };
     private static readonly ResourceGauge RprLemureShroud = new() { Read = jgm => jgm->Reaper.LemureShroud, Write = (jgm, v) => jgm->Reaper.LemureShroud = (byte)v, Max = 5 };
     private static readonly ResourceGauge RprVoidShroud = new() { Read = jgm => jgm->Reaper.VoidShroud, Write = (jgm, v) => jgm->Reaper.VoidShroud = (byte)v, Max = 8 };
@@ -271,8 +282,7 @@ internal static unsafe partial class JobActions
     public static void ApplyEffects(SimCharacter caster, uint actionId, ulong targetId, System.Random rng)
     {
         if (!Actions.TryGetValue(actionId, out var effects)) return;
-        var ctx = new ActionContext(actionId, targetId, caster, rng);
-        foreach (var effect in effects) effect.Apply(ctx);
+        new ActionContext(actionId, targetId, caster, rng).Run(effects);
     }
 
     // Only the cleanse the action makes, for a copy of the world that holds the statuses but
@@ -307,8 +317,7 @@ internal static unsafe partial class JobActions
     private static void ApplyJobEffects(Dictionary<JobId, IActionEffect[]> table, SimCharacter caster, uint actionId, ulong targetId, System.Random rng)
     {
         if (!table.TryGetValue(PlayerJob.Current, out var effects)) return;
-        var ctx = new ActionContext(actionId, targetId, caster, rng);
-        foreach (var effect in effects) effect.Apply(ctx);
+        new ActionContext(actionId, targetId, caster, rng).Run(effects);
     }
 
     // Consumes one stack of every status the given action clears: a stacking buff (Requiescat,
@@ -371,7 +380,7 @@ internal static unsafe partial class JobActions
     private static IActionEffect ByPet(uint petActionId, params IActionEffect[] inner) => new PetActionEffect(petActionId, inner);
     private static IActionEffect FairyOrder(uint eosAction, ushort eosStatus, uint seraphAction, ushort seraphStatus, float duration)
         => new FairyOrderEffect(eosAction, eosStatus, seraphAction, seraphStatus, duration);
-    private static IActionEffect Dispel() => new DispelEffect();
+    private static IActionEffect Dispel(float lands) => new DispelEffect(lands);
     private static IActionEffect Combo(params IActionEffect[] inner) => new ComboEffect(inner);
     private static IActionEffect Random(float chance, params IActionEffect[] inner) => new RandomEffect(chance, inner);
     private static IActionEffect Unlocks(uint actionId, params IActionEffect[] inner) => new UnlocksEffect(actionId, inner);
@@ -381,9 +390,12 @@ internal static unsafe partial class JobActions
     private static IActionEffect ExtendOnly(ushort statusId, float seconds, float cap) => new ExtendStatusEffect(statusId, seconds, cap, extendOnly: true);
     private static IActionEffect Remove(ushort statusId) => new RemoveStatusEffect(statusId);
     private static IActionEffect ReduceRecast(uint actionId, float seconds) => new ReduceRecastEffect(actionId, seconds);
+    private static IActionEffect Regardless(params IActionEffect[] inner) => new RegardlessEffect(inner);
+    private static IActionEffect EvenImmune(params IActionEffect[] inner) => new EvenImmuneEffect(inner);
 
     private static IActionPredicate ActionId(uint id) => new ActionIdPredicate(id);
     private static IActionPredicate AnyWeaponskill() => new AnyWeaponskillPredicate();
+    private static IActionPredicate AnyWeaponskillBut(uint actionId) => new AnyWeaponskillPredicate(actionId);
     private static IActionPredicate AnyGcd() => new AnyGcdPredicate();
 
     // What one job's actions do, in its own file (Jobs/Data); Roles' table has no job.

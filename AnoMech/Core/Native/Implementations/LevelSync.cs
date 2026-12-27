@@ -129,6 +129,15 @@ internal sealed unsafe class LevelSync
         PacketDispatcherPointers.HandleStatusEffectListDoublePacket(player->EntityId, &packet, 0);
     }
 
+    // The stats packet with one of them changed, as the server sends it for a speed effect.
+    public static void SendAttribute(PlayerAttribute attribute, int value)
+    {
+        if (UIState.Instance() == null || PacketIndex((uint)attribute) is not { } index) return;
+        var stats = ReadPlayerStats();
+        stats.Attributes[index] = value;
+        PacketDispatcherPointers.HandlePlayerStatsPacket(0, &stats);
+    }
+
     private static PlayerStatsPacket ReadPlayerStats()
     {
         var packet = new PlayerStatsPacket();

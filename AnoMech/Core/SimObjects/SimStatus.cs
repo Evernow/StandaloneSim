@@ -10,6 +10,7 @@ public sealed class SimStatus : ISimObject
     private readonly SimCharacter target;
     private float duration;
     private float elapsed;
+    private float startsIn;
 
     public ushort StatusId { get; }
     public GameObjectId SourceObject { get; }
@@ -17,6 +18,9 @@ public sealed class SimStatus : ISimObject
     // Who the client is told applied it; unlike SourceObject, not part of the status's identity.
     internal GameObjectId? ShownSource { get; set; }
     public bool IsActive { get; private set; }
+
+    // The percent of a buff that is weaker than its status says (fewer dance steps or codas).
+    internal int? Strength { get; set; }
 
     // What the client is sent: the stack count of a stacking status, the param of any other.
     public ushort StatusParam { get; private set; }
@@ -33,6 +37,22 @@ public sealed class SimStatus : ISimObject
     // In effect for the sim but left out of the status list until Reveal, like a status the server
     // only shows the client with the action's EffectResult.
     internal bool Hidden { get; private set; }
+
+    // False from a player's press until the server would have applied it (Landing); once true it stays.
+    internal bool Landed { get; private set; } = true;
+
+    // Seconds until its time runs.
+    internal float StartsIn => startsIn;
+
+    // Its time runs only `seconds` from now, when the client is told it afresh.
+    internal void StartIn(float seconds)
+    {
+        if (!IsActive || seconds <= 0f) return;
+        if (elapsed == 0f && !everTicked) Landed = false;
+        startsIn = seconds;
+    }
+
+    private bool everTicked;
 
     // 0 = permanent until removed.
     public float RemainingTime => duration > 0f ? Math.Max(0f, duration - elapsed) : 0f;
@@ -108,13 +128,25 @@ public sealed class SimStatus : ISimObject
         {
             this.duration = duration;
             elapsed = 0f;
+            startsIn = 0f;
         }
         StatusParam = statusParam;
     }
 
     public void Tick(float deltaSeconds)
     {
-        if (!IsActive || duration <= 0f || (target.StatusTimersHeld && !HoldsOtherTimers)) return;
+        if (!IsActive || (target.StatusTimersHeld && !HoldsOtherTimers)) return;
+        everTicked = true;
+        if (startsIn > 0f)
+        {
+            startsIn -= deltaSeconds;
+            if (startsIn > 0f) return;
+            deltaSeconds = -startsIn;
+            startsIn = 0f;
+            Landed = true;
+            if (duration > 0f && Slot >= 0 && !Hidden) target.StatusListChanged();
+        }
+        if (duration <= 0f) return;
         elapsed += deltaSeconds;
         if (elapsed < duration) return;
         End(StatusLossReason.Expired);

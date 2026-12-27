@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
@@ -10,33 +11,46 @@ namespace AnoMech.Core.UserActions.Jobs;
 // Dancer's dance-step minigame — the 4-slot step sequence + progress index that a scalar gauge
 // can't hold. Standard Step draws 2 different steps, Technical Step all 4 in a random order; only the
 // step in DanceSteps[StepIndex] advances it; a finish, or the Step status running out, clears it. Also
-// the one-proc-per-press spend of the Silken / Flourishing procs and Improvisation's Rising Rhythm.
-// Feathers, Esprit, and the statuses stay in the JobActions data table.
+// the one-proc-per-press spend of the Silken / Flourishing procs, Improvisation's Rising Rhythm, the Esprit
+// the party earns the dancer and the dance partner kept from run to run.
+// Feathers, the dancer's own Esprit, and the statuses stay in the JobActions data table.
 internal sealed unsafe class DancerStateHandler : IUserActionHandler
 {
     private const uint StandardStep = 15997, TechnicalStep = 15998, Emboite = 15999, Pirouette = 16002;
     private const uint ReverseCascade = 15991, Fountainfall = 15992, RisingWindmill = 15995, Bloodshower = 15996;
-    private const uint Improvisation = 16014;
+    private const uint Improvisation = 16014, ClosedPositionAction = 16006, Ending = 18073;
     private const ushort StandardStepStatus = 1818, TechnicalStepStatus = 1819;
     private const ushort SilkenSymmetry = 2693, SilkenFlow = 2694, FlourishingSymmetry = 3017, FlourishingFlow = 3018;
     private const ushort ImprovisationStatus = 1827, RisingRhythm = 2696;
-    private const float RhythmSeconds = 3f;
+    private const float FirstRhythmSeconds = 3.6f, RhythmSeconds = 3f, RhythmLasts = 30f;
+    // Over 9,338 weaponskills and spells of party members under a dancer's Esprit, all jobs together.
+    private const float PartyEspritChance = 0.175f, MemberGcd = 2.5f;
+    private const int PartyEsprit = 10, EspritLevel = 76;
     private const int StepOffset = 15998;
 
     private readonly System.Random rng = new();
     private float rhythmIn;
+    private readonly LastingBond partner = new(JobActions.ClosedPosition, JobActions.DancePartner);
+    private readonly Dictionary<SimCharacter, float> nextGcd = [];
 
-    public void OnScenarioStart() => rhythmIn = 0f;
+    public void OnScenarioStart()
+    {
+        rhythmIn = 0f;
+        nextGcd.Clear();
+        if (PlayerJob.Current != JobId.Dancer) partner.End();
+        else if (Plugin.Game?.Player is { } player) partner.Restore(player);
+    }
 
-    public void OnAction(ActionType actionType, uint actionId)
+    public void OnAction(ActionType actionType, uint actionId, ulong targetId)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.Dancer || Plugin.Game?.Player is not { } player) return;
         switch (actionId)
         {
-            // UNVERIFIED: which of the two goes first; Flourishing is spent before Silken.
-            case ReverseCascade or RisingWindmill: SpendProc(player, FlourishingSymmetry, SilkenSymmetry); break;
-            case Fountainfall or Bloodshower: SpendProc(player, FlourishingFlow, SilkenFlow); break;
-            case Improvisation: rhythmIn = RhythmSeconds; break;
+            case ReverseCascade or RisingWindmill: SpendProc(player, SilkenSymmetry, FlourishingSymmetry); break;
+            case Fountainfall or Bloodshower: SpendProc(player, SilkenFlow, FlourishingFlow); break;
+            case Improvisation: rhythmIn = FirstRhythmSeconds; break;
+            case ClosedPositionAction: partner.Name(targetId); break;
+            case Ending: partner.End(); break;
         }
 
         using var edit = JobGaugeEdit.Begin();
@@ -60,6 +74,7 @@ internal sealed unsafe class DancerStateHandler : IUserActionHandler
         if (PlayerJob.Current != JobId.Dancer || Plugin.Game?.Player is not { } player) return;
         JobActions.EndPelotonInCombat();
         TickImprovisation(player, deltaSeconds);
+        TickPartyEsprit(player, deltaSeconds);
 
         var peek = JobGaugeEdit.Peek();
         if (peek == null || peek->Dancer.DanceSteps[0] == (byte)DanceStep.Finish) return;
@@ -88,8 +103,32 @@ internal sealed unsafe class DancerStateHandler : IUserActionHandler
         rhythmIn -= deltaSeconds;
         if (rhythmIn > 0f) return;
         rhythmIn += RhythmSeconds;
-        if (player.FindStatus(ImprovisationStatus) is { } dance)
-            player.AddStatus(RisingRhythm, dance.RemainingTime, 1).ShownAsFrom(player);
+        player.AddStatus(RisingRhythm, RhythmLasts, 1).ShownAsFrom(player);
+    }
+
+    // Each weaponskill or spell of a member under this dancer's Esprit may earn some. The bots press nothing,
+    // so everyone is taken to press one a GCD while there is an enemy to hit.
+    private void TickPartyEsprit(SimPlayer player, float deltaSeconds)
+    {
+        if (Natives.PlayerActionState.Level < EspritLevel || Plugin.Game?.World is not { Party.InCombat: true } world) return;
+        if (!world.Children.OfType<SimEnemy>().Any(e => ActionTargets.Hittable(e) && !Immunity.Holds(e))) return;
+        var earned = 0;
+        foreach (var member in world.Party.ActiveMembers())
+        {
+            if (ReferenceEquals(member, player) || !member.IsAlive()) continue;
+            var left = nextGcd.GetValueOrDefault(member, rng.NextSingle() * MemberGcd) - deltaSeconds;
+            if (left <= 0f)
+            {
+                left += MemberGcd;
+                if ((HoldsMine(member, JobActions.StandardEsprit) || HoldsMine(member, JobActions.TechnicalEsprit)) && rng.NextSingle() < PartyEspritChance) earned += PartyEsprit;
+            }
+            nextGcd[member] = left;
+        }
+        if (earned == 0) return;
+        using var edit = JobGaugeEdit.Begin();
+        if (edit.Gauge != null) edit.Gauge->Dancer.Esprit = (byte)System.Math.Min(edit.Gauge->Dancer.Esprit + earned, 100);
+
+        bool HoldsMine(SimCharacter member, ushort status) => member.FindStatus(status) is { } esprit && esprit.ShownSource == player.GameObjectId;
     }
 
     // Fill the first `count` slots with different steps (Emboite..Pirouette) in a random order, the rest

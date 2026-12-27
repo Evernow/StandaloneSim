@@ -57,7 +57,8 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
             row.Byte("MaxCharges"),
             row.SByte("ClassJob"),
             row.Bool("IsRoleAction"),
-            row.Bool("IsPvP"));
+            row.Bool("IsPvP"),
+            row.Bool("CanTargetHostile"));
     }
 
     public IEnumerable<uint> ComboPrerequisites()
@@ -66,6 +67,20 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
     // Every action a player presses outside PvP.
     public static IEnumerable<uint> PlayerActionIds()
         => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && row.Bool("IsPlayerAction") && !row.Bool("IsPvP"));
+
+    // Every action the job alone has by this level, the ones a button only turns into included.
+    public static IEnumerable<uint> JobActionIds(uint job, byte level)
+        => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && !row.Bool("IsPvP") && row.Byte("ClassJobLevel") is > 0 and var from && from <= level
+            && row.UInt("ActionCategory") is 2 or 3 or 4 && row.Text("Name").Length > 0 && OnlyJob(row.UInt("ClassJobCategory"), job));
+
+    private static readonly ConcurrentDictionary<(uint Category, uint Job), bool> SoleJobs = new();
+
+    private static bool OnlyJob(uint category, uint job) => SoleJobs.GetOrAdd((category, job), key =>
+    {
+        if (ClassJobCategories.Value.Row(key.Category) is not { } row) return false;
+        var allowed = ClassJobs.Value.Ids.Where(id => id > 0 && ClassJobs.Value.Row(id) is { } j && j.Text("Abbreviation") is { Length: > 0 } a && row.Bool(a)).ToList();
+        return allowed.Contains(key.Job) && allowed.All(id => id == key.Job || id == ClassJobParent(key.Job));
+    });
 
     // What the game's client checks before it lets a press through, which the sim leaves to it.
     public static ActionUse? Use(uint actionId)

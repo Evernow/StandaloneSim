@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
 namespace AnoMech.Core.UserActions;
 
@@ -6,8 +7,19 @@ namespace AnoMech.Core.UserActions;
 // are PictomancerStateHandler's. Every spell's MP is cost type 92/96, hence ExtraMpCost.
 internal static unsafe partial class JobActions
 {
+    // The canvases as bits: Pom 1, Hammer 16, Starry Sky 32.
+    private const int PctPainted = 0x31;
+    private static readonly ResourceGauge PctCanvases = new()
+    {
+        Read = jgm => (byte)jgm->Pictomancer.CanvasFlags,
+        Write = (jgm, v) => jgm->Pictomancer.CanvasFlags = (CanvasFlags)v,
+        Max = byte.MaxValue,
+    };
+
     private static JobTable Pictomancer() => new(JobId.Pictomancer)
     {
+        // Every pull starts with all three painted.
+        StartingResources = [SetGauge(PctCanvases, PctPainted)],
         Actions = new()
         {
             [34650] = [Status(3675, 30f), ExtraMpCost()], [34656] = [Status(3675, 30f), ExtraMpCost()],   // Fire (II) in Red → Aetherhues
@@ -25,7 +37,7 @@ internal static unsafe partial class JobActions
             [34675] = [TargetStatus(3685, 20f), Status(3690, 30f), AtLevel(82, Status(3688, 30f, 5)), Unlocks(34681, Status(3681, 20f))],
             [34685] = [Status(3686, 10f)],                                    // Tempera Coat
             [34686] = [TargetStatus(3687, 10f)],                              // Tempera Grassa (self + party within 30 y)
-            [34684] = [AtLevel(84, Status(3684, 5f))],                        // Smudge (Enhanced Smudge)
+            [34684] = [AtLevel(84, Status(3684, 5f, 30))],                        // Smudge (Enhanced Smudge)
         },
         Clears = new()
         {

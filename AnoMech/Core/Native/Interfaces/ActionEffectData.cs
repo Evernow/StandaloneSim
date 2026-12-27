@@ -32,6 +32,7 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
     private const byte DodgeType = 0x01;
     private const byte DamageType = 0x03;
     private const byte HealType = 0x04;
+    private const byte InvulnerableType = 0x07;
     private const byte MpGainType = 0x0B;
     private const byte StatusGainSourceType = 0x0F;
     private const byte FullResistStatusType = 0x37;
@@ -53,6 +54,9 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
     private const byte AtSourceFlag = 0x80;
 
     // attackType and aspect as in the Action sheet; both 0 is a typeless hit.
+    // A hit that takes HP.
+    public bool IsDamage => Type == DamageType && (Value | Param3) != 0;
+
     public static ActionEffectEntry Damage(uint amount, byte attackType, byte aspect) => new(
         DamageType, 0, (byte)(aspect << 4 | (attackType & 0x0F)),
         0, (byte)(amount >> 16), amount > ushort.MaxValue ? LargeValueFlag : (byte)0, (ushort)amount);
@@ -61,6 +65,9 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
     public static ActionEffectEntry Damage(uint amount, byte attackType, byte aspect, bool crit, bool directHit, sbyte bonusPercent = 0) => new(
         DamageType, (byte)((crit ? CritFlag : 0) | (directHit ? DirectHitFlag : 0)), (byte)(aspect << 4 | (attackType & 0x0F)),
         (byte)bonusPercent, (byte)(amount >> 16), amount > ushort.MaxValue ? LargeValueFlag : (byte)0, (ushort)amount);
+
+    // A hit on an enemy that can't be damaged.
+    public static ActionEffectEntry Invulnerable() => new(InvulnerableType, 0, 0, 0, 0, 0, 0);
 
     // Heals never direct-hit. atSource: a lifesteal, in the enemy's list.
     public static ActionEffectEntry Heal(uint amount, bool crit, bool atSource = false) => new(

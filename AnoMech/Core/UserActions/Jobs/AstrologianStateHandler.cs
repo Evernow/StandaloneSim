@@ -1,6 +1,8 @@
 using System.Numerics;
+using AnoMech.Core.Game;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
@@ -16,29 +18,74 @@ namespace AnoMech.Core.UserActions.Jobs;
 // so pressing them fires the resolved card id — we key on both the base and swapped ids and clear the
 // matching slot.
 //
-// Also the buttons that follow server objects the sim can't spawn: Earthly Star becomes Stellar
-// Detonation while the star stands (its Dominance status), Horoscope its second reading while
-// Horoscope is on the Astrologian; and the Collective Unconscious ring, which moving ends.
+// Also what follows server objects the sim can't spawn: Earthly Star becomes Stellar Detonation while the star
+// stands (its Dominance status) and goes off where it was put, Horoscope its second reading while Horoscope is
+// on the Astrologian; and the Collective Unconscious ring, which moving ends.
 internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
 {
+    private const float FollowUpWait = 1f;
     private const uint EarthlyStar = 7439, StellarDetonation = 8324, Horoscope = 16557, HoroscopeReading = 16558;
     private const ushort EarthlyDominance = 1224, GiantDominance = 1248, HoroscopeStatus = 1890, HoroscopeHelios = 1891;
-    private const ushort CollectiveUnconscious = 848, WheelOfFortune = 956;
+    internal const ushort CollectiveUnconscious = 848;
+    private const ushort WheelOfFortune = 956;
     private const float RingRadius = 8f, WheelSeconds = 15f, Moved = 0.01f;
 
+    // The star pressed young or left to grow, how long it grows and how long it stays.
+    private const uint StellarBurst = 7440, StellarExplosion = 7441;
+    private const float StarGrows = 10f, StarSeconds = 20.1f, StarGoesOffAfter = 0.09f, DominanceEndsAfter = 1.65f;
+
+    private readonly Aura wheel = new();
     private Vector3? ringCentre;
     private float ringFacing;
+    private (Placement Spot, float Age)? star;
+    private readonly LandingHits landing = new();
 
-    public void OnScenarioStart() => ringCentre = null;
-
-    public void OnAction(ActionType actionType, uint actionId)
+    // A pull starts with the Astral hand and the Umbral Draw to come.
+    public void OnScenarioStart()
     {
-        if (actionType != ActionType.Action) return;
+        ringCentre = null;
+        star = null;
+        landing.Clear();
         if (PlayerJob.Current != JobId.Astrologian) return;
-        if (actionId == 3613 && Plugin.Game?.Player is { } caster)
+        using var edit = JobGaugeEdit.Begin();
+        if (edit.Gauge != null) DealAstral(ref edit.Gauge->Astrologian);
+    }
+
+    private static void DealAstral(ref AstrologianGauge g)
+    {
+        g.Cards = Pack(AstrologianCard.Balance, AstrologianCard.Arrow, AstrologianCard.Spire, AstrologianCard.Lord);
+        g.CurrentDraw = AstrologianDraw.Umbral;
+    }
+
+    public void OnAction(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
+    {
+        if (PlayerJob.Current != JobId.Astrologian || Plugin.Game?.Player is not { } caster) return;
+        // So does anything used from the bag.
+        if (actionType != ActionType.Action)
+        {
+            caster.RemoveStatus(CollectiveUnconscious);
+            return;
+        }
+        if (actionId == 3613)
         {
             ringCentre = caster.Position;
             ringFacing = caster.Rotation;
+            wheel.Restart();
+        }
+        else if (actionId == EarthlyStar)
+        {
+            star = (caster.SpotOf(location), 0f);
+            Wait(StellarDetonation);
+        }
+        else if (actionId == Horoscope) Wait(HoroscopeReading);
+        else if (actionId == StellarDetonation)
+        {
+            GoOff(StarGoesOffAfter);
+            landing.Add(DominanceEndsAfter, () =>
+            {
+                caster.RemoveStatus(EarthlyDominance);
+                caster.RemoveStatus(GiantDominance);
+            });
         }
         using var edit = JobGaugeEdit.Begin();
         var jgm = edit.Gauge;
@@ -50,8 +97,7 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
             // Draws fill all four slots from the fixed DT sets and flip to the other draw as "next":
             // RSR allows Astral Draw only at ActiveDraw == Astral, XIVCombo shows OriginalHook(Astral Draw) then.
             case 37017: // Astral Draw
-                g.Cards = Pack(AstrologianCard.Balance, AstrologianCard.Arrow, AstrologianCard.Spire, AstrologianCard.Lord);
-                g.CurrentDraw = AstrologianDraw.Umbral;
+                DealAstral(ref g);
                 break;
             case 37018: // Umbral Draw
                 g.Cards = Pack(AstrologianCard.Spear, AstrologianCard.Bole, AstrologianCard.Ewer, AstrologianCard.Lady);
@@ -69,8 +115,38 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
         }
     }
 
-    // The ring ends when the Astrologian moves or turns; whoever steps into it gets Wheel of Fortune.
+    private void GoOff(float after)
+    {
+        if (star is not { } standing) return;
+        star = null;
+        var burst = standing.Age < StarGrows ? StellarBurst : StellarExplosion;
+        Plugin.Game?.Events.Add(after, () => ActionEffectHandler.Follow(burst, standing.Spot));
+    }
+
+    // The server keeps the button that follows shut for a second, so a double tap doesn't use it up.
+    private static void Wait(uint followUp)
+        => Natives.PlayerActionState.SetRecast(Natives.PlayerActionState.RecastGroup(followUp), followUp, FollowUpWait);
+
+    public void OnSessionEnd()
+    {
+        star = null;
+        landing.Clear();
+    }
+
     public void OnTick(float deltaSeconds)
+    {
+        landing.Tick(deltaSeconds);
+        if (PlayerJob.Current != JobId.Astrologian) star = null;
+        if (star is { } standing)
+        {
+            star = standing with { Age = standing.Age + deltaSeconds };
+            if (star.Value.Age >= StarSeconds) GoOff(0f);
+        }
+        TickRing(deltaSeconds);
+    }
+
+    // The ring ends when the Astrologian moves or turns; everyone in it gets a fresh Wheel of Fortune at every beat.
+    private void TickRing(float deltaSeconds)
     {
         if (ringCentre is not { } centre || Plugin.Game?.Player is not { } player) return;
         if (PlayerJob.Current != JobId.Astrologian || !player.HasStatus(CollectiveUnconscious))
@@ -84,8 +160,7 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
             ringCentre = null;
             return;
         }
-        foreach (var member in HealerParty.Within(player, RingRadius))
-            if (!member.HasStatus(WheelOfFortune)) member.AddStatus(WheelOfFortune, WheelSeconds).ShownAsFrom(player);
+        wheel.Tick(deltaSeconds, WheelOfFortune, WheelSeconds, player, player.Placement(), RingRadius);
     }
 
     public uint? AdjustActionId(uint actionId) => actionId switch

@@ -4,7 +4,8 @@ Usage:
     python potency_table.py <game-sheets dir> <output .cs>
 
 The game-sheets dir holds one <JOB>.md per class/job (ActionTransient tooltip text, traits folded
-in) and _statuses.tsv. Only jobs are read; classes repeat their jobs' actions at low level. Each
+in) and _statuses.tsv. It must include the actions a button only turns into (IsPlayerAction false:
+Inner Chaos, the Confiteor blades, Midare Setsugekka). Only jobs are read; classes repeat their jobs' actions at low level. Each
 tooltip is resolved for the ultimate sync levels 70/80/90/100 (<if([level>=N],A,B)> and
 <if([job==N],A,B)>, nested) and parsed for the phrases below. A damaging tooltip nothing parses is
 listed at the end of the output for a hand override (Potencies.Overrides in Potencies.cs).
@@ -17,7 +18,8 @@ listed at the end of the output for a hand override (Potencies.Overrides in Pote
     Cure Potency: N                           heal on the hit targets, or a HoT under "over time"
     X% of the amount of HP restored           barrier
     Increases damage dealt / critical hit rate / direct hit rate / damage taken by N%
-    Guarantees a critical hit, critical direct hit
+    Guarantees a critical hit, critical direct hit; delivers a critical (direct) hit
+    each stack allowing the use of A or B ... guaranteeing they are critical and direct hits
 
 A pet's or clone's numbers live in its owner's tooltip under a label ("Akh Morn Effect: ...",
 "Simulacrum Attack Potency: N"). PET_LABELS names the pet-side actions each label is for, with the
@@ -61,6 +63,15 @@ PET_LABELS = [
     ('NIN', 16493, 'Area Attack', [(17419, 80, 999), (17420, 80, 999)]),
     ('NIN', 25774, 'Your shadow', [(25775, 80, 999)]),
 ]
+
+# Orders whose own tooltip repeats the pet action's numbers: Enkindle Phoenix, Enkindle Solar Bahamut.
+PET_ORDERS = [16516, 36998]
+
+# The action that does what another's tooltip says: Salt and Darkness.
+DONE_BY = {25755: 25756}
+
+# Tooltips whose healing belongs to a status got later: Tengentsu.
+HEALS_LATER = [36962, 25830]
 
 
 # ---- condition resolution -------------------------------------------------------------------
@@ -149,6 +160,10 @@ def read_job(path):
             continue
         if line.startswith('### '):
             head = re.match(r'### (\d+) (.*?) \| lv(\d+) \| cat=(\w+)', line)
+            # Unused rows no player reaches.
+            if head.group(3) == '0':
+                cur = None
+                continue
             cur = {'id': int(head.group(1)), 'name': head.group(2), 'cat': head.group(4), 'text': ''}
             actions.append(cur)
         elif cur is not None and line.strip():
@@ -171,24 +186,38 @@ def parse(text, statuses, action_name):
     # Resolved tooltips write thousands with a comma ("1,300").
     text = re.sub(r'(?<=\d),(?=\d{3}\b)', '', text)
     segs = [s.strip() for s in text.split(' / ')]
-    row = {'potency': num(r'with a potency of (\d+)', text), 'falloff': num(r'for the first enemy, and (\d+)% less for all remaining', text),
+    # A counter-attack and a patch on the ground hit later, not with the press.
+    later = re.search(r'every time you suffer|to any enemies who enter', segs[0])
+    row = {'potency': 0 if later else num(r'with a potency of (\d+)', text), 'falloff': num(r'(?:for|to) the first enemy,? and (\d+)% less for all remaining', text),
+           'each': num(r'Potency increases by (\d+) for each', text), 'up_to': num(r'Potency increases up to (\d+) as (?!Battery)', text),
            'dot': 0, 'dot_s': 0, 'cure': 0, 'hot': 0, 'hot_s': 0, 'barrier': num(r'(\d+)% of the amount of HP restored', text),
-           'variants': [], 'crit': None, 'dh': None, 'buffs': [], 'skipped': []}
+           'more': 0, 'more_under': [], 'variants': [], 'crit': None, 'dh': None, 'skipped': []}
     if re.search(r'delivers a critical direct hit|as a critical direct hit', text, re.I):
         row['crit'] = row['dh'] = []
+    elif re.search(r'delivers a critical hit', text, re.I):
+        row['crit'] = []
+    stepped(segs, row, action_name)
     i = 0
     while i < len(segs):
         seg = segs[i]
         m = re.fullmatch(r"(\d+) when executed from a target's (rear|flank)\.?", seg)
         if m:
             row['variants'].append((int(m.group(1)), m.group(2).capitalize(), False, [], ''))
-        elif re.search(r'damage over time', seg, re.I) and not row['dot']:
+        elif re.search(r'damage over time|Additional Effect: (Venom|Poison)$', seg, re.I) and not row['dot']:
             for j in range(i + 1, min(i + 4, len(segs))):
                 pm = re.fullmatch(r'Potency: (\d+)', segs[j])
                 if pm:
                     row['dot'] = int(pm.group(1))
                     row['dot_s'] = num(r'Duration: (\d+)s', ' / '.join(segs[j:j + 3]))
                     break
+        elif more := re.fullmatch(r'Potencies are increased by (\d+) while under the effect of (.+?)\.?', seg):
+            # Kazematoi is on the gauge: no status, so Potencies.Growth decides.
+            row['more'], row['more_under'] = int(more.group(1)), condition_statuses(more.group(2), statuses) or []
+        elif after := re.fullmatch(r'Potency is increased to (\d+) when executed after (.+?)\.?', seg):
+            row['variants'].append((int(after.group(1)), 'None', False, None, 'After ' + after.group(2)))
+            row['skipped'].append('After ' + after.group(2))
+        elif meisui := re.fullmatch(r'(.+?) Bonus: Potency is increased to (\d+)( when under the effect of .+)?', seg):
+            row['variants'].append(variant(int(meisui.group(2)), meisui.group(1), statuses, action_name))
         elif re.search(r'healing over time|gradually restores|regen', seg, re.I) and not row['hot']:
             for j in range(i, min(i + 4, len(segs))):
                 cm = re.search(r'Cure Potency: (\d+)', segs[j])
@@ -218,8 +247,10 @@ def parse(text, statuses, action_name):
                     row['crit'] = cond
                     if gm.group(2):
                         row['dh'] = cond
-        buff(seg, row, statuses)
         i += 1
+    # Horoscope's reading, Earth's Reply: what varies is the healing.
+    if row['variants'] and not row['potency'] and re.match(r'(Instantly )?[Rr]estores', segs[0]):
+        row['variants'] = []
     return row
 
 
@@ -249,7 +280,9 @@ def pet_text(text, label):
 def condition_statuses(label, statuses):
     for name in (label, label + ' Form'):
         if name.lower() in statuses:
-            return statuses[name.lower()]
+            found = statuses[name.lower()]
+            # Both let any form's weaponskill through as that form's.
+            return found + statuses['formless fist'] + statuses['perfect balance'] if name.lower().endswith(' form') else found
     return None
 
 
@@ -265,44 +298,38 @@ def variant(potency, label, statuses, action_name):
     if m:
         combo, label = True, m.group(1)
     if label == 'Enhanced':
-        label = 'Enhanced ' + action_name
+        # Executioner's Gibbet is raised by the same Enhanced Gibbet.
+        label = 'Enhanced ' + action_name.removeprefix("Executioner's ")
     ids = condition_statuses(label, statuses)
     if ids is None:
         raise Unresolved((positional, combo, label))
     return (potency, positional, combo, ids, label)
 
 
-def buff(seg, row, statuses):
-    low = seg.lower()
-    if re.search(r'weaponskill attacks are critical and direct hits|guaranteeing they are critical and direct hits|next weaponskill is a critical direct hit', low):
-        row['buffs'].append(('WeaponskillCritDirectHit', 100, None))
+STEPS = {'Single': 1, 'Double': 2, 'Triple': 3, 'Quadruple': 4}
+
+
+# "0 Steps: 360 / 1 Step: 540 / ...", "3 Coda: 1,100": a dance's finish names its steps; what a gauge
+# decides is one variant a count, labeled as written, for Potencies.LabelConditions.
+def stepped(segs, row, action_name):
+    counts = [m for s in segs if (m := re.fullmatch(r'(\d+) (Steps?|Coda|Repertoire Stacks?): (\d+)', s))]
+    if not counts:
         return
-    if 'ensures critical damage for first weaponskill' in low:
-        row['buffs'].append(('WeaponskillCrit', 100, None))
+    if 'Step' in counts[0].group(2):
+        taken = STEPS.get(action_name.split(' ')[0], 0)
+        row['potency'] = next(int(m.group(3)) for m in counts if int(m.group(1)) == taken)
         return
-    m = re.search(r'by (\d+)%', seg)
-    if not m:
-        return
-    pct = int(m.group(1))
-    label = None
-    lm = re.match(r'(.+?) Effect: ', seg)
-    if lm:
-        label = lm.group(1)
-    gm = re.search(r'Grants ([^,]+?), increasing', seg)
-    if gm:
-        label = re.sub(r' to (self|target|all|nearby).*', '', gm.group(1))
-    low = seg.lower()
-    if re.search(r'(increases|increasing) damage dealt', low) and 'reduc' not in low:
-        kind = 'Damage'
-    elif 'critical hit rate' in low and ('increases' in low or 'increasing' in low):
-        kind = 'CritRate'
-    elif 'direct hit rate' in low and ('increases' in low or 'increasing' in low):
-        kind = 'DirectHitRate'
-    elif re.search(r'increases? (the )?damage taken|damage taken by (target|enemies)[^.]*increase', low):
-        kind = 'DamageTaken'
-    else:
-        return
-    row['buffs'].append((kind, pct, label))
+    row['potency'] = int(counts[0].group(3))
+    for m in counts[1:]:
+        row['variants'].append((int(m.group(3)), 'None', False, None, f'{m.group(1)} {m.group(2)}'))
+        row['skipped'].append(f'{m.group(1)} {m.group(2)}')
+
+
+# "Grants 3 stacks of Inner Release, each stack allowing the use of Fell Cleave or Decimate without
+# cost and guaranteeing they are critical and direct hits": (status, the actions).
+def guaranteed_uses(text):
+    m = re.search(r'stacks? of ([^,/]+), each stack allowing the use of (.+?) without cost and guaranteeing they are critical and direct hits', text)
+    return (m.group(1), re.split(r', | or ', m.group(2))) if m else None
 
 
 # ---- output --------------------------------------------------------------------------------------
@@ -319,10 +346,12 @@ def cs_str(s):
 
 def cs_row(r):
     parts = [f'Potency: {r["potency"]}'] if r['potency'] else []
-    for key, name in (('falloff', 'Falloff'), ('dot', 'Dot'), ('dot_s', 'DotSeconds'), ('cure', 'Cure'), ('hot', 'Hot'),
+    for key, name in (('falloff', 'Falloff'), ('each', 'Each'), ('up_to', 'UpTo'), ('more', 'More'), ('dot', 'Dot'), ('dot_s', 'DotSeconds'), ('cure', 'Cure'), ('hot', 'Hot'),
                       ('hot_s', 'HotSeconds'), ('barrier', 'Barrier')):
         if r[key]:
             parts.append(f'{name}: {r[key]}')
+    if r['more_under']:
+        parts.append(f'MoreUnder: {cs_ids(r["more_under"])}')
     if r['variants']:
         parts.append('Variants: [' + ', '.join(
             f'new({p}, Positional.{pos}, {str(c).lower()}, {cs_ids(ids)}, {cs_str(label)})' for p, pos, c, ids, label in r['variants']) + ']')
@@ -330,13 +359,11 @@ def cs_row(r):
         parts.append(f'CritUnder: {cs_ids(r["crit"])}')
     if r['dh'] is not None:
         parts.append(f'DirectHitUnder: {cs_ids(r["dh"])}')
-    if r['buffs']:
-        parts.append('Buffs: [' + ', '.join(f'new(BuffKind.{k}, {p}, {cs_str(l)})' for k, p, l in r['buffs']) + ']')
     return 'new(' + ', '.join(parts) + ')'
 
 
 def useful(r):
-    return any((r['potency'], r['dot'], r['cure'], r['hot'], r['variants'], r['buffs'], r['crit'] is not None))
+    return any((r['potency'], r['dot'], r['cure'], r['hot'], r['variants'], r['crit'] is not None))
 
 
 def main(sheets, out):
@@ -345,10 +372,18 @@ def main(sheets, out):
     owners = {}
     for code in JOBS:
         job, actions = read_job(os.path.join(sheets, code + '.md'))
+        uses = [u for a in actions if (u := guaranteed_uses(resolve(a['text'], 100, job)))]
         for action in actions:
             owners[(code, action['id'])] = (job, action)
             bands = [parse(resolve(action['text'], lv, job), statuses, action['name']) for lv in LEVELS]
+            if action['id'] in HEALS_LATER:
+                for b in bands:
+                    b['hot'] = b['hot_s'] = 0
             text100 = resolve(action['text'], 100, job)
+            for status, names in uses:
+                if action['name'] in names:
+                    for b in bands:
+                        b['crit'] = b['dh'] = condition_statuses(status, statuses)
             if not any(useful(b) for b in bands):
                 if re.search(r'^(Delivers an attack|Deals [a-z ]*damage)', text100) and 'damage over time' not in text100:
                     unparsed.append(f'{code} {action["id"]} {action["name"]}')
@@ -356,14 +391,14 @@ def main(sheets, out):
             for b in bands:
                 skipped.extend(f'{code} {action["id"]} {action["name"]}: "{s}"' for s in b['skipped'])
             emitted = [cs_row(b) for b in bands]
-            key = action['id']
+            key = DONE_BY.get(action['id'], action['id'])
             if key in rows and rows[key] != emitted:
                 per_job[(job, key)] = (emitted, action['name'])
             else:
                 rows.setdefault(key, emitted)
                 rows.setdefault(('name', key), action['name'])
 
-    resolved, orders = set(), set()
+    resolved, orders, labeled = set(), set(PET_ORDERS), set()
     for code, owner_id, label, pets in PET_LABELS:
         job, action = owners[(code, owner_id)]
         texts = [pet_text(resolve(action['text'], lv, job), label) for lv in LEVELS]
@@ -373,8 +408,10 @@ def main(sheets, out):
             bands = [parse(t if t and since <= lv < below else '', statuses, label) for t, lv in zip(texts, LEVELS)]
             if not any(useful(b) for b in bands):
                 raise ValueError(f'{code} {owner_id} {action["name"]}: "{label}" gives {pet_id} nothing')
-            if pet_id in rows:
+            # Its own tooltip gives no levels; the owner's does.
+            if pet_id in rows and pet_id in labeled:
                 raise ValueError(f'pet action {pet_id} is already a row')
+            labeled.add(pet_id)
             rows[pet_id] = [cs_row(b) for b in bands]
             rows[('name', pet_id)] = f'{label} ({action["name"]}\'s tooltip)'
         resolved.add(f'{code} {owner_id} {action["name"]}: "{label}"')
@@ -384,7 +421,7 @@ def main(sheets, out):
     def bands_cs(emitted):
         return f'Same({emitted[0]})' if len(set(emitted)) == 1 else 'Bands(' + ', '.join(emitted) + ')'
 
-    lines = ['// <auto-generated>', '// tools/potency_table.py from the 7.58 tooltips (game-sheets-7.58). Do not edit by hand:',
+    lines = ['// <auto-generated>', '// tools/potency_table.py from the 7.58 tooltips (game-sheets-7.58-full). Do not edit by hand:',
              '// regenerate, or add a row to Potencies.Overrides (Potencies.cs).', '// </auto-generated>', '', 'using System.Collections.Generic;', '', 'namespace AnoMech.Core.UserActions;', '',
              'internal static partial class Potencies', '{', '    // Bands: 70, 80, 90, 100.',
              '    private static Dictionary<uint, PotencyRow[]> Generated() => new()', '    {']

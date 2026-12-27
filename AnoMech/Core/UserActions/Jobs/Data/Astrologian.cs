@@ -26,10 +26,10 @@ internal static unsafe partial class JobActions
             [3600]  = [UpgradeOnRecipients(Horoscope, HoroscopeHelios, 30f)],   // Helios
             [3601]  = HeliosHeal(836),            // Aspected Helios
             [37030] = HeliosHeal(3894),           // Helios Conjunction
-            [3606]  = [Status(841, 15f)],         // Lightspeed
+            [3606]  = [Status(841, 15f, unchecked((ushort)-25))],         // Lightspeed
             [3612]  = [Status(845, 20f), TargetStatus(846, 20f)],   // Synastry
             // Collective Unconscious: the ring (ends on the Astrologian's next action), 10% for 30y, Wheel of Fortune within 8y.
-            [3613]  = [Status(848, 18f), TargetStatus(849, 10f), PartyWithin(8f, 956, 15f)],
+            [3613]  = [Status(848, 18f, 0xF3A), TargetStatus(849, 10f), PartyWithin(8f, 956, 15f)],
             // Divination on the party; Divining from 92 (trait 632).
             [16552] = [TargetStatus(1878, 20f), Unlocks(37029, Status(3893, 30f))],
             [16553] = [TargetStatus(1879, 15f)],  // Celestial Opposition
@@ -57,7 +57,6 @@ internal static unsafe partial class JobActions
             [3893] = [ActionId(37029)],   // Divining: Oracle
             [3895] = [ActionId(37031)],   // Suntouched: Sun Sign
             [815]  = [ActionId(3610)],    // Enhanced Benefic II: Benefic II
-            [1224] = [ActionId(8324)], [1248] = [ActionId(8324)],   // Stellar Detonation ends either Dominance
             [848]  = [new AnyActionPredicate()],   // Collective Unconscious: "ends upon using another action"
         },
     };
@@ -67,10 +66,12 @@ internal static unsafe partial class JobActions
     // Effects that land only while the caster holds a status (Neutral Sect's barriers).
     private sealed class WhileSelfEffect(ushort statusId, IActionEffect[] inner) : IActionEffect
     {
+        public HitNeed Needs => HitNeed.Nothing;
+
         public void Apply(ActionContext ctx)
         {
             if (!ctx.Caster.HasStatus(statusId)) return;
-            foreach (var e in inner) e.Apply(ctx);
+            ctx.Run(inner);
         }
     }
 

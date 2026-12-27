@@ -21,11 +21,36 @@ public class MonkRotationTests
     private static int Fury(RotationRig rig, int shift) => (rig.Gauge.Monk.BeastChakraStacks >> shift) & 3;
 
     // The chakra one press opened.
-    private static int Opened(RotationRig rig, uint actionId)
+    private static int Opened(RotationRig rig, uint actionId, float lands = 0.1f)
     {
         var before = Chakra(rig);
-        rig.Press(actionId, after: 0.1f);
+        rig.Press(actionId, after: lands);
         return Chakra(rig) - before;
+    }
+
+    // A monk without what the pull starts with.
+    private static RotationRig Bare(byte level, bool party = false)
+    {
+        var rig = new RotationRig(JobId.Monk, level, party);
+        rig.StatusOff(FormlessFist);
+        rig.Press(ForbiddenChakra, after: 0.1f);
+        Assume.That((Chakra(rig), rig.Has(FormlessFist)), Is.EqualTo((0, false)));
+        return rig;
+    }
+
+    [Test]
+    public void ThePullStartsWithFormlessFistAndFiveChakra([Values(70, 80, 90, 100)] int level)
+    {
+        using var rig = new RotationRig(JobId.Monk, (byte)level);
+        var (chakra, formless) = (Chakra(rig), rig.Remaining(FormlessFist));
+        rig.Press(DragonKick, after: 0.1f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(chakra, Is.EqualTo(5));
+            Assert.That(formless, Is.EqualTo(30f).Within(0.2f));
+            Assert.That(rig.Has(FormlessFist), Is.False);
+            Assert.That(Fury(rig, 0), Is.EqualTo(1), "Dragon Kick had its form bonus");
+        });
     }
 
     // The Opo-opo Form Bonus guarantees the crit, and from 74 every crit opens a chakra.
@@ -49,7 +74,7 @@ public class MonkRotationTests
     [Test]
     public void AtLevel70AGuaranteedCritOpensAChakraFourTimesInFive()
     {
-        using var rig = new RotationRig(JobId.Monk, 70);
+        using var rig = Bare(70);
         int samples = 0, opened = 0;
         while (samples < 300)
         {
@@ -65,7 +90,7 @@ public class MonkRotationTests
     [Test]
     public void ARolledCritOpensAChakraSomeOfTheTime()
     {
-        using var rig = new RotationRig(JobId.Monk, 100);
+        using var rig = Bare(100);
         int opened = 0;
         const int samples = 300;
         for (var k = 0; k < samples; k++)
@@ -82,14 +107,14 @@ public class MonkRotationTests
     [TestCase((byte)100)]
     public void UnderBrotherhoodEveryWeaponskillOpensAChakraUpToTen(byte level)
     {
-        using var rig = new RotationRig(JobId.Monk, level);
+        using var rig = Bare(level);
         rig.Press(Brotherhood, after: 0f);
         var opened = new List<int>();
         for (var k = 0; k < 4; k++)
         {
-            opened.Add(Opened(rig, DragonKick));
-            opened.Add(Opened(rig, TwinSnakes));
-            opened.Add(Opened(rig, Demolish));
+            opened.Add(Opened(rig, DragonKick, lands: 1.7f));
+            opened.Add(Opened(rig, TwinSnakes, lands: 1.7f));
+            opened.Add(Opened(rig, Demolish, lands: 1.7f));
         }
         Assert.Multiple(() =>
         {
@@ -103,13 +128,13 @@ public class MonkRotationTests
     [Test]
     public void AtLevel80BrotherhoodOpensAChakraAFifthOfTheTime()
     {
-        using var rig = new RotationRig(JobId.Monk, 80);
+        using var rig = Bare(80);
         int opened = 0;
         const int samples = 400;
         for (var k = 0; k < samples; k++)
         {
             rig.Press(Brotherhood, after: 0f);
-            rig.Press(SixSidedStar, after: 0.05f);
+            rig.Press(SixSidedStar, after: 1f);
             opened += Chakra(rig);
         }
         Assert.That(opened / (float)samples, Is.InRange(0.12f, 0.28f));
@@ -118,10 +143,10 @@ public class MonkRotationTests
     [Test]
     public void AtLevel90SixSidedStarUnderBrotherhoodLeavesOneChakra()
     {
-        using var rig = new RotationRig(JobId.Monk, 90);
+        using var rig = Bare(90);
         rig.Press(ForbiddenMeditation, after: 0f);
         rig.Press(Brotherhood, after: 0f);
-        rig.Press(SixSidedStar, after: 0.1f);
+        rig.Press(SixSidedStar, after: 1f);
         Assert.That(Chakra(rig), Is.EqualTo(1));
     }
 
@@ -129,7 +154,7 @@ public class MonkRotationTests
     [TestCase((byte)100)]
     public void SixSidedStarClosesEveryChakraAndSpeedsTheMonk(byte level)
     {
-        using var rig = new RotationRig(JobId.Monk, level);
+        using var rig = Bare(level);
         rig.Press(EnlightenedMeditation, after: 0f);
         Assume.That(Chakra(rig), Is.EqualTo(5));
         rig.Press(SixSidedStar, after: 0.1f);
@@ -145,7 +170,7 @@ public class MonkRotationTests
     [Test]
     public void MeditationOpensAllFiveOutOfCombatAndOneInCombat()
     {
-        using var rig = new RotationRig(JobId.Monk, 70);
+        using var rig = Bare(70);
         rig.Press(ForbiddenMeditation, after: 0f);
         var outOfCombat = Chakra(rig);
         rig.Press(ForbiddenChakra, after: 0f);
@@ -158,11 +183,61 @@ public class MonkRotationTests
         });
     }
 
+    // Out of combat it fills up under Brotherhood too, five at a press.
+    [Test]
+    public void MeditationOutOfCombatFillsBrotherhoodsExtraChakra()
+    {
+        using var rig = Bare(100);
+        rig.Press(Brotherhood, after: 0.7f);
+        rig.Press(ForbiddenMeditation, after: 0.1f);
+        rig.Press(ForbiddenMeditation, after: 0.1f);
+        Assert.That(Chakra(rig), Is.EqualTo(10));
+    }
+
+    // Brotherhood's own chakra comes with the hit, not with the press: Demolish takes 1.6 s to land.
+    [Test]
+    public void BrotherhoodsChakraComesAsTheHitLands()
+    {
+        using var rig = Bare(90);
+        rig.Press(Brotherhood, after: 0.7f);
+        rig.Player.AddStatus(CoeurlForm, 30f);
+        for (var tries = 0; tries < 200; tries++)
+        {
+            var before = Chakra(rig);
+            rig.Press(Demolish, after: 1f);
+            // A crit opens its own at the press; look for one without.
+            if (Chakra(rig) != before)
+            {
+                rig.Press(ForbiddenChakra, after: 1f);
+                continue;
+            }
+            rig.Wait(1f);
+            Assert.That(Chakra(rig), Is.EqualTo(before + 1));
+            return;
+        }
+        Assert.Fail("every press crit");
+    }
+
+    // Perfect Balance keeps Formless Fist off.
+    [TestCase(FormShift)]
+    [TestCase(FiresReply)]
+    public void PerfectBalanceKeepsFormlessFistOff(uint action)
+    {
+        using var rig = new RotationRig(JobId.Monk, 100);
+        rig.Press(PerfectBalance, after: 0.7f);
+        rig.Press(action, after: 0.7f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Has(FormlessFist), Is.False);
+            Assert.That(rig.Stacks(PerfectBalanceStatus), Is.EqualTo(3));
+        });
+    }
+
     // Each party member under the monk's Meditative Brotherhood opens a chakra a fifth of their GCDs.
     [Test]
     public void BrotherhoodReachesThePartyWhoseHitsOpenChakra()
     {
-        using var rig = new RotationRig(JobId.Monk, 100, party: true);
+        using var rig = Bare(100, party: true);
         rig.Press(Brotherhood, after: 0.1f);
         var others = rig.Others.ToList();
         Assert.Multiple(() =>
@@ -180,19 +255,18 @@ public class MonkRotationTests
     }
 
     [Test]
-    public void ChakraPastFiveStaysOnceBrotherhoodEnds()
+    public void ChakraPastFiveGoesWithBrotherhood()
     {
-        using var rig = new RotationRig(JobId.Monk, 100);
+        using var rig = Bare(100);
         rig.Press(Brotherhood, after: 0f);
-        for (var k = 0; k < 7; k++) rig.Press(Bootshine, after: 0.1f);
+        for (var k = 0; k < 7; k++) rig.Press(Bootshine, after: 0.7f);
+        var held = Chakra(rig);
         rig.Wait(21f);
-        var kept = Chakra(rig);
-        rig.Press(Bootshine, after: 0.1f);
         Assert.Multiple(() =>
         {
+            Assert.That(held, Is.GreaterThan(5));
             Assert.That(rig.Has(BrotherhoodStatus), Is.False);
-            Assert.That(kept, Is.GreaterThan(5));
-            Assert.That(Chakra(rig), Is.EqualTo(kept));
+            Assert.That(Chakra(rig), Is.EqualTo(5));
         });
     }
 
@@ -232,7 +306,7 @@ public class MonkRotationTests
     [TestCase((byte)100)]
     public void TheFormsCycleAndFormlessFistIsSpentByAFormWeaponskill(byte level)
     {
-        using var rig = new RotationRig(JobId.Monk, level);
+        using var rig = Bare(level);
         rig.Press(FormShift);
         var formless = rig.Remaining(FormlessFist);
         rig.Press(DragonKick);
@@ -296,20 +370,20 @@ public class MonkRotationTests
             Assert.That(rig.Has(OpoForm) || rig.Has(RaptorForm) || rig.Has(CoeurlForm), Is.False);
             Assert.That(new[] { gauge.BeastChakra1, gauge.BeastChakra2, gauge.BeastChakra3 },
                 Is.EqualTo(new[] { BeastChakraType.Coeurl, BeastChakraType.Raptor, BeastChakraType.OpoOpo }));
-            Assert.That(gauge.BlitzTimeRemaining, Is.InRange(20000 - 3 * 2600, 20000 - 3 * 2400));
+            // The window opens with the third.
+            Assert.That(gauge.BlitzTimeRemaining, Is.EqualTo(20000 - 2500).Within(100));
         });
     }
 
-    // A Perfect Balance cut short loses its Beast Chakra when the Blitz window runs out.
     [Test]
-    public void UnspentBeastChakraCloseWhenTheBlitzWindowEnds()
+    public void PerfectBalanceThatRunsOutBeforeTheThirdBeastChakraClosesTheOthers()
     {
         using var rig = new RotationRig(JobId.Monk, 90);
         rig.Game.World.Party.SetInCombat(true);
         rig.Press(PerfectBalance, after: 0f);
         rig.Press(Bootshine);
         var during = rig.Gauge.Monk.BeastChakra1;
-        rig.Wait(18f);
+        rig.Wait(19f);
         var gauge = rig.Gauge.Monk;
         Assert.Multiple(() =>
         {
@@ -356,7 +430,7 @@ public class MonkRotationTests
     [Test]
     public void FiresReplyGrantsFormlessFistInPlaceOfTheForm()
     {
-        using var rig = new RotationRig(JobId.Monk, 100);
+        using var rig = Bare(100);
         rig.Press(Bootshine);
         rig.Press(FiresReply);
         Assert.Multiple(() =>

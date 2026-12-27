@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AnoMech.Core.Game;
 using AnoMech.Core.Native.Interfaces;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -27,16 +28,18 @@ internal sealed class ActionEffectHandler : IUserActionHandler
         [112] = 0.8f,                                       // Repelling Shot
         [16146] = 0.7f, [16147] = 0.5f, [16150] = 0.77f,    // Gnashing Fang, Savage Claw, Wicked Talon
         [25753] = 1.15f,                                    // Primal Rend
+        [37008] = 0.7f,                                     // Aetherial Shift
         [197] = 1.93f, [198] = 3.86f,                       // Shield Wall, Stronghold
         [4240] = 3.86f, [17105] = 3.86f,                    // Land Waker, Gunmetal Soul
-        // UNVERIFIED from here.
-        [155] = 0.8f,                                       // Aetherial Manipulation
-        [7515] = 0.8f,                                      // Displacement
         [24295] = 0.7f,                                     // Icarus
         [92] = 0.8f, [16478] = 0.8f, [94] = 0.8f, [96] = 0.8f,   // Jump, High Jump, Elusive Jump, Dragonfire Dive
         [16480] = 1.5f,                                     // Stardiver
+        [24401] = 0.8f, [24402] = 0.8f,                     // Hell's Ingress, Hell's Egress
+        // UNVERIFIED from here.
+        [155] = 0.8f,                                       // Aetherial Manipulation
+        [7515] = 0.8f,                                      // Displacement
         [2262] = 0.8f,                                      // Shukuchi
-        [24401] = 0.8f, [24402] = 0.8f, [24403] = 0.8f,     // Hell's Ingress, Hell's Egress, Regress
+        [24403] = 0.8f,                                     // Regress
         [199] = 3.86f, [4241] = 3.86f,                      // Last Bastion, Dark Force
     };
 
@@ -98,17 +101,29 @@ internal sealed class ActionEffectHandler : IUserActionHandler
         // SourceSequence makes the client treat it as that action resolving.
         var target = DeliveryTarget(player, targetId);
         var result = ActionResult.Collecting is { } collecting && collecting.ActionId == actionId ? collecting : null;
-        var targets = result?.Build(target, role != ComboRole.None) ?? [];
+        // An attack that hits nobody names nobody, which ends the client's combo.
+        var missed = result?.Reached == HitNeed.Nothing;
+        var marker = missed ? null : PlayerCombo.MarkerOf(actionId, role);
+        var targets = result?.Build(target, marker) ?? [];
         // An action the result has nothing for still lands so its hit plays on the target; a combo
         // step also carries its marker.
-        if (targets.Count == 0)
-            targets = [role == ComboRole.None
-                ? new ActionEffectTarget(target)
-                : new ActionEffectTarget(target, [ActionEffectEntry.ActionMarker(actionId)])];
+        if (targets.Count == 0 && !missed)
+            targets = [marker is { } step ? new ActionEffectTarget(target, [ActionEffectEntry.ActionMarker(step)]) : new ActionEffectTarget(target)];
         var sequence = player.ReceiveActionEffect(new ActionEffectData(
             actionId, ActionType.Action, AnimationLock(actionId, cast), (ushort)actionId, 0, 0, player.Rotation, player.Position,
             AnimationTarget: target, Targets: targets, SourceSequence: Natives.PlayerActionState.LastActionSequence));
         result?.Confirm(sequence, direct: true);
+    }
+
+    // A second action of the server's own that a press sets off, with no sequence of the client's.
+    internal static void Follow(uint actionId, Placement? at = null, double potencyScale = 1.0)
+    {
+        if (Plugin.Game?.Player is not { } source || Natives.PlayerActionState.Self is not { Exists: true } player) return;
+        using var result = ActionResult.Begin(source, actionId, 0, potencyScale: potencyScale, at: at);
+        var targets = result.Build(player.GameObjectId, null);
+        var sequence = player.ReceiveActionEffect(new ActionEffectData(
+            actionId, ActionType.Action, 0f, (ushort)actionId, 0, 0, player.Rotation, player.Position, AnimationTarget: player.GameObjectId, Targets: targets));
+        result.Confirm(sequence, direct: true);
     }
 
     // What the action was used on (a plugin's heal on a party member while an enemy is targeted), else

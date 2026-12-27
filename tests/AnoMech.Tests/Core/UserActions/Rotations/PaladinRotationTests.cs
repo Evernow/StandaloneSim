@@ -43,8 +43,20 @@ public class PaladinRotationTests
         });
     }
 
+    // Divine Magic Mastery II is Royal Authority's at 64: below it there is no Divine Might.
+    [TestCase((byte)60, false)]
+    [TestCase((byte)70, true)]
+    public void RoyalAuthorityGrantsDivineMightFromLevel64(byte level, bool divineMight)
+    {
+        using var rig = new RotationRig(JobId.Paladin, level);
+        rig.Press(FastBlade);
+        rig.Press(RiotBlade);
+        rig.Press(RoyalAuthority);
+        Assert.That(rig.Has(DivineMight), Is.EqualTo(divineMight));
+    }
+
     [TestCase((byte)70, false, 0)]
-    [TestCase((byte)80, true, 500)]
+    [TestCase((byte)80, true, 1000)]
     public void ProminenceGrantsDivineMightAndMpFromLevel72(byte level, bool divineMight, int mp)
     {
         using var rig = new RotationRig(JobId.Paladin, level);
@@ -160,6 +172,26 @@ public class PaladinRotationTests
             Assert.That(rig.Has(RequiescatStatus), Is.False);
             Assert.That(rig.Has(BladeOfHonorReady), Is.EqualTo(honor));
             Assert.That(rig.Client.ComboAction, Is.EqualTo(FastBlade));
+        });
+    }
+
+    // The gauge counts the route's thirty seconds, and a basic combo hit ends it.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ABasicComboHitOrThirtySecondsEndTheConfiteorRoute(bool combo)
+    {
+        using var rig = new RotationRig(JobId.Paladin, 90);
+        rig.Press(Requiescat, after: 0.7f);
+        rig.Press(Confiteor, after: 1f);
+        var (step, timer) = (rig.Gauge.Paladin.ConfiteorComboStep, rig.Gauge.Paladin.ConfiteorComboTimer);
+        if (combo) rig.Press(FastBlade, after: 0.1f);
+        else rig.Wait(30f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(step, Is.EqualTo(1));
+            Assert.That(timer, Is.EqualTo(29000).Within(100));
+            Assert.That(rig.Gauge.Paladin.ConfiteorComboStep, Is.Zero);
+            Assert.That(rig.Gauge.Paladin.ConfiteorComboTimer, Is.Zero);
         });
     }
 

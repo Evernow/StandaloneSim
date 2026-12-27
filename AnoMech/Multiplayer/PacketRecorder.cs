@@ -501,6 +501,9 @@ internal sealed class PacketRecorder
     private sealed class RecordingEventObjects(PacketRecorder recorder) : IEventObjects
     {
         public IEventObjectProxy? Spawn(EventObjectSpawnConfig config, Placement placement) => recorder.SpawnObject(config, placement);
+
+        // The player's own, which no peer is sent.
+        public IEventObjectProxy? SpawnArea(AreaObjectSpawnConfig config, Placement placement) => recorder.realObjects.SpawnArea(config, placement);
     }
 
     private sealed class RecordingEventObject(IEventObjectProxy inner, PacketRecorder recorder) : IEventObjectProxy

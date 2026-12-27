@@ -95,6 +95,16 @@ internal sealed unsafe class PlayerActionState : IPlayerActionState
         detail->Elapsed = Math.Min(detail->Elapsed + seconds, detail->Total);
     }
 
+    public void SetRecast(int group, uint actionId, float seconds)
+    {
+        var detail = Detail(group);
+        if (detail == null) return;
+        detail->IsActive = true;
+        detail->ActionId = actionId;
+        detail->Elapsed = 0f;
+        detail->Total = seconds;
+    }
+
     public void ClearRecasts()
     {
         if (Plugin.ObjectTable.LocalPlayer is not { } player) return;
@@ -102,7 +112,7 @@ internal sealed unsafe class PlayerActionState : IPlayerActionState
         PacketDispatcherPointers.HandleUpdateRecastTimesPacket(player.EntityId, &packet);
     }
 
-    public uint MpCost(uint actionId) => (uint)Math.Max(0, ActionManager.GetActionCost(ActionType.Action, actionId, 0, 0, 0, 0));
+    public uint MpCost(uint actionId) => (uint)Math.Max(0, ActionManager.GetActionCost(ActionType.Action, actionId, 0, 0, 1, 0));
 
     public int Piety
     {
@@ -138,6 +148,10 @@ internal sealed unsafe class PlayerActionState : IPlayerActionState
         var ui = UIState.Instance();
         return ui == null || attribute < 0 || attribute >= ui->PlayerState.Attributes.Length ? 0 : ui->PlayerState.Attributes[attribute];
     }
+
+    public int Haste => Attribute((int)PlayerAttribute.Haste);
+
+    public void SendHaste(int percent) => LevelSync.SendAttribute(PlayerAttribute.Haste, percent);
 
     public byte GearLevel
     {

@@ -1,4 +1,5 @@
 using System.Numerics;
+using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Implementations;
@@ -17,7 +18,7 @@ namespace AnoMech.Tests;
 internal sealed class RotationRig : IDisposable
 {
     public const float Gcd = 2.5f;
-    private const float FrameSeconds = 1f / 60f;
+    private readonly float frameSeconds;
     private const float ComboSeconds = 30f;
     private const uint DummyBase = 8722;
 
@@ -32,8 +33,9 @@ internal sealed class RotationRig : IDisposable
     private readonly RotationInput input = new();
     private readonly FakeCharacter self;
 
-    public RotationRig(JobId job, byte level, bool party = false)
+    public RotationRig(JobId job, byte level, bool party = false, float framesPerSecond = 60f)
     {
+        frameSeconds = 1f / framesPerSecond;
         Fake = FakeGame.Install();
         Natives.PlayerInput = input;
         DalamudServices.Install(nameof(Plugin.Log), TraceLog.Create(() => Time));
@@ -47,7 +49,7 @@ internal sealed class RotationRig : IDisposable
         Game = new Game();
         DalamudServices.Install(nameof(Plugin.Game), Game);
         Game.World.SeatParty(new LocalPartyProvider { Solo = !party }.Roster((uint)job));
-        Dummy = Game.World.SpawnEnemy(new EnemySpawnConfig(DummyBase, Placement: new Placement(new Vector3(0f, 0f, 3f), 0f)))!;
+        Dummy = Game.World.SpawnEnemy(new EnemySpawnConfig(DummyBase, Targetable: true, Placement: new Placement(new Vector3(0f, 0f, 3f), 0f)))!;
         Module = new UserActions(input) { OutsideSim = true };
         Natives.UserActions = Module;
         Module.Enable();
@@ -118,10 +120,10 @@ internal sealed class RotationRig : IDisposable
         input.Execute(id, targetId);
         var spent = 0f;
         // The client runs the bar itself, and the module resolves the cast a frame after it ends.
-        while (cast > 0f && (self.IsCasting || spent < cast + FrameSeconds))
+        while (cast > 0f && (self.IsCasting || spent < cast + frameSeconds))
         {
             Frame();
-            spent += FrameSeconds;
+            spent += frameSeconds;
         }
         Wait(MathF.Max(after - spent, 0f));
     }
@@ -160,26 +162,52 @@ internal sealed class RotationRig : IDisposable
         return sent;
     }
 
+    // Called after every frame.
+    public void Watch(Action onFrame) => watch += onFrame;
+    private Action? watch;
+
+    public bool Casting => self.IsCasting;
+
+    // The dummy's attack on each of them, landing now.
+    public void Strike(IEnumerable<SimCharacter> who, Severity? severity = null)
+    {
+        foreach (var member in who.ToList())
+            Dummy.Cast(new EnemyAction(StrikeAction)
+            {
+                Cast = new() { CastSecondsOverride = 0f },
+                Area = new() { CastTypeOverride = CastType.SingleTarget },
+                Effects = [EnemyActionEffects.Damage(severity)],
+                Timing = new() { ImpactDelay = 0f },
+            }, member);
+        Wait(0.1f);
+    }
+
+    private const uint StrikeAction = 31587;
+
+    // The circles on the ground as the client draws them.
+    public IEnumerable<AreaObjectSpawnConfig> Circles => Fake.EventObjects.Areas;
+
     public void Wait(float seconds)
     {
         var until = Time + seconds;
-        while (Time < until - FrameSeconds / 2) Frame();
+        while (Time < until - frameSeconds / 2) Frame();
     }
 
     public void Frame()
     {
-        Time += FrameSeconds;
-        Client.Tick(FrameSeconds);
+        Time += frameSeconds;
+        Client.Tick(frameSeconds);
         if (Client.ComboTimer > 0f)
         {
-            Client.ComboTimer = MathF.Max(Client.ComboTimer - FrameSeconds, 0f);
+            Client.ComboTimer = MathF.Max(Client.ComboTimer - frameSeconds, 0f);
             if (Client.ComboTimer == 0f) Client.ComboAction = 0;
         }
-        Fake.Frame(FrameSeconds, dt =>
+        Fake.Frame(frameSeconds, dt =>
         {
             Module.Tick(dt);
             Game.Tick(dt);
         });
+        watch?.Invoke();
     }
 
     public void Dispose()

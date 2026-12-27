@@ -9,7 +9,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Aero in Green | 34651 | ✅ | |
 | Tempera Coat | 34685 | ✅ | 3686 (20% barrier in Mitigation); 60 s of its recast back when the barrier is used up |
 | Water in Blue | 34652 | ✅ | +25 Palette, +1 Paint from 80; consumes Aetherhues II |
-| Smudge | 34684 | ✅ | Smudge (3684, 5 s) from 84 |
+| Smudge | 34684 | ✅ | Smudge (3684, 5 s, 30% faster) from 84 |
 | Fire II in Red | 34656 | ✅ | |
 | Creature Motif | 34689 | ✅ | Resolves to the painted creature variant (canvas) |
 | Living Muse | 35347 | ✅ | Resolves to Pom/Winged/Clawed/Fanged Muse |
@@ -24,7 +24,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Steel Muse | 35348 | ✅ | Resolves to Striking Muse |
 | Hammer Stamp | 34678 | ✅ | Consumes Hammer Time; combo native |
 | Hammer Motif | 34668 | ✅ | Paints Weapon canvas |
-| Striking Muse | 34674 | ✅ | Grants Hammer Time ×3; spends Weapon canvas |
+| Striking Muse | 34674 | ✅ | Grants Hammer Time ×3; spends Weapon canvas; ends a half-done hammer combo |
 | Blizzard in Cyan | 34653 | ✅ | Consumes 1 Subtractive Palette |
 | Blizzard II in Cyan | 34659 | ✅ | Consumes 1 Subtractive Palette |
 | Subtractive Palette | 34683 | ✅ | Spends 50 Palette (free under Subtractive Spectrum); Subtractive ×3, Monochrome Tones from 90 |
@@ -35,7 +35,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Landscape Motif | 34691 | ✅ | Resolves to Starry Sky Motif (Landscape canvas) |
 | Scenic Muse | 35349 | ✅ | Resolves to Starry Muse |
 | Starry Sky Motif | 34669 | ✅ | Paints Landscape canvas |
-| Starry Muse | 34675 | ✅ | Starry Muse on the party, Subtractive Spectrum; Hyperphantasia ×5 from 82; Starstruck at 100; places the landscape |
+| Starry Muse | 34675 | ✅ | Starry Muse on the party, Subtractive Spectrum; Hyperphantasia ×5 from 82; Starstruck at 100; places the landscape (see Notes) |
 | Holy in White | 34662 | ✅ | −1 Paint; Monochrome swap ↔ Comet |
 | Hammer Brush | 34679 | ✅ | Combo step; consumes Hammer Time |
 | Polishing Hammer | 34680 | ✅ | Combo step; consumes Hammer Time |
@@ -47,7 +47,7 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Clawed Muse | 34672 | ✅ | Spends Claw canvas; advances cycle |
 | Fanged Muse | 34673 | ✅ | Grants Madeen Portrait |
 | Retribution of the Madeen | 34677 | ✅ | Consumes Madeen Portrait |
-| Star Prism | 34681 | ✅ | Consumes Starstruck; heal out of scope |
+| Star Prism | 34681 | ✅ | Consumes Starstruck; 1.24 s later it heals the party within 30 y (34682), 400 |
 
 ## Traits
 | Trait | Status | Note |
@@ -57,10 +57,10 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 | Enhanced Pictomancy III | ✅ | Rainbow Bright (3679) when the last Hyperphantasia is spent, from 92 |
 
 ## Role actions
-Addle, Sleep, Lucid Dreaming, Surecast — ➖. Swiftcast ✅ (167 → next spell instant).
+Addle, Lucid Dreaming and Surecast ✅ (Roles table); Sleep — ➖. Swiftcast ✅ (167 → next spell or motif instant).
 
-## Not simulated / unverified
-- Hyperphantasia is spent only by the hue spells, Holy, Comet and Star Prism cast inside the landscape; Inspiration (3689) is held only there. The 30 y landscape radius is unverified.
+## Notes
+- A run starts with Pom, the hammer and the starry sky painted.
+- The landscape reaches 8 y from where the player stood at the press; its circle is drawn from 0.8 s on until Hyperphantasia ends. Hyperphantasia is spent only by the hue spells, Holy, Comet and Star Prism cast inside it, and Inspiration (3689) is held only there. Leaving takes no stacks.
+- An immune enemy gives no Aetherhues, Palette or Paint. What the press costs is spent, and the Muses and Rainbow Bright still come.
 - Spells' MP (cost types 92/96) is charged from the client's cost.
-- Monochrome Tones with no paint, and the below-96 depiction clear, are unverified.
-- CreatureFlags packing is inferred from action descriptions.

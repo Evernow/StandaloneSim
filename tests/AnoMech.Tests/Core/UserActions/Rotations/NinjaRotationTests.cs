@@ -18,6 +18,8 @@ public class NinjaRotationTests
     private const ushort ShadowWalker = 3848, Hidden = 614, DotonStatus = 501, ShadeShiftStatus = 488;
     private const ushort TrickAttackStatus = 3254, KunaisBaneStatus = 3906, DokumoriStatus = 3849, PhantomKamaitachiReady = 2723;
 
+    private const uint DeathBlossom = 2254, HakkeMujinsatsu = 16488, HollowNozuchi = 25776;
+
     private static int Ninki(RotationRig rig) => rig.Gauge.Ninja.Ninki;
 
     // The ids the client was told it executed, from the replayed action effects.
@@ -331,6 +333,45 @@ public class NinjaRotationTests
         });
     }
 
+    // A sign that repeats fails the sequence as it stands: what comes after changes neither it nor its time.
+    [Test]
+    public void NothingFollowsARepeatedSign()
+    {
+        using var rig = new RotationRig(JobId.Ninja, 100);
+        rig.Press(Ten, after: 0.5f);
+        rig.Press(Ten, after: 0.5f);
+        var repeated = rig.Stacks(Mudra);
+        rig.Press(Chi, after: 0.5f);
+        rig.Press(ShadeShift, after: 0.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(repeated, Is.EqualTo(1 | 1 << 2));
+            Assert.That(rig.Stacks(Mudra), Is.EqualTo(repeated));
+            Assert.That(Shown(rig, Ninjutsu), Is.EqualTo(RabbitMedium));
+        });
+    }
+
+    // From 86 Katon's kin and Hakke Mujinsatsu in combo call Hollow Nozuchi up from the Doton on the ground.
+    [TestCase((byte)80, true, false)]
+    [TestCase((byte)90, true, true)]
+    [TestCase((byte)100, true, true)]
+    [TestCase((byte)100, false, false)]
+    public void HollowNozuchiFollowsAGroupAttackOverDoton(byte level, bool doton, bool follows)
+    {
+        using var rig = new RotationRig(JobId.Ninja, level);
+        if (doton)
+        {
+            rig.Press(Ten, after: 0.5f);
+            rig.Press(Jin, after: 0.5f);
+            rig.Press(Chi, after: 0.5f);
+            rig.Press(Ninjutsu);
+        }
+        var executed = Executed(rig);
+        rig.Press(DeathBlossom);
+        rig.Press(HakkeMujinsatsu, after: 1f);
+        Assert.That(executed.Count(id => id == HollowNozuchi), Is.EqualTo(follows ? 1 : 0));
+    }
+
     // Hide: Hidden until another action than Sprint, both mudra charges back (30), Doton ended (45).
     [TestCase((byte)70)]
     [TestCase((byte)100)]
@@ -425,5 +466,17 @@ public class NinjaRotationTests
             // A 20% max-HP shield survives a hit of 1.2x max HP.
             Assert.That(Mitigation.Effective([ShadeShiftStatus], new AnoMech.Core.EnemyActions.DamageType(1, 7)), Is.EqualTo(1f - 1f / 1.2f).Within(1e-5f));
         });
+    }
+
+    // An enemy that can't be damaged fills nothing, the shadow's hit no more than the player's.
+    [Test]
+    public void PhantomKamaitachiOnAnImmuneEnemyGivesNoNinki()
+    {
+        using var rig = new RotationRig(JobId.Ninja, 100);
+        rig.Press(Bunshin, after: 1f);
+        rig.Dummy.AddStatus(775);
+        var before = Ninki(rig);
+        rig.Press(PhantomKamaitachi);
+        Assert.That(Ninki(rig), Is.EqualTo(before));
     }
 }

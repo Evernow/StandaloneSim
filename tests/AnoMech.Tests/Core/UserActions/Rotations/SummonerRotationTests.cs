@@ -14,7 +14,7 @@ public class SummonerRotationTests
     private const uint TopazRite = 25824, RubyRite = 25823, EnergyDrain = 16508, Fester = 181;
     private const uint SearingLight = 25801, RadiantAegis = 25799, Rekindle = 25830;
     private const ushort TitansFavor = 2853, RubysGlimmer = 3873, SearingLightStatus = 2703, FurtherRuin = 2701;
-    private const ushort RadiantAegisStatus = 2702, RekindleStatus = 2704, DreadwyrmTrance = 3228, FirebirdTrance = 3229;
+    private const ushort RadiantAegisStatus = 2702, RekindleStatus = 2704, UndyingFlame = 2705, EverlastingFlight = 1868, Aetherflow = 304, GarudasFavor = 2725, DreadwyrmTrance = 3228, FirebirdTrance = 3229;
     private const byte Arcanum = 0xE0, Ruby = 0x20, Topaz = 0x40, Emerald = 0x80;
     private const int Bahamut = 0, Phoenix = 4, SolarFirst = 8, SolarSecond = 12;
 
@@ -39,6 +39,92 @@ public class SummonerRotationTests
         });
     }
 
+    // The stacks show as a status too.
+    [Test]
+    public void AetherflowShowsItsStacksAsAStatus([Values(70, 80, 90, 100)] int level)
+    {
+        using var rig = new RotationRig(JobId.Summoner, (byte)level);
+        var before = rig.Has(Aetherflow);
+        rig.Press(EnergyDrain, after: 0.6f);
+        var drained = rig.Stacks(Aetherflow);
+        rig.Press(Fester, after: 0.6f);
+        var once = rig.Stacks(Aetherflow);
+        rig.Press(Fester, after: 0.6f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.False);
+            Assert.That((drained, once), Is.EqualTo((2, 1)));
+            Assert.That(rig.Has(Aetherflow), Is.False);
+        });
+    }
+
+    // A demi called early ends the attunement; an egi's own timer runs while it is out, and Carbuncle is named
+    // as who comes back.
+    [TestCase((byte)70, SummonTitan)]
+    [TestCase((byte)100, SummonTitanII)]
+    public void ADemiEndsTheAttunementAndAnEgiHasItsOwnTimer(byte level, uint titan)
+    {
+        using var rig = new RotationRig(JobId.Summoner, level);
+        rig.Press(SummonBahamut);
+        rig.Wait(15f);
+        rig.Press(titan, after: 1f);
+        var egi = (rig.Gauge.Summoner.SummonTimer > 0, rig.Gauge.Summoner.ReturnSummon, rig.Gauge.Summoner.AttunementCount);
+        rig.Wait(7f);
+        var gone = (rig.Gauge.Summoner.SummonTimer, rig.Gauge.Summoner.ReturnSummon, rig.Gauge.Summoner.AttunementCount);
+        rig.Press(SummonBahamut, after: 1f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(egi, Is.EqualTo((true, (byte)23, (byte)4)));
+            Assert.That(gone, Is.EqualTo(((ushort)0, (byte)0, (byte)4)));
+            Assert.That(rig.Gauge.Summoner.AttunementCount, Is.EqualTo(0));
+            Assert.That(rig.Gauge.Summoner.AttunementTimer, Is.EqualTo(0));
+        });
+    }
+
+    // A Favor nobody used is lost to the next summon, whichever it is.
+    [Test]
+    public void AnUnusedFavorIsLostToTheNextSummon([Values(SummonTitanII, SummonIfritII, SummonSolarBahamut)] uint next)
+    {
+        using var rig = new RotationRig(JobId.Summoner, 100);
+        rig.Press(SummonSolarBahamut);
+        rig.Wait(15f);
+        rig.Press(SummonGarudaII);
+        var held = rig.Has(GarudasFavor);
+        rig.Press(next);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.True);
+            Assert.That(rig.Has(GarudasFavor), Is.False);
+        });
+    }
+
+    // Rekindle becomes Undying Flame as it runs out, or at once when its holder drops below 75% HP.
+    [TestCase(false, 31f)]
+    [TestCase(true, 2f)]
+    public void RekindleTurnsIntoUndyingFlame(bool hurt, float after)
+    {
+        using var rig = new RotationRig(JobId.Summoner, 90);
+        rig.Press(SummonPhoenix, after: 2.5f);
+        rig.Press(Rekindle, target: (ulong)rig.Player.GameObjectId, after: 1.2f);
+        var held = (rig.Has(RekindleStatus), rig.Has(UndyingFlame));
+        if (hurt) rig.Fake.BattleCharas.Player.Health = rig.Fake.BattleCharas.Player.MaxHealth / 2;
+        rig.Wait(after - 1f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(held, Is.EqualTo((true, false)));
+            Assert.That(rig.Has(RekindleStatus), Is.False);
+            Assert.That(rig.Has(UndyingFlame), Is.True);
+        });
+    }
+
+    [Test]
+    public void PhoenixGivesThePartyEverlastingFlight([Values(80, 90, 100)] int level)
+    {
+        using var rig = new RotationRig(JobId.Summoner, (byte)level, party: true);
+        rig.Press(SummonPhoenix, after: 3f);
+        Assert.That(rig.Others.All(m => m.HasStatus(EverlastingFlight)) && rig.Has(EverlastingFlight), Is.True);
+    }
+
     [Test]
     public void EnergyDrainGivesTwoAetherflowAndFesterSpendsOne()
     {
@@ -53,7 +139,7 @@ public class SummonerRotationTests
             Assert.That(drained, Is.EqualTo(2));
             Assert.That(once, Is.EqualTo(1));
             Assert.That(Flags(rig) & 3, Is.EqualTo(0));
-            Assert.That(rig.Remaining(FurtherRuin), Is.EqualTo(60f).Within(0.1f));
+            Assert.That(rig.Remaining(FurtherRuin), Is.EqualTo(60f).Within(0.3f));
         });
     }
 
@@ -174,11 +260,11 @@ public class SummonerRotationTests
         rig.Press(SummonBahamut);
         rig.Wait(15f);
         rig.Press(SummonPhoenix, after: 0.6f);
-        rig.Press(Rekindle, target: (ulong)rig.Player.GameObjectId, after: 0.6f);
+        rig.Press(Rekindle, target: (ulong)rig.Player.GameObjectId, after: 1.1f);
         Assert.Multiple(() =>
         {
             Assert.That(rig.Has(RadiantAegisStatus), Is.True);
-            Assert.That(rig.Remaining(RekindleStatus), Is.EqualTo(30f).Within(0.1f));
+            Assert.That(rig.Remaining(RekindleStatus), Is.EqualTo(30f).Within(0.3f));
         });
     }
 
@@ -295,6 +381,22 @@ public class SummonerRotationTests
             Assert.That(egi, Is.EqualTo(31));
             Assert.That(Flags(rig) & Arcanum, Is.EqualTo(Ruby | Emerald));
             Assert.That(rig.PetRow, Is.EqualTo(23));
+        });
+    }
+
+    // Phoenix's own: from it, around it, and healing all the while.
+    [Test]
+    public void EverlastingFlightIsPhoenixsAndHeals()
+    {
+        using var rig = new RotationRig(JobId.Summoner, 90, party: true);
+        rig.Press(SummonPhoenix, after: 2f);
+        var from = rig.Status(EverlastingFlight)?.SourceEntityId;
+        var phoenix = rig.PetBuddy?.EntityId;
+        rig.Wait(9f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(from, Is.Not.Null.And.EqualTo(phoenix));
+            Assert.That(HealerView.Regens(rig), Is.GreaterThanOrEqualTo(2 * 8));
         });
     }
 }

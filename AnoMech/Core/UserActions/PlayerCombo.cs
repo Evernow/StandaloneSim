@@ -53,6 +53,22 @@ internal static class PlayerCombo
         [34618] = 34617, [34619] = 34617,   // Jagged Maw, Bloodied Maw after Swiftskin's Bite
     };
 
+    // The forms retail's own marker names by the base id; every other action's marker is itself.
+    private static readonly HashSet<uint> MarkedAsBase = [7411, 7412, 7413, 7527, 45960, 7528, 45961];
+
+    // The id the combo marker of `actionId`'s ActionEffect carries, or null for none: the server marks every
+    // action that lands, abilities included, unless the sheet says it keeps the combo or it is a combo step
+    // pressed out of order. One that isn't a step so ends the combo.
+    public static uint? MarkerOf(uint actionId, ComboRole role)
+        => role != ComboRole.None || actionId != RepellingShot && Natives.Data.Action(actionId) is { PreservesCombo: false, ActionCombo: 0, ActionCategory: 2 or 3 or 4 } ? Marker(actionId) : null;
+
+    // Never marked, though its row is like the others'.
+    private const uint RepellingShot = 112;
+
+    private static uint Marker(uint actionId) => !MarkedAsBase.Contains(actionId) ? actionId : actionId == HeatedCleanShot ? CleanShot : ComboId(actionId);
+
+    private const uint HeatedCleanShot = 7413, CleanShot = 2873;
+
     private static uint ComboId(uint actionId) => ComboForms.GetValueOrDefault(actionId, actionId);
 
     // The action `actionId` combos from (0 = it isn't a continuation).

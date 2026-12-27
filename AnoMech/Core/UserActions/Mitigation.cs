@@ -9,7 +9,7 @@ namespace AnoMech.Core.UserActions;
 // except ShieldPotency; a status sets only what it grants. ShieldHp and MaxHp are fractions
 // of the target's max HP.
 public readonly record struct Mitigation(
-    float Damage = 0f, float Magic = 0f, float Physical = 0f,
+    float Damage = 0f, float Magic = 0f, float Physical = 0f, float DamageFrom98 = 0f,
     float ShieldHp = 0f, float ShieldPotency = 0f, float MaxHp = 0f)
 {
     // Rough: fitted to a tank's own shields. A healer's potency is worth more HP per point.
@@ -89,12 +89,12 @@ public readonly record struct Mitigation(
 
         // RPR
         [2596] = new(ShieldHp: 0.10f), // Crest of Time Borrowed
+        [2597] = new(ShieldHp: 0.10f), // the same, from 84
 
-        // BRD / MCH / DNC: one exclusion group, so only one holds at a time. 15% from level 98, which a
-        // status-keyed table can't tell apart.
-        [1934] = new(Damage: 0.10f),   // Troubadour
-        [1951] = new(Damage: 0.10f),   // Tactician
-        [1826] = new(Damage: 0.10f),   // Shield Samba
+        // BRD / MCH / DNC: one exclusion group, so only one holds at a time.
+        [1934] = new(Damage: 0.10f, DamageFrom98: 0.15f),   // Troubadour
+        [1951] = new(Damage: 0.10f, DamageFrom98: 0.15f),   // Tactician
+        [1826] = new(Damage: 0.10f, DamageFrom98: 0.15f),   // Shield Samba
         [860]  = new(Damage: 0.10f),   // Dismantled (on the enemy)
 
         // MNK
@@ -122,12 +122,14 @@ public readonly record struct Mitigation(
     // multiplicatively and shrink the hit; shields and bonus max HP add to the pool it lands on.
     public static float Effective(IEnumerable<ushort> statusIds, DamageType type)
     {
+        // The whole party is synced to one level.
+        var from98 = Natives.PlayerActionState.Level >= 98;
         var taken = 1f;
         var pool = 1f;
         foreach (var id in statusIds)
         {
             if (!ByStatusId.TryGetValue(id, out var m)) continue;
-            taken *= (1f - m.Damage) * (1f - (type.IsMagic ? m.Magic : type.IsPhysical ? m.Physical : 0f));
+            taken *= (1f - (from98 && m.DamageFrom98 > 0f ? m.DamageFrom98 : m.Damage)) * (1f - (type.IsMagic ? m.Magic : type.IsPhysical ? m.Physical : 0f));
             pool += m.ShieldFractionOfMaxHp + m.MaxHp;
         }
         return 1f - taken / pool;

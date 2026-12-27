@@ -20,15 +20,16 @@ public sealed class UserActions : IUserActions
 {
     private readonly ILocalPlayerInput hooks;
 
-    // OnAction is the action's RESOLUTION — immediately for an instant cast, on completion for a hard
-    // cast, and not at all if the cast is interrupted (a spell resolves when its cast bar finishes, not
-    // when it starts). In order: ResetHandler first so every other handler's OnScenarioStart lands on
+    // OnAction is the action's RESOLUTION — immediately for an instant cast, as it is committed for a hard
+    // cast (ResolvePendingCast), and not at all if the cast is interrupted. In order: ResetHandler first so every other handler's OnScenarioStart lands on
     // the reset; CastTimeHandler before JobActionHandler, which clears the statuses it checks; and
     // JobActionHandler and the state handlers before ActionEffectHandler so their combo-gated logic reads the
     // pre-advance combo state; its Reader before them all, for the combo role they may spend.
     private readonly List<IUserActionHandler> handlers = Handlers();
 
     internal PeriodicTicks Periodic { get; }
+
+    private readonly TimeStop timeStop = new();
 
     private static List<IUserActionHandler> Handlers()
     {
@@ -61,12 +62,16 @@ public sealed class UserActions : IUserActions
             new PaladinStateHandler(),
             new DarkKnightStateHandler(),
             new GunbreakerStateHandler(),
+            new RedMageStateHandler(),
+            new AetherflowStatusHandler(),
+            new GroundDamageHandler(),
             actionEffects,
             new PeriodicTicks(),
             new TimedGaugeHandler(),
             new CastInterruptHandler(),
             new AutoAttackHandler(),
             new PetHandler(),
+            new HasteHandler(),
         ];
     }
 
@@ -87,6 +92,8 @@ public sealed class UserActions : IUserActions
     // teardown and would leave the player's real gauge in the simulated state after they leave,
     // so the one the sim zone loaded with is sent back when the session ends.
     private ActorGaugePacket? gaugeSnapshot;
+    // The same for the speed stat (HasteHandler).
+    private int? hasteSnapshot;
 
     public bool Enabled { get; private set; }
 
@@ -119,7 +126,16 @@ public sealed class UserActions : IUserActions
     private bool Runs(IUserActionHandler handler, ActionType actionType, uint actionId) => Enabled || handler.RunsWhenDisabledFor(actionType, actionId);
 
     public void Enable() => Enabled = true;
-    public void Disable() => Enabled = false;
+    public void Disable()
+    {
+        Enabled = false;
+        RestoreHaste();
+    }
+
+    private void RestoreHaste()
+    {
+        if (hasteSnapshot is { } haste && Natives.PlayerActionState.Haste != haste) Natives.PlayerActionState.SendHaste(haste);
+    }
 
     // Called by Game at scenario start.
     public void OnScenarioStart()
@@ -137,21 +153,34 @@ public sealed class UserActions : IUserActions
         // The lift rewinds the sequence to here, so a number the last session processed comes again.
         processedSeq = Natives.PlayerActionState.LastActionSequence;
         gaugeSnapshot = JobGaugeEdit.Capture();
+        hasteSnapshot = Natives.PlayerActionState.Haste;
+    }
+
+    public void OnPartyHit(SimCharacter member)
+    {
+        if (!SimActive) return;
+        foreach (var handler in handlers) if (Runs(handler)) handler.OnPartyHit(member);
     }
 
     // Called by Game when the player leaves the sim zone.
     public void OnSessionEnd()
     {
+        foreach (var handler in handlers) handler.OnSessionEnd();
         if (gaugeSnapshot is { } snapshot) JobGaugeEdit.Restore(snapshot);
         gaugeSnapshot = null;
+        RestoreHaste();
+        hasteSnapshot = null;
     }
 
     // Called each frame by Plugin.OnFrameworkUpdate.
     public void Tick(float deltaSeconds)
     {
         if (!SimActive) return;
+        var stopped = Enabled && timeStop.HoldRecasts();
         foreach (var handler in handlers)
-            if (Runs(handler) || pendingResolve && Runs(handler, pendingType, pendingAction)) handler.OnTick(deltaSeconds);
+            if (Runs(handler) || pendingResolve && Runs(handler, pendingType, pendingAction))
+                handler.OnTick(stopped && handler.StopsWithTime ? 0f : deltaSeconds);
+        if (stopped) timeStop.HoldGauge();
         ResolvePendingCast();
     }
 
@@ -170,8 +199,8 @@ public sealed class UserActions : IUserActions
         if (seq == processedSeq) return; // queued press / re-entrant fire — already handled
         processedSeq = seq;
 
-        // Effects resolve when the cast finishes. Instant (or made instant) → now; a real cast bar
-        // this action started → deferred to completion (see ResolvePendingCast). The ActionId match
+        // Instant (or made instant) → now; a real cast bar this action started → deferred until the cast
+        // is committed (see ResolvePendingCast). The ActionId match
         // keeps oGCDs woven during another cast from being mistaken for a hard cast.
         var self = Natives.PlayerActionState.Self;
         bool hardCast = self.Exists && self.IsCasting && self.TotalCastTime > 0.1f && self.CastActionId == actionId;
@@ -185,7 +214,7 @@ public sealed class UserActions : IUserActions
             pendingTotal = self.TotalCastTime;
             pendingMax = self.CurrentCastTime;
             Acted?.Invoke(new PlayerAction(PlayerActionStep.CastStarted, actionType, actionId, targetId, pendingTotal, location));
-            foreach (var handler in handlers) if (Runs(handler, actionType, actionId)) handler.OnCastStart(actionType, actionId);
+            foreach (var handler in handlers) if (Runs(handler, actionType, actionId)) handler.OnCastStart(actionType, actionId, targetId);
         }
         else
         {
@@ -195,7 +224,11 @@ public sealed class UserActions : IUserActions
         }
     }
 
-    // Fires the deferred hard-cast effects once the cast completes; drops them if it was interrupted.
+    // Fires the deferred hard-cast effects as the server does: SettlesBefore the bar ends the cast is settled,
+    // and lands while the bar runs out. A bar cut short counts from CastInterruptThreshold before its end, and
+    // drops them before that.
+    private const float SettlesBefore = 0.5f;
+
     private void ResolvePendingCast()
     {
         if (!pendingResolve) return;
@@ -205,11 +238,10 @@ public sealed class UserActions : IUserActions
         if (self.IsCasting && self.CastActionId == pendingAction)
         {
             if (self.CurrentCastTime > pendingMax) pendingMax = self.CurrentCastTime;
-            return;
+            if (pendingMax >= pendingTotal || pendingMax < pendingTotal - SettlesBefore || !Committed()) return;
         }
 
-        // Cast ended: apply only if it reached the slidecast window, which an interrupt never does.
-        if (pendingMax >= pendingTotal - Plugin.Config.CastInterruptThreshold)
+        if (Committed())
         {
             processedSeq = Natives.PlayerActionState.LastActionSequence; // dedup any re-entrant combo fire during dispatch
             Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, pendingType, pendingAction, pendingTarget, Location: pendingLocation));
@@ -225,6 +257,8 @@ public sealed class UserActions : IUserActions
         pendingResolve = false;
         pendingMax = 0;
     }
+
+    private bool Committed() => pendingMax >= pendingTotal - Plugin.Config.CastInterruptThreshold;
 
     // The press's result collects what its handlers do, for the ActionEffect ActionEffectHandler sends;
     // none when that handler won't run, so the gains are announced as before.

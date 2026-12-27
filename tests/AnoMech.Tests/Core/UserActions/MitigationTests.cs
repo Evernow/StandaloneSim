@@ -17,11 +17,24 @@ public class MitigationTests
     private static readonly DamageType Magic = new(5, 7);
     private static readonly DamageType Physical = new(1, 7);
 
+    // At the sync level the party plays at.
+    [SetUp]
+    public void SetUp() => FakeGame.Install().PlayerActionState.Level = 90;
+
     [Test]
     public void NoKnownStatusesMitigateNothing()
     {
         Assert.That(Mitigation.Effective([], Magic), Is.EqualTo(0f));
         Assert.That(Mitigation.Effective([9999], Magic), Is.EqualTo(0f));
+    }
+
+    // Troubadour, Tactician and Shield Samba take 15% off from level 98.
+    [TestCase((byte)90, 0.10f)]
+    [TestCase((byte)100, 0.15f)]
+    public void TheRangedJobsMitigationGrowsAt98(byte level, float less)
+    {
+        using var rig = new RotationRig(JobId.Bard, level);
+        Assert.That(new ushort[] { 1934, 1951, 1826 }.Select(id => Mitigation.Effective([id], Physical)), Is.All.EqualTo(less).Within(1e-5f));
     }
 
     [Test]

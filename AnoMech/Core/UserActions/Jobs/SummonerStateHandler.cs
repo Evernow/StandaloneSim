@@ -1,6 +1,9 @@
-using System;
+using System.Collections.Generic;
+using System.Linq;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects;
+using AnoMech.Core.SimObjects.Pets;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Gauge;
 
@@ -19,17 +22,34 @@ internal sealed unsafe class SummonerStateHandler : IUserActionHandler
     // Ruby / Topaz / Emerald Arcanum: what lets Summon Ifrit / Titan / Garuda be used.
     private const byte RubyArcanum = 0x20, TopazArcanum = 0x40, EmeraldArcanum = 0x80;
 
-    private const int TranceMs = 15000, AttunementMs = 30000;
+    private const int TranceMs = 15000, AttunementMs = 30000, EgiMs = 8000;
+    // Carbuncle's Pet row: who comes back when the demi or the egi leaves.
+    private const byte CarbuncleRow = 23;
 
-    // The fraction of a millisecond each frame's step drops.
-    private float carryMs;
+    private const uint Rekindle = 25830;
+    private const ushort RekindleStatus = 2704, UndyingFlame = 2705;
+    private const float UndyingFlameSeconds = 15f, UndyingFlameBelow = 0.75f;
+    private const int UndyingFlamePotency = 200;
 
-    public void OnScenarioStart() => carryMs = 0f;
+    // The client counts both gauge timers down itself; the server only starts them and answers their end.
+    private float tranceLeft, attunementLeft, egiLeft;
+    // The demi out, as the flags named it when it came: the client clears one of its two bits itself as its own
+    // timer ends, a moment before the server's answer.
+    private int demiOut;
+    private readonly List<(SimCharacter Holder, SimStatus Status)> rekindled = [];
 
-    public void OnAction(ActionType actionType, uint actionId)
+    public void OnScenarioStart()
+    {
+        tranceLeft = attunementLeft = egiLeft = 0f;
+        rekindled.Clear();
+    }
+
+    public void OnAction(ActionType actionType, uint actionId, ulong targetId)
     {
         if (actionType != ActionType.Action) return;
-        if (PlayerJob.Current != JobId.Summoner) return;
+        if (PlayerJob.Current != JobId.Summoner || Plugin.Game?.Player is not { } player) return;
+        if (actionId == Rekindle) Watch(player);
+        var level = Natives.PlayerActionState.Level;
         using var edit = JobGaugeEdit.Begin();
         var jgm = edit.Gauge;
         if (jgm == null) return;
@@ -43,13 +63,18 @@ internal sealed unsafe class SummonerStateHandler : IUserActionHandler
             case 36992: // Summon Solar Bahamut
             case 3581:  // Dreadwyrm Trance (58-69)
                 g->SummonTimer = TranceMs;
+                g->ReturnSummon = CarbuncleRow;
+                tranceLeft = TranceMs / 1000f;
+                egiLeft = 0f;
+                demiOut = Demi(g);
+                EndAttunement(g);
                 SetFlags(g, RubyArcanum | TopazArcanum | EmeraldArcanum);
                 break;
 
             // Ifrit grants 2 attunement, Titan and Garuda 4; each spends its own Arcanum.
-            case 25805: case 25838: Attune(g, Fire, 2, RubyArcanum); break;      // Summon Ifrit / Ifrit II
-            case 25806: case 25839: Attune(g, Earth, 4, TopazArcanum); break;    // Summon Titan / Titan II
-            case 25807: case 25840: Attune(g, Wind, 4, EmeraldArcanum); break;   // Summon Garuda / Garuda II
+            case 25805: case 25838: Attune(g, Fire, 2, RubyArcanum); CallEgi(g, actionId, player, targetId); break;      // Summon Ifrit / Ifrit II
+            case 25806: case 25839: Attune(g, Earth, 4, TopazArcanum); CallEgi(g, actionId, player, targetId); break;    // Summon Titan / Titan II
+            case 25807: case 25840: Attune(g, Wind, 4, EmeraldArcanum); CallEgi(g, actionId, player, targetId); break;   // Summon Garuda / Garuda II
 
             // Attunement spenders (Gemshine/Precious Brilliance and their aspected forms) → -1 count.
             case 25883: case 25884:                     // Gemshine / Precious Brilliance
@@ -66,35 +91,89 @@ internal sealed unsafe class SummonerStateHandler : IUserActionHandler
 
     public void OnTick(float deltaSeconds)
     {
-        if (PlayerJob.Current != JobId.Summoner) return;
+        if (PlayerJob.Current != JobId.Summoner || Plugin.Game?.Player is not { } player) return;
+        TickRekindle(player);
+        var tranceEnds = RunsOut(ref tranceLeft, deltaSeconds);
+        var attunementEnds = RunsOut(ref attunementLeft, deltaSeconds);
+        var egiLeaves = RunsOut(ref egiLeft, deltaSeconds);
+        if (!tranceEnds && !attunementEnds && !egiLeaves) return;
         using var edit = JobGaugeEdit.Begin();
         var jgm = edit.Gauge;
         if (jgm == null) return;
         var g = &jgm->Summoner;
-
-        carryMs += deltaSeconds * 1000f;
-        var step = (int)carryMs;
-        carryMs -= step;
-        if (g->SummonTimer > 0)
+        if (tranceEnds)
         {
-            var t = g->SummonTimer - step;
-            if (t <= 0) { g->SummonTimer = 0; NextDemi(g, Natives.PlayerActionState.Level); }
-            else g->SummonTimer = (ushort)t;
+            g->SummonTimer = 0;
+            g->ReturnSummon = 0;
+            NextDemi(g, demiOut, Natives.PlayerActionState.Level);
         }
-        if (g->AttunementTimer > 0)
+        if (egiLeaves)
         {
-            var t = g->AttunementTimer - step;
-            if (t <= 0) { g->AttunementTimer = 0; g->AttunementCount = 0; g->AttunementType = 0; }
-            else g->AttunementTimer = (ushort)t;
+            g->SummonTimer = 0;
+            g->ReturnSummon = 0;
+        }
+        if (attunementEnds) EndAttunement(g);
+    }
+
+    private void EndAttunement(SummonerGauge* g)
+    {
+        attunementLeft = 0f;
+        g->AttunementTimer = 0;
+        g->AttunementCount = 0;
+        g->AttunementType = 0;
+    }
+
+    private void CallEgi(SummonerGauge* g, uint actionId, SimPlayer player, ulong targetId)
+    {
+        g->SummonTimer = EgiMs;
+        g->ReturnSummon = CarbuncleRow;
+        egiLeft = Plugin.Game!.World.Party.Pets.EgiStays(actionId, player, targetId);
+    }
+
+    // Rekindle waits on its holder, and turns into Undying Flame as it runs out or they drop low.
+    private void Watch(SimPlayer player)
+    {
+        foreach (var member in Plugin.Game?.World.Party.ActiveMembers() ?? [])
+            if (member.FindStatus(RekindleStatus) is { } held && held.ShownSource == player.GameObjectId && !rekindled.Any(r => ReferenceEquals(r.Status, held)))
+            {
+                rekindled.Add((member, held));
+                held.RanOut = () => Kindle(player, member);
+            }
+    }
+
+    private void TickRekindle(SimPlayer player)
+    {
+        for (var i = rekindled.Count - 1; i >= 0; i--)
+        {
+            var (holder, status) = rekindled[i];
+            if (status.IsActive && holder.Proxy is { MaxHealth: > 0 } chara && chara.Health < chara.MaxHealth * UndyingFlameBelow)
+            {
+                holder.RemoveStatus(RekindleStatus);
+                Kindle(player, holder);
+            }
+            if (!status.IsActive) rekindled.RemoveAt(i);
         }
     }
 
-    // The demi that returns hands over to the next: Bahamut and Phoenix alternate from 80 (Enhanced
-    // Summon Bahamut), and at 100 Solar Bahamut comes between them. Which Solar value leads to which
-    // demi is UNVERIFIED (the two only differ in what follows).
-    private static void NextDemi(SummonerGauge* g, int level)
+    private static void Kindle(SimPlayer player, SimCharacter holder)
     {
-        var demi = ((byte)g->AetherFlags >> 2) & 3;
+        if (!holder.IsAlive()) return;
+        PeriodicTicks.Regen(player, holder, holder.AddStatus(UndyingFlame, UndyingFlameSeconds).ShownAsFrom(player), UndyingFlamePotency);
+    }
+
+    private static int Demi(SummonerGauge* g) => ((byte)g->AetherFlags >> 2) & 3;
+
+    private static bool RunsOut(ref float left, float deltaSeconds)
+    {
+        if (left <= 0f) return false;
+        left -= deltaSeconds;
+        return left <= 0f;
+    }
+
+    // The demi that returns hands over to the next: Bahamut and Phoenix alternate from 80 (Enhanced
+    // Summon Bahamut), and at 100 Solar Bahamut comes between them.
+    private static void NextDemi(SummonerGauge* g, int demi, int level)
+    {
         int next;
         if (level >= 100)
             next = demi switch
@@ -111,21 +190,22 @@ internal sealed unsafe class SummonerStateHandler : IUserActionHandler
 
     private static void SetFlags(SummonerGauge* g, byte bits) => g->AetherFlags = (AetherFlags)((byte)g->AetherFlags | bits);
 
-    private static void Attune(SummonerGauge* g, byte type, byte count, byte arcanum)
+    private void Attune(SummonerGauge* g, byte type, byte count, byte arcanum)
     {
         g->AetherFlags = (AetherFlags)((byte)g->AetherFlags & ~arcanum);
         g->AttunementType = type;
         g->AttunementCount = count;
         g->AttunementTimer = AttunementMs;
+        attunementLeft = AttunementMs / 1000f;
     }
 
     // The last attunement spent ends it (timer included: Wrath reads a 0 timer as "no egi").
-    private static void SpendAttunement(SummonerGauge* g)
+    private void SpendAttunement(SummonerGauge* g)
     {
         int count = g->AttunementCount;
         if (count <= 0) return;
         count--;
-        if (count == 0) { g->AttunementType = 0; g->AttunementTimer = 0; }
         g->AttunementCount = (byte)count;
+        if (count == 0) EndAttunement(g);
     }
 }

@@ -149,6 +149,8 @@ internal sealed class PeerNatives
     {
         public IEventObjectProxy? Spawn(EventObjectSpawnConfig config, Placement placement)
             => natives.adoptingObject is { } adopted ? new SilentEventObject(adopted) : natives.RealObjects.Spawn(config, placement);
+
+        public IEventObjectProxy? SpawnArea(AreaObjectSpawnConfig config, Placement placement) => natives.RealObjects.SpawnArea(config, placement);
     }
 
     private sealed class SilentEventObject(IEventObjectProxy inner) : IEventObjectProxy

@@ -7,4 +7,7 @@ public interface IEventObjects
 {
     // Placement is world space and overrides config.Placement. Null when the 40-slot pool is full.
     IEventObjectProxy? Spawn(EventObjectSpawnConfig config, Placement placement);
+
+    // An AreaObject, from the same pool.
+    IEventObjectProxy? SpawnArea(AreaObjectSpawnConfig config, Placement placement);
 }

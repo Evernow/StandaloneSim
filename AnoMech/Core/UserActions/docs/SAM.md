@@ -4,6 +4,10 @@ _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pu
 
 Covered at sync levels 70 / 80 / 90 / 100 by `SamuraiRotationTests`. Kenki values are the Lv62+ ones (Kenki Mastery II).
 
+A press that hits nobody gives nothing. An immune enemy still gives Tsubame-gaeshi's Ready and arms Kaeshi: Namikiri;
+Kenki, Sen, Meditation, Fugetsu, Fuka, Enhanced Enpi and Higanbana's DoT need one that isn't immune. What a press
+spends (Sen, Tendo, a Meikyo stack, Kenki) is spent either way.
+
 ## Actions
 | Action | ID | Status | Note |
 |--------|----|:------:|------|
@@ -32,10 +36,10 @@ Covered at sync levels 70 / 80 / 90 / 100 by `SamuraiRotationTests`. Kenki value
 | Hissatsu: Shinten / Kyuten / Gyoten / Guren / Senei | 7490 / 7491 / 7492 / 7496 / 16481 | ✅ | Kenki cost from the sheet. |
 | Hissatsu: Yaten | 7493 | ✅ | −10 Kenki + Enhanced Enpi 15 s. |
 | Hagakure | 7495 | ✅ | +10 Kenki per Sen held, then clears Sen. |
-| Meditate | 7497 | ✅ | Meditate 15 s. In combat each 3 s tick (5 ticks) gives +10 Kenki and, from 80, +1 Meditation (max 3). Ends on any other action, on moving or turning. |
+| Meditate | 7497 | ✅ | Meditate 15 s. In combat each 3 s tick (5 ticks) gives +10 Kenki and, from 80, +1 Meditation (max 3). The ticks count from when the status lands, 0.6 s after the press. Ends on any other action, as a cast starts, on moving or turning. |
 | Ikishoten | 16482 | ✅ | +50 Kenki; Ogi Namikiri Ready from 90; Zanshin Ready from 96. |
 | Ogi Namikiri | 25781 | ✅ | Spends its Ready; arms Kaeshi: Namikiri (gauge Kaeshi = Namikiri); +1 Meditation. |
-| Kaeshi: Namikiri | 25782 | ✅ | Clears the gauge's Kaeshi. Any other weaponskill except a non-Tsubame Iaijutsu also clears it. |
+| Kaeshi: Namikiri | 25782 | ✅ | Clears the gauge's Kaeshi. So does Tsubame-gaeshi's Kaeshi or a combo weaponskill; Enpi, Iaijutsu and abilities leave it. |
 | Zanshin | 36964 | ✅ | −50 Kenki; spends Zanshin Ready. |
 | Shoha | 16487 | ✅ | Spends 3 Meditation (sheet cost). |
 | Third Eye | 7498 | ⚠️ | Third Eye 4 s, 10 % mitigation. The Kenki +10 when hit is not modelled. |
@@ -43,20 +47,20 @@ Covered at sync levels 70 / 80 / 90 / 100 by `SamuraiRotationTests`. Kenki value
 
 ## Traits
 Enhanced Iaijutsu (74, Tsubame Ready), Enhanced Ikishoten I/II (90/96), Enhanced Meikyo Shisui II (100, Tendo) and
-Meditate's Meditation (80) are level-gated as above. Charges, recasts, cast times and Fugetsu/Fuka strength are the
-client's own.
+Meditate's Meditation (80) are level-gated as above. Fugetsu adds 10 % damage, 13 % from 78. Fuka shortens the recast,
+the casts and the auto-attacks by 10 %, 13 % from 78 (`HasteHandler`). Iaijutsu and Ogi Namikiri cast in 1.3 s from 74,
+with or without Fuka. Charges and the other recasts are the client's own.
 
 ## Role actions
-Second Wind, Leg Sweep, Bloodbath, Feint, Arm's Length, True North: see Roles.
+Bloodbath, Feint, Arm's Length, True North: see Roles. Second Wind, Leg Sweep: ➖.
 
 ## Decisions and unverified points
-- The gauge's Kaeshi byte holds only Namikiri: since 7.0 Tsubame-gaeshi is gated on the four Ready statuses (each
-  Kaeshi's sheet cost), and VBM notes Kaeshi: Namikiri survives a non-Tsubame Iaijutsu, so Iaijutsu write nothing
-  there. That every other weaponskill ends Kaeshi: Namikiri is VBM's rule; the wiki names only the melee combo.
-- Meditation from Iaijutsu/Ogi below Lv80 is withheld (Shoha, its only spender, is Lv80): unverified.
-- Meditate: one Meditation stack per tick, and 5 ticks in 15 s, are unverified (wiki: 50 Kenki total).
+- The gauge's Kaeshi byte holds only Namikiri: Tsubame-gaeshi is gated on the four Ready statuses (each Kaeshi's sheet
+  cost). That an Iaijutsu and Enpi leave Kaeshi: Namikiri standing and Tsubame-gaeshi ends it is seen in real play; that
+  a combo weaponskill ends it is unverified.
+- An Iaijutsu gives no Meditation below Lv80 (Shoha, its only spender, is Lv80).
 - Under Meikyo a combo step used out of combo counts as a combo hit ("without meeting combo prerequisites"):
   `PlayerCombo` sends its marker, read before `SamuraiStateHandler` spends the stack, so the client shows it as the
-  combo action (Wrath `RecoveringRotation`, `UseMeikyo`). Whether retail also does this on the last stack is unverified.
+  combo action, on the last stack too.
 - Hits on the player have no hook in UserActions, so Third Eye / Tengentsu's on-hit effects aren't modelled, and the
   10 % lasts the status's 4 s rather than ending on the first hit.

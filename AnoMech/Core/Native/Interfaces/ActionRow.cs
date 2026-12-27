@@ -34,4 +34,5 @@ public sealed record ActionRow(
     byte MaxCharges = 0,
     sbyte ClassJob = -1,
     bool IsRoleAction = false,
-    bool IsPvP = false);
+    bool IsPvP = false,
+    bool CanTargetHostile = false);

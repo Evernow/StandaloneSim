@@ -32,7 +32,7 @@ internal static unsafe partial class JobActions
             [34624] = [VprOffering(5), Status(3668, 40f), Unlocks(34638, Status(3659, 30f))],   // Hunter's Den (+ Hunter's Instinct, Fellhunter's Venom 80)
             [34625] = [VprOffering(5), Status(3669, 40f), Unlocks(34638, Status(3660, 30f))],   // Swiftskin's Den (+ Swiftscaled, Fellskin's Venom 80)
             // Reawaken's tribute: 4, or 5 from Enhanced Serpent's Lineage (96).
-            [34626] = [Below(96, SetGauge(VprAnguineTribute, 4)), AtLevel(96, SetGauge(VprAnguineTribute, 5)), Status(3670, 30f)],   // Reawaken (+ Reawakened)
+            [34626] = [Regardless(Below(96, SetGauge(VprAnguineTribute, 4)), AtLevel(96, SetGauge(VprAnguineTribute, 5)), new StatusEffect(3670, 30f) { Unnamed = true })],   // Reawaken (+ Reawakened)
             [34606] = [Status(3772, 60f)], [34614] = [Status(3772, 60f)],  // Steel Fangs/Maw → Honed Reavers
             [34607] = [Status(3672, 60f)], [34615] = [Status(3672, 60f)],  // Reaving Fangs/Maw → Honed Steel
             [34608] = [Status(3668, 40f)], [34616] = [Status(3668, 40f)],  // Hunter's Sting/Bite → Hunter's Instinct
@@ -44,10 +44,10 @@ internal static unsafe partial class JobActions
             [3772] = [ActionId(34607), ActionId(34615)], [3672] = [ActionId(34606), ActionId(34614)],
             [3645] = [ActionId(34610)], [3646] = [ActionId(34611)], [3647] = [ActionId(34612)], [3648] = [ActionId(34613)],
             [3649] = [ActionId(34618)], [3650] = [ActionId(34619)],
-            // The other branch or a fresh Vicewinder / Vicepit ends a coil's or den's venom; the follow-ups
-            // that spend them (and the Poised buffs) are ViperStateHandler's, as they depend on press order.
-            [3657] = [ActionId(34622), ActionId(34620)], [3658] = [ActionId(34621), ActionId(34620)],
-            [3659] = [ActionId(34625), ActionId(34623)], [3660] = [ActionId(34624), ActionId(34623)],
+            // Any weaponskill ends an unspent coil's or den's venom, or Poised; the follow-ups that spend them
+            // are ViperStateHandler's, as they depend on press order.
+            [3657] = [AnyWeaponskill()], [3658] = [AnyWeaponskill()], [3659] = [AnyWeaponskill()], [3660] = [AnyWeaponskill()],
+            [3665] = [AnyWeaponskill()], [3666] = [AnyWeaponskill()],
             [3670] = [ActionId(34631)], [3671] = [ActionId(34626)],
         },
         FreeUnder = new()

@@ -1,3 +1,4 @@
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 
@@ -71,7 +72,7 @@ public class DancerRotationTests
     public void ADanceLeftUnfinishedEndsWithItsStatus()
     {
         using var rig = new RotationRig(JobId.Dancer, 90);
-        rig.Press(StandardStep, after: 15.2f);
+        rig.Press(StandardStep, after: 16f);
         Assert.Multiple(() =>
         {
             Assert.That(rig.Has(StandardStepStatus), Is.False);
@@ -113,6 +114,31 @@ public class DancerRotationTests
         {
             Assert.That(rig.Has(ClosedPositionStatus), Is.False);
             Assert.That(rig.Others.Any(m => m.HasStatus(DancePartner)), Is.False);
+        });
+    }
+
+    // What the partnership gave goes with it at once; Technical Finish was the whole party's.
+    [TestCase((byte)70)]
+    [TestCase((byte)80)]
+    [TestCase((byte)90)]
+    [TestCase((byte)100)]
+    public void EndingTakesTheDancersBuffsOffThePartner(byte level)
+    {
+        using var rig = new RotationRig(JobId.Dancer, level, party: true);
+        TakePartner(rig);
+        var partner = Partner(rig);
+        Dance(rig, TechnicalStep, 4, 16196);
+        rig.Wait(1f);
+        Dance(rig, StandardStep, 2, 16192);
+        rig.Press(Devilment, after: 1f);
+        ushort[] all = [PartnerStandardFinish, StandardEsprit, DevilmentStatus, TechnicalFinishStatus];
+        var before = all.Where(partner.HasStatus).ToList();
+        rig.Press(Ending, after: 0.3f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.SupersetOf(new[] { PartnerStandardFinish, DevilmentStatus, TechnicalFinishStatus }));
+            Assert.That(all.Where(partner.HasStatus), Is.EqualTo(new[] { TechnicalFinishStatus }));
+            Assert.That(rig.Has(StandardFinishStatus) && rig.Has(DevilmentStatus), Is.True, "the dancer keeps their own");
         });
     }
 
@@ -215,7 +241,7 @@ public class DancerRotationTests
     }
 
     [Test]
-    public void AProcShotSpendsOneProcFlourishingFirst()
+    public void AProcShotSpendsOneProcSilkenFirst()
     {
         using var rig = new RotationRig(JobId.Dancer, 90);
         rig.Player.AddStatus(SilkenSymmetry, 30f);
@@ -223,11 +249,11 @@ public class DancerRotationTests
         rig.Press(ReverseCascade);
         Assert.Multiple(() =>
         {
-            Assert.That(rig.Has(FlourishingSymmetry), Is.False);
-            Assert.That(rig.Has(SilkenSymmetry), Is.True);
+            Assert.That(rig.Has(SilkenSymmetry), Is.False);
+            Assert.That(rig.Has(FlourishingSymmetry), Is.True);
         });
         rig.Press(ReverseCascade);
-        Assert.That(rig.Has(SilkenSymmetry), Is.False);
+        Assert.That(rig.Has(FlourishingSymmetry), Is.False);
     }
 
     [TestCase((byte)80, false)]
@@ -281,10 +307,12 @@ public class DancerRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Has(ImprovisationStatus), Is.True);
-            Assert.That(rig.Stacks(RisingRhythm), Is.EqualTo(1));
+            Assert.That(rig.Has(RisingRhythm), Is.False);
             Assert.That(rig.Others.All(m => m.HasStatus(ImprovisationRegen)), Is.True);
         });
-        rig.Wait(9.1f);
+        rig.Wait(4f);
+        Assert.That(rig.Stacks(RisingRhythm), Is.EqualTo(1));
+        rig.Wait(9f);
         Assert.That(rig.Stacks(RisingRhythm), Is.EqualTo(4));
         rig.Press(ImprovisedFinish, after: 0.1f);
         Assert.Multiple(() =>
@@ -294,5 +322,79 @@ public class DancerRotationTests
             Assert.That(rig.Remaining(ImprovisedBarrier), Is.EqualTo(30f).Within(0.2f));
             Assert.That(rig.Others.All(m => m.HasStatus(ImprovisedBarrier)), Is.True);
         });
+    }
+
+    // The partner's weaponskills and spells earn some: 17.5% of one a GCD, 10 each. 42 on average in a minute.
+    [TestCase((byte)70, 0, 0)]
+    [TestCase((byte)80, 25, 60)]
+    [TestCase((byte)100, 25, 60)]
+    public void ThePartnerEarnsTheDancerEspritInCombatFromLevel76(byte level, int least, int most)
+    {
+        var total = 0;
+        const int runs = 16;
+        for (var run = 0; run < runs; run++)
+        {
+            using var rig = new RotationRig(JobId.Dancer, level, party: true, framesPerSecond: 15f);
+            TakePartner(rig);
+            Dance(rig, StandardStep, 2, DoubleStandardFinish);
+            rig.Wait(5f);
+            Assert.That(rig.Gauge.Dancer.Esprit, Is.EqualTo(0), "nobody attacks out of combat");
+            rig.Game.World.Party.SetInCombat(true);
+            rig.Wait(54f);
+            total += rig.Gauge.Dancer.Esprit;
+        }
+        Assert.That(total / (float)runs, Is.InRange(least, most));
+    }
+
+    // Whoever holds the Standard Finish's Esprit gets no second one from the Technical Finish.
+    [Test]
+    public void TheTechnicalFinishGivesItsEspritOnlyToThoseWithoutTheOther()
+    {
+        using var rig = new RotationRig(JobId.Dancer, 90, party: true);
+        TakePartner(rig);
+        Dance(rig, StandardStep, 2, DoubleStandardFinish);
+        rig.Wait(2f);
+        Dance(rig, TechnicalStep, 4, QuadrupleTechnicalFinish);
+        rig.Wait(1f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Has(TechnicalEsprit) || Partner(rig).HasStatus(TechnicalEsprit), Is.False);
+            Assert.That(rig.Others.Count(m => m.HasStatus(TechnicalEsprit)), Is.EqualTo(6));
+        });
+    }
+
+    // Neither the partner's death nor a new pull ends the partnership.
+    [Test]
+    public void ThePartnerStaysThroughADeathAndIntoTheNextPull()
+    {
+        using var rig = new RotationRig(JobId.Dancer, 90, party: true);
+        TakePartner(rig);
+        var partner = Partner(rig);
+        partner.Die(SimCharacterDeathExtensions.Environment, "test");
+        rig.Wait(1f);
+        var afterDeath = partner.HasStatus(DancePartner) && rig.Has(ClosedPositionStatus);
+        rig.Game.World.Party.EndRun();
+        rig.Game.World.SeatParty(new LocalPartyProvider().Roster((uint)JobId.Dancer));
+        rig.Module.OnScenarioStart();
+        rig.Wait(0.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterDeath, Is.True);
+            Assert.That(rig.Has(ClosedPositionStatus), Is.True);
+            Assert.That(Partner(rig).HasStatus(DancePartner), Is.True);
+        });
+    }
+
+    // The partner's hits on an enemy that can't be damaged earn nothing.
+    [Test]
+    public void ThePartnerEarnsNoEspritOnAnImmuneEnemy()
+    {
+        using var rig = new RotationRig(JobId.Dancer, 100, party: true, framesPerSecond: 15f);
+        TakePartner(rig);
+        Dance(rig, StandardStep, 2, DoubleStandardFinish);
+        rig.Dummy.AddStatus(775);
+        rig.Game.World.Party.SetInCombat(true);
+        rig.Wait(54f);
+        Assert.That(rig.Gauge.Dancer.Esprit, Is.EqualTo(0));
     }
 }

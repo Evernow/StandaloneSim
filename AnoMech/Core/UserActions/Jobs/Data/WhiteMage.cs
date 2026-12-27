@@ -1,11 +1,15 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
+using AnoMech.Core.Game;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.UserActions;
 
 internal static unsafe partial class JobActions
 {
+    // The MP cost the client takes off itself, in percent.
+    private const ushort FreeOfMp = unchecked((ushort)-100);
     private const ushort Freecure = 155, ThinAir = 1217, Temperance = 1872, LiturgyOfTheBell = 2709;
 
     private static JobTable WhiteMage() => new(JobId.WhiteMage)
@@ -20,10 +24,10 @@ internal static unsafe partial class JobActions
             [37010] = [TargetStatus(3880, 15f)],  // Medica III
             [137]   = [TargetStatus(158, 18f)],   // Regen
             [136]   = [Status(157, 15f), Unlocks(37009, Status(3879, 30f, 3))],   // Presence of Mind (+3 Sacred Sight, trait 623)
-            [3571]  = [RestoreMana(5)],           // Assize
-            [7430]  = [Status(ThinAir, 12f)],     // Thin Air: spent by WhiteMageStateHandler
+            [3571]  = [Regardless(RestoreMana(5))],           // Assize
+            [7430]  = [Status(ThinAir, 12f, FreeOfMp)],     // Thin Air: spent by WhiteMageStateHandler
             [7432]  = [TargetStatus(1218, 15f)],  // Divine Benison
-            [7433]  = [TargetStatus(1219, 10f)],  // Plenary Indulgence → Confession, party 30y
+            [7433]  = [TargetStatus(1219, 10f, unchecked((ushort)-10))],  // Plenary Indulgence → Confession, party 30y
             // Blood Lily from Transcendent Afflatus (74), which unlocks Misery with it.
             [16531] = [Unlocks(16535, Gauge(WhmBloodLily, 1))],   // Afflatus Solace
             [16534] = [Unlocks(16535, Gauge(WhmBloodLily, 1))],   // Afflatus Rapture
@@ -33,7 +37,8 @@ internal static unsafe partial class JobActions
             [25862] = [Status(LiturgyOfTheBell, 20f, 5)],   // Liturgy of the Bell: 5 stacks
             [28509] = [Remove(LiturgyOfTheBell)],           // its second press: the remaining stacks heal at once
             // Divine Caress: barrier, then Divine Aura's regen once it ends.
-            [37011] = [TargetStatusThen(3903, 10f, 3904, 15f)],
+            [37011] = [TargetStatusThen(3903, 10f, 3904, 15f, regen: 200)],
+            [3569]  = [Below(AsylumUpgrade, Status(739, 24f)), AtLevel(AsylumUpgrade, Status(AsylumStatus, 24f))],   // Asylum: whoever stands in it (WhiteMageStateHandler)
         },
         Clears = new()
         {
@@ -46,13 +51,18 @@ internal static unsafe partial class JobActions
             [56] = [WhmBloodLily],
             [57] = [WhmLily],
         },
+        // Lilies grow only in combat, but a duty and every pull start with them full.
+        StartingResources = [SetGauge(WhmLily, 3), AtLevel(74, SetGauge(WhmBloodLily, 3))],
     };
+
+    public const int AsylumUpgrade = 78;
+    public const ushort AsylumStatus = 1911;
 
     // ---- Effects the healer tables share (WHM, SCH, AST, SGE) ----
 
     private static IActionEffect RestoreMana(int percentOfMax) => new RestoreManaEffect(percentOfMax);
-    private static IActionEffect TargetStatusThen(ushort statusId, float duration, ushort thenId, float thenDuration)
-        => new StatusThenEffect(statusId, duration, thenId, thenDuration, self: false);
+    private static IActionEffect TargetStatusThen(ushort statusId, float duration, ushort thenId, float thenDuration, int regen = 0)
+        => new StatusThenEffect(statusId, duration, thenId, thenDuration, self: false, regen);
     private static IActionEffect StatusThen(ushort statusId, float duration, ushort thenId, float thenDuration)
         => new StatusThenEffect(statusId, duration, thenId, thenDuration, self: true);
     private static IActionEffect RemoveFromRecipients(params ushort[] statusIds) => new RemoveFromRecipientsEffect(statusIds);
@@ -72,7 +82,8 @@ internal static unsafe partial class JobActions
 
     // A status that leaves another behind when it runs out (Divine Caress → Divine Aura, Earthly →
     // Giant Dominance). Removed early, it leaves nothing.
-    private sealed class StatusThenEffect(ushort statusId, float duration, ushort thenId, float thenDuration, bool self) : IActionEffect
+    // regen: the potency the second one heals by.
+    private sealed class StatusThenEffect(ushort statusId, float duration, ushort thenId, float thenDuration, bool self, int regen = 0) : IActionEffect
     {
         public void Apply(ActionContext ctx)
         {
@@ -81,7 +92,11 @@ internal static unsafe partial class JobActions
             {
                 var caster = ctx.Caster;
                 var status = member.AddStatus(statusId, duration).ShownAsFrom(caster);
-                status.RanOut = () => member.AddStatus(thenId, thenDuration).ShownAsFrom(caster);
+                status.RanOut = () =>
+                {
+                    var then = member.AddStatus(thenId, thenDuration).ShownAsFrom(caster);
+                    if (regen > 0 && caster is SimPlayer player) PeriodicTicks.Regen(player, member, then, regen);
+                };
             }
         }
     }
@@ -152,19 +167,16 @@ internal static class HealerParty
         return dx * dx + dz * dz <= reach * reach;
     }
 
-    // An aura status on the others in range while the holder keeps its source status (Temperance,
-    // Seraphism): the server shows it with no timer and takes it off when either ends.
-    public static void SyncAura(SimCharacter holder, ushort sourceId, ushort auraId, float radius)
+    // Where a press on the ground went, the player's own spot if it names none.
+    public static Placement SpotOf(this SimPlayer player, Vector3? location)
+        => location is { } point && Plugin.Game is { } game ? new Placement(game.World.Coordinates.ToLocal(point), player.Rotation) : player.Placement();
+
+    // What a status on the holder gives everyone in reach of it, or of the spot it was laid at (Temperance,
+    // Seraphism, Asylum, Sacred Soil, Collective Unconscious).
+    public static void TickAura(this Aura aura, float deltaSeconds, SimPlayer holder, ushort sourceId, ushort auraId, float seconds, float radius, Placement? spot = null)
     {
-        var on = holder.HasStatus(sourceId);
-        foreach (var member in Plugin.Game?.World.Party.ActiveMembers() ?? [])
-        {
-            if (ReferenceEquals(member, holder)) continue;
-            var has = member.FindStatus(auraId) is { } aura && aura.ShownSource == holder.GameObjectId;
-            var should = on && InRange(holder, member, radius);
-            if (should && !has) member.AddStatus(auraId, 0f).ShownAsFrom(holder);
-            else if (!should && has) member.RemoveStatus(auraId);
-        }
+        if (holder.FindStatus(sourceId) is not { Landed: true }) aura.End();
+        else aura.Tick(deltaSeconds, auraId, seconds, holder, spot ?? holder.Placement(), radius);
     }
 
     public static bool InCombat => Plugin.Game?.World.Party.InCombat ?? false;

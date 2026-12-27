@@ -46,6 +46,9 @@ public interface IPlayerActionState
     // Runs a recast group on by `seconds`, as the server's recast reductions do.
     void AdvanceRecast(int group, float seconds);
 
+    // Starts a recast group at `seconds`, as the server does for a button that waits on another.
+    void SetRecast(int group, uint actionId, float seconds);
+
     // What the server sends at zone-in: every recast group ready.
     void ClearRecasts();
 
@@ -53,7 +56,7 @@ public interface IPlayerActionState
     ushort LastActionSequence { get; }
 
     // The MP the client says the action costs now, after its job gauge and statuses (Astral Fire,
-    // Thin Air) change it.
+    // Thin Air) change it: 0 for one they make free.
     uint MpCost(uint actionId);
 
     // The player's Piety as the client holds it: the duty's synced value.
@@ -67,6 +70,11 @@ public interface IPlayerActionState
 
     // PlayerState.Attributes[attribute] (CS PlayerAttribute); 0 when the client holds none.
     int Attribute(int attribute);
+
+    // The percent every weaponskill, spell and cast of the player's takes of its usual time, as the server
+    // sends it with the player's other stats whenever a speed effect starts or ends; 100 for none.
+    int Haste { get; }
+    void SendHaste(int percent);
 
     // The level the player's gear is for: their own, unsynced.
     byte GearLevel { get; }

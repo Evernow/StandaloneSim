@@ -1,3 +1,4 @@
+using AnoMech.Core.SimObjects;
 using System.Numerics;
 using AnoMech.Core.Native.Interfaces;
 
@@ -9,6 +10,7 @@ internal sealed class FakeEventObject(int slot, uint entityId, Vector3 position,
     private const uint PlayBeatCategory = 0x19D;
 
     public bool Exists { get; private set; } = true;
+    public AreaObjectSpawnConfig? Area { get; init; }
     public int Slot => slot;
     public uint EntityId => entityId;
 

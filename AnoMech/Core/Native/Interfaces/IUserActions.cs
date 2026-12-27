@@ -1,4 +1,5 @@
 using System;
+using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.Native.Interfaces;
 
@@ -15,6 +16,9 @@ public interface IUserActions : IDisposable
     void OnSessionEnd();
 
     void Tick(float deltaSeconds);
+
+    // An enemy's damage landed on a party member, as this client is shown it.
+    void OnPartyHit(SimCharacter member);
 
     // With no server at all, as in offline mode's inn, the module also answers outside the sim.
     bool OutsideSim { get; set; }

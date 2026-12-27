@@ -1,3 +1,6 @@
+using AnoMech.Core.EnemyActions;
+using AnoMech.Core.Game.Party;
+using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Tests;
@@ -8,7 +11,7 @@ public class SageRotationTests
     private const uint EukrasianDiagnosis = 24291, EukrasianPrognosis = 24292, EukrasianPrognosisII = 37034, Kardia = 24285, Soteria = 24294;
     private const uint Dosis = 24283, DosisIII = 24312, Diagnosis = 24284, Zoe = 24300, Druochole = 24296, Egeiro = 24287, Kerachole = 24298;
     private const uint Taurochole = 24303, PhysisII = 24302, Philosophia = 37035, Pepsis = 24301, Haima = 24305, Panhaima = 24311;
-    private const uint Holos = 24310, Krasis = 24317;
+    private const uint Holos = 24310, Krasis = 24317, Pneuma = 24318, PneumaHeal = 27524, Toxikon = 24304, ToxikonII = 24316;
     private const ushort KardiaStatus = 2604, Kardion = 2605, SoteriaStatus = 2610, ZoeStatus = 2611, Kerakeia = 2938, Autophysis = 2621;
     private const ushort EukrasianDiagnosisStatus = 2607, EukrasianPrognosisStatus = 2609, Eudaimonia = 3899;
 
@@ -105,6 +108,60 @@ public class SageRotationTests
             Assert.That(HealerView.Shown(first, Kardion), Is.Null);
             Assert.That(HealerView.ShowsFrom(rig, second, Kardion), Is.True);
         });
+    }
+
+    // The barrier of a member's own Eukrasian Diagnosis keeps the party's off them.
+    [Test]
+    public void EukrasianPrognosisSkipsWhoeverHoldsEukrasianDiagnosis()
+    {
+        using var rig = new RotationRig(JobId.Sage, 90, party: true);
+        var other = rig.Others.First();
+        rig.Press(Eukrasia, after: 0.1f);
+        rig.Press(EukrasianDiagnosis, target: (ulong)other.GameObjectId);
+        rig.Press(Eukrasia, after: 0.1f);
+        rig.Press(EukrasianPrognosis, after: 0.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(HealerView.Shown(other, EukrasianDiagnosisStatus), Is.Not.Null);
+            Assert.That(HealerView.Shown(other, EukrasianPrognosisStatus), Is.Null);
+            Assert.That(rig.Others.Skip(1).All(m => HealerView.ShowsFrom(rig, m, EukrasianPrognosisStatus)), Is.True);
+        });
+    }
+
+    // The Eukrasian Dosis heals the Kardion too; an attack that does nothing doesn't.
+    [TestCase((byte)70, EukrasianDosis, false, 3)]
+    [TestCase((byte)80, EukrasianDosisII, false, 3)]
+    [TestCase((byte)100, EukrasianDosisIII, false, 3)]
+    [TestCase((byte)100, EukrasianDyskrasia, false, 3)]
+    [TestCase((byte)100, DosisIII, true, 4)]
+    public void WhatHealsTheKardionSpendsSoteria(byte level, uint spell, bool immune, int left)
+    {
+        using var rig = new RotationRig(JobId.Sage, level);
+        rig.Press(Kardia, target: (ulong)rig.Player.GameObjectId, after: 0.7f);
+        rig.Press(Soteria, after: 0.7f);
+        if (immune) rig.Dummy.AddStatus(775);
+        if (spell != DosisIII) rig.Press(Eukrasia, after: 1f);
+        rig.Press(spell, after: 1f);
+        Assert.That(rig.Stacks(SoteriaStatus), Is.EqualTo(left));
+    }
+
+    [Test]
+    public void PneumaHealsTheParty()
+    {
+        using var rig = new RotationRig(JobId.Sage, 90);
+        var heals = HealerView.Healed(rig, PneumaHeal);
+        rig.Press(Pneuma, after: 3f);
+        Assert.That(heals, Has.Count.EqualTo(1).And.All.GreaterThan(0u));
+    }
+
+    [TestCase((byte)70)]
+    [TestCase((byte)80)]
+    [TestCase((byte)90)]
+    [TestCase((byte)100)]
+    public void AdderstingIsFullAtThePull(byte level)
+    {
+        using var rig = new RotationRig(JobId.Sage, level);
+        Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(3));
     }
 
     [Test]
@@ -219,6 +276,28 @@ public class SageRotationTests
         });
     }
 
+    // Neither the Kardion's death nor a new pull ends it.
+    [Test]
+    public void KardiaStaysThroughADeathAndIntoTheNextPull()
+    {
+        using var rig = new RotationRig(JobId.Sage, 90, party: true);
+        var kardion = rig.Others.First();
+        rig.Press(Kardia, target: (ulong)kardion.GameObjectId, after: 0.7f);
+        kardion.Die(SimCharacterDeathExtensions.Environment, "test");
+        rig.Wait(1f);
+        var afterDeath = kardion.HasStatus(Kardion) && rig.Has(KardiaStatus);
+        rig.Game.World.Party.EndRun();
+        rig.Game.World.SeatParty(new LocalPartyProvider().Roster((uint)JobId.Sage));
+        rig.Module.OnScenarioStart();
+        rig.Wait(0.5f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterDeath, Is.True);
+            Assert.That(rig.Has(KardiaStatus), Is.True);
+            Assert.That(rig.Others.First().HasStatus(Kardion), Is.True);
+        });
+    }
+
     // Addersgall fills out of combat (trait 370), so the pull starts full: RSR's and Wrath's
     // overcap dumps read 3 on retail.
     [TestCase((byte)70)]
@@ -235,6 +314,113 @@ public class SageRotationTests
         });
     }
 
+    // A run with `left` of its three Addersting.
+    private static RotationRig WithAddersting(byte level, int left)
+    {
+        var rig = new RotationRig(JobId.Sage, level, party: true);
+        for (var i = 3; i > left; i--) rig.Press(level >= 82 ? ToxikonII : Toxikon);
+        Assume.That(rig.Gauge.Sage.Addersting, Is.EqualTo(left));
+        return rig;
+    }
+
+    private static void Shield(RotationRig rig, uint spell, SimCharacter who)
+    {
+        rig.Press(Eukrasia, after: 0.1f);
+        rig.Press(spell, target: (ulong)who.GameObjectId, after: 1f);
+    }
+
+    [Test]
+    public void AHitThatUsesUpEukrasianDiagnosisGivesAddersting([Values(70, 80, 90, 100)] int level, [Values] bool onTheSage)
+    {
+        using var rig = WithAddersting((byte)level, 1);
+        var holder = onTheSage ? rig.Player : rig.Others.First();
+        Shield(rig, EukrasianDiagnosis, holder);
+        rig.Strike([holder]);
+        var given = rig.Gauge.Sage.Addersting;
+        var shown = HealerView.Shown(holder, EukrasianDiagnosisStatus);
+        rig.Strike([holder]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(given, Is.EqualTo(2));
+            Assert.That(shown, Is.Null);
+            Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(2), "a hit on nobody's barrier");
+        });
+    }
+
+    [TestCase((byte)70, EukrasianPrognosis)]
+    [TestCase((byte)80, EukrasianPrognosis)]
+    [TestCase((byte)90, EukrasianPrognosis)]
+    [TestCase((byte)100, EukrasianPrognosisII)]
+    public void OfEukrasianPrognosisOnlyTheSagesOwnBarrierGivesAddersting(byte level, uint prognosis)
+    {
+        using var rig = WithAddersting(level, 0);
+        Shield(rig, prognosis, rig.Player);
+        rig.Strike(rig.Others);
+        var fromOthers = rig.Gauge.Sage.Addersting;
+        var left = rig.Others.Count(m => HealerView.Shown(m, EukrasianPrognosisStatus) is not null);
+        rig.Strike([rig.Player]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(fromOthers, Is.EqualTo(0));
+            Assert.That(left, Is.EqualTo(0));
+            Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(1));
+            Assert.That(rig.Has(EukrasianPrognosisStatus), Is.False);
+        });
+    }
+
+    [Test]
+    public void ABarrierThatEndsUnusedGivesNoAddersting([Values("time", "Pepsis", "no damage", "Hallowed Ground", "death")] string end)
+    {
+        using var rig = WithAddersting(90, 1);
+        var holder = rig.Others.First();
+        Shield(rig, EukrasianDiagnosis, holder);
+        switch (end)
+        {
+            case "time": rig.Wait(30f); break;
+            case "Pepsis": rig.Press(Pepsis, target: (ulong)rig.Player.GameObjectId); break;
+            case "no damage": rig.Strike([holder], Severity.Harmless); break;
+            case "Hallowed Ground":
+                holder.AddStatus(82, 10f);
+                rig.Strike([holder]);
+                break;
+            case "death": rig.Strike([holder], Severity.Lethal); break;
+        }
+        var stays = end is "no damage" or "Hallowed Ground";
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(1));
+            Assert.That(HealerView.Shown(holder, EukrasianDiagnosisStatus) is not null, Is.EqualTo(stays));
+        });
+    }
+
+    [Test]
+    public void AUsedUpBarrierGivesNoFourthAddersting()
+    {
+        using var rig = WithAddersting(100, 3);
+        Shield(rig, EukrasianDiagnosis, rig.Player);
+        rig.Strike([rig.Player]);
+        Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(3));
+    }
+
+    // It goes after Eukrasian Diagnosis's own, with the next hit.
+    [Test]
+    public void DifferentialDiagnosisGoesSecondAndGivesNothing()
+    {
+        const ushort differential = 2608;
+        using var rig = WithAddersting(100, 0);
+        var holder = rig.Others.First();
+        for (var tries = 0; tries < 200 && HealerView.Shown(holder, differential) is null; tries++) Shield(rig, EukrasianDiagnosis, holder);
+        rig.Strike([holder]);
+        var afterOne = (rig.Gauge.Sage.Addersting, HealerView.Shown(holder, differential) is not null);
+        rig.Strike([holder]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterOne, Is.EqualTo((1, true)));
+            Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(1));
+            Assert.That(HealerView.Shown(holder, differential), Is.Null);
+        });
+    }
+
     [Test]
     public void ASpentAddersgallComesBackTwentySecondsLater()
     {
@@ -247,5 +433,21 @@ public class SageRotationTests
         });
         rig.Wait(10.1f);
         Assert.That(rig.Gauge.Sage.Addersgall, Is.EqualTo(3));
+    }
+
+    // Taurochole on a member ends Kerachole there, but not Kerakeia: its heals go on.
+    [Test]
+    public void KerakeiaHealsOnAfterTaurocholeTakesKeracholesPlace()
+    {
+        using var rig = new RotationRig(JobId.Sage, 90);
+        rig.Press(Kerachole, after: 1f);
+        rig.Press(Taurochole, target: (ulong)rig.Player.GameObjectId, after: 0.1f);
+        var before = HealerView.Regens(rig);
+        rig.Wait(9f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(rig.Has(Kerakeia), Is.True);
+            Assert.That(HealerView.Regens(rig) - before, Is.EqualTo(3));
+        });
     }
 }

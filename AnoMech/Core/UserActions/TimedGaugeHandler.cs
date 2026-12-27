@@ -66,9 +66,7 @@ internal sealed unsafe class TimedGaugeHandler : IUserActionHandler
             if (value > 0) tr.Timer = tg.Seconds;
             tr.LastValue = value;
         }
-        if (value <= 0) return;
-        tr.Timer -= dt;
-        tg.WriteTimer?.Invoke(jgm, (int)(tr.Timer * 1000f));
-        if (tr.Timer <= 0f) { tg.Gauge.Write(jgm, 0); tr.LastValue = 0; }
+        if (value > 0 && (tr.Timer -= dt) <= 0f) { tg.Gauge.Write(jgm, 0); tr.LastValue = value = 0; }
+        tg.WriteTimer?.Invoke(jgm, value > 0 ? (int)(tr.Timer * 1000f) : 0);
     }
 }

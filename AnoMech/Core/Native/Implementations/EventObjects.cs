@@ -13,14 +13,35 @@ internal sealed unsafe class EventObjects : IEventObjects
     public IEventObjectProxy? Spawn(EventObjectSpawnConfig config, Placement placement)
     {
         var packet = BuildPacket(config, placement);
-        if (!EventObjectHelper.Create(&packet, out var slot, out var obj))
+        return Create(&packet, $"EObjId 0x{config.EObjId:X}");
+    }
+
+    public IEventObjectProxy? SpawnArea(AreaObjectSpawnConfig config, Placement placement)
+    {
+        var packet = new SpawnObjectPacket
         {
-            // A full 40-slot EventObjectManager pool (EObjs left over from an earlier run, or
-            // the zone's own) is the usual cause.
-            DiagnosticLog.Warn($"[EventObjects.Spawn] Failed to spawn EObjId 0x{config.EObjId:X} at ({packet.PositionX:F2}, {packet.PositionY:F2}, {packet.PositionZ:F2}) -- EventObjectManager's 40-slot pool is likely full.");
-            return null;
-        }
-        return new EventObjectProxy(slot, obj);
+            ObjectKind = 11, // AreaObject
+#pragma warning disable CS0618
+            TargetableStatus = 4,
+#pragma warning restore CS0618
+            BaseId = config.AreaId,
+            OwnerId = config.OwnerId,
+            Radius = config.Radius,
+            Rotation = MathUtil.QuantizeRotation(placement.Rotation),
+            PositionX = placement.Position.X,
+            PositionY = placement.Position.Y,
+            PositionZ = placement.Position.Z,
+        };
+        return Create(&packet, $"AreaObject 0x{config.AreaId:X}");
+    }
+
+    private static EventObjectProxy? Create(SpawnObjectPacket* packet, string what)
+    {
+        if (EventObjectHelper.Create(packet, out var slot, out var obj)) return new EventObjectProxy(slot, obj);
+        // A full 40-slot EventObjectManager pool (EObjs left over from an earlier run, or
+        // the zone's own) is the usual cause.
+        DiagnosticLog.Warn($"[EventObjects.Spawn] Failed to spawn {what} at ({packet->PositionX:F2}, {packet->PositionY:F2}, {packet->PositionZ:F2}) -- EventObjectManager's 40-slot pool is likely full.");
+        return null;
     }
 
     private static SpawnObjectPacket BuildPacket(EventObjectSpawnConfig config, Placement placement)

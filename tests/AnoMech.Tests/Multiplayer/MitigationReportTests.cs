@@ -60,10 +60,39 @@ public class MitigationReportTests
         }));
     }
 
+    // The host's copy ends Damnation with Shake It Off, and keeps a guest's Rampart as long as the guest's own
+    // run would: its 20 s from when the press lands.
+    [Test]
+    public void AGuestsMitigationEndsOnTheHostWhenItWouldAtHome()
+    {
+        const uint damnationAction = 36923, rampartAction = 7531;
+        const ushort damnation = 3832, rampart = 1191;
+        var seen = new List<string>();
+        void Look(TestClient host, string when)
+        {
+            var copy = host.Game.World.Party.Get(PartyRole.MainTank)!;
+            seen.Add($"{when}: {(copy.HasStatus(damnation) ? "Damnation" : "-")} {(copy.HasStatus(rampart) ? "Rampart" : "-")}");
+        }
+
+        var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, Host, Peers, immortal: true, inputs:
+        [
+            (2, Tank, tank => { Press(tank, damnationAction); Press(tank, rampartAction); }),
+            (4, 0, host => Look(host, "pressed")),
+            (5, Tank, tank => Press(tank, ShakeItOffAction)),
+            (7, 0, host => Look(host, "shaken off")),
+            (22.35, 0, host => Look(host, "about to land its last hit")),
+            (23.5, 0, host => Look(host, "over")),
+        ]);
+        Assert.That(run.Failure, Is.Null);
+        Assert.That(run.InputsLeft, Is.Zero, "the fight ended before the presses");
+        Assert.That(seen, Is.EqualTo(new[] { "pressed: Damnation Rampart", "shaken off: - Rampart", "about to land its last hit: - Rampart", "over: - -" }));
+    }
+
     // What the player's own client resolves of a press (JobActionHandler), the gauge cost aside.
     private static void Press(TestClient client, uint actionId)
     {
         var player = client.Game.Player!;
+        using var result = ActionResult.Begin(player, actionId, (ulong)player.GameObjectId);
         JobActions.ClearStatuses(player, actionId);
         JobActions.ApplyEffects(player, actionId, (ulong)player.GameObjectId, new Random(0));
     }

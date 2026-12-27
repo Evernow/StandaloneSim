@@ -112,7 +112,7 @@ public sealed class SimPet : SimNpc
         if (Dismissed || Proxy is not { Exists: true }) return;
         if (at is not null && !ReferenceEquals(at, this)) Face(at.Position);
         var animationTarget = (at ?? this).GameObjectId;
-        var targets = result.Build(animationTarget, comboMarker: marker);
+        var targets = result.Build(animationTarget, comboMarker: marker ? actionId : null);
         if (targets.Count == 0) targets = reached.Count > 0 ? reached.Select(m => new ActionEffectTarget(m.GameObjectId)).ToList() : [new ActionEffectTarget(animationTarget)];
         var sequence = Casting.NativeActionEffect(actionId, animationLock, (ushort)actionId, 0, ActionType.Action, 0,
             animationTargetId: animationTarget, targets: targets);

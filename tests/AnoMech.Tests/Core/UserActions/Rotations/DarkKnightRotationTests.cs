@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Numerics;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Tests;
@@ -8,7 +10,7 @@ public class DarkKnightRotationTests
 {
     private const uint HardSlash = 3617, SyphonStrike = 3623, Souleater = 3632, Unleash = 3621, StalwartSoul = 16468;
     private const uint Bloodspiller = 7392, Quietus = 7391, Delirium = 7390, EdgeOfShadow = 16470, FloodOfShadow = 16469, EdgeOfDarkness = 16467;
-    private const uint BlackestNight = 7393, ShadowWall = 3636, SaltedEarth = 3639, LivingShadow = 16472, Unmend = 3624, Shadowstride = 36926;
+    private const uint BlackestNight = 7393, ShadowWall = 3636, SaltedEarth = 3639, SaltAndDarkness = 25755, SaltAndDarknessHit = 25756, LivingShadow = 16472, Unmend = 3624, Shadowstride = 36926;
     private const uint CarveAndSpit = 3643, AbyssalDrain = 3641, ScarletDelirium = 36928, Comeuppance = 36929, Torcleaver = 36930, Impalement = 36931;
     private const uint Grit = 3629, ReleaseGrit = 32067;
     private const ushort DeliriumStatus = 1972, EnhancedDelirium = 3836, BloodWeapon = 742, DarksideStatus = 751, DarkArtsStatus = 752;
@@ -131,10 +133,14 @@ public class DarkKnightRotationTests
     {
         using var rig = new RotationRig(JobId.DarkKnight, 80);
         rig.Press(Delirium, after: 0.1f);
-        rig.Press(Quietus);
+        Mana(rig, 5000);
+        var restored = Restored(rig, Quietus);
+        rig.Wait(RotationRig.Gcd);
         rig.Press(Quietus);
         Assert.Multiple(() =>
         {
+            // Its own 500 and the Blood Weapon stack's 600.
+            Assert.That(restored, Is.EqualTo(1100));
             Assert.That(rig.Stacks(DeliriumStatus), Is.EqualTo(1));
             Assert.That(rig.Gauge.DarkKnight.Blood, Is.EqualTo(20));
         });
@@ -174,6 +180,21 @@ public class DarkKnightRotationTests
             Assert.That(rig.Has(EnhancedDelirium), Is.False);
             Assert.That(rig.Gauge.DarkKnight.Blood, Is.EqualTo(30));
         });
+    }
+
+    // The next step is lost to a basic combo hit, and only to one.
+    [TestCase(HardSlash, 0)]
+    [TestCase(Unleash, 0)]
+    [TestCase(Bloodspiller, 1)]
+    [TestCase(Unmend, 1)]
+    public void ABasicComboHitLeavesTheScarletRoute(uint action, int step)
+    {
+        using var rig = new RotationRig(JobId.DarkKnight, 100);
+        SixtyBlood(rig);
+        rig.Press(Delirium, after: 0.7f);
+        rig.Press(ScarletDelirium);
+        rig.Press(action);
+        Assert.That(rig.Gauge.DarkKnight.DeliriumStep, Is.EqualTo(step));
     }
 
     [Test]
@@ -235,6 +256,23 @@ public class DarkKnightRotationTests
         Assert.That(rig.Remaining(SaltedEarthStatus), Is.EqualTo(15f).Within(0.2f));
     }
 
+    // Salt and Darkness goes off where the patch was laid, wherever the player stands.
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    public void SaltAndDarknessHitsWhoStandsInThePatch(bool dummyLeaves, bool hit)
+    {
+        using var rig = new RotationRig(JobId.DarkKnight, 90);
+        var hits = 0;
+        ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+            hits += (e.Targets ?? []).Count(t => t.Id == rig.Dummy.GameObjectId && (t.Effects ?? []).Any(x => x.Type == 3) && e.ActionId is SaltAndDarkness or SaltAndDarknessHit);
+        rig.Press(SaltedEarth);
+        rig.Fake.BattleCharas.Player.Position = new Vector3(0f, 0f, dummyLeaves ? 30f : -30f);
+        if (dummyLeaves) rig.Dummy.SetPosition(new Vector3(0f, 0f, 31f));
+        rig.Frame();
+        rig.Press(SaltAndDarkness, after: 1f);
+        Assert.That(hits, Is.EqualTo(hit ? 1 : 0));
+    }
+
     [TestCase((byte)90, false)]
     [TestCase((byte)100, true)]
     public void LivingShadowRunsItsTimerAndGrantsScornAtLevel100(byte level, bool scorn)
@@ -243,10 +281,11 @@ public class DarkKnightRotationTests
         rig.Press(LivingShadow, after: 1f);
         var timer = rig.Gauge.DarkKnight.ShadowTimer;
         var scorned = rig.Has(Scorn);
-        rig.Wait(22f);
+        rig.Wait(22.1f);
         Assert.Multiple(() =>
         {
-            Assert.That(timer, Is.EqualTo(21000).Within(50));
+            // The shadow is out 0.71 s after the press.
+            Assert.That(timer, Is.EqualTo(21710).Within(40));
             Assert.That(rig.Gauge.DarkKnight.ShadowTimer, Is.Zero);
             Assert.That(scorned, Is.EqualTo(scorn));
         });
