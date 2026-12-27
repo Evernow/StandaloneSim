@@ -356,11 +356,18 @@ public class TeaP2BjCcScenarioTests
     }
 
     // After a passed Gavel M2 holds α, and H2 and M1 hold γ on the same slot, until the statuses clear
-    // at 135.18; touching them before then still sentences all three.
+    // at 135.18; touching them before then still sentences all three. After an early third pass one can run
+    // out first, so each gets a few seconds more.
     [Test]
     public void TouchingADifferentNisiAfterGavelStillKills()
         => BjCc(MeleeDpsB)
             .FreezeAt(133.4f)
+            .At(133.5f, p =>
+            {
+                p.Member(MeleeDpsB)!.AddStatus(StatusId.FinalDecreeNisi(NisiLetter.Alpha), 5f);
+                p.Member(ShieldHealer)!.AddStatus(StatusId.FinalDecreeNisi(NisiLetter.Gamma), 5f);
+                p.Member(MeleeDpsA)!.AddStatus(StatusId.FinalDecreeNisi(NisiLetter.Gamma), 5f);
+            })
             .At(134.0f, p => p.Member(MeleeDpsB)!.SetPosition(p.Member(ShieldHealer)!.Position))
             .ShouldKill(ActionId.FinalSentence, MeleeDpsB, ShieldHealer, MeleeDpsA);
 
