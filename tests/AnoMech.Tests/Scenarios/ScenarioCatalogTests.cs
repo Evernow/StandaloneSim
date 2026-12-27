@@ -1,4 +1,5 @@
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 
@@ -23,6 +24,17 @@ public class ScenarioCatalogTests
 
         Assert.That(failures, Is.Empty, () => $"{failures.Count}/{seeds} seeds failed:{Environment.NewLine}" + string.Join(Environment.NewLine,
             failures.Select(run => $"{run}{Environment.NewLine}  replay: {run.ReplayTestCase}")));
+    }
+
+    // The player's own walk stops up to a frame's run short of its spot.
+    [TestCaseSource(nameof(ScenarioStrats))]
+    public void AFightEndsOnASlowPc(Type scenarioType, int strat)
+    {
+        foreach (var role in Enum.GetValues<PartyRole>())
+        {
+            var run = ScenarioRun.Execute(scenarioType, strat, 1000 + (int)role, new ScenarioRunOptions { PlayerRole = role, GodMode = true, FrameSeconds = 1f / 12f, WriteArtifactsOnFailure = false });
+            Assert.That(run.Failure, Is.Null, $"{role}");
+        }
     }
 
     // Paste the replay line of a failing seed here to debug it.

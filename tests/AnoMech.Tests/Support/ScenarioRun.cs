@@ -46,6 +46,9 @@ internal sealed record ScenarioRunOptions
     // In time order.
     public IReadOnlyList<Takeover> Takeovers { get; init; } = [];
 
+    // A slow PC's are longer.
+    public float FrameSeconds { get; init; } = ScenarioRun.FrameSeconds;
+
     // Deaths are only reported, as with the god mode checkbox on.
     public bool GodMode { get; init; }
 
@@ -344,8 +347,8 @@ internal sealed partial record ScenarioRun(
                     break;
                 while (nextTakeover < options.Takeovers.Count && game.World.Events.Elapsed >= options.Takeovers[nextTakeover].At)
                     TakeOver(game.World, options.Takeovers[nextTakeover++], log);
-                fake.Frame(FrameSeconds, game.Tick);
-                elapsed += FrameSeconds;
+                fake.Frame(options.FrameSeconds, game.Tick);
+                elapsed += options.FrameSeconds;
                 if (options.Probe is { } probeAction)
                 {
                     probeAction(probe);

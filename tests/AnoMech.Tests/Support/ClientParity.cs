@@ -56,11 +56,18 @@ internal static partial class ClientParity
         var otherByKey = Enumerable.Range(0, other.Count).ToLookup(i => other[i].Key);
         var matched = new bool[other.Count];
         var gaps = new List<(string Kind, string What, double At)>();
+        var unmatched = new List<(double At, string Key)>();
         bool Within(double at, double from) => run.Fights.Any(f => at >= f.StartedAt + from - TimelineRounding && at <= f.EndedAt - slack);
         foreach (var (at, key, _) in host)
         {
             if (!Within(at, 0)) continue;
             var index = Match(at, otherByKey[key], other, matched, slack);
+            if (index >= 0) matched[index] = true;
+            else unmatched.Add((at, key));
+        }
+        foreach (var (at, key) in unmatched)
+        {
+            var index = Match(at, Enumerable.Range(0, other.Count).Where(i => SameButForRounding(key, other[i].Key)), other, matched, slack);
             if (index >= 0) matched[index] = true;
             else gaps.Add(("host only", key, at));
         }
@@ -75,6 +82,14 @@ internal static partial class ClientParity
         return gaps.GroupBy(g => (g.Kind, Pattern: Numbers().Replace(g.What, "#")))
             .Select(g => new ParityGap(g.Key.Kind, g.First().What, IntoItsFight(g.Min(x => x.At)), g.Count()))
             .OrderBy(g => g.At).ToList();
+    }
+
+    // A float that went over the wire can come back a hair off, on the other side of a last printed digit.
+    internal static bool SameButForRounding(string a, string b)
+    {
+        if (a.Length == 0 || Decimals().Replace(a, "#") != Decimals().Replace(b, "#")) return false;
+        return Decimals().Matches(a).Zip(Decimals().Matches(b)).All(pair =>
+            Math.Abs(decimal.Parse(pair.First.Value, CultureInfo.InvariantCulture) - decimal.Parse(pair.Second.Value, CultureInfo.InvariantCulture)) <= 0.01m);
     }
 
     // Among the rows with the key, in timeline order.
@@ -232,4 +247,7 @@ internal static partial class ClientParity
 
     [GeneratedRegex(@"\d+(\.\d+)?")]
     private static partial Regex Numbers();
+
+    [GeneratedRegex(@"-?\d+\.\d+")]
+    private static partial Regex Decimals();
 }

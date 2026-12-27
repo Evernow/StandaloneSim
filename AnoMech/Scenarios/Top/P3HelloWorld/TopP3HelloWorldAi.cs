@@ -56,6 +56,7 @@ public sealed class TopP3HelloWorldAi : IScenarioAi<TopP3HelloWorldState>
     private const float SteerEvery = 0.2f;
     private const float NoticeMoved = 0.5f;
     private const float Arrived = 0.3f;
+    private const float ShortStop = 0.5f;
 
     private static readonly Dictionary<PartyRole, float> ClockSpots = new()
     {
@@ -76,7 +77,7 @@ public sealed class TopP3HelloWorldAi : IScenarioAi<TopP3HelloWorldState>
     private readonly Dictionary<PartyRole, Walk> walks = new();
     private bool steering;
 
-    private sealed record Walk(int Route, List<Vector2> Intended, List<Vector2> Path, List<int> Legs, List<float> Fires,
+    private sealed record Walk(int Route, List<Vector2> Intended, List<Vector2> Path, List<int> Legs, List<float> Fires, float Ends,
                                PartyRole? Meeting, float Jitter, Dictionary<PartyRole, Vector2> Seen);
 
     public void Run(TopP3HelloWorldState s, SimWorld w)
@@ -484,7 +485,7 @@ public sealed class TopP3HelloWorldAi : IScenarioAi<TopP3HelloWorldState>
             from = waypoint;
         }
         if (path.Count == 0) return;
-        walks[role] = new Walk(route, intended, path, legs, fires, meeting, jitter, PerRole.All.ToDictionary(other => other, Live));
+        walks[role] = new Walk(route, intended, path, legs, fires, world.Events.Elapsed + delay + PromptMoveDelay + ShortStop, meeting, jitter, PerRole.All.ToDictionary(other => other, Live));
         if (steering) return;
         steering = true;
         world.Events.Add(SteerEvery, KeepOutOfEachOthersWay);
@@ -508,7 +509,8 @@ public sealed class TopP3HelloWorldAi : IScenarioAi<TopP3HelloWorldState>
                 continue;
             }
             var step = Math.Max(0, walk.Fires.FindLastIndex(at => at <= world.Events.Elapsed));
-            if (step == walk.Path.Count - 1 && Vector2.Distance(Live(role), walk.Path[^1]) < Arrived)
+            // After a long frame the local player stops short of Arrived for good.
+            if (step == walk.Path.Count - 1 && (Vector2.Distance(Live(role), walk.Path[^1]) < Arrived || world.Events.Elapsed > walk.Ends))
             {
                 walks.Remove(role);
                 continue;
