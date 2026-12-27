@@ -303,6 +303,25 @@ public class TeaP2BjCcAiTests
         });
     }
 
+    // On one spot as the shield goes up, the first healer to get its nisi would hand it to the other.
+    [TestCase(0)]
+    [TestCase(1)]
+    public void HealersOnOneSpotStepApartBeforeTheThirdPass(int strat)
+    {
+        foreach (var seed in Seeds)
+        {
+            var apart = 0f;
+            var run = Run(strat, seed, MainTank, 97.1f, o => o.NisiOnDps = true, p =>
+            {
+                if (p.Member(RegenHealer) is not { } regen || p.Member(ShieldHealer) is not { } shield) return;
+                if (p.Crossed(92.6f)) shield.SetPosition(regen.Position + new Vector3(0.6f, 0f, 0f));
+                if (p.Crossed(97f)) apart = Vector2.Distance(Flat(regen.Position), Flat(shield.Position)) - regen.HitboxRadius - shield.HitboxRadius;
+            });
+            Assert.That(run.Passed, run.ToString);
+            Assert.That(apart, Is.GreaterThan(0f), $"seed {seed}: touching");
+        }
+    }
+
     // Rolls that once wiped an all-bot run: each still clears.
     [TestCase(0, 460820817)]
     [TestCase(0, 935979384)]
@@ -330,6 +349,7 @@ public class TeaP2BjCcAiTests
     [TestCase(1, 479940889)]
     [TestCase(1, 2005578551)]
     [TestCase(1, 1451094759)]
+    [TestCase(0, 1371258438)]
     public void OnceFailingRollsClear(int strat, int seed)
     {
         var run = ScenarioRun.Execute(typeof(TeaP2BjCcScenario), strat, seed);

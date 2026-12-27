@@ -956,9 +956,18 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
     {
         if (state.Objects.PlasmaShield is not { IsActive: true, Dead: false } shield || Member(healer) is not { } member) return;
         var from = Flat(member.Position);
-        if (InFrontOf(shield, from)) return;
-        if (seats[(int)healer].HasWalk(Now) || PerRole.All.Count(r => Member(r) is { } m && InFrontOf(shield, Flat(m.Position))) >= ShieldBreakers)
+        var inFront = InFrontOf(shield, from);
+        // Both may have picked one spot at once; touching, the first to get its nisi hands it to the other.
+        var crowded = Member(OtherHealer(healer)) is { } beside && Vector2.Distance(Flat(beside.Position), from) < NearestAllowed;
+        if (inFront && !crowded) return;
+        var walking = seats[(int)healer].HasWalk(Now);
+        if (walking || inFront || PerRole.All.Count(r => Member(r) is { } m && InFrontOf(shield, Flat(m.Position))) >= ShieldBreakers)
         {
+            if (crowded && !walking && !Moving(OtherHealer(healer)) && OffTheOtherHealer(healer, shield, inFront) is { } aside)
+            {
+                Walk(healer, Stroll with { Shaped = false, Settle = 0f }, () => StepInFrontOfTheShield(healer), aside);
+                return;
+            }
             When(Now + 0.3f, () => StepInFrontOfTheShield(healer));
             return;
         }
@@ -973,10 +982,25 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
             var to = at + Rotate(facing, Math.Clamp(turn, -inside, inside)) * Math.Clamp(distance + reach, 4f, ShieldReach - 2f);
             if (to.Length() > ArenaEdge - 0.5f || !SafeToStand(healer, to, NearestAllowed)
                 || PerRole.All.Any(other => other != healer && Member(other) is { } them && Vector2.Distance(Flat(them.Position), to) < EdgeGap)) continue;
-            Walk(healer, Stroll with { Shaped = false, Settle = 0f }, to);
+            Walk(healer, Stroll with { Shaped = false, Settle = 0f }, () => StepInFrontOfTheShield(healer), to);
             return;
         }
         When(Now + 0.3f, () => StepInFrontOfTheShield(healer));
+    }
+
+    private static PartyRole OtherHealer(PartyRole healer) => healer == RegenHealer ? ShieldHealer : RegenHealer;
+
+    private Vector2? OffTheOtherHealer(PartyRole healer, SimEnemy shield, bool staysInFront)
+    {
+        var there = At(OtherHealer(healer));
+        var off = At(healer) - there;
+        var way = off.LengthSquared() > 1e-4f ? Vector2.Normalize(off) : Vector2.UnitX;
+        foreach (var gap in new[] { 2f, 3f })
+        foreach (var turn in new[] { 0f, 35f, -35f, 70f, -70f, 105f, -105f, 140f, -140f, 180f })
+            if (there + Rotate(way, turn) * gap is var spot && (!staysInFront || InFrontOf(shield, spot))
+                && spot.Length() <= ArenaEdge - 0.5f && SafeToStand(healer, spot, NearestAllowed)
+                && PerRole.All.All(r => r == healer || Member(r) is null || Vector2.Distance(At(r), spot) >= NearestAllowed)) return spot;
+        return null;
     }
 
     private void FaceTheShield(PartyRole ranged)
