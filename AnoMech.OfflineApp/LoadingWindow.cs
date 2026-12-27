@@ -26,6 +26,8 @@ internal sealed class LoadingWindow : Window, IDisposable
     private static readonly IBrush Fill = new SolidColorBrush(Color.FromRgb(214, 178, 94));
     private static readonly IBrush Dim = new SolidColorBrush(Color.FromRgb(150, 150, 158));
     private static readonly TimeSpan GiveUp = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan CloseGrace = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan CloseLimit = TimeSpan.FromSeconds(5);
 
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly CancellationTokenSource finished = new();
@@ -42,6 +44,10 @@ internal sealed class LoadingWindow : Window, IDisposable
     private X11Game? x11;
     private PixelRect placed;
     private double placedScaling;
+    private CoverWatch? watch;
+    private LoadingStep? logged;
+    private volatile string? ended;
+    private long lastCheck = Stopwatch.GetTimestamp();
 
     public Exception? Failure { get; private set; }
 
@@ -68,7 +74,11 @@ internal sealed class LoadingWindow : Window, IDisposable
         screen = new Screen(display);
         Content = screen;
         PointerReleased += (_, _) => GiveGameInput();
-        Closed += (_, _) => finished.Cancel();
+        Closed += (_, _) =>
+        {
+            ended ??= "it was closed";
+            finished.Cancel();
+        };
         // Hidden or not, this keeps running until the launch has finished, so a failure is reported.
         timer.Tick += (_, _) => Check();
     }
@@ -82,23 +92,49 @@ internal sealed class LoadingWindow : Window, IDisposable
         {
             Show();
             Splash.Close();
+            Watch();
         }
         Dispatcher.UIThread.MainLoop(finished.Token);
         timer.Stop();
+        if (OperatingSystem.IsWindows()) return;
+        // The loop just left may not have sent the window's closing to the display, and none runs after this.
+        Gui.Settle();
+        if (watch?.WaitUntilGone(CloseLimit) == false) LauncherLog.Write("The loading screen couldn't be taken off the screen.");
     }
 
-    private void Finish()
+    private void Watch()
     {
+        if (TryGetPlatformHandle() is { HandleDescriptor: "XID" } handle && X11Cover.For(handle.Handle) is { } cover)
+            watch = new CoverWatch(cover, Over, CloseGrace, line =>
+                LauncherLog.Write($"{line} (window's last check {Stopwatch.GetElapsedTime(Interlocked.Read(ref lastCheck)).TotalSeconds:0.0} s ago)"));
+        else LauncherLog.Write("The loading screen has no X11 window to watch.");
+    }
+
+    // Read by the watch's thread too, so a window that's stuck still gets taken down.
+    private string? Over()
+    {
+        if (ended != null) return ended;
+        if (progress.Read().Step >= LoadingStep.Done) return "the game has loaded";
+        if (game is { HasExited: true }) return "the game has closed";
+        return elapsed.Elapsed > GiveUp ? $"it took over {GiveUp.TotalMinutes:0} minutes" : null;
+    }
+
+    private void Finish(string reason)
+    {
+        ended = reason;
+        LauncherLog.Write($"Closing the loading screen: {reason}.");
         finished.Cancel();
-        if (IsVisible) Close();
+        // Over exclusive fullscreen it's only hidden, and the watch waits for it to be gone.
+        if (IsVisible || !OperatingSystem.IsWindows()) Close();
     }
 
     private void Check()
     {
+        Interlocked.Exchange(ref lastCheck, Stopwatch.GetTimestamp());
         if (launch.IsFaulted)
         {
             Failure = launch.Exception!.InnerException;
-            Finish();
+            Finish("the game didn't start");
             return;
         }
         if (launch.IsCompleted && game == null && launch.Result is { } pid)
@@ -109,7 +145,7 @@ internal sealed class LoadingWindow : Window, IDisposable
             }
             catch (ArgumentException)
             {
-                Finish();
+                Finish("the game had already closed");
                 return;
             }
         }
@@ -120,11 +156,16 @@ internal sealed class LoadingWindow : Window, IDisposable
         }
         if (gameWindow != 0) FollowGame();
         var state = progress.Read();
-        if (state.Step >= LoadingStep.Done || game is { HasExited: true } || elapsed.Elapsed > GiveUp)
+        if (state.Step != logged)
+        {
+            logged = state.Step;
+            LauncherLog.Write($"Step: {state.Step}");
+        }
+        if (Over() is { } reason)
         {
             // A click on this screen made it the active window; the game takes its keyboard and mouse back.
             if (game is { HasExited: false }) GiveGameInput();
-            Finish();
+            Finish(reason);
             return;
         }
         screen.Fraction = display.Update(state);
@@ -136,6 +177,7 @@ internal sealed class LoadingWindow : Window, IDisposable
         game!.Refresh();
         if (game.MainWindowHandle == 0) return;
         gameWindow = game.MainWindowHandle;
+        LauncherLog.Write($"Found the game's window{(overExclusive ? ", in exclusive fullscreen" : "")}.");
         progress.Reach(LoadingStep.LoadingGraphics);
         // A game that isn't the active window loads its title screen a step at a time, minutes long.
         SetForegroundWindow(gameWindow);
@@ -172,6 +214,7 @@ internal sealed class LoadingWindow : Window, IDisposable
         x11 ??= X11Game.For(game!.Id);
         if (x11 == null || !x11.Find()) return;
         gameWindow = (nint)x11.Window;
+        LauncherLog.Write($"Found the game's window (0x{x11.Window:x}){(overExclusive ? ", in exclusive fullscreen" : "")}.");
         progress.Reach(LoadingStep.LoadingGraphics);
         x11.Activate();
         if (overExclusive)
@@ -201,6 +244,7 @@ internal sealed class LoadingWindow : Window, IDisposable
     {
         // Sized in the units of the monitor this window is on, which change as it moves onto the game's.
         if (area == placed && DesktopScaling == placedScaling) return;
+        LauncherLog.Write($"Covering {area.Width}x{area.Height} at {area.X},{area.Y}, scale {DesktopScaling:0.##}");
         placed = area;
         placedScaling = DesktopScaling;
         Position = area.Position;
@@ -227,6 +271,7 @@ internal sealed class LoadingWindow : Window, IDisposable
     public void Dispose()
     {
         timer.Stop();
+        watch?.Dispose();
         finished.Dispose();
         game?.Dispose();
         x11?.Dispose();

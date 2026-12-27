@@ -70,12 +70,20 @@ internal sealed class LoadingProgress : IDisposable
     // Steps only go forward: one reported late can't take the screen back.
     public void Reach(LoadingStep step, string detail = "")
     {
-        var now = Read();
-        if (step < now.Step || step == now.Step && detail == now.Detail) return;
-        Write(now with { Step = step, Detail = detail });
+        lock (value)
+        {
+            var now = Read();
+            if (step < now.Step || step == now.Step && detail == now.Detail) return;
+            Write(now with { Step = step, Detail = detail });
+        }
     }
 
     public LoadingState Read()
+    {
+        lock (value) return ReadFile();
+    }
+
+    private LoadingState ReadFile()
     {
         file.Position = 0;
         if (file.Read(value) != value.Length) return new LoadingState(LoadingStep.Copying, false, "");

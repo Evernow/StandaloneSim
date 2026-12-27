@@ -91,6 +91,7 @@ internal static class Program
         // Off the UI thread, so the start-up window keeps moving while the plugins are written out.
         var (install, gameData, plugin, bootPlugin) = Gui.Wait(Unpack);
 
+        if (!check) LauncherLog.Start(Path.Combine(gameData, "logs"));
         var progressFile = Path.Combine(gameData, $"progress-{Environment.ProcessId}");
         if (check)
         {

@@ -16,6 +16,7 @@
   <!-- The launcher's release-feed reading and Steam Input layout choice, and the startup plugin's
        marking of Wine's XInput paths, have no GUI or game in them, so they're tested from here. -->
   <ItemGroup>
+    <Compile Include="../../AnoMech.OfflineApp/CoverWatch.cs" Link="OfflineApp/CoverWatch.cs" />
     <Compile Include="../../AnoMech.OfflineApp/DalamudProfile.cs" Link="OfflineApp/DalamudProfile.cs" />
     <Compile Include="../../AnoMech.OfflineApp/PlayerPluginCopies.cs" Link="OfflineApp/PlayerPluginCopies.cs" />
     <Compile Include="../../AnoMech.OfflineApp/ReleaseFeed.cs" Link="OfflineApp/ReleaseFeed.cs" />

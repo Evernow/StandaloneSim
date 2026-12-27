@@ -53,6 +53,14 @@ internal static class Gui
         return task.GetAwaiter().GetResult();
     }
 
+    // Lets the dispatcher go round once more, so what its windows last asked of the display is sent.
+    public static void Settle()
+    {
+        using var settled = new CancellationTokenSource();
+        using var limit = DispatcherTimer.RunOnce(settled.Cancel, TimeSpan.FromMilliseconds(50));
+        Dispatcher.UIThread.MainLoop(settled.Token);
+    }
+
     public static void Run(Window window)
     {
         using var closed = new CancellationTokenSource();
