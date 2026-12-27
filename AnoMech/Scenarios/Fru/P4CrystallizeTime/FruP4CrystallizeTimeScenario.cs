@@ -417,7 +417,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     {
         foreach (var (role, position) in returns)
             if (world.Party.Get(role) is { } member && member.IsAlive())
-                member.CarryTo(position, TimelineId.Rewind);
+                member.CarryTo(position, TimelineId.Rewind, countsAtOnce: true);
     }
 
     private void AkhMorn()

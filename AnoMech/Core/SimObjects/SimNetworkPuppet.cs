@@ -38,6 +38,7 @@ public sealed class SimNetworkPuppet : SimNpc, ISimPartyMember
     // Its walk alone, while the rest of the run stands frozen.
     internal void FollowPose(float deltaSeconds) => motion.Tick(deltaSeconds, new MotionGates(this.IsAlive(), MovementLocked, AnimationLock));
 
+    public Vector3 PosePosition => motion.PosePosition;
     public Vector3 PoseVelocity => motion.PoseVelocity;
     public bool PoseJumping => motion.PoseJumping;
 

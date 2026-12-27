@@ -503,7 +503,10 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
         if (UnblockedWing(f) is { } unblocked) return unblocked;
         for (var wing = 1; wing >= 0; wing--)
             if (WingHit(wing) is { } push && Thrown(f, ActionId.HallowedWingsKnockback, KnockbackId.HallowedWings, fromTarget: false, along: Flat(state.WaveDirection(wing == 1))) is { By.Count: > 0 } thrown && thrown.Push == push)
-                return ReturnMistake(push.Time, thrown.By, wing, $"The {Nth(wing)} wing pushed {You(f.Victims)} into the wall.");
+                return ReturnMistake(push.Time, thrown.By, wing, wing == 1 && !strat.BlocksFirstWing
+                        ? $"The first wing threw everyone half the arena {TrueDir(Along(0))} and the second one half the arena {TrueDir(Along(1))}. That put {You(f.Victims)} in the wall."
+                        : $"The {Nth(wing)} wing threw everyone half the arena {TrueDir(Along(wing))}. That put {You(f.Victims)} in the wall.",
+                    (_, w, behind) => w <= wing && behind > 0f, (_, _) => "the wings don't throw you into the wall");
         return null;
     }
 
@@ -701,7 +704,12 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
         Vector2 Now(PartyRole r) => At(r, f.HitTime);
         var by = WhoseFault(f.HitTime, Everyone, p => InLine(f.Hit, p) is { Count: > 0 } line && !line[0].IsTank());
         if (by.Count > 0)
-            return ReturnMistake(f.HitTime, by, wing, $"{You(InLine(f.Hit, Now)[0])} {Was(InLine(f.Hit, Now)[0])} in front for the {Nth(wing)} wing, and only a tank lives through that.");
+        {
+            var front = InLine(f.Hit, Now)[0];
+            var tank = InLine(f.Hit, r => SpotOf(r, f.HitTime)).Where(r => r.IsTank()).Cast<PartyRole?>().FirstOrDefault();
+            return ReturnMistake(f.HitTime, by, wing, $"The {Nth(wing)} wing came from the {WaveFrom(wing == 1)}, and {You(front)} {Was(front)} in front{(tank is { } ahead ? $" of {You(ahead)}" : "")} for it. Only a tank lives through being the first one hit.",
+                (r, w, behind) => w == wing && behind > 0f == r.IsTank(), (r, _) => r.IsTank() ? $"you're in front of {You(front)} {For(wing)}" : $"{(tank is { } first ? You(first) : "a tank")} is in front of you {For(wing)}");
+        }
         if (InLine(f.Hit, Now) is { Count: > 0 } line && !line[0].IsTank() && DeadBy(f.HitTime).Where(r => r.IsTank()).ToList() is { Count: > 0 } tanks)
             return Follows(tanks, $"That left {You(line[0])} in front for the {Nth(wing)} wing, and only a tank lives through that.");
         if (wing == 0 || WingHit(0) is not { } first) return null;
@@ -713,7 +721,13 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
         if (by.Count == 0) by = WhoseFault(first.Time, Everyone, p => Front(first, p).Intersect(Front(f.Hit, r => p(r) == SpotOf(r, first.Time) ? SpotOf(r, f.HitTime) : Now(r))).Any());
         if (by.Count == 0 && DeadBy(f.HitTime).Where(d => WouldHaveSpared(d)).ToList() is { Count: > 0 } missing)
             return Follows(missing, $"That put {You(f.Victims)} in the front {Count(WingFront)} for both wings, and the second one kills.");
-        return by.Count == 0 ? null : ReturnMistake(f.HitTime, by, wing, $"{You(f.Victims)} {Was(f.Victims)} in the front {Count(WingFront)} for both wings, and the second one kills.");
+        if (by.Count == 0) return null;
+        var lines = new[] { first, f.Hit }.Select(hit => (Was: Front(hit, r => At(r, hit.Time)), Should: Front(hit, r => SpotOf(r, hit.Time)))).Select(l => (Extra: l.Was.Except(l.Should).ToList(), Missing: l.Should.Except(l.Was).ToList())).ToList();
+        var swaps = Enumerable.Range(0, 2).Where(w => lines[w].Missing.Count > 0 && lines[w].Extra.Intersect(f.Victims).Any())
+            .Select(w => $"The {Nth(w)} wing came from the {WaveFrom(w == 1)}, and {You(lines[w].Missing)} should have been in front of {You(lines[w].Extra.Intersect(f.Victims))} for it. ");
+        return ReturnMistake(f.HitTime, by, wing, $"{string.Concat(swaps)}{You(f.Victims)} {Was(f.Victims)} in the front {Count(WingFront)} for both wings, and the second one kills.",
+            (r, w, behind) => (behind > 0f ? lines[w].Missing : lines[w].Extra).Contains(r),
+            (r, w) => lines[w].Missing.Contains(r) ? $"you're in front of {You(lines[w].Extra)} {For(w)}" : $"{You(lines[w].Missing)} {Verb(lines[w].Missing, "are", "is")} in front of you {For(w)}");
 
         // With this one still alive and in place, nobody hit twice.
         bool WouldHaveSpared(PartyRole dead) => !InLine(f.Hit, r => r == dead ? SpotOf(r, f.HitTime) : Now(r), Living(f.HitTime).Append(dead)).Take(WingFront).Intersect(f.Victims).Any();
@@ -753,30 +767,57 @@ public sealed class FruP4CrystallizeTimeReview(Pull pull, FruP4CrystallizeTimeSt
                 "It keeps the first wing from throwing you, so only the second one does. It doesn't last long: pressed before Spirit Taker lands, it can run out before the wing.")));
     }
 
+    private string For(int wing) => $"when the {Nth(wing)} wing comes from the {WaveFrom(wing == 1)}";
+    private Vector2 Along(int wing) => Flat(state.WaveDirection(second: wing == 1));
+
+    // Farther than this is another place, not the right one missed by a bit.
+    private const float AnotherPlace = 5f;
+
     // Everyone is held from the rewind until both wings are over, so the spot was picked when Return was set.
-    private Finding ReturnMistake(float hit, IReadOnlyList<PartyRole> by, int wing, string how)
+    // `matters`: whether being that far behind (or, below 0, ahead) of their spot for that wing is what went wrong.
+    // `so`: what standing right does.
+    private Finding ReturnMistake(float hit, IReadOnlyList<PartyRole> by, int wing, string how, Func<PartyRole, int, float, bool> matters, Func<PartyRole, int, string> so)
     {
-        var fixes = by.Select(ReturnFix);
-        if (!by.Any(r => Off(r, ReturnSavedAt) > 1f)) return Blame(hit, by, $"{You(by)} {Was(by)} out of place for the {Nth(wing)} wing.", how, fixes);
-        var wrong = Ground(At(by[0], ReturnSavedAt)) is var there && there != Ground(SpotOf(by[0], ReturnSavedAt)) ? $"in the wrong place, {there}" : $"{Yalms(Off(by[0], ReturnSavedAt))} from where it belongs";
-        return BlameIn("Return", ReturnSavedAt, by, Paced(by, ReturnSavedAt, $"{You(by)} left {Their(by)} place before {Their(by)} Return went down.", $"{You(by)} {Was(by)} still on {Their(by)} way when {Their(by)} Return went down.",
-            $"{You(by)} set {Their(by)} Return {wrong}.", $"{You(by)} set {Their(by)} Return {wrong}."), how, fixes);
+        if (!by.Any(r => Off(r, ReturnSavedAt) > BarelyOff)) return Blame(hit, by, $"{You(by)} {Was(by)} out of place for the {Nth(wing)} wing.", how, by.Select(r => ReturnFix(r)));
+        var said = by.Select(Told).ToList();
+        return BlameIn("Return", ReturnSavedAt, by, string.Join(" ", said.Select(t => t.What)), how, said.Select(t => t.Fix));
+
+        (string What, Fix Fix) Told(PartyRole role)
+        {
+            if (Off(role, ReturnSavedAt) <= BarelyOff) return ($"{You(role)} {Was(role)} out of place for the {Nth(wing)} wing.", ReturnFix(role));
+            var off = At(role, ReturnSavedAt) - SpotOf(role, ReturnSavedAt);
+            var each = Enumerable.Range(0, 2).Select(w => (Wing: w, Behind: Vector2.Dot(off, Along(w)))).OrderByDescending(s => MathF.Abs(s.Behind)).ToList();
+            var slips = each.Where(s => MathF.Abs(s.Behind) >= 0.1f && matters(role, s.Wing, s.Behind)).ToList();
+            slips = slips.Where(s => MathF.Abs(s.Behind) > MathF.Abs(slips[0].Behind) / 3f).ToList();
+            var clear = slips.Count > 0;
+            if (!clear) slips = each.Take(1).ToList();
+            var there = Ground(At(role, ReturnSavedAt));
+            var elsewhere = Off(role, ReturnSavedAt) > AnotherPlace && there != Ground(SpotOf(role, ReturnSavedAt));
+            var where = elsewhere ? $"in the wrong place, {there}" : Voice.Join(slips.Select(s => $"{Yalms(MathF.Abs(s.Behind))} too far {TrueDir(Along(s.Wing) * MathF.Sign(s.Behind))}").ToList());
+            if (LeftEarly(role, ReturnSavedAt)) return ($"{You(role)} left {Their(role)} place too early, so {Their(role)} Return went down {where}.", ReturnFix(role, "You were in the right place, but you left it too soon. "));
+            if (OnTheWay(role, ReturnSavedAt)) return ($"{You(role)} {Was(role)} still on {Their(role)} way, so {Their(role)} Return went down {where}.", ReturnFix(role));
+            var (w, behind) = slips[0];
+            var steps = MathF.Abs(behind) < 1.5f ? "a step" : MathF.Abs(behind) < 3f ? "a couple of steps" : "a few steps";
+            return ($"{You(role)} set {Their(role)} Return {where}.", ReturnFix(role, elsewhere || !clear ? ""
+                : $"{(Off(role, ReturnSavedAt) < 3f ? "You were almost in the right place. " : "")}Set your Return {steps} farther {TrueDir(Along(w) * -MathF.Sign(behind))}, so {so(role, w)}. "));
+        }
     }
 
-    private Fix ReturnFix(PartyRole role)
+    private Fix ReturnFix(PartyRole role, string first = "")
     {
         const string untilItIsSet = "Stay until your Return timer runs out. Quietus hits everyone right before that, and that isn't it yet.";
         var go = HasClaw(role) ? "When the second strip of the second Tidal Light hits" : "Take your puddle first. When the second strip of the second Tidal Light has hit";
         if (strat.BlocksFirstWing)
         {
             var (side, tank) = (WaveFrom(second: true), role.IsTank());
-            return Do(role, ReturnSavedAt, $"{go}, face {side}, the side that one came from. {(tank ? $"You're a tank, so go far out to the {(role == PartyRole.MainTank ? "left" : "right")}" : $"Stack with the other five, a few steps {side} of the middle")}, {strat.ReturnPlace(role)}{(tank ? $": {Ground(Flat(strat.RewindSpot(role)))}" : "")}. {untilItIsSet}",
+            return Do(role, ReturnSavedAt, $"{first}{go}, face {side}, the side that one came from. {(tank ? $"You're a tank, so go far out to the {(role == PartyRole.MainTank ? "left" : "right")}" : $"Stack with the other five, a few steps {side} of the middle")}, {strat.ReturnPlace(role)}{(tank ? $": {Ground(Flat(strat.RewindSpot(role)))}" : "")}. {untilItIsSet}",
                 $"You're stunned and pulled back here for the wings. They hit whoever is in front, and only a tank lives through that. The second one comes from the {side} and throws everyone half the arena, so from the middle or past it you hit the wall.");
         }
         var corner = Vector2.Normalize(Flat(state.WaveOrigin(second: false, 0)) + Flat(state.WaveOrigin(second: true, 0)));
         bool Left(PartyRole r) => Flat(strat.RewindSpot(r)) is var at && corner.X * at.Y - corner.Y * at.X < 0f;
         var group = Everyone.Where(r => r != role && Left(r) == Left(role));
-        return Do(role, ReturnSavedAt, $"{go}, go to the corner that both Tidal Lights came from, {Toward(corner)}. The waymark there is a square. Facing the wall, your group, with {You(group)}, is at its {(Left(role) ? "left" : "right")} corner. Your place is {strat.ReturnPlace(role)}. {untilItIsSet}",
-            $"The Tidal Lights came from the {WaveFrom(second: false)} and the {WaveFrom(second: true)}, so the corner is {TrueDir(corner)}. You're stunned and pulled back here for the wings, which come from the same two sides in the same order. They hit whoever is in front, and only a tank lives through that.");
+        var inFront = Everyone.OrderBy(r => Vector2.Dot(Flat(strat.RewindSpot(r)), Along(0))).Take(WingFront).Contains(role) ? 0 : 1;
+        return Do(role, ReturnSavedAt, $"{first}{go}, go to the corner that both Tidal Lights came from, {Toward(corner)}. The waymark there is a square. Facing the wall, your group, with {You(group)}, is at its {(Left(role) ? "left" : "right")} corner. Your place is {strat.ReturnPlace(role)}. {untilItIsSet}",
+            $"The Tidal Lights came from the {WaveFrom(second: false)} and the {WaveFrom(second: true)}, so the corner is {TrueDir(corner)}. You're stunned and pulled back here for the wings, which come from the same two sides in the same order. Each one hits the {Count(WingFront)} people closest to its side. The first of them has to be a tank, and whoever is hit by both dies. So one group is in front for each wing, and yours is in front for the {Nth(inFront)} one, from the {WaveFrom(inFront == 1)}.");
     }
 }

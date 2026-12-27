@@ -194,7 +194,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // Replay: ActorControl 0xF1 on the carried character, p1/p2 the quantized destination (UMAD P1
     // arrows); chained carries ~1s apart, each after the first following 0xE5 WarpEnd.
     // Sim: 0xF1 for player and bot alike; no ActorMove while it plays.
-    public void CarryTo(Vector3 destination, ushort? timeline = null) => Force(new ForcedMove.Carry(destination, timeline));
+    public void CarryTo(Vector3 destination, ushort? timeline = null, bool countsAtOnce = false) => Force(new ForcedMove.Carry(destination, timeline, countsAtOnce));
 
     // Replay (FRU P2 Frost Armor): ActorControl 0xDF on every sliding player, p1/p2 the quantized
     // destination and the slide's heading, p4 ActionTimeline icefloor_short.

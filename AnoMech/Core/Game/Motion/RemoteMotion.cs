@@ -21,6 +21,10 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     private const float FastestRun = 10f;
     // An ActorMove's speed byte holds tenths of a y/s, up to this.
     private const float MaxWalkSpeed = 25.5f;
+    // The client rounds a carry's end to a few hundredths.
+    private const float CarryArrived = 0.1f;
+    // An owner who still isn't there after this never took it.
+    private const float CarryCountsFor = 3f;
 
     private readonly ModelSync model = new(proxy, coordinates, turnSpeed: null);
 
@@ -50,6 +54,9 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     private float targetRotation;
     private Vector3 poseVelocity;
     private float timeSinceLastPose;
+    // Where a carry that counts at once ends, until the owner's poses are there too.
+    private Vector3? countsAt;
+    private float countsFor;
 
     private readonly List<ForcedMove> outbox = [];
 
@@ -57,7 +64,8 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     // tick with the same target.
     private (SimCharacter? Target, float Speed) lastFollow;
 
-    public override Vector3 Position => targetPosition ?? modelPosition;
+    public override Vector3 Position => countsAt ?? PosePosition;
+    public Vector3 PosePosition => targetPosition ?? modelPosition;
     public override float Rotation => rotation;
     public override bool IsMoving => false;
 
@@ -71,6 +79,7 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     {
         targetRotation = poseRotation;
         TrackJump(position.Y, jumping);
+        if (countsAt is { } there && Vector3.Distance(position, there) < CarryArrived) countsAt = null;
         if (position == targetPosition && velocity == poseVelocity) return;
         targetPosition = position;
         poseVelocity = velocity;
@@ -111,6 +120,7 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
 
     public override void SetPosition(Vector3 position)
     {
+        countsAt = null;
         Place(position);
         model.SetPos(position);
     }
@@ -164,6 +174,9 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
 
     public override void Force(ForcedMove move)
     {
+        var position = Position;
+        countsAt = move is ForcedMove.Carry { CountsAtOnce: true } carry ? carry.To : null;
+        countsFor = CarryCountsFor;
         switch (move)
         {
             case ForcedMove.Follow follow:
@@ -171,7 +184,6 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
                 return;
             // The owner is sent a heading, taken from where this copy has them.
             case ForcedMove.PushAway away:
-                var position = Position;
                 var dx = position.X - away.From.X;
                 var dz = position.Z - away.From.Z;
                 if (dx * dx + dz * dz < 1e-6f) return;
@@ -195,6 +207,7 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     {
         outbox.Clear();
         lastFollow = default;
+        countsAt = null;
     }
 
     public override void Tick(float deltaSeconds, MotionGates gates)
@@ -205,6 +218,8 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
             rotation = native.Rotation;
             model.Assume(modelPosition, rotation);
         }
+
+        if (countsAt is not null && (countsFor -= deltaSeconds) <= 0f) countsAt = null;
 
         // A jump the copy died in is over.
         if (!gates.Alive) jumpStages.Clear();

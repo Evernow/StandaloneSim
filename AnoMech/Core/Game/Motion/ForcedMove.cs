@@ -20,8 +20,9 @@ internal abstract record ForcedMove
     // ...or away from a point.
     public sealed record PushAway(Vector3 From, float Distance, float DurationSeconds) : ForcedMove;
 
-    // The server carry (ActorControl 0xF1), UMAD P1's arrows.
-    public sealed record Carry(Vector3 To, ushort? Timeline = null) : ForcedMove;
+    // The server carry (ActorControl 0xF1), UMAD P1's arrows. CountsAtOnce: whatever hits next goes by
+    // where it ends, however late a remote player's own client shows it.
+    public sealed record Carry(Vector3 To, ushort? Timeline = null, bool CountsAtOnce = false) : ForcedMove;
 
     // The icefloor slide, FRU P2 Frost Armor.
     public sealed record IceSlide(Vector3 To, float DurationSeconds) : ForcedMove;
