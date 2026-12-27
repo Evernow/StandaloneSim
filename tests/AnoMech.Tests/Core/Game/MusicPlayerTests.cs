@@ -33,6 +33,71 @@ public class MusicPlayerTests
         Assert.That(player.Sounding, Is.EqualTo(tones[^1] != 0), "past its end");
     }
 
+    // Some places just past a page start left the decoder reading for good: no music, and leaving froze the game.
+    [TestCase("three-tones.ogg", 48000)]
+    [TestCase("three-tones-looped.ogg", 48000)]
+    [TestCase("uneven-noise.ogg", 52920)] // a seek throws in its last page
+    public void AStartAnywhereInATrackPlaysWhatIsThere(string track, int frames)
+    {
+        var plain = new float[frames];
+        Assert.That(new OggTrack(Ogg(track)).Read(plain, 0, frames), Is.EqualTo(frames));
+        var at = 25;
+        var wrong = new List<int>();
+        var checking = Task.Run(() =>
+        {
+            var jumping = new OggTrack(Ogg(track));
+            var heard = new float[80];
+            for (; at < frames - 1000; at += 25)
+            {
+                jumping.Seek(at);
+                Assert.That(jumping.Read(heard, 0, heard.Length), Is.EqualTo(heard.Length));
+                // The decoder's own seek is up to 10 ms off.
+                if (!Enumerable.Range(Math.Max(at - 500, 0), 1000).Any(from => heard.Index().All(sample => Math.Abs(sample.Item - plain[from + sample.Index]) < 0.05f))) wrong.Add(at);
+            }
+        });
+        Assert.That(checking.Wait(TimeSpan.FromSeconds(30)), $"a start at frame {at} never plays");
+        Assert.That(wrong, Is.Empty, "starts that play another part of the track");
+    }
+
+    [Test]
+    public void ADecoderThatHangsNeverHoldsUpTheGame()
+    {
+        using var ogg = new HangingStream(Ogg("three-tones.ogg").ToArray());
+        var player = MusicPlayer.Open(ogg, () => 1d, once: false, 1f, 1f, out var error)!;
+        Assert.That(player, Is.Not.Null, error);
+        ogg.Hangs.Reset();
+        var reading = Task.Run(() => Read(player, 4f));
+        try
+        {
+            Assert.That(ogg.Hanging.Wait(TimeSpan.FromSeconds(30)), "the decoder hangs");
+            var leaving = Task.Run(() =>
+            {
+                _ = (player.Sounding, player.PositionSeconds, player.FadedOut);
+                player.FadeOut(1f);
+                player.Dispose();
+            });
+            Assert.That(leaving.Wait(TimeSpan.FromSeconds(10)), "leaving waits for the decoder");
+        }
+        finally
+        {
+            ogg.Hangs.Set();
+            reading.Wait();
+        }
+    }
+
+    private sealed class HangingStream(byte[] ogg) : MemoryStream(ogg, writable: false)
+    {
+        public readonly ManualResetEventSlim Hangs = new(true);
+        public readonly ManualResetEventSlim Hanging = new();
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (!Hangs.IsSet) Hanging.Set();
+            Hangs.Wait();
+            return base.Read(buffer, offset, count);
+        }
+    }
+
     // 600 Hz, with a louder 300 Hz in its second stereo pair.
     [Test]
     public void OnlyATracksFirstStereoPairPlays()
@@ -127,12 +192,18 @@ public class MusicPlayerTests
 
     private static MusicPlayer Open(string track, double secondsIn, bool once = false)
     {
-        using var resource = typeof(MusicPlayerTests).Assembly.GetManifestResourceStream(track)!;
-        using var ogg = new MemoryStream();
-        resource.CopyTo(ogg);
-        var player = MusicPlayer.Open(ogg.ToArray(), () => secondsIn, once, 1f, 1f, out var error);
+        var player = MusicPlayer.Open(Ogg(track), () => secondsIn, once, 1f, 1f, out var error);
         Assert.That(player, Is.Not.Null, error);
         return player!;
+    }
+
+    private static MemoryStream Ogg(string track)
+    {
+        using var resource = typeof(MusicPlayerTests).Assembly.GetManifestResourceStream(track)!;
+        var ogg = new MemoryStream();
+        resource.CopyTo(ogg);
+        ogg.Position = 0;
+        return ogg;
     }
 
     private static List<int> Tones(string track, double secondsIn, int seconds)

@@ -2,14 +2,13 @@ using System;
 using System.IO;
 using AnoMech.Core.Native.Interfaces;
 using NAudio.Wave;
-using NVorbis;
 
 namespace AnoMech.Core.Game;
 
 // Volume scales the samples: the output device's own volume would change the game's.
 internal sealed class MusicPlayer : IMusicPlayer
 {
-    private readonly VorbisReader reader;
+    private readonly OggTrack track;
     private readonly float trackVolume;
     private WaveOutEvent? output;
     // A track without LoopStart/LoopEnd tags has no loop in its SCD either: retail moves on before it
@@ -21,15 +20,17 @@ internal sealed class MusicPlayer : IMusicPlayer
     private const float FadeInSeconds = 1f;
     private long fadeInFrames;
     private long leadInFrames;
+    private long position;
     private bool ranOut;
     private long framesPlayed;
     private long fadeOutStart = -1;
     private long fadeOutFrames;
     private long latencyFrames;
     private float[] samples = [];
+    // Never held while decoding: the game's thread takes it, and a decoder that hangs froze the game.
     private readonly object gate = new();
     private volatile float volume;
-    private bool disposed;
+    private volatile bool disposed;
 
     public float Volume
     {
@@ -52,25 +53,25 @@ internal sealed class MusicPlayer : IMusicPlayer
 
     public double PositionSeconds
     {
-        get { lock (gate) return disposed ? 0d : (double)(reader.SamplePosition - leadInFrames) / reader.SampleRate; }
+        get { lock (gate) return disposed ? 0d : (double)(position - leadInFrames) / track.SampleRate; }
     }
 
-    private MusicPlayer(VorbisReader reader, bool once, float trackVolume, float initialVolume)
+    private MusicPlayer(OggTrack track, bool once, float trackVolume, float initialVolume)
     {
-        this.reader = reader;
+        this.track = track;
         this.trackVolume = trackVolume;
-        var hasStart = long.TryParse(reader.Tags.GetTagSingle("LoopStart", false), out var start);
-        var hasEnd = long.TryParse(reader.Tags.GetTagSingle("LoopEnd", false), out var end);
+        var hasStart = long.TryParse(track.Tag("LoopStart"), out var start);
+        var hasEnd = long.TryParse(track.Tag("LoopEnd"), out var end);
         var tagged = hasStart && hasEnd && start >= 0 && end > start;
         loops = tagged || !once;
         loopStart = tagged ? start : 0;
-        loopEnd = tagged ? Math.Min(end, reader.TotalSamples) : reader.TotalSamples;
+        loopEnd = tagged ? Math.Min(end, track.TotalFrames) : track.TotalFrames;
         Volume = initialVolume;
     }
 
     public static MusicPlayer? Start(byte[] ogg, Func<double> secondsIn, bool once, float trackVolume, float initialVolume, out string error)
     {
-        var player = Open(ogg, secondsIn, once, trackVolume, initialVolume, out error);
+        var player = Open(new MemoryStream(ogg, writable: false), secondsIn, once, trackVolume, initialVolume, out error);
         if (player == null) return null;
         try
         {
@@ -88,35 +89,30 @@ internal sealed class MusicPlayer : IMusicPlayer
     private void Play()
     {
         output = new WaveOutEvent { DesiredLatency = 200 };
-        latencyFrames = (long)output.DesiredLatency * reader.SampleRate / 1000;
-        output.Init(new RawSourceWaveStream(new PcmStream(this), new WaveFormat(reader.SampleRate, 16, Channels)));
+        latencyFrames = (long)output.DesiredLatency * track.SampleRate / 1000;
+        output.Init(new RawSourceWaveStream(new PcmStream(this), new WaveFormat(track.SampleRate, 16, Channels)));
         output.Play();
     }
 
     // Ready to be read, on no audio device yet. secondsIn is asked last: finding the track's end takes
     // up to 150 ms.
-    internal static MusicPlayer? Open(byte[] ogg, Func<double> secondsIn, bool once, float trackVolume, float initialVolume, out string error)
+    internal static MusicPlayer? Open(Stream ogg, Func<double> secondsIn, bool once, float trackVolume, float initialVolume, out string error)
     {
         error = "";
-        MusicPlayer? player = null;
         try
         {
-            var reader = new VorbisReader(new MemoryStream(ogg, writable: false), true);
-            try { player = new MusicPlayer(reader, once, trackVolume, initialVolume); }
-            catch { reader.Dispose(); throw; }
+            var player = new MusicPlayer(new OggTrack(ogg), once, trackVolume, initialVolume);
             if (player.loopEnd <= player.loopStart)
             {
                 error = "the track is empty";
-                player.Dispose();
                 return null;
             }
-            player.StartAt((long)(secondsIn() * reader.SampleRate));
+            player.StartAt((long)(secondsIn() * player.track.SampleRate));
             return player;
         }
         catch (Exception e)
         {
             error = $"{e.GetType().Name}: {e.Message}";
-            player?.Dispose();
             return null;
         }
     }
@@ -124,10 +120,11 @@ internal sealed class MusicPlayer : IMusicPlayer
     private void StartAt(long frame)
     {
         leadInFrames = Math.Max(0L, -frame);
-        fadeInFrames = frame > 0 ? (long)(FadeInSeconds * reader.SampleRate) : 0L;
+        fadeInFrames = frame > 0 ? (long)(FadeInSeconds * track.SampleRate) : 0L;
         if (frame >= loopEnd) frame = loops ? loopStart + (frame - loopStart) % (loopEnd - loopStart) : loopEnd;
         ranOut = frame == loopEnd;
-        reader.SamplePosition = Math.Max(0L, frame);
+        track.Seek(Math.Max(0L, frame));
+        position = track.Position;
     }
 
     public void FadeOut(float seconds)
@@ -136,23 +133,23 @@ internal sealed class MusicPlayer : IMusicPlayer
         {
             if (disposed || fadeOutStart >= 0) return;
             fadeOutStart = framesPlayed;
-            fadeOutFrames = Math.Max(1L, (long)(seconds * reader.SampleRate));
+            fadeOutFrames = Math.Max(1L, (long)(seconds * track.SampleRate));
         }
     }
 
     // Alexander Prime's track (725) has a second stereo pair, another arrangement retail never plays.
-    internal int Channels => Math.Min(reader.Channels, 2);
+    internal int Channels => Math.Min(track.Channels, 2);
 
     internal int ReadPcm(byte[] buffer, int offset, int count)
     {
         var channels = Channels;
         var frames = count / (2 * channels);
-        var sampleCount = frames * reader.Channels;
+        var sampleCount = frames * track.Channels;
         if (samples.Length < sampleCount) samples = new float[sampleCount];
         Fill(samples, sampleCount);
         for (var i = 0; i < frames * channels; i++)
         {
-            var value = (short)Math.Clamp(samples[i / channels * reader.Channels + i % channels] * 32767f, -32768f, 32767f);
+            var value = (short)Math.Clamp(samples[i / channels * track.Channels + i % channels] * 32767f, -32768f, 32767f);
             buffer[offset + 2 * i] = (byte)value;
             buffer[offset + 2 * i + 1] = (byte)(value >> 8);
         }
@@ -161,34 +158,20 @@ internal sealed class MusicPlayer : IMusicPlayer
 
     private void Fill(float[] buffer, int count)
     {
+        if (disposed)
+        {
+            Array.Clear(buffer, 0, count);
+            return;
+        }
+        var channels = track.Channels;
+        var leadIn = (int)Math.Min(count / channels, leadInFrames);
+        Array.Clear(buffer, 0, leadIn * channels);
+        var ended = !Decode(buffer, leadIn * channels, count);
         lock (gate)
         {
-            if (disposed)
-            {
-                Array.Clear(buffer, 0, count);
-                return;
-            }
-            var channels = reader.Channels;
-            var written = (int)Math.Min(count, leadInFrames * channels);
-            Array.Clear(buffer, 0, written);
-            leadInFrames -= written / channels;
-            var emptyReads = 0;
-            while (written < count)
-            {
-                var framesLeft = loopEnd - reader.SamplePosition;
-                var wanted = (int)Math.Min(count - written, Math.Max(framesLeft, 0) * channels);
-                var got = wanted > 0 ? reader.ReadSamples(buffer, written, wanted) : 0;
-                written += got;
-                if (got > 0 && reader.SamplePosition < loopEnd) { emptyReads = 0; continue; }
-                // A stream that yields nothing at its own loop start would spin here.
-                if (!loops || (got == 0 && ++emptyReads > 1))
-                {
-                    ranOut = !loops;
-                    Array.Clear(buffer, written, count - written);
-                    break;
-                }
-                reader.SamplePosition = loopStart;
-            }
+            leadInFrames -= leadIn;
+            position = track.Position;
+            ranOut = ended;
             var v = Math.Clamp(trackVolume * volume, 0f, 1f);
             for (var i = 0; i < count; i++)
             {
@@ -201,16 +184,32 @@ internal sealed class MusicPlayer : IMusicPlayer
         }
     }
 
+    // False once a track without a loop has run out; the rest is silence.
+    private bool Decode(float[] buffer, int written, int count)
+    {
+        var emptyReads = 0;
+        while (written < count)
+        {
+            var wanted = (int)Math.Min(count - written, Math.Max(loopEnd - track.Position, 0) * track.Channels);
+            var got = wanted > 0 ? track.Read(buffer, written, wanted) : 0;
+            written += got;
+            if (got > 0 && track.Position < loopEnd) { emptyReads = 0; continue; }
+            // A stream that yields nothing at its own loop start would spin here.
+            if (!loops || (got == 0 && ++emptyReads > 1))
+            {
+                Array.Clear(buffer, written, count - written);
+                return loops;
+            }
+            track.Seek(loopStart);
+        }
+        return true;
+    }
+
     public void Dispose()
     {
+        disposed = true;
         output?.Stop();
         output?.Dispose();
-        lock (gate)
-        {
-            if (disposed) return;
-            disposed = true;
-            reader.Dispose();
-        }
     }
 
     private sealed class PcmStream(MusicPlayer player) : Stream
