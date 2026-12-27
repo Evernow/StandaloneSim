@@ -92,14 +92,14 @@ internal sealed class MultiplayerRun
     // game that long setting its first run up, everyone's frames waiting. before: runs of the fight's
     // scenarios first, each stopped by the host's Reset that many seconds in. lastJoinsAfter: how many
     // of those the last peer comes too late for. stopAt: the same Reset for the fight itself. start: where
-    // the host's Start asks a whole phase to begin.
+    // the host's Start asks a whole phase to begin. after: how long the session goes on once the fight has ended.
     public static MultiplayerRun Play(Type scenarioType, int strat, int seed, PlayerSeat host, IReadOnlyList<PlayerSeat> peers,
         ConnectionProfile? hostLink = null, ConnectionProfile? peerLink = null, double timeout = 600, bool immortal = false, int runs = 1,
         Action<TestRelay>? interrupt = null, IEnumerable<(double At, int Client, Action<TestClient> Input)>? inputs = null,
         Action<TestClient>? configure = null, Action<TestClient>? beforeFrame = null, bool liveConnection = false,
         Action<ISessionNetwork>? network = null, double between = 0, (int Client, double Seconds)? startHitch = null,
         (int Client, double Seconds)? slowSetup = null, double lobby = 0,
-        IReadOnlyList<(Type Scenario, float StopAt)>? before = null, int lastJoinsAfter = 0, float? stopAt = null, StartPick? start = null)
+        IReadOnlyList<(Type Scenario, float StopAt)>? before = null, int lastJoinsAfter = 0, float? stopAt = null, StartPick? start = null, double after = 0)
     {
         using var outside = new PluginServicesState();
         (host, peers) = InSeats(host, peers, ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType).Phase.Zone.SeatOrder);
@@ -145,6 +145,7 @@ internal sealed class MultiplayerRun
                 }
                 run.Fight(scenarioType, strat, seed, timeout, stopAt, start);
             }
+            if (after > 0) run.Stay(after);
         }
         catch (Exception e)
         {

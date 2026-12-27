@@ -402,7 +402,8 @@ public sealed partial class MultiplayerManager
                 ShowReadyCheck(check);
                 break;
             case StartCheckMessage when !IsHost:
-                BeginStartHold();
+                // Asked ahead of this run's end (StopAndStart): the Start behind it holds.
+                if (!PeerInRun) BeginStartHold();
                 startCheckReplyWaited = 0f;
                 AnswerStartCheck(0f);
                 break;

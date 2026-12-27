@@ -38,6 +38,7 @@ internal sealed unsafe class MenuScreen : IDisposable
     private readonly object[] hosts;
     private readonly object parameters;
     private readonly Menu menu;
+    private readonly PullReviewWindow replay;
     private readonly FakeGame fake;
 
     public Plugin Plugin { get; }
@@ -77,7 +78,8 @@ internal sealed unsafe class MenuScreen : IDisposable
         typeof(Plugin).GetProperty("Runs", Any)!.SetValue(Plugin, new RunController(Game, Plugin.Multiplayer));
         Stay = null;
 
-        hosts = new Window[] { menu, menu.ScenarioPanel, menu.PartyPanel }
+        replay = new PullReviewWindow(Plugin.Pulls, menu);
+        hosts = new Window[] { menu, menu.ScenarioPanel, menu.PartyPanel, replay }
             .Select(w => Activator.CreateInstance(HostType, BindingFlags.Instance | BindingFlags.NonPublic, null, [w], null)!).ToArray();
         parameters = Activator.CreateInstance(DrawWindow.GetParameters()[0].ParameterType)!;
         parameters.GetType().GetProperty("Flags")!.SetValue(parameters, Enum.ToObject(HostType.GetNestedType("WindowDrawFlags", Any)!, DrawFlags));
@@ -183,6 +185,12 @@ internal sealed unsafe class MenuScreen : IDisposable
         Frames(30);
     }
 
+    public void OpenReplay(ReviewedPull pull)
+    {
+        replay.Show(pull);
+        Frames();
+    }
+
     public void PressEscape()
     {
         keysHeld[1] = 1;
@@ -251,6 +259,8 @@ internal sealed unsafe class MenuScreen : IDisposable
     // What stands in the scenario list, and in the menu itself.
     public IReadOnlyList<ShownText> ScenarioList => ShownText.In(Find("###AnoMechScenarioPanel").DrawList);
     public IReadOnlyList<ShownText> Contents => ShownText.In(OnScreen().DrawList);
+    // What stands in the replay window.
+    public IReadOnlyList<ShownText> Replay => ShownText.In(Find("###AnoMechPullReview").DrawList);
     // What the dropdown that was clicked offers.
     public IReadOnlyList<ShownText> Dropdown => Shown("##Combo_00") ? ShownText.In(Find("##Combo_00").DrawList) : [];
     public bool MenuSmall => menu.Compact;

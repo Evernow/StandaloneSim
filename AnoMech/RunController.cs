@@ -111,6 +111,7 @@ internal sealed class RunController
     {
         pendingSwitch = null;
         startWait.Cancel();
+        multiplayer.DropNextPull();
         if (!multiplayer.RequestReset())
             game.Reset();
     }

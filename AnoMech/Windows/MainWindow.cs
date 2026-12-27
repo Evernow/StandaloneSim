@@ -1023,13 +1023,14 @@ public unsafe class MainWindow : Window, IDisposable
     internal string? StartRefusal(ScenarioSelection? selection, bool solo)
         => IsGuest ? "Only the host can start a pull."
             : !InSession ? plugin.Runs.StartRefusal(selection, solo)
-            : RunActive ? "Stop the run first."
-            : multiplayerUi.StartBlockedReason(selection);
+            : Plugin.Multiplayer.IsStarting ? "A pull is already starting."
+            : multiplayerUi.StartBlockedReason(selection) ?? Plugin.Multiplayer.StartRefusal(selection!);
 
+    // Over a run that still stands, too: that one ends first.
     internal void Start(ScenarioSelection? selection, bool solo)
     {
-        if (InSession) Plugin.Multiplayer.StartScenario(selection);
-        else plugin.Runs.Start(selection, solo);
+        if (!InSession) plugin.Runs.Start(selection, solo);
+        else if (selection != null) Plugin.Multiplayer.StopAndStart(selection);
     }
 
     // A start replaces whatever run is standing, so it needs no Stop first.

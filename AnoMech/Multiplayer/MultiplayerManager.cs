@@ -481,6 +481,7 @@ public sealed partial class MultiplayerManager : IDisposable
         roundTripsMs.Clear();
         warnedStalePeers.Clear();
         pingTimer = 0f;
+        nextPull = null;
         pendingStartResponses = null;
         startCheckFailures.Clear();
         StartCheckFailureReason = null;
@@ -869,13 +870,13 @@ public sealed partial class MultiplayerManager : IDisposable
 
     // Mirrors the main-window selection pre-start: the lobby names it, and its strat names the seats
     // and tells the players what it expects of them. -1 for a region without a strat. A start being
-    // checked keeps the strat it was asked with.
+    // checked keeps what it was asked with.
     public void PublishSelectedScenario(IScenario? scenario, int? strat)
     {
-        if (!IsHost || Session.Started || scenario == null) return;
+        if (!IsHost || Session.Started || IsStartCheckPending || scenario == null) return;
         var index = Plugin.Game.Catalog.Scenarios.ToList().IndexOf(scenario);
         if (index < 0) return;
-        var selectedAi = IsStartCheckPending ? Session.SelectedAi : strat ?? -1;
+        var selectedAi = strat ?? -1;
         if (index == Session.ScenarioIndex && selectedAi == Session.SelectedAi) return;
         Session.ScenarioIndex = index;
         Session.SelectedAi = selectedAi;
@@ -1143,6 +1144,12 @@ public sealed partial class MultiplayerManager : IDisposable
         }
 
         startWait.Cancel();
+        AskEveryone(withOwn: held);
+    }
+
+    // withOwn: held along with everyone else, so that everyone's clears at once.
+    private void AskEveryone(bool withOwn)
+    {
         StartCheckFailureReason = null;
         RunEndReason = null;
         startCheckFailures.Clear();
@@ -1155,8 +1162,7 @@ public sealed partial class MultiplayerManager : IDisposable
             startCheckFailures[peerId] = "disconnected";
             pendingStartResponses.Remove(peerId);
         }
-        // Held along with everyone else, so that everyone's clears at once.
-        if (held) pendingStartResponses.Add(MyPeerId);
+        if (withOwn) pendingStartResponses.Add(MyPeerId);
         DiagnosticLog.Info($"[Multiplayer] Start requested -- waiting on readiness from: {string.Join(", ", pendingStartResponses.Select(Session.NameOf))}.");
         _ = Send(new StartCheckMessage());
         LobbyChanged?.Invoke();
@@ -1199,7 +1205,13 @@ public sealed partial class MultiplayerManager : IDisposable
             StartCheckFailureReason = $"{startCheckFailures.Count} player(s) cannot start: {summary}.";
             DiagnosticLog.Info($"[Multiplayer] Start check failed: {StartCheckFailureReason}");
             EndStartHold("the start check failed");
+            nextPull = null;
             LobbyChanged?.Invoke();
+            return;
+        }
+        if (nextPull != null)
+        {
+            StopForNextPull();
             return;
         }
         DiagnosticLog.Info("[Multiplayer] Start check passed -- starting the scenario.");

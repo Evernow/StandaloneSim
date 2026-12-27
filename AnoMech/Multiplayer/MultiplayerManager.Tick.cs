@@ -40,6 +40,7 @@ public sealed partial class MultiplayerManager
     private void BroadcastRunEnded(bool returnedToInn, string? reason = null)
     {
         FlushPackets(force: true);
+        if (returnedToInn) DropNextPull();
         EndHostRunLocally();
         _ = Send(LobbyMessage());
         DiagnosticLog.Info($"[Multiplayer] Run ended (ReturnedToInn={returnedToInn}) -- broadcasting EndMessage.");
@@ -198,6 +199,7 @@ public sealed partial class MultiplayerManager
         {
             DiagnosticLog.Warn($"[Multiplayer] Disconnected from the relay for over {PeerStaleTimeoutMs / 1000}s while running -- leaving the zone myself (the run can't go on without the host; peers replace their connection, then give up on a host still gone).");
             Plugin.Game.Leave();
+            DropNextPull();
             EndHostRunLocally();
             disconnectedSinceMs = null;
             LobbyChanged?.Invoke();
@@ -322,6 +324,7 @@ public sealed partial class MultiplayerManager
                 // raised them, which the run's end took off.
                 recorder?.RecordAfflictions(Plugin.Game.World.Party);
                 BroadcastRunEnded(!Plugin.Game.World.Map.IsInInstance);
+                StartNextPull();
                 return;
             }
             recorder?.RecordAfflictions(Plugin.Game.World.Party);

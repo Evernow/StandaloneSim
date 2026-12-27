@@ -342,7 +342,7 @@ internal sealed class PullReviewWindow : Window
         ImGui.BeginDisabled(refusal is not null);
         if (ImGui.Button(label)) main.Start(selection, solo);
         ImGui.EndDisabled();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(refusal ?? tooltip);
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(refusal ?? Plugin.Multiplayer.StartCheckFailureReason ?? tooltip);
         ImGui.SameLine();
     }
 
