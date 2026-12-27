@@ -21,7 +21,8 @@ namespace AnoMech.Tests;
 //   27.15 Burst (0,-16) (13.9,8) (-13.9,8); 27.8 the curses end; 30.13 Burst (0,16) (13.9,-8) (-13.9,-8).
 //   33.82 centre tower: RH M1 M2 R; MT and C wait at (-5.3,3).
 //   37.12 Banish pairs: MT+R (-5.2,-5.2), OT+C (5.2,-5.2), RH+M1 (-5,5.1), SH+M2 (5.1,5).
-//         Spreads instead: MT (0,-7.7), OT (7.7,0), RH (-7.5,0), SH (0,7.6), the DPS on the intercards at 7.2y.
+//         Spreads instead: MT N, OT E, RH W, SH S, the DPS on the intercards, each up to 1.8y nearer or
+//         farther than 11.2y (tanks and melee), 10.2y (healers) or 11.8y (ranged).
 //   45.97 House of Light from (0,0) at each player: MT (0,-7.7), OT (7.5,0), RH (-7.7,0), SH (0,7.6).
 public class FruP2LightRampantScenarioTests
 {
@@ -103,7 +104,7 @@ public class FruP2LightRampantScenarioTests
     [Test]
     public void BanishSpreadsOverlappingDie()
         => LightRampant(MainTank, o => o.Pairs = false)
-            .TeleportAt(36.9f, to: new(7.7f, -0.15f))
+            .TeleportAt(36.9f, to: new(11.2f, -0.15f))
             .ShouldKill(ActionId.BanishSpread, MainTank, OffTank);
 
     [Test]

@@ -135,8 +135,8 @@ internal sealed class FakeCharacter(uint entityId, string name)
         pushElapsed = 0f;
     }
 
-    // UNVERIFIED: how the client walks a forced march; here straight at each step's point at its
-    // speed, snapping to the end point.
+    // Straight at each step's point at its speed, and let go there, whether or not an end follows.
+    // UNVERIFIED: the snap to the end point.
     private Vector3? marchPoint;
     private float marchSpeed;
 
@@ -161,7 +161,13 @@ internal sealed class FakeCharacter(uint entityId, string name)
         var away = point - Position;
         var gap = away.Length();
         var step = marchSpeed * deltaSeconds;
-        Position = gap <= step ? point : Position + away / gap * step;
+        if (gap > step)
+        {
+            Position += away / gap * step;
+            return;
+        }
+        Position = point;
+        marchPoint = null;
     }
 
     // The client walks a forced follow at run speed and stops at the target's hitbox edge.

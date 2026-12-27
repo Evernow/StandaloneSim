@@ -86,6 +86,21 @@ public class FakeClientTests
         Assert.That(charas.Player.Position, Is.EqualTo(start));
     }
 
+    // A run can stop in the middle of one, and its end is then never sent.
+    [Test]
+    public void AMarchLetsGoAtItsLastPoint()
+    {
+        var charas = game.BattleCharas;
+        var start = charas.Player.Position;
+        var point = start + new Vector3(0, 0, 2f);
+        new ActorControl(() => charas.LocalPlayer).ForcedMarchStep(point, 0f, 6f);
+        for (var i = 0; i < Frames; i++) charas.Tick(1f / 60f);
+        Assert.That(charas.Player.Position, Is.EqualTo(point));
+        charas.Player.Teleport(start, 0f);
+        for (var i = 0; i < Frames; i++) charas.Tick(1f / 60f);
+        Assert.That(charas.Player.Position, Is.EqualTo(start));
+    }
+
     // Press to stop, measured on real clients: 21.9y along 1.06 s after the press, and done inside
     // 1.7 s. Mid-slide they cover 26-28 y/s, behind about 0.25 s of wind-up; the two windows take
     // in what the sampling can't tell apart. A strat times its slides to this.
