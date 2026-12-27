@@ -270,7 +270,11 @@ public sealed class Game : IDisposable
         TickZoneWaits(deltaSeconds);
         if (instance?.CatchFall() == true && run is not null)
             World.Party.Player?.Die(SimCharacterDeathExtensions.Environment, "Fell off the arena");
-        if (Paused) return;
+        if (Paused)
+        {
+            World.TickFrozen(deltaSeconds * EventTimeScale);
+            return;
+        }
         Events.Tick(deltaSeconds * EventTimeScale);
         World.Tick(deltaSeconds * EventTimeScale);
         run?.Tick(deltaSeconds * EventTimeScale);

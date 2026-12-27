@@ -292,6 +292,15 @@ public sealed class SimWorld : ISimObject, IDisposable
         SimEvents.Dispatch();
     }
 
+    // A frozen run holds the fight, not the players' buttons: what they give anyone still lands, shows and
+    // runs out, and their pets go on.
+    internal void TickFrozen(float deltaSeconds)
+    {
+        foreach (var member in Party.AllMembers()) member.TickFrozen(deltaSeconds);
+        foreach (var enemy in children.OfType<SimEnemy>().Where(e => e.IsActive)) enemy.TickFrozen(deltaSeconds);
+        Party.Pets.Tick(deltaSeconds);
+    }
+
     // The run's teardown; the party stays. The listener goes first, so the teardown raises nothing.
     public void Despawn()
     {

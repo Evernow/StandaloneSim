@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.UserActions;
 
 namespace AnoMech.Tests;
 
@@ -64,9 +65,10 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
     public IEnumerable<uint> ComboPrerequisites()
         => Actions.Value.Ids.Select(id => Actions.Value.Row(id) is { } row ? row.UInt("ActionCombo") : 0u).Where(prereq => prereq != 0);
 
-    // Every action a player presses outside PvP.
+    // Every action a player presses outside PvP, the ones a job's button only turns into included.
     public static IEnumerable<uint> PlayerActionIds()
-        => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && row.Bool("IsPlayerAction") && !row.Bool("IsPvP"));
+        => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && row.Bool("IsPlayerAction") && !row.Bool("IsPvP"))
+            .Union(Enum.GetValues<JobId>().SelectMany(job => JobActionIds((uint)job, 100)));
 
     // Every action the job alone has by this level, the ones a button only turns into included.
     public static IEnumerable<uint> JobActionIds(uint job, byte level)

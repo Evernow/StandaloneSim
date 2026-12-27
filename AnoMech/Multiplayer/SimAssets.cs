@@ -123,10 +123,11 @@ internal static class SimAssets
         return numbers![kind].Contains(id);
     }
 
-    // A cast or effect a peer plays: a scenario's own action, or one a party member presses.
+    // A cast or effect a peer plays: a scenario's own action, or one a party member presses. The sheet calls
+    // no player's what a job's button only turns into (a dance step), but gives it the job and a level.
     private static bool IsPlayable(uint actionId)
         => IsKnown(SimAssetKind.Action, actionId) || JobActions.Knows(actionId) || LimitBreakHandler.IsLimitBreak(actionId)
-           || Natives.Data.Action(actionId) is { IsPlayerAction: true };
+           || Natives.Data.Action(actionId) is { IsPlayerAction: true } or { ClassJobCategory: > 0, ClassJobLevel: > 0 };
 
     public static bool AllowAction(uint actionId, string context)
     {

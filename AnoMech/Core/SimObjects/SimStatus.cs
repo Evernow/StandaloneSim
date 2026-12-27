@@ -1,6 +1,7 @@
 using System;
 using AnoMech.Core.Game;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects.Pets;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace AnoMech.Core.SimObjects;
@@ -17,6 +18,10 @@ public sealed class SimStatus : ISimObject
 
     // Who the client is told applied it; unlike SourceObject, not part of the status's identity.
     internal GameObjectId? ShownSource { get; set; }
+
+    // Put there by a player's own button or their pet, not by the fight.
+    private bool fromParty;
+
     public bool IsActive { get; private set; }
 
     // The percent of a buff that is weaker than its status says (fewer dance steps or codas).
@@ -93,6 +98,7 @@ public sealed class SimStatus : ISimObject
     public SimStatus ShownAsFrom(SimCharacter applier)
     {
         ShownSource = applier.GameObjectId;
+        fromParty = applier is ISimPartyMember or SimPet;
         return this;
     }
 
@@ -151,6 +157,13 @@ public sealed class SimStatus : ISimObject
         if (elapsed < duration) return;
         End(StatusLossReason.Expired);
         if (RanOut is not null) target.QueueRanOut(this);
+    }
+
+    // The run is frozen: a player's own runs on. The fight's stays, its time counting down as the client shows it.
+    internal void TickFrozen(float deltaSeconds)
+    {
+        if (fromParty) Tick(deltaSeconds);
+        else if (IsActive && duration > 0f && !target.StatusTimersHeld) elapsed += deltaSeconds;
     }
 
     public void Despawn() => End(StatusLossReason.Removed);

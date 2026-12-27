@@ -66,6 +66,14 @@ public abstract class SimCharacter : ISimObject, IPositioned
         confusedChaseHold = MathF.Max(0f, confusedChaseHold - deltaSeconds);
     }
 
+    internal void TickFrozen(float deltaSeconds)
+    {
+        foreach (var status in statusList) status.TickFrozen(deltaSeconds);
+        statusList.RemoveAll(s => !s.IsActive);
+        FlushStatusList();
+        RunRanOut();
+    }
+
     private float confusedChaseHold;
 
     // A confused character (ActorControl.Confused) chases its nearest ally; this stands the chase
