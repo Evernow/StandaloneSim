@@ -1,4 +1,6 @@
+using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -71,6 +73,23 @@ public class FrozenRunTests
             Assert.That(shown, Has.Count.EqualTo(1), $"{(i + 1) * 2} s into the freeze");
             Assert.That(MathF.Max(shown[0].Left, 0f), Is.EqualTo(left).Within(Tolerance), $"{(i + 1) * 2} s into the freeze");
         }
+    }
+
+    [Test]
+    public void APlayerABotWalksStopsWhereTheyAre()
+    {
+        using var stay = new Stay(JobId.Dancer);
+        DebugBotControl.Enabled = true;
+        stay.Game.World.Fail("test", freeze: true);
+        stay.Play(FreezeSeconds - 0.5f);
+        var from = stay.Game.Player!.Position;
+        stay.Game.Player.MoveTo(from + new Vector3(0f, 0f, 60f), AiManager.RunSpeed);
+        stay.Play(0.6f);
+        Assert.That(stay.Game.Paused);
+        var at = stay.Game.Player.Position;
+        Assert.That(Vector3.Distance(from, at), Is.GreaterThan(1f), "they were walking as it froze");
+        stay.Play(3f);
+        Assert.That(Vector3.Distance(at, stay.Game.Player.Position), Is.LessThan(0.2f));
     }
 
     [Test]
@@ -195,6 +214,7 @@ public class FrozenRunTests
         public void Dispose()
         {
             PerRole.ForceSeats = false;
+            DebugBotControl.Enabled = false;
             module.Dispose();
             Game.Dispose();
             services.Dispose();

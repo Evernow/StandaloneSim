@@ -371,6 +371,8 @@ public sealed class ScenarioSession
         {
             Paused = true;
             Spectate(false);
+            // Nothing ticks a debug driver's walk any more, so its input would stay held.
+            if (DebugBotControl.Enabled) world.Party.Player?.HandToPlayer();
             SettleFailure();
         });
     }
