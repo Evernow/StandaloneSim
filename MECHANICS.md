@@ -4,6 +4,8 @@ Everything that's in the sim right now. New stuff gets added here as soon as it'
 
 The strat names are pretty much what you'll see in the menu. "Same as NA" means that region does it the same way, so there's no separate one to pick. A dash means there's no strat for that region yet.
 
+These play the whole phase, or start at any mechanic in it: FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander.
+
 ## Dancing Mad
 
 | Mechanic | NA | EU | JP | Multiplayer | Wipe analyzer |
@@ -28,8 +30,7 @@ The strat names are pretty much what you'll see in the menu. "Same as NA" means 
 | P3 Apocalypse | NA priority, static spreads, OT bait | Same as NA | Mana | Yes | Yes |
 | P4 Darklit Dragonsong | NA<br>NA, you take Somber Dance | LPDU | Mana | Yes | Yes |
 | P4 Crystallize Time | NA priority, 7-1 Akh Morn (MT solo) | LPDU 4-4 Akh Morn | Mana | Yes | Yes |
-| P5 Fulgent Blade | Standard | Same as NA | Mana | Yes | Yes |
-| P5 Paradise Regained | H first, M1-R1 NW, M2-R2 NE | LPDU | Mana | Yes | Yes |
+| P5 Pandora (Fulgent Blade, Paradise Regained, Polarizing Strikes, Pandora's Box, Paradise Lost) | H first, M1-R1 NW, M2-R2 NE | LPDU | Mana | Yes | Yes |
 
 ## The Omega Protocol
 

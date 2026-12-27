@@ -1,9 +1,10 @@
 using System.Numerics;
+using System.Text.RegularExpressions;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
-using AnoMech.Scenarios.Fru.P5ParadiseRegained;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using static AnoMech.Core.Game.Party.PartyRole;
-using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -21,7 +22,7 @@ public class FruP5ParadiseRegainedReviewTests
     private static (IReadOnlyDictionary<PartyRole, Vector2> Lines, IReadOnlyDictionary<PartyRole, Vector2> Gap) Right(int strat, int round)
     {
         if (!clean.TryGetValue(strat, out var places))
-            clean[strat] = places = CleanPull.At(typeof(FruP5ParadiseRegainedScenario), strat, 1, MainTank, null,
+            clean[strat] = places = CleanPull.At(typeof(FruP5PandoraScenario), strat, 1, MainTank, ParadiseRegained(),
                 [.. Enumerable.Range(0, Rounds).SelectMany(r => new[] { LinesAt(r) - 0.12f, EchoAt(r) - 0.05f })]);
         return (places[round * 2], places[round * 2 + 1]);
     }
@@ -37,7 +38,7 @@ public class FruP5ParadiseRegainedReviewTests
             Slip.ForTheEcho => (LinesAt(round) + 0.3f, EchoAt(round) + 0.2f),
             _ => (EchoAt(round) - 0.2f, EchoAt(round) + 0.2f),
         };
-        var wrong = WrongPull.Play(typeof(FruP5ParadiseRegainedScenario), strat, 1, seat, from, until, _ => slip != Slip.ForTheLines ? mine : new Vector2(-mine.X, mine.Y) * 1.3f,
+        var wrong = WrongPull.Play(typeof(FruP5PandoraScenario), strat, 1, seat, from, until, _ => slip != Slip.ForTheLines ? mine : new Vector2(-mine.X, mine.Y) * 1.3f, ParadiseRegained(),
             dash: slip == Slip.BackTooSoon ? new Takeover(from, mine) : null);
         Assert.That(wrong, Is.Not.Null, "nobody died");
 
@@ -76,7 +77,7 @@ public class FruP5ParadiseRegainedReviewTests
         var ahead = Vector2.Transform(turn.Value * 1.04f, Matrix3x2.CreateRotation(MathF.Sign(turn.Value.X) * MathF.PI / 8f));
         foreach (var (seat, mine) in side.Skip(1))
         {
-            var wrong = WrongPull.Play(typeof(FruP5ParadiseRegainedScenario), strat, 1, seat, from, LinesAt(round) + 0.35f, _ => ahead);
+            var wrong = WrongPull.Play(typeof(FruP5PandoraScenario), strat, 1, seat, from, LinesAt(round) + 0.35f, _ => ahead, ParadiseRegained());
             Assert.That(wrong, Is.Not.Null, "nobody died");
             Assert.Multiple(() =>
             {
@@ -103,7 +104,7 @@ public class FruP5ParadiseRegainedReviewTests
         var died = 0;
         foreach (var (seat, _) in side.Where(l => l.Key != turn.Key && l.Key != aimedBy))
         {
-            if (WrongPull.Play(typeof(FruP5ParadiseRegainedScenario), strat, 1, seat, LinesAt(round) + 0.3f, EchoAt(round) + 0.2f, _ => gap[seat], bots: bots) is not { } wrong) continue;
+            if (WrongPull.Play(typeof(FruP5PandoraScenario), strat, 1, seat, LinesAt(round) + 0.3f, EchoAt(round) + 0.2f, _ => gap[seat], ParadiseRegained(), bots: bots) is not { } wrong) continue;
             died++;
             var shown = wrong.Fix.Pictures[1];
             var seen = shown.Marks.Where(m => m.Kind == MarkKind.Rect).ToList();
@@ -121,6 +122,27 @@ public class FruP5ParadiseRegainedReviewTests
             });
         }
         Assert.That(died, Is.GreaterThan(0), "nobody died");
+    }
+
+    // Each tank takes one wing and the other one's tether, so whoever is left gets two of the same.
+    [Test]
+    public void WhoeverMadeOneTankTakeBothKilledThemToo([Values(P5Practice.ParadiseRegainedOne, P5Practice.ParadiseRegainedTwo)] P5Practice round, [Values(MainTank, OffTank)] PartyRole gone)
+    {
+        var left = gone == MainTank ? OffTank : MainTank;
+        var both = new HashSet<string>();
+        foreach (var (seed, at) in from seed in Enumerable.Range(1, 6) from at in new[] { 15.1f, 15.2f, 15.4f, 15.6f, 15.9f, 16.1f, 17f, 18f, 19f } select (seed, at))
+        {
+            var run = ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, seed, new ScenarioRunOptions
+            {
+                PlayerRole = gone, WriteArtifactsOnFailure = false, Overrides = From(round), Takeovers = [new Takeover(at - 0.5f, null), new Takeover(at, new Vector2(0f, 20.3f))],
+            });
+            Assert.That(run.FirstReviewProblem(), Is.Null);
+            var mistakes = run.Review!.Mistakes;
+            Assert.That(mistakes.Select(m => Voice.Render(m.What, gone, run.Review.Seats)), Is.EqualTo(new[] { "You walked into the wall." }), $"seed {seed}, {at:F2}");
+            var how = Voice.Render(mistakes[0].How, gone, run.Review.Seats);
+            if (Regex.Match(how, $@"That left {Named(left)} \([\w ]+\) to take both (wings|tethers), and nobody lives through two in a row\.") is { Success: true } said) both.Add(said.Groups[1].Value);
+        }
+        Assert.That(both, Is.EquivalentTo(gone == MainTank ? new[] { "wings", "tethers" } : ["tethers"]));
     }
 
     private static float OffTheLine(MapMark line, Vector2 at)

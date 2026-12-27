@@ -64,7 +64,7 @@ public class ConfigWindow : Window, IDisposable
             Plugin.Practice.AutoDisableAutoRestart = autoDisable;
         }
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("On: a failed run turns auto-restart off.\nOff: auto-restart stays on and restarts after a failed run too.");
+            ImGui.SetTooltip("On: a failed run turns auto-restart off, and Repeat waits for you to start again.\nOff: both restart after a failed run too.");
 
         var resultMarks = configuration.EnableMechanicResultMarks;
         if (ImGui.Checkbox("Show mechanic success/failure marks", ref resultMarks))

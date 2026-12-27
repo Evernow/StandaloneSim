@@ -103,6 +103,10 @@ internal sealed partial record ScenarioRun(
     private const float BetweenRuns = 2f;
     private const float AoeCheckWindowSeconds = 1f;
 
+    // The run's clock at its first frame: a phase picked from part way starts with the time it begins at.
+    public float StartedAt { get; init; }
+    public float Length => Elapsed - StartedAt;
+
     // What the replay window would show; null for a clean run, and for a scenario without an analysis.
     public PullReview? Review { get; init; }
     // The one shown soon after the first mistake.
@@ -255,6 +259,7 @@ internal sealed partial record ScenarioRun(
         var nextTakeover = 0;
         string? failure = null;
         IScenario? scenario = null;
+        var startedAt = 0f;
         PullReview? review = null, firstReview = null;
         var finished = false;
 
@@ -297,6 +302,7 @@ internal sealed partial record ScenarioRun(
                 review = r;
                 firstReview ??= r;
             };
+            game.RunStarted += (_, _) => startedAt = game.World.Events.Elapsed;
             game.RunFinished += _ => finished = true;
             game.MechanicFailed += reason => mechanicFailures.Add(new MechanicFailure(reason, game.World.Events.Elapsed));
             game.World.HelperPoolExhausted += actionId => failure ??=
@@ -373,7 +379,7 @@ internal sealed partial record ScenarioRun(
             PerRole.ForceSeats = false;
             game.Dispose();
         }
-        return new ScenarioRun(scenarioType, strat, seed, role, endTime, deaths, mechanicFailures, failure, log.Warnings, artifacts) { Review = review, FirstReview = firstReview };
+        return new ScenarioRun(scenarioType, strat, seed, role, endTime, deaths, mechanicFailures, failure, log.Warnings, artifacts) { StartedAt = startedAt, Review = review, FirstReview = firstReview };
     }
 
     private static void TakeOver(SimWorld world, Takeover takeover, TraceLog log)

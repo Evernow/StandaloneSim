@@ -10,7 +10,7 @@ using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState
 namespace AnoMech.Scenarios.Fru.P5ParadiseRegained;
 
 // Each pair of lines where this client's screen shows them, and so where their echo will hit.
-internal sealed class SeenCruelPaths(SimWorld world)
+internal sealed class SeenCruelPaths(SimWorld world, FruP5ParadiseRegainedState state)
 {
     // The lines only show for as long as their 0.2s cast.
     private const float LookEvery = 0.1f;
@@ -23,7 +23,7 @@ internal sealed class SeenCruelPaths(SimWorld world)
 
     public void Watch(int round)
     {
-        for (var after = 0f; after <= LookFor; after += LookEvery) world.Events.Add(LinesAt(round) + after, () => Look(round));
+        for (var after = 0f; after <= LookFor; after += LookEvery) world.Events.Add(state.StartsAt + state.LinesAt(round) + after, () => Look(round));
     }
 
     private void Look(int round)

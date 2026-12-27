@@ -15,9 +15,10 @@ public sealed class FruP5ParadiseRegainedState
     public static float TowerShowAt(int tower) => 6f + 3.5f * tower;
     public static float TowerHitAt(int tower) => 15.7f + 3.5f * tower;
 
-    public static float LinesAt(int round) => 36.9f + 4.6f * round;
-    public static float PathsCastAt(int round) => LinesAt(round) + 2.05f;
-    public static float EchoAt(int round) => LinesAt(round) + 2.6f;
+    public float StrikesCastAt => LinesAt(0) - 6.55f;
+    public float LinesAt(int round) => (Second ? 31.62f : 36.9f) + 4.6f * round;
+    public float PathsCastAt(int round) => LinesAt(round) + 2.05f;
+    public float EchoAt(int round) => LinesAt(round) + 2.6f;
 
     // Which third the towers turn to, whether the east tower is second, and the wing order.
     public int Rotation { get; }
@@ -25,6 +26,13 @@ public sealed class FruP5ParadiseRegainedState
     public bool DarkFirst { get; }
     // Seeds when each bot goes, and where around its spot it ends up.
     public int BotPacing { get; }
+
+    // Every time here counts from this moment of the run.
+    public float StartsAt { get; internal set; }
+    // The party still stands where the mechanic before left it.
+    public bool PartyIsThere { get; internal set; }
+    // The phase's second one: its Polarizing Strikes come sooner after the towers.
+    public bool Second { get; internal set; }
 
     public FruP5ParadiseRegainedState(Rng rng, FruP5ParadiseRegainedStateOverrides overrides)
     {

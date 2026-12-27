@@ -159,6 +159,11 @@ public sealed class FruP5FulgentBladeReview(Pull pull, FruP5FulgentBladeState st
             $"Akh Morn comes right after the strips, and her cast bar starts while you're still dodging, so there isn't much time. It's two stacks of four next to each other in front of her. {Join(Everyone.Where(o => Stack(o) == Stack(PartyRole.MainTank)).ToList().Select(ShortName).ToList())} take one side and the other four take the other. If the two groups are too close together, each stack hits the other one.");
     }
 
+    private Fix AfterAkhMorn(PartyRole role, float time)
+        => Do(role, time, "When both stacks have gone off, stay in the middle, close to Pandora, until the last strips have rolled off the edge of the arena. They don't reach the middle anymore. After that you can go farther out again.",
+            "Two lines light up at a time, three times in a row, so the strips from the last two are still on the move when Akh Morn hits. You can see them roll across the floor, so look for them before you leave the middle.")
+            with { Pictures = [WholeFloor("After Akh Morn", "You were at the X.", SpotOf(role, time), Pull.HitsOf(Strips).Where(h => MathF.Abs(h.Time - time) < 0.3f).Select(h => Shape(h, 0f, 0f, Orange)).OfType<MapMark>(), [new MapMark(MarkKind.Diamond, 0f, 0f, Vector2.Zero, White) { Label = "Pandora" }, BigX(At(role, time))])] };
+
     private Fix SafeSpotMove(PartyRole role)
         => Do(role, FirstStripsAt, $"Be in the safe spot when the first strips hit. This time it was {Ground(SafeSpot)}. To find it, look for the three places where two of the six lines cross, as soon as the lines appear. The safe spot is the open floor between those three. From then on you only take a few steps of about 5 yalms.",
             "Six lines appear on the floor. Strips start at them and roll away across the arena, hit by hit. No line runs through the safe spot, so nothing starts there, and everyone waits there together. It's always on a cardinal, just inside the waymark.")
@@ -277,6 +282,9 @@ public sealed class FruP5FulgentBladeReview(Pull pull, FruP5FulgentBladeState st
         var dodge = hit / 2;
         var by = f.Victims.Where(v => !f.Hit.Covers(SpotOf(v, f.HitTime))).ToList();
         if (by.Count == 0) return null;
+        if (f.HitTime > AkhMornAt)
+            return In("Akh Morn", Blame(f.HitTime, by, $"{You(by)} {Was(by)} in the way of the last strips after Akh Morn.", "Those keep rolling out to the edge of the arena while everyone waits in the middle, and any strip kills.",
+                by.Select(r => AfterAkhMorn(r, f.HitTime))));
         const string kills = "A strip landed there, and any strip kills.";
         if (f.HitTime < FirstStripsAt + 0.3f)
             return In("Safe spot", Blame(f.HitTime, by, Paced(by, f.HitTime, $"{You(by)} left the safe spot before the first strips hit.", $"{You(by)} {Was(by)} still on {Their(by)} way to the safe spot when the first strips hit.",

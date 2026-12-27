@@ -17,7 +17,7 @@ using static AnoMech.Scenarios.Tea.TeaConstants;
 namespace AnoMech.Scenarios.Tea.P3AlexanderPrime;
 
 // Alexander Prime from his first appearance to Divine Judgment's success, which comes at the slowest
-// real kill so every mechanic shows up; a practice runs Inception alone, or Wormhole on to the end. The
+// real kill so every mechanic shows up; a start plays Inception alone or on to the end, or Wormhole to the end. The
 // Temporal Stasis intermission before it and Perfect Alexander's arrival after it are their own
 // scenarios. Scenario time 0 is 2s before he turns targetable.
 public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
@@ -101,6 +101,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();
     public object SettingsOverrides => settingsWindow.Overrides;
+    public IStartPoints? StartPoints => settingsWindow.Overrides;
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
     public float BgmSecondsAtStart => Practiced.Start - 2.29f;
 
@@ -412,7 +413,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s
-            ? new TeaP3AlexanderPrimeAiReplayStateMessage(s.Practice, s.OrbHolders.ToArray(), s.RestrainingOrderTank, s.RestrainingOrderDps,
+            ? new TeaP3AlexanderPrimeAiReplayStateMessage(s.Practice, s.KeepsGoing, s.OrbHolders.ToArray(), s.RestrainingOrderTank, s.RestrainingOrderDps,
                 s.SharedSentence, s.AlexanderPrimeNorth, s.SacramentSpot, s.BruteJusticeNorthWest, s.PuddlesMirrored, s.Numbers.ToArray(),
                 s.Enumerations.ToArray())
             : null;
@@ -420,7 +421,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not TeaP3AlexanderPrimeAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        if (TeaP3AlexanderPrimeState.FromNetworkReplay(msg.Practice, msg.OrbHolders, msg.RestrainingOrderTank, msg.RestrainingOrderDps,
+        if (TeaP3AlexanderPrimeState.FromNetworkReplay(msg.Practice, msg.KeepsGoing, msg.OrbHolders, msg.RestrainingOrderTank, msg.RestrainingOrderDps,
                 msg.SharedSentence, msg.AlexanderPrimeNorth, msg.SacramentSpot, msg.BruteJusticeNorthWest, msg.PuddlesMirrored, msg.Numbers,
                 msg.Enumerations) is not { } shadowState) return null;
         ((IScenarioAi<TeaP3AlexanderPrimeState>)AiStrats[aiIndex]).Run(shadowState, replayWorld);
@@ -457,7 +458,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     // All three exist unseen from the start, and step in and out with warps.
     private void At(float time, Action action, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, time)) world.Events.Add(time, action, file, line);
+        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, state.KeepsGoing, time)) world.Events.Add(time, action, file, line);
     }
 
     // Alexander Prime back in the centre as the party regroups; the robots wait out of sight for Wormhole.

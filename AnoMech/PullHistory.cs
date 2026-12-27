@@ -12,7 +12,7 @@ namespace AnoMech;
 public sealed record ReviewedPull(ReviewView View, DateTime EndedAt, RunScenarioParams? Run)
 {
     public ScenarioSelection? SameAgain => Run is { } run
-        ? new ScenarioSelection(run.Scenario, run.SelectedAi, run.SelectedWaymark, run.Seed, View.Viewer)
+        ? new ScenarioSelection(run.Scenario, run.SelectedAi, run.SelectedWaymark, run.Seed, View.Viewer, Start: run.Start)
         : null;
 
     // The small window's, once another run has started.
@@ -28,7 +28,7 @@ public sealed class PullHistory
 
     public IReadOnlyList<ReviewedPull> Pulls => pulls;
 
-    // What the small window shows: the last one since going in, for as long as the scenario stays the same.
+    // What the small window shows: the last one since going in, for as long as the scenario and its start stay the same.
     public ReviewedPull? Latest { get; private set; }
     public bool LatestIsOnScreen { get; private set; }
 
@@ -38,7 +38,7 @@ public sealed class PullHistory
         game.RunStarted += (run, _) =>
         {
             LatestIsOnScreen = false;
-            if (Latest?.View.Review.Scenario != run.Scenario.DisplayName()) Latest = null;
+            if (Latest?.View.Review.Scenario != run.Scenario.NameWithStart(run.Scenario.DisplayName())) Latest = null;
         };
         game.InstanceExited += () => Latest = null;
     }

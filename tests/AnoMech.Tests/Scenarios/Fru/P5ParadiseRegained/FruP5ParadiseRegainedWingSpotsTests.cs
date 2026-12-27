@@ -1,8 +1,9 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Scenarios;
-using AnoMech.Scenarios.Fru.P5ParadiseRegained;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using static AnoMech.Core.Game.Party.PartyRole;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -18,7 +19,7 @@ public class FruP5ParadiseRegainedWingSpotsTests
 
     private static readonly PartyRole[] Healers = [RegenHealer, ShieldHealer];
     private static readonly PartyRole[] Dps = [MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps];
-    private static readonly int[] Strats = new FruP5ParadiseRegainedScenario().AiStrats
+    private static readonly int[] Strats = new FruP5PandoraScenario().AiStrats
         .Select((ai, index) => (ai, index))
         .Where(s => s.ai.Group is "NA" or "EU")
         .Select(s => s.index)
@@ -65,20 +66,14 @@ public class FruP5ParadiseRegainedWingSpotsTests
     }
 
     private static ScenarioRun Play(int strat, PartyRole player, int rotation, bool eastSecond, bool darkFirst, Action<ScenarioProbe> probe, params Takeover[] takeovers)
-        => ScenarioRun.Execute(typeof(FruP5ParadiseRegainedScenario), strat, 1, new ScenarioRunOptions
+        => ScenarioRun.Execute(typeof(FruP5PandoraScenario), strat, 1, new ScenarioRunOptions
         {
             PlayerRole = player,
             StopAt = AfterTheLastTower,
             WriteArtifactsOnFailure = false,
             Takeovers = takeovers,
             Probe = probe,
-            Overrides = o =>
-            {
-                var overrides = (FruP5ParadiseRegainedStateOverrides)o;
-                overrides.Rotation = rotation;
-                overrides.EastSecond = eastSecond;
-                overrides.DarkFirst = darkFirst;
-            },
+            Overrides = ParadiseRegained(o => (o.Rotation, o.EastSecond, o.DarkFirst) = (rotation, eastSecond, darkFirst)),
         });
 
     // Each rotation turns the towers a third clockwise.

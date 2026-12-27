@@ -1,8 +1,8 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Scenarios;
-using AnoMech.Scenarios.Fru.P5ParadiseRegained;
-using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
+using AnoMech.Scenarios.Fru.P5Pandora;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -16,11 +16,16 @@ public class ParadiseRegainedBaitTests
     [Test]
     public void BaitsALittleOffKillNobody([Range(0, 2)] int strat, [Values(0.0, 0.125)] double oneWay)
     {
-        var plan = (IParadiseStrat)new FruP5ParadiseRegainedScenario().AiStrats[strat];
+        var plan = ParadiseStrat(strat);
         var link = TestRelay.Perfect with { Name = $"{oneWay * 2000:F0} ms ping", UploadLatency = oneWay, DownloadLatency = oneWay, DownloadJitter = oneWay * 0.25 };
-        var run = MultiplayerRun.Play(typeof(FruP5ParadiseRegainedScenario), strat, 1, new PlayerSeat(Host), PerRole.All.Where(r => r != Host).Select(r => new PlayerSeat(r)).ToList(), peerLink: link,
+        var run = MultiplayerRun.Play(typeof(FruP5PandoraScenario), strat, 1, new PlayerSeat(Host), PerRole.All.Where(r => r != Host).Select(r => new PlayerSeat(r)).ToList(), peerLink: link,
             beforeFrame: client =>
             {
+                if (client.IsHost && client.Game.Catalog.Scenarios.OfType<FruP5PandoraScenario>().Single() is { StartPoints.Picked: 0 } pandora)
+                {
+                    pandora.StartPoints!.Picked = (int)P5Practice.ParadiseRegainedOne;
+                    client.Multiplayer.PublishScenarioSettings(pandora);
+                }
                 var round = plan.BaitsRound(client.Seat);
                 if (client.Game.ActiveScenario is null || client.Game.World.Events.Elapsed - LinesAt(round) is not (> -WrongFor and < 0f)) return;
                 var bait = plan.LineSpot(client.Seat, round)!.Value;

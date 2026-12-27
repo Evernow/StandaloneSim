@@ -31,7 +31,7 @@ public abstract class MechanicReview(Pull pull)
     // How it got to what it says, for the log.
     private readonly List<string> trail = [];
     private int notedFrom;
-    public IReadOnlyList<string> Trail => trail;
+    public virtual IReadOnlyList<string> Trail => trail;
 
     protected void Note(string line)
     {
@@ -78,7 +78,7 @@ public abstract class MechanicReview(Pull pull)
         public sealed record Follows(IReadOnlyList<PartyRole> Dead, string Then) : Finding;
     }
 
-    public PullReview Build(string scenario, string strat, IReadOnlyList<ReviewWaymark> placed)
+    public virtual PullReview Build(string scenario, string strat, IReadOnlyList<ReviewWaymark> placed)
     {
         waymarks = placed;
         Describe();
@@ -188,7 +188,7 @@ public abstract class MechanicReview(Pull pull)
     // time or a distance alone helps nobody in the fight. Read by `role` themself, so "you" is them.
     protected Fix Do(PartyRole role, float when, string instead, string why, [CallerMemberName] string from = "")
     {
-        Note($"  tip for {ShortName(role)}: {from}, for t={ReviewLog.Number(when)}");
+        Note($"  tip for {ShortName(role)}: {from}, for {ReviewLog.When(Pull, when)}");
         return new(role, instead, why, SpotOf(role, when));
     }
 
@@ -206,10 +206,10 @@ public abstract class MechanicReview(Pull pull)
 
     // Two ways of not being where you belong that need different advice: they were there and left, or hadn't got there yet.
     protected bool LeftEarly(PartyRole role, float time)
-        => Noted($"{ShortName(role)} was there and left by t={ReviewLog.Number(time)}",
+        => Noted($"{ShortName(role)} was there and left by {ReviewLog.When(Pull, time)}",
             Off(role, time) > OnSpot && Enumerable.Range(1, 10).Any(i => Vector2.Distance(At(role, time - 0.2f * i), SpotOf(role, time)) <= MathF.Min(1.5f, Off(role, time) - 0.5f)));
     protected bool OnTheWay(PartyRole role, float time)
-        => Noted($"{ShortName(role)} was still getting there at t={ReviewLog.Number(time)}",
+        => Noted($"{ShortName(role)} was still getting there at {ReviewLog.When(Pull, time)}",
             Off(role, time) > OnSpot && Vector2.Distance(At(role, time - 0.4f), SpotOf(role, time)) - Off(role, time) > 0.8f);
 
     protected bool Noted(string question, bool answer)
@@ -351,7 +351,7 @@ public abstract class MechanicReview(Pull pull)
     // fewest who are. Empty when nobody was off their spot, when it would have failed anyway, or when it doesn't
     // fail as they stood. `fails` says whether it fails with everyone where the function puts them.
     protected IReadOnlyList<PartyRole> WhoseFault(float time, IEnumerable<PartyRole> involved, Func<Func<PartyRole, Vector2>, bool> fails, [CallerMemberName] string from = "")
-        => WhoseFault(r => At(r, time), r => SpotOf(r, time), involved.Where(r => Alive(r, time)), fails, $"{from}, t={ReviewLog.Number(time)}");
+        => WhoseFault(r => At(r, time), r => SpotOf(r, time), involved.Where(r => Alive(r, time)), fails, $"{from}, {ReviewLog.When(Pull, time)}");
 
     protected IReadOnlyList<PartyRole> WhoseFault(Func<PartyRole, Vector2> at, Func<PartyRole, Vector2> spot, IEnumerable<PartyRole> involved,
         Func<Func<PartyRole, Vector2>, bool> fails, [CallerMemberName] string from = "")

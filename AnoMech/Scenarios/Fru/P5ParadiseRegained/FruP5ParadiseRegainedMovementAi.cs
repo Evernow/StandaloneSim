@@ -1,6 +1,5 @@
 using System;
 using System.Numerics;
-using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -8,7 +7,7 @@ using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState
 
 namespace AnoMech.Scenarios.Fru.P5ParadiseRegained;
 
-public abstract class FruP5ParadiseRegainedMovementAi : IScenarioAi<FruP5ParadiseRegainedState>, IParadiseStrat
+public abstract class FruP5ParadiseRegainedMovementAi : IParadiseStrat
 {
     private const int Rounds = 4;
     protected const float FirstWingInPlaceBy = 15.2f;
@@ -25,25 +24,24 @@ public abstract class FruP5ParadiseRegainedMovementAi : IScenarioAi<FruP5Paradis
     protected virtual (float From, float To) LeavesForTheSecondTowers(PartyRole role) => IsMelee(role) ? (16.45f, 17.2f) : (16.5f, 17.3f);
 
     protected FruP5ParadiseRegainedState State { get; private set; } = null!;
-    private SeatWalks walks = null!;
     private SeenCruelPaths paths = null!;
 
-    public void Run(FruP5ParadiseRegainedState state, SimWorld world)
+    internal void LayOut(FruP5ParadiseRegainedState state, SeatWalks walks, SimWorld world)
     {
         State = state;
-        paths = new SeenCruelPaths(world);
+        paths = new SeenCruelPaths(world, state);
         for (var round = 0; round < Rounds; round++) paths.Watch(round);
-        walks = new SeatWalks(world);
         var noise = new Rng(state.BotPacing).Fork("fru-p5-paradise-regained-ai");
-        foreach (var role in Enum.GetValues<PartyRole>()) LayOutTheWalk(role, noise.Fork(role.ToString()));
+        foreach (var role in Enum.GetValues<PartyRole>())
+        {
+            var pace = noise.Fork(role.ToString());
+            LayOutTheWalk(role, walks.Onward(role, pace, state.StartsAt), pace);
+        }
     }
 
-    public void Tick(FruP5ParadiseRegainedState state, SimWorld world, float delta) => walks.Tick();
-
-    private void LayOutTheWalk(PartyRole role, Rng pace)
+    private void LayOutTheWalk(PartyRole role, SeatWalk walk, Rng pace)
     {
-        var walk = walks.For(role, pace);
-        walk.Leave(0.3f, 3.5f, () => new Vector3(0f, 0f, 1f), 6f);
+        if (!State.PartyIsThere) walk.Leave(0.3f, 3.5f, () => new Vector3(0f, 0f, 1f), 6f);
         WalkToTheFirstWing(walk, role);
         WalkToTheSecondWing(walk, role);
         WalkToTheFirstLines(walk, role, pace);
@@ -72,7 +70,13 @@ public abstract class FruP5ParadiseRegainedMovementAi : IScenarioAi<FruP5Paradis
         if (role.IsTank())
         {
             walk.Leave(22.95f, 24.8f, () => new Vector3(0f, 0f, -5.5f), 1.4f);
-            walk.Leave(31f, 32.9f, ForTheLines(role, 0, pace));
+            if (State.Second) walk.Leave(26.3f, 28.8f, ForTheLines(role, 0, pace));
+            else walk.Leave(31f, 32.9f, ForTheLines(role, 0, pace));
+            return;
+        }
+        if (State.Second)
+        {
+            walk.Leave(23.8f, 26.7f, ForTheLines(role, 0, pace));
             return;
         }
         walk.Leave(24.2f, 27.6f, () => new Vector3(StartsWest(role) ? -3.4f : 3.4f, 0f, 5.2f), 1.4f);
@@ -81,10 +85,10 @@ public abstract class FruP5ParadiseRegainedMovementAi : IScenarioAi<FruP5Paradis
 
     private void StepIntoTheGapAndBackOut(SeatWalk walk, PartyRole role, int round, Rng pace)
     {
-        walk.Leave(LinesAt(round) + 0.95f, LinesAt(round) + 1.45f, InTheGap(role, round, pace), inPlaceBy: EchoAt(round) - 0.15f);
+        walk.Leave(State.LinesAt(round) + 0.95f, State.LinesAt(round) + 1.45f, InTheGap(role, round, pace), inPlaceBy: State.EchoAt(round) - 0.15f);
         if (round + 1 == Rounds) return;
         var next = round + 1;
-        walk.Leave(EchoAt(round) + 0.5f, EchoAt(round) + (BaitOrder(role) <= round ? 0.95f : 1.2f), ForTheLines(role, next, pace), inPlaceBy: LinesAt(next) - 0.2f);
+        walk.Leave(State.EchoAt(round) + 0.5f, State.EchoAt(round) + (BaitOrder(role) <= round ? 0.95f : 1.2f), ForTheLines(role, next, pace), inPlaceBy: State.LinesAt(next) - 0.2f);
     }
 
     private Func<Vector3> ForTheLines(PartyRole role, int round, Rng pace)

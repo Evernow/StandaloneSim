@@ -72,10 +72,12 @@ public sealed class ScenarioSession
     private string runInWords = "";
     private readonly Func<bool> godMode;
 
-    // The run as it was asked for, with the seed it rolled.
+    // The run as it was asked for, with the seed it rolled and the start it plays from.
     public RunScenarioParams Run => run with { Seed = Seed };
     public int Seed { get; private set; }
     public IScenario Scenario => run.Scenario;
+    // With the start it was picked to play from, which can change while it runs.
+    public string Name { get; }
     public IScenarioAi? Strat => run.SelectedAi is { } picked ? run.Scenario.AiStrats[picked] : null;
     public SessionMode Mode { get; }
 
@@ -113,8 +115,10 @@ public sealed class ScenarioSession
         this.godMode = godMode;
         this.world = world;
         this.instance = instance;
-        this.run = run;
+        if (run.Start is { } start && run.Scenario.StartPoints is { } starts) starts.Pick = start;
+        this.run = run with { Start = run.Scenario.StartPoints?.Pick };
         this.roster = roster;
+        Name = Scenario.NameWithStart(Scenario.DisplayName());
         Mode = instance.Mode;
     }
 
@@ -218,7 +222,7 @@ public sealed class ScenarioSession
         world.Party.Player?.StratPath?.PlaceOnSeat();
         Natives.UserActions.OnScenarioStart();
         StartMusic();
-        Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Starting: {Scenario.FullName()}{(Mode != SessionMode.Peer && zone.SeatOrder.Any(seat => roster[(int)seat] is null) ? " (Solo)" : "")}" });
+        Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Starting: {Scenario.NameWithStart(Scenario.FullName())}{(Mode != SessionMode.Peer && zone.SeatOrder.Any(seat => roster[(int)seat] is null) ? " (Solo)" : "")}" });
     }
 
     public void Tick(float deltaSeconds)
@@ -339,7 +343,7 @@ public sealed class ScenarioSession
         if (recorder?.Pull is not { } pull || pull.Deaths.Count + pull.Failures.Count == 0 || Strat is not { } strat) return null;
         var zone = Scenario.Phase.Zone;
         analysis = Scenario.Review(pull);
-        return analysis?.Build(Scenario.DisplayName(), strat.Name,
+        return analysis?.Build(Name, strat.Name,
             ResolveWaymarks(zone, run.SelectedWaymark).Select(w => new ReviewWaymark(w.Slot, w.Offset.X, w.Offset.Z)).ToList());
     }
 

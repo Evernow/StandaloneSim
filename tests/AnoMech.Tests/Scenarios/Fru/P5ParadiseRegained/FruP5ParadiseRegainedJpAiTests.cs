@@ -1,8 +1,10 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Fru.P5ParadiseRegained;
 using static AnoMech.Core.Game.Party.PartyRole;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -11,10 +13,7 @@ namespace AnoMech.Tests;
 // tower on their own side.
 public class FruP5ParadiseRegainedJpAiTests
 {
-    private static readonly int Mana = new FruP5ParadiseRegainedScenario().AiStrats
-        .Select((ai, index) => (ai, index))
-        .Single(s => s.ai is FruP5ParadiseRegainedJpAi)
-        .index;
+    private static readonly int Mana = Enumerable.Range(0, new FruP5PandoraScenario().AiStrats.Count).Single(strat => ParadiseStrat(strat) is FruP5ParadiseRegainedJpAi);
 
     [TestCase(false, TestName = "Light first: melee north-west, ranged north-east")]
     [TestCase(true, TestName = "Dark first: melee north-east, ranged north-west")]
@@ -24,13 +23,7 @@ public class FruP5ParadiseRegainedJpAiTests
         var options = new ScenarioRunOptions
         {
             PlayerRole = MainTank,
-            Overrides = o =>
-            {
-                var overrides = (FruP5ParadiseRegainedStateOverrides)o;
-                overrides.Rotation = 0;
-                overrides.EastSecond = true;
-                overrides.DarkFirst = darkFirst;
-            },
+            Overrides = ParadiseRegained(o => (o.Rotation, o.EastSecond, o.DarkFirst) = (0, true, darkFirst)),
             Probe = p =>
             {
                 if (!p.Crossed(FruP5ParadiseRegainedState.TowerHitAt(1) - 0.1f)) return;
@@ -39,7 +32,7 @@ public class FruP5ParadiseRegainedJpAiTests
                         positions[role] = member.Position;
             },
         };
-        var run = ScenarioRun.Execute(typeof(FruP5ParadiseRegainedScenario), Mana, seed: 1, options);
+        var run = ScenarioRun.Execute(typeof(FruP5PandoraScenario), Mana, seed: 1, options);
         Assert.That(run.Passed, Is.True, run.ToString);
 
         var meleeTower = new Vector3(darkFirst ? 6.06f : -6.06f, 0, -3.5f);

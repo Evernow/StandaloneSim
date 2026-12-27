@@ -5,7 +5,7 @@ using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
-using AnoMech.Scenarios.Fru.P5ParadiseRegained;
+using AnoMech.Scenarios.Fru.P5Pandora;
 
 namespace AnoMech.Tests;
 
@@ -97,6 +97,26 @@ public class PullHistoryTests
     }
 
     [Test]
+    public void PlayingAPullAgainStartsWhereItDidAndTheRestartAfterItWhereThePlayerPicks()
+    {
+        using var table = new Table();
+        table.Play(table.Picked(null), fall: true);
+        var first = table.Pulls.Pulls[0];
+        var starts = table.Starts;
+        starts.Pick = new StartPick((int)P5Practice.FulgentBladeTwo, AfterStart.KeepGoing);
+        var picks = RunController.Params(table.Picked(null), solo: false);
+        table.Loop.Picks = () => picks;
+        table.Start(first.SameAgain!);
+        Assert.That(starts.Pick, Is.EqualTo(new StartPick((int)P5Practice.ParadiseRegainedOne, AfterStart.Repeat)), "what the menu shows");
+        starts.Picked = (int)P5Practice.FulgentBladeTwo;
+        table.FinishTheNext(fall: true);
+        Assert.That(table.Pulls.Pulls[0].View.Review.Scenario, Is.EqualTo(first.View.Review.Scenario));
+        Assert.That(table.Pulls.Pulls[0].View.Review.Facts, Is.EqualTo(first.View.Review.Facts));
+        table.FinishTheNext(fall: true);
+        Assert.That(table.Pulls.Pulls[0].View.Review.Scenario, Does.EndWith("Fulgent Blade 2"));
+    }
+
+    [Test]
     public void TheLastFivePullsAreKeptNewestFirst()
     {
         var review = new PullReview { Scenario = "", Strat = "", Length = 0f, Track = new PullTrack("", "") };
@@ -117,6 +137,7 @@ public class PullHistoryTests
 
         public PullHistory Pulls { get; }
         public PracticeLoop Loop { get; }
+        public IStartPoints Starts => scenario.StartPoints!;
 
         public Table(bool godMode = false)
         {
@@ -131,7 +152,8 @@ public class PullHistoryTests
             game.RunStarted += (_, _) => started++;
             game.RunFinished += _ => ended++;
             game.RunFailed += () => ended++;
-            scenario = game.Catalog.Scenarios.Single(s => s is FruP5ParadiseRegainedScenario);
+            scenario = game.Catalog.Scenarios.Single(s => s is FruP5PandoraScenario);
+            (scenario.StartPoints!.Picked, scenario.StartPoints.Then) = ((int)P5Practice.ParadiseRegainedOne, AfterStart.Repeat);
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
         }
 
@@ -147,7 +169,7 @@ public class PullHistoryTests
             FinishTheNext(fall);
         }
 
-        private void Start(ScenarioSelection selection)
+        public void Start(ScenarioSelection selection)
         {
             var before = started;
             DebugBotControl.Enabled = true;

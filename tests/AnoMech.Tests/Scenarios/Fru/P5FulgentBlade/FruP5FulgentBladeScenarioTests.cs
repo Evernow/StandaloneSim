@@ -1,9 +1,10 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
-using AnoMech.Scenarios.Fru.P5FulgentBlade;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -17,9 +18,9 @@ namespace AnoMech.Tests;
 //         at (-4.3,6.1), each picked at 34.05 by bearing from Pandora.
 public class FruP5FulgentBladeScenarioTests
 {
-    private static NegativeRun<FruP5FulgentBladeScenario> FulgentBlade(PartyRole player, int westPick = 0)
-        => Negative<FruP5FulgentBladeScenario>(player)
-            .Overrides<FruP5FulgentBladeStateOverrides>(o =>
+    private static NegativeRun<FruP5PandoraScenario> Blade(PartyRole player, int westPick = 0)
+        => Negative<FruP5PandoraScenario>(player)
+            .Overrides<object>(FulgentBlade(o =>
             {
                 o.PositionIndex = 0;
                 o.RotationIndex = 0;
@@ -27,20 +28,20 @@ public class FruP5FulgentBladeScenarioTests
                 o.CardinalDarkInward = [true, true, true];
                 o.AkhMornLeftPick = 0;
                 o.AkhMornRightPick = westPick;
-            });
+            }));
 
     [TestCase(18f, -3f, 18.5f, ActionId.PathOfLightFirst)]
     [TestCase(18f, -3f, 14.5f, ActionId.PathOfDarknessFirst)]
     [TestCase(20.5f, 5f, 5f, ActionId.PathOfLightRest)]
     [TestCase(20.5f, -3f, 9.5f, ActionId.PathOfDarknessRest)]
     public void StandingInExalineDies(float at, float x, float z, uint strip)
-        => FulgentBlade(MainTank)
+        => Blade(MainTank)
             .TeleportAt(at, to: new(x, z))
             .ShouldKill(strip, MainTank);
 
     [Test]
     public void TwoPeopleInOneStripAreBothNamed()
-        => FulgentBlade(MainTank)
+        => Blade(MainTank)
             .TeleportAt(18f, to: new(-3f, 18.5f))
             .MoveBotAt(18.2f, CasterDps, to: new(-3f, 19f))
             .BlamedOn(MainTank, CasterDps)
@@ -48,7 +49,7 @@ public class FruP5FulgentBladeScenarioTests
 
     [Test]
     public void TwoPeopleAtDifferentTimesAreEachNamedForTheirOwn()
-        => FulgentBlade(MainTank)
+        => Blade(MainTank)
             .TeleportAt(18f, to: new(-3f, 18.5f))
             .MoveBotAt(20.5f, CasterDps, to: new(-3f, 9.5f))
             .BlamedOn(MainTank).ShouldKill(ActionId.PathOfLightFirst, MainTank)
@@ -57,14 +58,14 @@ public class FruP5FulgentBladeScenarioTests
     // Still south, where the party stood for the two hits before.
     [Test]
     public void StayingForAThirdHitDies()
-        => FulgentBlade(MainTank)
+        => Blade(MainTank)
             .StrayFrom(24.5f, 27.5f, _ => new(-1.3f, 10.3f))
             .ShouldKill(ActionId.PathOfDarknessRest, MainTank);
 
     // East already when the second hit lands there.
     [Test]
     public void CrossingToTheNextSpotEarlyDies()
-        => FulgentBlade(MainTank)
+        => Blade(MainTank)
             .StrayFrom(23.6f, 25.5f, _ => new(3.3f, 8.3f))
             .ShouldKill(ActionId.PathOfDarknessRest, MainTank);
 
@@ -72,21 +73,21 @@ public class FruP5FulgentBladeScenarioTests
     // decides within a group; SH is never the east one's.
     [Test]
     public void AkhMornShortABodyKillsStackers()
-        => FulgentBlade(ShieldHealer)
+        => Blade(ShieldHealer)
             .TeleportAt(34f, to: new(0, 15))
             .ShouldKill(ActionId.AkhMornPandoraLeft, OffTank, MeleeDpsB, CasterDps);
 
     // With five east, the fourth from the west end is in the east group, so both stacks land there.
     [Test]
     public void JoiningTheOtherAkhMornStackCanBringBothToIt()
-        => FulgentBlade(PhysRangedDps, westPick: 3)
+        => Blade(PhysRangedDps, westPick: 3)
             .TeleportAt(33.9f, to: new(4.2f, 6f))
             .ShouldKill(ActionId.AkhMornPandoraRight, PhysRangedDps, OffTank, ShieldHealer, MeleeDpsB, CasterDps);
 
     // Out west, R is sure to be picked at 34.05, then carries that stack into the east one.
     [Test]
     public void AkhMornStacksOverlappingKillEveryoneInBoth()
-        => FulgentBlade(PhysRangedDps)
+        => Blade(PhysRangedDps)
             .TeleportAt(33.9f, to: new(-7, 2))
             .TeleportAt(34.3f, to: new(3.5f, 6))
             .ShouldKill(ActionId.AkhMornPandoraRight, PhysRangedDps, OffTank, ShieldHealer, MeleeDpsB, CasterDps);

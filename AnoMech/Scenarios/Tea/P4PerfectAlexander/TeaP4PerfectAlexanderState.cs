@@ -36,6 +36,7 @@ public sealed class TeaP4PerfectAlexanderState
 
     public TeaP4PerfectAlexanderScenarioObjects Objects { get; } = new();
     public P4Practice Practice { get; }
+    public bool KeepsGoing { get; }
     public PartyRole LightBeacon { get; }
     public PartyRole DarkBeacon { get; }
     public IReadOnlyList<PartyRole> LightFollowers { get; }
@@ -95,6 +96,7 @@ public sealed class TeaP4PerfectAlexanderState
         this.rng = rng;
         var local = party.PlayerRole;
         Practice = overrides.Practice;
+        KeepsGoing = overrides.Then == AfterStart.KeepGoing;
         var finalWord = Deal<FinalWordDebuff>(rng, [FinalWordDebuff.LightBeacon, FinalWordDebuff.DarkBeacon, .. Copies(FinalWordDebuff.LightFollower, 3),
             .. Copies(FinalWordDebuff.DarkFollower, 3)], overrides.FinalWord.Resolve(local), "Final Word debuff");
         LightBeacon = finalWord.Single(kv => kv.Value == FinalWordDebuff.LightBeacon).Key;
@@ -184,12 +186,13 @@ public sealed class TeaP4PerfectAlexanderState
     }
 
     // A peer's shadow of the host's roll: nothing rolled.
-    private TeaP4PerfectAlexanderState(P4Practice practice, PartyRole lightBeacon, PartyRole darkBeacon, PartyRole[] lightFollowers,
+    private TeaP4PerfectAlexanderState(P4Practice practice, bool keepsGoing, PartyRole lightBeacon, PartyRole darkBeacon, PartyRole[] lightFollowers,
         bool finalWordMotionFirst, bool opticalSpreadFirst, PartyRole[] opticalStackTargets, PartyRole[] alphaClones, bool alphaFirstMotion,
         bool alphaSecondMotion, int alphaSafeClone, PartyRole[] betaClones, bool betaOpticalStack, int betaOpticalClone, int betaDonutClone,
         int[][] judgmentOrders, PartyRole[] graceTargets, int botSeed)
     {
         Practice = practice;
+        KeepsGoing = keepsGoing;
         LightBeacon = lightBeacon;
         DarkBeacon = darkBeacon;
         LightFollowers = lightFollowers;
@@ -212,7 +215,7 @@ public sealed class TeaP4PerfectAlexanderState
         BotSeed = botSeed;
     }
 
-    public static TeaP4PerfectAlexanderState? FromNetworkReplay(P4Practice practice, PartyRole lightBeacon, PartyRole darkBeacon,
+    public static TeaP4PerfectAlexanderState? FromNetworkReplay(P4Practice practice, bool keepsGoing, PartyRole lightBeacon, PartyRole darkBeacon,
         PartyRole[]? lightFollowers, bool finalWordMotionFirst, bool opticalSpreadFirst, PartyRole[]? opticalStackTargets, PartyRole[]? alphaClones,
         bool alphaFirstMotion, bool alphaSecondMotion, int alphaSafeClone, PartyRole[]? betaClones, bool betaOpticalStack, int betaOpticalClone,
         int betaDonutClone, int[][]? judgmentOrders, PartyRole[]? graceTargets, int botSeed)
@@ -227,7 +230,7 @@ public sealed class TeaP4PerfectAlexanderState
         if (betaDonutClone is not (0 or 3) && betaDonutClone != 3 - betaOpticalClone) return null;
         if (judgmentOrders is not { Length: 2 } || judgmentOrders.Any(o => o is not { Length: 3 } || !o.OrderBy(x => x).SequenceEqual(new[] { 0, 1, 2 }))) return null;
         if (graceTargets is not { Length: 2 } || !graceTargets.All(Enum.IsDefined)) return null;
-        return new(practice, lightBeacon, darkBeacon, lightFollowers, finalWordMotionFirst, opticalSpreadFirst, opticalStackTargets, alphaClones!,
+        return new(practice, keepsGoing, lightBeacon, darkBeacon, lightFollowers, finalWordMotionFirst, opticalSpreadFirst, opticalStackTargets, alphaClones!,
             alphaFirstMotion, alphaSecondMotion, alphaSafeClone, betaClones!, betaOpticalStack, betaOpticalClone, betaDonutClone, judgmentOrders,
             graceTargets, botSeed);
     }

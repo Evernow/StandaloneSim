@@ -1,3 +1,5 @@
+using AnoMech.Core.Scenarios;
+
 namespace AnoMech.Scenarios.Top.P6AlphaOmega;
 
 public enum P6Practice
@@ -16,7 +18,7 @@ public enum P6Practice
     RunDynamis,
 }
 
-public sealed record P6PracticeEntry(P6Practice Practice, string Label, float Start, string Covers);
+public sealed record P6PracticeEntry(P6Practice Practice, string Label, float Start, string Covers) : StartPoint(Label, Start, Covers);
 
 // Each mechanic starts where the party has regrouped before it, with the limit break gauge and
 // everyone's Dynamis where the phase would have left them (TopP6AlphaOmegaFastForward).

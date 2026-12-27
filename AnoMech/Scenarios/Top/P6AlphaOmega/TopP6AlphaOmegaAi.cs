@@ -685,7 +685,7 @@ public sealed class TopP6AlphaOmegaAi(bool lpdu = false) : IScenarioAi<TopP6Alph
 
     private void Section(params P6Practice[] mechanics) => sections = mechanics;
 
-    private bool Covered => practice == P6Practice.WholePhase || sections.Contains(practice);
+    private bool Covered => practice == P6Practice.WholePhase || sections.Contains(practice) || state.KeepsGoing && sections.Any(s => s > practice);
 
     private void StartPracticeHere() => sections = [practice];
 

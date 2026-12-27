@@ -21,6 +21,8 @@ public sealed class FruP5FulgentBladeState
     private const float PocketDistance = 7f;
 
     public static float HitAt(int group, int hit) => 18.6f + group * 4f + hit * 2.05f;
+    // With time for whoever the last strip hit to die.
+    public static float StripsOverBy => HitAt(GroupCount - 1, MaxHitCount - 1) + 1f;
 
     // Which cardinal the pocket sits at, before the mirror: 0 = south, 1 = north, 2 = east, 3 = west.
     public int PositionIndex { get; }
@@ -37,6 +39,9 @@ public sealed class FruP5FulgentBladeState
 
     // Seeds when each bot goes, and where around its spot it ends up.
     public int BotPacing { get; }
+
+    // Every time here counts from this moment of the run.
+    public float StartsAt { get; internal set; }
 
     public FruP5FulgentBladeState(Rng rng, FruP5FulgentBladeStateOverrides overrides)
     {

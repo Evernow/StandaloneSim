@@ -121,6 +121,7 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
         var gauge = player.LimitBreak;
         var bars = LimitBreakBarsFor(actionId);
         if (InputHeld || bars < 0 || actionId == 0 || player.IsCasting || gauge.BarCount < bars || gauge.CurrentUnits < bars * gauge.BarUnits) return false;
+        if (((IUserActionHandler)limitBreak).AdjustActionStatus(ActionType.Action, actionId, checkRecast: true, native: 0) is > 0) return false;
         Pressed?.Invoke();
         var castSeconds = Natives.Data.Action(actionId)?.CastSeconds ?? 0f;
         if (castSeconds <= 0f)

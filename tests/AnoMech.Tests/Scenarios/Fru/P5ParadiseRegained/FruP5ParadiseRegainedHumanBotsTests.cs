@@ -1,9 +1,11 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Fru.P5ParadiseRegained;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -23,9 +25,9 @@ public class FruP5ParadiseRegainedHumanBotsTests
     private static readonly Vector2 FirstTower = new(0f, 7f);
 
     private static IEnumerable<TestCaseData> Strats()
-        => new FruP5ParadiseRegainedScenario().AiStrats.Select((ai, index) => new TestCaseData(index).SetArgDisplayNames(ai.Name));
+        => new FruP5PandoraScenario().AiStrats.Select((ai, index) => new TestCaseData(index).SetArgDisplayNames(ai.Name));
 
-    private static bool IsMana(int strat) => new FruP5ParadiseRegainedScenario().AiStrats[strat] is FruP5ParadiseRegainedJpAi;
+    private static bool IsMana(int strat) => ParadiseStrat(strat) is FruP5ParadiseRegainedJpAi;
 
     private static List<Seat> Play(int strat)
     {
@@ -35,12 +37,13 @@ public class FruP5ParadiseRegainedHumanBotsTests
         {
             var (times, at) = (new List<float>(), PerRole.All.ToDictionary(r => r, _ => new List<Vector2>()));
             FruP5ParadiseRegainedState? state = null;
-            var run = ScenarioRun.Execute(typeof(FruP5ParadiseRegainedScenario), strat, 5000 + seed, new ScenarioRunOptions
+            var run = ScenarioRun.Execute(typeof(FruP5PandoraScenario), strat, 5000 + seed, new ScenarioRunOptions
             {
+                Overrides = ParadiseRegained(),
                 PlayerRole = (PartyRole)(seed % 8), WriteArtifactsOnFailure = false,
                 Probe = p =>
                 {
-                    state = ((FruP5ParadiseRegainedScenario)p.Game.ActiveScenario!).LastState;
+                    state = ((FruP5PandoraScenario)p.Game.ActiveScenario!).LastState!.ParadisesRegained[0];
                     times.Add(p.Time);
                     foreach (var role in PerRole.All) at[role].Add(p.Member(role)?.Position is { } where ? new(where.X, where.Z) : default);
                 },
@@ -194,15 +197,14 @@ public class FruP5ParadiseRegainedHumanBotsTests
             Dictionary<PartyRole, Vector3> At(Action<FruP5ParadiseRegainedStateOverrides>? change)
             {
                 var at = new Dictionary<PartyRole, Vector3>();
-                ScenarioRun.Execute(typeof(FruP5ParadiseRegainedScenario), strat, 77, new ScenarioRunOptions
+                ScenarioRun.Execute(typeof(FruP5PandoraScenario), strat, 77, new ScenarioRunOptions
                 {
                     WriteArtifactsOnFailure = false, StopAt = shows,
-                    Overrides = o =>
+                    Overrides = ParadiseRegained(o =>
                     {
-                        var pins = (FruP5ParadiseRegainedStateOverrides)o;
-                        (pins.Rotation, pins.DarkFirst, pins.EastSecond) = (0, true, true);
-                        change?.Invoke(pins);
-                    },
+                        (o.Rotation, o.DarkFirst, o.EastSecond) = (0, true, true);
+                        change?.Invoke(o);
+                    }),
                     Probe = p => { foreach (var r in PerRole.All) at[r] = p.Member(r)!.Position; },
                 });
                 return at;

@@ -2,13 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 
 namespace AnoMech.Scenarios.Tea.P4PerfectAlexander;
 
-public sealed class TeaP4PerfectAlexanderStateOverrides
+public sealed class TeaP4PerfectAlexanderStateOverrides : IStartPoints
 {
     // --- Fight-wide: one roll the whole sim shares -------------------------------------
     public P4Practice Practice { get; set; }
+    public AfterStart Then { get; set; }
+    IReadOnlyList<StartPoint> IStartPoints.All => TeaP4PerfectAlexanderPractice.All;
+    int IStartPoints.Picked { get => (int)Practice; set => Practice = (P4Practice)value; }
     // Null = random.
     public bool? FinalWordMotionFirst { get; set; }
     public bool? OpticalSpreadFirst { get; set; }

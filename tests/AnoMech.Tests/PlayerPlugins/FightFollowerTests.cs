@@ -2,8 +2,10 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.SimObjects;
 using AnoMech.PlayerPlugins;
-using AnoMech.Scenarios.Fru.P5FulgentBlade;
+using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Umad.P3BlackHole;
 
 namespace AnoMech.Tests;
@@ -85,6 +87,105 @@ public class FightFollowerTests
         });
     }
 
+    // Looks around once a frame, as BossMod does, and by then takes a phase whose boss it hasn't seen for over.
+    private sealed class LookingLink(FakeGame fake, Func<Game> game) : IFightLink
+    {
+        private HashSet<uint> seen = [];
+
+        public string Name => "Looking";
+        public float? JoinedAt { get; private set; }
+        public IReadOnlyList<uint> Enemies { get; private set; } = [];
+        public IReadOnlyList<uint> Unseen { get; private set; } = [];
+
+        public void Look() => seen = fake.BattleCharas.LiveNpcs.Select(npc => npc.EntityId).ToHashSet();
+        public void RunStarted(uint territory) { }
+        public bool Seat(IReadOnlyDictionary<uint, PartyRole> party) => true;
+
+        public bool Join(FightMoment moment, float elapsed, Vector3 center, out string outcome)
+        {
+            var enemies = game().World.Children.OfType<SimEnemy>().ToList();
+            (JoinedAt, outcome) = (elapsed, "");
+            Enemies = enemies.Select(e => e.BNpcBaseId).ToList();
+            Unseen = enemies.Where(e => !seen.Contains(e.EntityId)).Select(e => e.BNpcBaseId).ToList();
+            return true;
+        }
+
+        public void RunEnded() { }
+    }
+
+    private const int ArrivalFrames = 10;
+    // The first run after the app starts: an enemy's ten frames are most of a second.
+    private const float StutteringFrame = 0.086f;
+
+    private static IEnumerable<TestCaseData> Followed()
+        => from s in ScenarioCatalog.Create().Scenarios
+           where s.Moment is not null
+           from frame in new[] { 1 / 60f, StutteringFrame }
+           select new TestCaseData(s.GetType(), frame).SetArgDisplayNames(s.FullName(), $"{1 / frame:F0} fps");
+
+    [TestCaseSource(nameof(Followed))]
+    public void PluginsJoinARunOnceTheyHaveSeenItsEnemies(Type type, float frame)
+    {
+        var fake = FakeGame.Install();
+        fake.BattleCharas.PacketSpawnFrames = (ArrivalFrames, ArrivalFrames);
+        Game? game = null;
+        DalamudServices.Install(nameof(Plugin.Log), TraceLog.Create(() => game?.World.Events.Elapsed ?? 0f));
+        DalamudServices.Install(nameof(Plugin.Config), new Configuration());
+        game = new Game();
+        DalamudServices.Install(nameof(Plugin.Game), game);
+        try
+        {
+            var link = new LookingLink(fake, () => game);
+            var follower = new FightFollower(game, () => [link], () => 1238);
+            var scenario = game.Catalog.Scenarios.Single(s => s.GetType() == type);
+            game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
+            game.StartScenario(new RunScenarioParams(scenario, new LocalPartyProvider(), 0, 0, 1));
+            for (var at = 0f; at < 3f && link.JoinedAt is null; at += frame)
+            {
+                fake.Frame(frame, delta =>
+                {
+                    game.Tick(delta);
+                    follower.Tick(delta);
+                });
+                link.Look();
+            }
+            // Twice over for a fight that sends more in while they wait.
+            Assert.That(link.JoinedAt, Is.InRange(0.5f, 0.6f + 2 * (ArrivalFrames + 1) * frame));
+            Assert.That(link.Enemies, Is.Not.Empty);
+            Assert.That(link.Unseen, Is.Empty, "enemies the plugins hadn't seen yet");
+        }
+        finally
+        {
+            game.Dispose();
+        }
+    }
+
+    [Test]
+    public void AGuestsPluginsJoinOnceTheyHaveSeenTheHostsEnemies()
+    {
+        var links = new Dictionary<TestClient, LookingLink>();
+        var followers = new Dictionary<TestClient, FightFollower>();
+        var run = MultiplayerRun.Play(typeof(FruP5PandoraScenario), 0, 1, new PlayerSeat(PartyRole.MainTank), [new PlayerSeat(PartyRole.CasterDps)],
+            peerLink: TestRelay.Perfect with { Name = "a stuttering guest", PeerFps = 1 / StutteringFrame },
+            stopAt: 4f,
+            configure: client =>
+            {
+                client.Fake.BattleCharas.PacketSpawnFrames = (ArrivalFrames, ArrivalFrames);
+                var link = links[client] = new LookingLink(client.Fake, () => client.Game);
+                followers[client] = new FightFollower(client.Game, () => [link], () => 1238);
+            },
+            beforeFrame: client =>
+            {
+                links[client].Look();
+                followers[client].Tick(client.IsHost ? 1 / 60f : StutteringFrame);
+            });
+        Assert.That(run.Failure, Is.Null);
+        var (host, guest) = (links.Single(l => l.Key.IsHost).Value, links.Single(l => !l.Key.IsHost).Value);
+        Assert.That(guest.JoinedAt, Is.Not.Null);
+        Assert.That(guest.Enemies, Is.EquivalentTo(host.Enemies));
+        Assert.That(guest.Unseen, Is.Empty, "enemies the guest's plugins hadn't seen yet");
+    }
+
     // Every plugin looks once a frame, so an end and a start inside one frame is no end at all.
     [Test]
     public void ARestartShowsThePlayerOutOfCombatBetweenTheRuns()
@@ -97,7 +198,7 @@ public class FightFollowerTests
         DalamudServices.Install(nameof(Plugin.Game), game);
         try
         {
-            var scenario = game.Catalog.Scenarios.Single(s => s is FruP5FulgentBladeScenario);
+            var scenario = game.Catalog.Scenarios.Single(s => s is FruP5PandoraScenario);
             var parameters = new RunScenarioParams(scenario, new LocalPartyProvider(), 0, 0, 1);
             var ended = 0;
             game.RunEnded += () => ended++;

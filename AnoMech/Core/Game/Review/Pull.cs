@@ -101,6 +101,22 @@ public sealed class Pull
     public SeatFrame?[] SeatsAt(float time)
         => Enum.GetValues<PartyRole>().Select(role => Seats[(int)role] is null ? (SeatFrame?)null : At(role, time)).ToArray();
 
+    // Where this clock's zero is on the run's own.
+    public float Zero { get; init; }
+
+    // What happened between the two, on a clock that starts at `zero`.
+    public Pull Stretch(float from, float until, float zero)
+    {
+        bool Within(float time) => time >= from && time < until;
+        var stretch = new Pull { Seats = Seats, GodMode = GodMode, Zero = Zero + zero };
+        stretch.Frames.AddRange(Frames.Where(f => Within(f.Time)).Select(f => f with { Time = f.Time - zero }));
+        stretch.Hits.AddRange(Hits.Where(h => Within(h.Time)).Select(h => h with { Time = h.Time - zero }));
+        stretch.Deaths.AddRange(Deaths.Where(d => Within(d.Time)).Select(d => d with { Time = d.Time - zero }));
+        stretch.Failures.AddRange(Failures.Where(f => Within(f.Time)).Select(f => f with { Time = f.Time - zero }));
+        stretch.Statuses.AddRange(Statuses.Where(s => Within(s.Time)).Select(s => s with { Time = s.Time - zero }));
+        return stretch;
+    }
+
     public IEnumerable<PullHit> HitsOf(params uint[] actionIds) => Hits.Where(h => actionIds.Contains(h.ActionId));
 
     // 0 while not held; a status that doesn't stack counts as one.

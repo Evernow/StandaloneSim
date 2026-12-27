@@ -32,6 +32,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     public float BgmSecondsAtStart => 9.76f + Practiced.Start;
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;
+    public IStartPoints? StartPoints => settingsWindow.Overrides;
     public IReadOnlyList<string> SettingsSummary => settingsWindow.Summary();
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();
@@ -272,7 +273,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
 
     private void Section(P6Practice mechanic) => section = mechanic;
 
-    private bool Covered => practice.Practice == P6Practice.WholePhase || practice.Practice == section;
+    private bool Covered => practice.Practice == P6Practice.WholePhase || practice.Practice == section || state.KeepsGoing && section > practice.Practice;
 
     private void At(float time, Action action, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
@@ -758,7 +759,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s
-            ? new TopP6AlphaOmegaAiReplayStateMessage(s.Practice, s.Arrows.Select(a => a.InFirst).ToArray(),
+            ? new TopP6AlphaOmegaAiReplayStateMessage(s.Practice, s.KeepsGoing, s.Arrows.Select(a => a.InFirst).ToArray(),
                 s.Exaflares.Select(e => e.StartOctant).ToArray(), s.Exaflares.Select(e => e.Turn).ToArray(), s.FlareTargets.ToArray(),
                 s.LeftDiveTank, s.MeteorMiddleHealer, s.WaveCannonInvulns[0], s.CosmoMemoryTank, s.MagicNumber1Healer, s.FirstMelee,
                 s.EnrageMelee, s.Reactions.ToArray())
@@ -767,7 +768,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not TopP6AlphaOmegaAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        if (TopP6AlphaOmegaState.FromNetworkReplay(msg.Practice, msg.ArrowsInFirst, msg.ExaflareStarts, msg.ExaflareTurns, msg.FlareTargets,
+        if (TopP6AlphaOmegaState.FromNetworkReplay(msg.Practice, msg.KeepsGoing, msg.ArrowsInFirst, msg.ExaflareStarts, msg.ExaflareTurns, msg.FlareTargets,
                 msg.LeftDiveTank, msg.MeteorMiddleHealer, msg.FirstWaveCannonInvuln, msg.CosmoMemoryTank, msg.MagicNumber1Healer,
                 msg.FirstMelee, msg.EnrageMelee, msg.Reactions) is not { } shadowState)
             return null;

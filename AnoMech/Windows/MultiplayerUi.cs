@@ -26,7 +26,7 @@ internal sealed class MultiplayerUi
     private static readonly Vector4 CodeColor = new(1f, 0.85f, 0.3f, 1f);
     // Hidden until EmbeddedRelay is backed by a real server.
     private static bool ShowEmbeddedServer => false;
-    private const string LockedWhileRunning = "Locked while the fight is running -- changes apply to the next start.";
+    internal const string LockedWhileRunning = "Locked while the fight is running -- changes apply to the next start.";
 
     private static readonly Vector4 HintColor = new(0.75f, 0.75f, 0.75f, 1f);
 

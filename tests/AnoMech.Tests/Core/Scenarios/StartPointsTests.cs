@@ -1,0 +1,97 @@
+using System.Collections.Concurrent;
+using AnoMech.Core.Scenarios;
+using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P5Pandora;
+using AnoMech.Scenarios.Tea.P3AlexanderPrime;
+using AnoMech.Scenarios.Tea.P4PerfectAlexander;
+using AnoMech.Scenarios.Top.P6AlphaOmega;
+
+namespace AnoMech.Tests;
+
+// A whole phase played from any of its starts: that part alone, or on to the phase's end.
+public class StartPointsTests
+{
+    // How far one part's last hits reach past the next one's start: TOP's second exaflares, 8.5 seconds into Cosmo Dive 2.
+    private const float Tail = 10f;
+
+    // How long each whole phase lasts, by scenario and strat.
+    private static readonly ConcurrentDictionary<(Type, int), float> wholePhases = new();
+
+    private static IEnumerable<TestCaseData> Starts()
+        => from scenario in ScenarioCatalog.Create().Scenarios
+           where scenario.StartPoints is not null
+           from strat in scenario.AiStrats.Select((ai, index) => (ai, index))
+           from start in Enumerable.Range(1, scenario.StartPoints!.All.Count - 1)
+           select new TestCaseData(scenario.GetType(), strat.index, start).SetArgDisplayNames(scenario.FullName(), strat.ai.Name, scenario.StartPoints!.All[start].Label);
+
+    private static ScenarioRun Play(Type scenario, int strat, int start, AfterStart then, int seed)
+        => ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
+        {
+            Overrides = o => (((IStartPoints)o).Picked, ((IStartPoints)o).Then) = (start, then),
+        });
+
+    [TestCaseSource(nameof(Starts))]
+    public void KeepingGoingClearsAndReachesThePhasesEnd(Type scenario, int strat, int start)
+    {
+        var end = wholePhases.GetOrAdd((scenario, strat), _ => Play(scenario, strat, 0, AfterStart.Stop, 1).Length);
+        var from = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenario).StartPoints!.All[start].Start;
+        foreach (var seed in Enumerable.Range(start, TestContext.Parameters.Get("PracticeSeeds", 2)))
+        {
+            var run = Play(scenario, strat, start, AfterStart.KeepGoing, seed);
+            Assert.That(run.Passed, run.ToString);
+            Assert.That(from + run.Length, Is.EqualTo(end).Within(2f), run.ToString);
+        }
+    }
+
+    [TestCaseSource(nameof(Starts))]
+    public void OnePartAloneIsOverBeforeTheNextOneGetsGoing(Type scenario, int strat, int start)
+    {
+        var starts = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenario).StartPoints!.All;
+        var run = Play(scenario, strat, start, AfterStart.Stop, 1);
+        Assert.That(run.Passed, run.ToString);
+        Assert.That(run.Length, Is.GreaterThan(10f), run.ToString);
+        var next = start + 1 + (PlaysTheNextOneToo(scenario, start) ? 1 : 0);
+        if (next < starts.Count) Assert.That(starts[start].Start + run.Length, Is.LessThan(starts[next].Start + Tail), run.ToString);
+    }
+
+    // Paradise Regained is practiced with the Polarizing Strikes that come out of its last tower.
+    private static bool PlaysTheNextOneToo(Type scenario, int start)
+        => scenario == typeof(FruP5PandoraScenario) && (P5Practice)start is P5Practice.ParadiseRegainedOne or P5Practice.ParadiseRegainedTwo;
+
+    [TestCase(typeof(FruP5PandoraScenario), 5, AfterStart.KeepGoing, "Start: Fulgent Blade 2 (1:53), then keep going")]
+    [TestCase(typeof(TeaP3AlexanderPrimeScenario), 2, AfterStart.Stop, "Start: Wormhole (1:31), then stop")]
+    [TestCase(typeof(TeaP4PerfectAlexanderScenario), 2, AfterStart.KeepGoing, "Start: Optical Sight (0:36), then keep going")]
+    [TestCase(typeof(TopP6AlphaOmegaScenario), 8, AfterStart.KeepGoing, "Start: Cosmo Meteor (2:50), then keep going")]
+    // Each repeat is a run that stops.
+    [TestCase(typeof(TopP6AlphaOmegaScenario), 8, AfterStart.Repeat, "Start: Cosmo Meteor (2:50), then stop")]
+    [TestCase(typeof(TopP6AlphaOmegaScenario), 0, AfterStart.KeepGoing, "Start: Whole phase")]
+    public void TheLobbySaysWhereItStartsAndWhatFollows(Type type, int picked, AfterStart then, string line)
+    {
+        var scenario = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == type);
+        (scenario.StartPoints!.Picked, scenario.StartPoints.Then) = (picked, then);
+        Assert.That(scenario.SettingsSummary[0], Is.EqualTo(line));
+    }
+
+    [Test]
+    public void TheLobbySaysItOnceAndInWords()
+    {
+        foreach (var scenario in ScenarioCatalog.Create().Scenarios.Where(s => s.StartPoints is not null))
+        {
+            (scenario.StartPoints!.Picked, scenario.StartPoints.Then) = (1, AfterStart.KeepGoing);
+            Assert.That(scenario.SettingsSummary.Where(line => line.StartsWith("Start:")).ToList(), Has.Count.EqualTo(1), scenario.FullName());
+            Assert.That(scenario.SettingsSummary.Where(line => line.Contains("KeepGoing") || line.StartsWith("Practice")), Is.Empty, scenario.FullName());
+        }
+    }
+
+    [Test]
+    public void ARunIsNamedAfterItsStart()
+    {
+        var scenario = new TopP6AlphaOmegaScenario();
+        var starts = scenario.StartPoints!;
+        Assert.That(scenario.NameWithStart("P6"), Is.EqualTo("P6"));
+        starts.Picked = 8;
+        Assert.That(scenario.NameWithStart("P6"), Is.EqualTo("P6: Cosmo Meteor"));
+        starts.Then = AfterStart.KeepGoing;
+        Assert.That(scenario.NameWithStart("P6"), Is.EqualTo("P6 from Cosmo Meteor"));
+    }
+}

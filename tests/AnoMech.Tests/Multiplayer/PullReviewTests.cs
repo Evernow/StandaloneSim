@@ -2,8 +2,10 @@ using System.Text.Json;
 using AnoMech.Core;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
+using AnoMech.Core.Scenarios;
 using AnoMech.Multiplayer;
 using AnoMech.Scenarios.Fru.P3UltimateRelativity;
+using AnoMech.Scenarios.Fru.P5Pandora;
 
 namespace AnoMech.Tests;
 
@@ -55,6 +57,30 @@ public class PullReviewTests
         Assert.That(run.HostOutcome, Is.Null, "the host left before the wipe settled");
         foreach (var client in run.Peers.Prepend(run.Host))
             Assert.That(client.Pulls.Pulls.Single().View.Review.Mistakes[0].By, Is.EqualTo(new[] { PartyRole.MeleeDpsA }), client.Name);
+    }
+
+    [Test]
+    public void TheHostPlayingAPullAgainStartsEveryoneWhereItDid()
+    {
+        var pick = new StartPick((int)P5Practice.ParadiseRegainedOne, AfterStart.Stop);
+        var run = MultiplayerRun.Play(typeof(FruP5PandoraScenario), 0, 1, Host, Peers, start: pick);
+        Assert.That(run.Failure, Is.Null);
+        foreach (var client in run.Peers.Prepend(run.Host))
+            Assert.That(client.Pulls.Pulls.Single().View.Review.Scenario, Does.EndWith("Paradise Regained 1"), client.Name);
+        Assert.That(run.Host.Pulls.Pulls[0].SameAgain!.Start, Is.EqualTo(pick));
+    }
+
+    // In god mode the same two people can die dozens of times each.
+    [Test]
+    public void AWholePhaseInGodModeIsExplainedToEveryoneHoweverManyDied()
+    {
+        PlayerSeat[] idle = [new(PartyRole.MeleeDpsA, BotControlled: false), new(PartyRole.RegenHealer, BotControlled: false)];
+        var run = MultiplayerRun.Play(typeof(FruP5PandoraScenario), 0, 1, Host, idle, immortal: true);
+        Assert.That(run.Failure, Is.Null);
+        var mine = run.Host.Pulls.Pulls.Single().View.Review;
+        Assert.That(mine.Deaths, Has.Count.GreaterThan(100));
+        foreach (var peer in run.Peers)
+            Assert.That(peer.Pulls.Pulls.Select(p => p.View.Review.Mistakes.Count), Is.EqualTo(new[] { mine.Mistakes.Count }), peer.Name);
     }
 
     private static readonly PullReview Good = new()

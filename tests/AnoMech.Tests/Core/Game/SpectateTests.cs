@@ -8,7 +8,7 @@ using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Fru.P2DiamondDust;
 using AnoMech.Scenarios.Fru.P2LightRampant;
-using AnoMech.Scenarios.Fru.P5FulgentBlade;
+using AnoMech.Scenarios.Fru.P5Pandora;
 
 namespace AnoMech.Tests;
 
@@ -39,6 +39,18 @@ public class SpectateTests
         Assert.That(table.Game.LastRun!.Issues, Is.Empty);
         Assert.That(table.Game.Status, Is.EqualTo(SessionStatus.Succeeded));
         Assert.That(walked, Is.GreaterThan(10f), "how far their character walked");
+        AssertInControl(table, "once it's over");
+    }
+
+    // With somebody watching, their character presses the limit breaks too.
+    [Test]
+    public void EveryStartOfPandoraCanBeWatched([Values(PartyRole.MainTank, PartyRole.MeleeDpsA)] PartyRole seat, [Values] P5Practice part)
+    {
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, part, seat);
+        table.Start(spectate: true);
+        table.UntilOver();
+        Assert.That(table.Game.LastRun!.Issues, Is.Empty);
+        Assert.That(table.Game.Status, Is.EqualTo(SessionStatus.Succeeded));
         AssertInControl(table, "once it's over");
     }
 
@@ -119,7 +131,7 @@ public class SpectateTests
     [Test]
     public void TickingItAfterThePullIsOverWaitsForTheNext()
     {
-        using var table = new Table(typeof(FruP5FulgentBladeScenario), 0);
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, P5Practice.FulgentBladeOne);
         table.Start(spectate: true);
         table.UntilOver();
         table.Game.Spectate(true);
@@ -175,7 +187,7 @@ public class SpectateTests
     [Test]
     public void OnlyThePlayersOwnRunsMakeAStreak()
     {
-        using var table = new Table(typeof(FruP5FulgentBladeScenario), 0);
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, P5Practice.FulgentBladeOne);
         table.Start(spectate: true);
         table.UntilOver();
         Assert.That(table.Loop.Streak, Is.Zero);
@@ -184,10 +196,9 @@ public class SpectateTests
     [Test]
     public void AutoRestartFollowsTheBoxAsItStandsAtEachRestart()
     {
-        using var table = new Table(typeof(FruP5FulgentBladeScenario), 0);
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, P5Practice.FulgentBladeOne, then: AfterStart.Repeat);
         var box = true;
         table.Loop.Picks = () => table.Params(box);
-        table.Loop.AutoRestart = true;
         table.Loop.AutoDisableAutoRestart = false;
         var starts = 0;
         table.Game.RunStarted += (_, _) => starts++;
@@ -207,7 +218,8 @@ public class SpectateTests
     [Test]
     public void SoloIgnoresTheBox()
     {
-        var scenario = ScenarioCatalog.Create().Scenarios.First(s => s is FruP5FulgentBladeScenario);
+        var scenario = new FruP5PandoraScenario();
+        scenario.StartPoints!.Picked = (int)P5Practice.FulgentBladeOne;
         Assert.That(RunController.Params(new ScenarioSelection(scenario, 0, 0, 1, Seat, Spectate: true), solo: true)!.Spectate, Is.False);
     }
 
@@ -227,6 +239,7 @@ public class SpectateTests
         private readonly PluginServicesState services = new();
         private readonly IScenario scenario;
         private readonly int strat;
+        private readonly PartyRole seat;
 
         public FakeGame Fake { get; }
         public Game Game { get; }
@@ -243,11 +256,11 @@ public class SpectateTests
         }
         public bool Over => Game.Status is SessionStatus.Succeeded or SessionStatus.CompletedWithMistake or SessionStatus.CompletedFailed or SessionStatus.Frozen;
 
-        public Table(Type scenarioType, int strat)
+        public Table(Type scenarioType, int strat, P5Practice? part = null, PartyRole seat = Seat, AfterStart then = AfterStart.Stop)
         {
-            this.strat = strat;
+            (this.strat, this.seat) = (strat, seat);
             Fake = FakeGame.Install();
-            Fake.BattleCharas.Player.ClassJob = (byte)JobId.Bard;
+            Fake.BattleCharas.Player.ClassJob = (byte)(seat switch { PartyRole.MainTank => JobId.Warrior, PartyRole.MeleeDpsA => JobId.Dragoon, _ => JobId.Bard });
             Game? game = null;
             DalamudServices.Install(nameof(Plugin.Log), TraceLog.Create(() => game?.World.Events.Elapsed ?? 0f));
             DalamudServices.Install(nameof(Plugin.Config), new Configuration());
@@ -257,10 +270,11 @@ public class SpectateTests
             DalamudServices.Install(nameof(Plugin.Game), game);
             Loop = new PracticeLoop(game);
             scenario = game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType);
+            if (part is { } picked) (scenario.StartPoints!.Picked, scenario.StartPoints.Then) = ((int)picked, then);
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
         }
 
-        public RunScenarioParams Params(bool spectate) => RunController.Params(new ScenarioSelection(scenario, strat, 0, 1, Seat, spectate), solo: false)!;
+        public RunScenarioParams Params(bool spectate) => RunController.Params(new ScenarioSelection(scenario, strat, 0, 1, seat, spectate), solo: false)!;
 
         public void Start(bool spectate)
         {

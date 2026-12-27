@@ -948,12 +948,12 @@ public sealed class TeaP4PerfectAlexanderAi(bool lpdu = false) : IScenarioAi<Tea
 
     private void At(float time, Action action, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        if (TeaP4PerfectAlexanderPractice.Covers(state.Practice, time)) world.Events.Add(time, action, file, line);
+        if (TeaP4PerfectAlexanderPractice.Covers(state.Practice, state.KeepsGoing, time)) world.Events.Add(time, action, file, line);
     }
 
     private void Go(float time, PartyRole role, Vector2 spot, bool around = false, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        if (TeaP4PerfectAlexanderPractice.Covers(state.Practice, time))
+        if (TeaP4PerfectAlexanderPractice.Covers(state.Practice, state.KeepsGoing, time))
             world.Events.Add(time + Reaction(role, 0.15f, 0.55f), () => Walk(role, spot, AiManager.RunSpeed, jitter: true, around), file, line);
         else if (time < practiceStart && (!startSpots.TryGetValue(role, out var known) || time >= known.Time))
             startSpots[role] = (time, spot);

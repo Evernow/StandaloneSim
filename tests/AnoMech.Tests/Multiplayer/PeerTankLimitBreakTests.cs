@@ -4,6 +4,7 @@ using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
 using AnoMech.Multiplayer;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
@@ -54,6 +55,45 @@ public class PeerTankLimitBreakTests
                 if (land.Count == 1) Assert.That(land[0].At - taken[k].At, Is.EqualTo(0.0).Within(0.04), $"{seat}'s landing on the host");
             }
         });
+    }
+
+    // Pandora's Box as its own start plays it hits 13.2 s in.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void OnlyThePeersOwnLimitBreakSavesThePartyFromPandorasBox(bool presses)
+    {
+        var run = PlayPandorasBox(presses ? [(9.5, 1, client => Press(client))] : []);
+        var killed = run.Deaths.Select(d => d.Role).Distinct().ToList();
+        if (presses) Assert.That(killed, Is.Empty);
+        else Assert.That(killed, Is.EquivalentTo(PerRole.All));
+    }
+
+    // The peer's own client refuses it: a bot's limit break is on its bar there too.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void APeersPressIsRefusedWhileAnotherLimitBreakIsBeingCast(bool another)
+    {
+        var (ordered, taken) = (false, false);
+        PlayPandorasBox(
+        [
+            (8.5, 0, client => ordered = another && client.Game.World.Party.UseLimitBreak(PartyRole.CasterDps, client.Game.World.Party.Player!, mechanic: true)),
+            (9.5, 1, client => taken = client.Fake.PlayerInput.PressLimitBreakThree((ulong)client.Game.World.Party.Player!.GameObjectId, null)),
+        ]);
+        Assert.That((ordered, taken), Is.EqualTo((another, !another)));
+    }
+
+    private static MultiplayerRun PlayPandorasBox(IEnumerable<(double At, int Client, Action<TestClient> Input)> inputs)
+    {
+        var run = MultiplayerRun.Play(typeof(FruP5PandoraScenario), 0, 1, Host, [Peer], beforeFrame: client =>
+            {
+                if (!client.IsHost || client.Game.Catalog.Scenarios.OfType<FruP5PandoraScenario>().Single() is not { StartPoints: { Picked: 0 } starts } pandora) return;
+                starts.Picked = (int)P5Practice.PandorasBox;
+                client.Multiplayer.PublishScenarioSettings(pandora);
+            },
+            inputs: inputs);
+        Assert.That(run.Failure, Is.Null);
+        Assert.That(run.InputsLeft, Is.Zero);
+        return run;
     }
 
     private static bool IsLanding(MpMessage message)

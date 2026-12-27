@@ -15,6 +15,10 @@ internal sealed class SeatWalks(SimWorld world)
 
     public SeatWalk For(PartyRole role, Rng noise, Func<Vector3, Vector3, Vector3>? way = null) => walks[role] = new SeatWalk(world, noise, way);
 
+    // The same walk on through another mechanic, whose moments count from `startsAt`.
+    public SeatWalk Onward(PartyRole role, Rng noise, float startsAt)
+        => (walks.TryGetValue(role, out var walk) ? walk : For(role, noise)).From(startsAt, noise);
+
     public void Tick()
     {
         foreach (var member in world.Party.ActiveMembers().Where(world.Party.StratMoves).ToList())
@@ -33,12 +37,29 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     public const float RunSpeed = 6f;
     private const float Arrived = 0.3f;
 
-    private sealed record Stop(Func<Vector3>? Spot, float? LeavesAt = null, float NoSooner = 0f, float? InPlaceBy = null, Func<bool>? Seen = null, float Reaction = 0f, float HurriesFrom = float.MaxValue, float AtTheLatest = float.MaxValue, bool Sprints = false);
+    private sealed record Stop(Func<Vector3>? Spot, float? LeavesAt = null, float NoSooner = 0f, float? InPlaceBy = null, Func<bool>? Seen = null, float Reaction = 0f, float HurriesFrom = float.MaxValue, float AtTheLatest = float.MaxValue, bool Sprints = false)
+    {
+        public Stop After(float seconds) => this with
+        {
+            LeavesAt = LeavesAt + seconds, NoSooner = NoSooner + seconds, InPlaceBy = InPlaceBy + seconds, HurriesFrom = HurriesFrom + seconds, AtTheLatest = AtTheLatest + seconds,
+        };
+    }
+
+    // Where a run that begins in the middle of a mechanic has them set off from.
+    private const float FirstLook = 0.3f, LastLook = 1.5f;
+
+    private float startsAt;
 
     private readonly List<Stop> stops = [];
     private int current = -1;
     private float? seenAt;
     private Vector3? ordered;
+
+    internal SeatWalk From(float time, Rng pace)
+    {
+        (startsAt, noise) = (time, pace);
+        return this;
+    }
 
     // Leaves at some moment between the two, wherever it has got to by then; sooner if it wouldn't make it by inPlaceBy.
     // One that sprints does so when it wouldn't make it at a run.
@@ -58,6 +79,12 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
 
     private SeatWalk Add(Stop stop)
     {
+        stop = stop.After(startsAt);
+        if (stop.LeavesAt < 0f)
+        {
+            stops.Clear();
+            stop = stop with { LeavesAt = noise.NextSingle(FirstLook, LastLook), NoSooner = 0f, InPlaceBy = null };
+        }
         stops.Add(stop);
         return this;
     }

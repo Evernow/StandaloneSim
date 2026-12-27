@@ -1099,6 +1099,7 @@ public sealed partial class MultiplayerManager : IDisposable
             DiagnosticLog.Warn("[Multiplayer] Cannot start: no strat available for the selected scenario/region.");
             return;
         }
+        if (selection.Start is { } start && selectedScenario.StartPoints is { } starts) starts.Pick = start;
         // Starting anyway would drop whatever the slot layout can't seat, giving the host a run
         // they didn't set up.
         if (selectedScenario.SettingsConflicts is { Count: > 0 } conflicts)

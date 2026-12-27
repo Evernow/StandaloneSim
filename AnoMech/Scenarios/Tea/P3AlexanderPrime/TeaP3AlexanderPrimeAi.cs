@@ -560,19 +560,19 @@ public sealed class TeaP3AlexanderPrimeAi(bool lpdu = false) : IScenarioAi<TeaP3
 
     private void At(float time, Action action, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, time)) world.Events.Add(time, action, file, line);
+        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, state.KeepsGoing, time)) world.Events.Add(time, action, file, line);
     }
 
     private void Use(float time, PartyRole role, uint actionId, Func<SimCharacter?>? target = null,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, time)) ai.UseAction(time, role, actionId, target, file, line);
+        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, state.KeepsGoing, time)) ai.UseAction(time, role, actionId, target, file, line);
     }
 
     private void Use(float time, PartyRole role, Func<byte, uint> actionForJob, Func<SimCharacter?>? target = null,
         [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, time)) ai.UseAction(time, role, actionForJob, target, file, line);
+        if (TeaP3AlexanderPrimePractice.Covers(state.Practice, state.KeepsGoing, time)) ai.UseAction(time, role, actionForJob, target, file, line);
     }
 
     private void PlaceBotsOn(Func<PartyRole, Vector2> spot)

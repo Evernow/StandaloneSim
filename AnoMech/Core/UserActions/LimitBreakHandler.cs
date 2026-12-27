@@ -20,10 +20,20 @@ internal sealed class LimitBreakHandler : IUserActionHandler
     // How long before its bar ends a player's limit break lands; UNVERIFIED below LB3.
     public const float EffectLead = 0.53f;
 
+    // LogMessage 579, "Cannot execute at this time." UNVERIFIED: no message names limit breaks.
+    private const uint Refusal = 579;
+
     public bool RunsWhenDisabled => true;
 
     public static bool IsLimitBreak(uint actionId)
         => Natives.Data.Action(actionId)?.ActionCategory == LimitBreakCategory;
+
+    public static bool IsBeingCast(SimParty party)
+        => party.AllMembers().Any(m => m.Proxy is { IsCasting: true } chara && IsLimitBreak(chara.CastActionId));
+
+    public uint? AdjustActionStatus(ActionType actionType, uint actionId, bool checkRecast, uint native)
+        => native == 0 && actionType == ActionType.Action && Plugin.Game is { ActiveScenario.OneLimitBreakAtATime: true } game
+           && IsLimitBreak(actionId) && IsBeingCast(game.World.Party) ? Refusal : null;
 
     // level 1-3; 0 when the job has none at that level.
     public static uint ActionId(uint classJob, int level)

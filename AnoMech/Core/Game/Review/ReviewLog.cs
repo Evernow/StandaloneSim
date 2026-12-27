@@ -27,12 +27,15 @@ internal static class ReviewLog
     internal static string Standing(PartyRole role, Vector2 at, Vector2 spot)
         => $"{ShortName(role)} {Place(at)}{(Vector2.Distance(at, spot) is > 0.05f and var off ? $" spot {Place(spot)} off {Number(off)}" : "")}";
 
+    // On the run's own clock.
+    internal static string When(Pull pull, float time) => $"t={Number(pull.Zero + time)}";
+
     internal static IEnumerable<string> WhatHappened(Pull pull, float time, float hitTime, string cause, IReadOnlyList<PullDeath> deaths, IReadOnlyList<PullHit> hits)
     {
-        yield return deaths.Count > 0 ? $"{Roles(deaths.Select(d => d.Role))} died at t={Number(time)}: {cause}{(deaths[0].ActionId is { } action ? $" [action {action}]" : "")}{(deaths[0].StatusId is { } status ? $" [status {status}]" : "")}" : $"Failed at t={Number(time)}: {cause}";
+        yield return deaths.Count > 0 ? $"{Roles(deaths.Select(d => d.Role))} died at {When(pull, time)}: {cause}{(deaths[0].ActionId is { } action ? $" [action {action}]" : "")}{(deaths[0].StatusId is { } status ? $" [status {status}]" : "")}" : $"Failed at {When(pull, time)}: {cause}";
         foreach (var hit in pull.Hits.Where(h => h.Time > hitTime - HitsBefore && h.Time <= time + 0.05f || hits.Contains(h)))
-            yield return $"  {(hits.Contains(hit) ? "the hit" : "hit")} t={Number(hit.Time)} {Action(hit.ActionId)} at {Place(hit.Centre)} from {Place(hit.Caster)}{(hit.Aimed is { } aimed ? $" on {ShortName(aimed)}" : "")}, hit {Roles(hit.Hits)}, killed {Roles(hit.Killed)}";
-        yield return $"  everyone at t={Number(hitTime)}: {string.Join(", ", pull.SeatsAt(hitTime).Select((s, role) => s is { } seat ? $"{Standing((PartyRole)role, seat.At, seat.Spot)}{(seat.Alive ? "" : " dead")}" : null).Where(s => s is not null))}";
+            yield return $"  {(hits.Contains(hit) ? "the hit" : "hit")} {When(pull, hit.Time)} {Action(hit.ActionId)} at {Place(hit.Centre)} from {Place(hit.Caster)}{(hit.Aimed is { } aimed ? $" on {ShortName(aimed)}" : "")}, hit {Roles(hit.Hits)}, killed {Roles(hit.Killed)}";
+        yield return $"  everyone at {When(pull, hitTime)}: {string.Join(", ", pull.SeatsAt(hitTime).Select((s, role) => s is { } seat ? $"{Standing((PartyRole)role, seat.At, seat.Spot)}{(seat.Alive ? "" : " dead")}" : null).Where(s => s is not null))}";
     }
 
     // What only the one who ran it knows. Settings: with the seed, what it takes to roll it again. Players: whose walks no seed gives back.

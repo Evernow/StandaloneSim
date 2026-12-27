@@ -1,3 +1,5 @@
+using AnoMech.Core.Scenarios;
+
 namespace AnoMech.Scenarios.Tea.P4PerfectAlexander;
 
 public enum P4Practice
@@ -15,7 +17,7 @@ public enum P4Practice
     TemporalPrison,
 }
 
-public sealed record P4PracticeEntry(P4Practice Practice, string Label, float Start, string Covers);
+public sealed record P4PracticeEntry(P4Practice Practice, string Label, float Start, string Covers) : StartPoint(Label, Start, Covers);
 
 // Each mechanic starts where the party regroups under Perfect Alexander before it, with its target
 // and the last Ordained Punishment's vulnerability where the phase would have left them.
@@ -49,15 +51,15 @@ public static class TeaP4PerfectAlexanderPractice
         return mechanic;
     }
 
-    // Where a run of `practice` stops: the next mechanic's start, or Perfect Alexander's death.
-    public static float RunEnd(P4Practice practice)
+    // Where a run stops: the next mechanic's start, or Perfect Alexander's death.
+    public static float RunEnd(P4Practice practice, bool keepsGoing)
     {
-        if (practice is P4Practice.WholePhase or P4Practice.TemporalPrison) return TeaP4PerfectAlexanderState.KillAt;
+        if (keepsGoing || practice is P4Practice.WholePhase or P4Practice.TemporalPrison) return TeaP4PerfectAlexanderState.KillAt;
         return System.MathF.Min(TeaP4PerfectAlexanderState.KillAt, All[(int)practice + 1].Start);
     }
 
     // Whether a timeline moment is part of the run.
-    public static bool Covers(P4Practice practice, float time)
-        => time >= Of(practice).Start && time <= RunEnd(practice)
-           && (practice == P4Practice.WholePhase || MechanicAt(time) == practice);
+    public static bool Covers(P4Practice practice, bool keepsGoing, float time)
+        => time >= Of(practice).Start && time <= RunEnd(practice, keepsGoing)
+           && (keepsGoing || practice == P4Practice.WholePhase || MechanicAt(time) == practice);
 }

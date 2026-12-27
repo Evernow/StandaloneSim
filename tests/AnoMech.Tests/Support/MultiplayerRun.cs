@@ -1,4 +1,5 @@
 using AnoMech.Core.Game;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.Game.Party;
 using AnoMech.Multiplayer;
 using AnoMech.Scenarios;
@@ -90,14 +91,15 @@ internal sealed class MultiplayerRun
     // after the host's first run starts, while the host's Start comes in. slowSetup: a client's
     // game that long setting its first run up, everyone's frames waiting. before: runs of the fight's
     // scenarios first, each stopped by the host's Reset that many seconds in. lastJoinsAfter: how many
-    // of those the last peer comes too late for. stopAt: the same Reset for the fight itself.
+    // of those the last peer comes too late for. stopAt: the same Reset for the fight itself. start: where
+    // the host's Start asks a whole phase to begin.
     public static MultiplayerRun Play(Type scenarioType, int strat, int seed, PlayerSeat host, IReadOnlyList<PlayerSeat> peers,
         ConnectionProfile? hostLink = null, ConnectionProfile? peerLink = null, double timeout = 600, bool immortal = false, int runs = 1,
         Action<TestRelay>? interrupt = null, IEnumerable<(double At, int Client, Action<TestClient> Input)>? inputs = null,
         Action<TestClient>? configure = null, Action<TestClient>? beforeFrame = null, bool liveConnection = false,
         Action<ISessionNetwork>? network = null, double between = 0, (int Client, double Seconds)? startHitch = null,
         (int Client, double Seconds)? slowSetup = null, double lobby = 0,
-        IReadOnlyList<(Type Scenario, float StopAt)>? before = null, int lastJoinsAfter = 0, float? stopAt = null)
+        IReadOnlyList<(Type Scenario, float StopAt)>? before = null, int lastJoinsAfter = 0, float? stopAt = null, StartPick? start = null)
     {
         using var outside = new PluginServicesState();
         (host, peers) = InSeats(host, peers, ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType).Phase.Zone.SeatOrder);
@@ -141,7 +143,7 @@ internal sealed class MultiplayerRun
                     run.Reset();
                     run.Stay(between);
                 }
-                run.Fight(scenarioType, strat, seed, timeout, stopAt);
+                run.Fight(scenarioType, strat, seed, timeout, stopAt, start);
             }
         }
         catch (Exception e)
@@ -235,12 +237,12 @@ internal sealed class MultiplayerRun
         RunUntil(() => Host.Game.ActiveScenario == null && Peers.All(p => p.Game.ActiveScenario == null), ResetSeconds, "everyone resetting");
     }
 
-    private void Fight(Type scenarioType, int strat, int seed, double timeout, float? stopAt = null)
+    private void Fight(Type scenarioType, int strat, int seed, double timeout, float? stopAt = null, StartPick? start = null)
     {
         // As a player would: Start does nothing while the host's link is down.
         RunUntil(() => Host.Multiplayer.IsConnected, StartSeconds, "the host's link to be up");
         Host.Do(() => Host.Multiplayer.StartScenario(new AnoMech.ScenarioSelection(
-            Host.Game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType), strat, 0, seed, null)));
+            Host.Game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType), strat, 0, seed, null, Start: start)));
         bool Refused() => Host.Multiplayer.StartCheckFailureReason != null || Host.Multiplayer.RunEndReason != null;
         RunUntil(() => Host.Game.ActiveScenario != null || Refused(), StartSeconds, "the host starting the fight");
         StartedAt = Network.Now;

@@ -12,6 +12,7 @@ internal sealed unsafe class ScenarioPanelWindow : Window
 
     internal bool RequestedOpen { get; private set; } = true;
     internal float NaturalHeight { get; private set; }
+    private bool scrolls;
     internal Vector2 Size { get; private set; }
 
     internal ScenarioPanelWindow(MainWindow mainWindow)
@@ -65,6 +66,9 @@ internal sealed unsafe class ScenarioPanelWindow : Window
             ImGuiStyleVar.WindowBorderSize,
             MathF.Max(style.WindowBorderSize, 1f * ImGuiHelpers.GlobalScale));
 
+        const ImGuiWindowFlags still = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        Flags = scrolls ? Flags & ~still : Flags | still;
+
         var width = mainWindow.ScenarioPanelWindowWidth();
         var height = MathF.Max(mainWindow.ScenarioPanelHeight, NaturalHeight);
         var logicalWidth = width / ImGuiHelpers.GlobalScale;
@@ -83,7 +87,9 @@ internal sealed unsafe class ScenarioPanelWindow : Window
     {
         Size = ImGui.GetWindowSize();
         mainWindow.DrawScenariosPanel();
-        NaturalHeight = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
+        var height = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
+        scrolls = height > mainWindow.ScenarioPanelRoom;
+        NaturalHeight = scrolls ? mainWindow.ScenarioPanelRoom : height;
     }
 
     public override void PostDraw()

@@ -855,12 +855,12 @@ public class TeaP4PerfectAlexanderScenarioTests
     public void ReplayStateRoundTrips()
     {
         var source = StateWith(_ => { });
-        var message = new AnoMech.Multiplayer.TeaP4PerfectAlexanderAiReplayStateMessage(source.Practice, source.LightBeacon,
+        var message = new AnoMech.Multiplayer.TeaP4PerfectAlexanderAiReplayStateMessage(source.Practice, source.KeepsGoing, source.LightBeacon,
             source.DarkBeacon, source.LightFollowers.ToArray(), source.FinalWordMotionFirst, source.OpticalSpreadFirst,
             source.OpticalStackTargets.ToArray(), source.AlphaClones.ToArray(), source.AlphaFirstMotion, source.AlphaSecondMotion,
             source.AlphaSafeClone, source.BetaClones.ToArray(), source.BetaOpticalStack, source.BetaOpticalClone, source.BetaDonutClone,
             source.JudgmentOrders.Select(o => o.ToArray()).ToArray(), source.GraceTargets.ToArray(), source.BotSeed);
-        var shadow = TeaP4PerfectAlexanderState.FromNetworkReplay(message.Practice, message.LightBeacon, message.DarkBeacon,
+        var shadow = TeaP4PerfectAlexanderState.FromNetworkReplay(message.Practice, message.KeepsGoing, message.LightBeacon, message.DarkBeacon,
             message.LightFollowers, message.FinalWordMotionFirst, message.OpticalSpreadFirst, message.OpticalStackTargets, message.AlphaClones,
             message.AlphaFirstMotion, message.AlphaSecondMotion, message.AlphaSafeClone, message.BetaClones, message.BetaOpticalStack,
             message.BetaOpticalClone, message.BetaDonutClone, message.JudgmentOrders, message.GraceTargets, message.BotSeed);
@@ -880,7 +880,7 @@ public class TeaP4PerfectAlexanderScenarioTests
         PartyRole[] all = [MainTank, OffTank, RegenHealer, ShieldHealer, MeleeDpsA, MeleeDpsB, PhysRangedDps, CasterDps];
         TeaP4PerfectAlexanderState? Replay(PartyRole darkBeacon = OffTank, PartyRole[]? lights = null, PartyRole[]? alpha = null,
             int safe = 1, int optical = 2, int donut = 0, int[][]? orders = null)
-            => TeaP4PerfectAlexanderState.FromNetworkReplay(P4Practice.WholePhase, MainTank, darkBeacon, lights ?? [RegenHealer, ShieldHealer, MeleeDpsA],
+            => TeaP4PerfectAlexanderState.FromNetworkReplay(P4Practice.WholePhase, false, MainTank, darkBeacon, lights ?? [RegenHealer, ShieldHealer, MeleeDpsA],
                 true, true, [MainTank, CasterDps], alpha ?? all, false, true, safe, all, true, optical, donut, orders ?? [[0, 1, 2], [2, 1, 0]], [MainTank, OffTank],
                 botSeed: 7);
 

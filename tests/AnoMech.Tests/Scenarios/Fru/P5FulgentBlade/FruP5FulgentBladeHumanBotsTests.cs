@@ -2,8 +2,9 @@ using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
-using AnoMech.Scenarios.Fru.P5FulgentBlade;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using static AnoMech.Scenarios.Fru.P5FulgentBlade.FruP5FulgentBladeState;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -30,6 +31,7 @@ public class FruP5FulgentBladeHumanBotsTests
         public Vector3 At(PartyRole role, float time) => at[role][Frame(time)];
 
         public Vector3 PartyAt(float time) => PerRole.All.Aggregate(Vector3.Zero, (sum, r) => sum + At(r, time) / 8f);
+        public Vector3 BehindHerAt(float time) => PerRole.All.Where(r => r != PartyRole.MainTank).Aggregate(Vector3.Zero, (sum, r) => sum + At(r, time) / 7f);
 
         public float LeavesAfter(PartyRole role, float time)
         {
@@ -58,15 +60,14 @@ public class FruP5FulgentBladeHumanBotsTests
     }
 
     private static ScenarioRun Play(int pattern, ScenarioRunOptions options)
-        => ScenarioRun.Execute(typeof(FruP5FulgentBladeScenario), 0, 700 + pattern, options with
+        => ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 700 + pattern, options with
         {
             WriteArtifactsOnFailure = false, PlayerRole = (PartyRole)(pattern % 8),
-            Overrides = o =>
-            {
-                var pins = (FruP5FulgentBladeStateOverrides)o;
-                (pins.PositionIndex, pins.RotationIndex, pins.Mirrored) = (pattern % 4, pattern / 4 % 4, pattern >= 16);
-            },
+            Overrides = Pinned(pattern),
         });
+
+    private static Action<object> Pinned(int pattern)
+        => FulgentBlade(o => (o.PositionIndex, o.RotationIndex, o.Mirrored) = (pattern % 4, pattern / 4 % 4, pattern >= 16));
 
     private static float Median(IEnumerable<float> values) => values.Order().ToList() is var sorted ? sorted[sorted.Count / 2] : 0f;
 
@@ -74,10 +75,11 @@ public class FruP5FulgentBladeHumanBotsTests
         => Patterns.SelectMany(p => PerRole.All.Select(r => measure(Walk(p), r))).ToList();
 
     [Test]
-    public void TheyWaitSouthOfTheBossUntilTheLinesAppear()
+    public void TheyWaitSouthOfTheBossUntilTheLinesAppearAndTheMainTankNorth()
     {
-        Assert.That(Patterns.Select(p => Walk(p).PartyAt(9f)), Has.All.Matches<Vector3>(at => Vector3.Distance(at, new(0f, 0f, 5f)) < 1.5f));
-        Assert.That(OverEveryone((w, r) => Vector3.Distance(w.At(r, 5f), w.At(r, LinesAppear + 0.3f))), Has.All.LessThan(0.1f));
+        Assert.That(Patterns.Select(p => Walk(p).BehindHerAt(9f)), Has.All.Matches<Vector3>(at => Vector3.Distance(at, new(0f, 0f, 5.6f)) < 1.5f));
+        Assert.That(Patterns.Select(p => Walk(p).At(PartyRole.MainTank, 9f)), Has.All.Matches<Vector3>(at => Vector3.Distance(at, new(0f, 0f, -4.7f)) < 2.2f));
+        Assert.That(OverEveryone((w, r) => Vector3.Distance(w.At(r, 6.5f), w.At(r, LinesAppear + 0.3f))), Has.All.LessThan(0.1f));
     }
 
     [Test]
@@ -118,14 +120,10 @@ public class FruP5FulgentBladeHumanBotsTests
         Vector3[] At(int pattern, float time)
         {
             var at = new Vector3[8];
-            ScenarioRun.Execute(typeof(FruP5FulgentBladeScenario), 0, 77, new ScenarioRunOptions
+            ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 77, new ScenarioRunOptions
             {
                 WriteArtifactsOnFailure = false, StopAt = time,
-                Overrides = o =>
-                {
-                    var pins = (FruP5FulgentBladeStateOverrides)o;
-                    (pins.PositionIndex, pins.RotationIndex, pins.Mirrored) = (pattern % 4, pattern / 4 % 4, pattern >= 16);
-                },
+                Overrides = Pinned(pattern),
                 Probe = p => { foreach (var r in PerRole.All) at[(int)r] = p.Member(r)!.Position; },
             });
             return at;

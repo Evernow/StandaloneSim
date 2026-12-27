@@ -7,6 +7,7 @@ using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.SimObjects;
 
 namespace AnoMech.PlayerPlugins;
 
@@ -15,7 +16,7 @@ namespace AnoMech.PlayerPlugins;
 // its own plugins, so it works the same for a guest.
 internal sealed class FightFollower : IDisposable
 {
-    // The run's first actors are in by now, and the plugins have seen combat start.
+    // The plugins have seen combat start by now.
     private const float JoinAt = 0.5f;
     private const float GiveUpAt = 10f;
 
@@ -27,6 +28,7 @@ internal sealed class FightFollower : IDisposable
     private readonly HashSet<IFightLink> waiting = [];
     private FightMoment? moment;
     private float elapsed;
+    private bool enemiesIn;
 
     public FightFollower(Game game) : this(game, LoadedPlugins, () => Plugin.ClientState.TerritoryType) { }
 
@@ -54,7 +56,10 @@ internal sealed class FightFollower : IDisposable
             else if (seated) Plugin.Log.Info($"[PlayerPlugins] {link.Name}: everyone's role is set");
             unseated.Remove(link);
         }
-        if (elapsed < JoinAt) return;
+        // The plugins look around once a frame, after this, and a phase whose boss they haven't seen is over to BossMod.
+        var enemiesSeen = enemiesIn;
+        enemiesIn = EnemiesAreIn();
+        if (elapsed < JoinAt || !(enemiesSeen && enemiesIn) && elapsed < GiveUpAt) return;
         var center = game.World.Coordinates.ToGlobal(Vector3.Zero);
         foreach (var link in waiting.ToList())
         {
@@ -81,6 +86,7 @@ internal sealed class FightFollower : IDisposable
         unseated.Clear();
         waiting.Clear();
         elapsed = 0f;
+        enemiesIn = false;
         moment = run.Scenario.Moment;
         if (moment is null) return;
         try { links.AddRange(findLinks()); }
@@ -96,6 +102,13 @@ internal sealed class FightFollower : IDisposable
         waiting.Clear();
         foreach (var link in links) Try(link, link.RunEnded);
         links.Clear();
+    }
+
+    // The client creates an enemy some frames after its spawn, most of a second when it stutters.
+    private bool EnemiesAreIn()
+    {
+        var enemies = game.World.Children.OfType<SimEnemy>().ToList();
+        return enemies.Count > 0 && enemies.All(e => !e.PacketSpawnPending);
     }
 
     private Dictionary<uint, PartyRole> Party()

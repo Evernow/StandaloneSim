@@ -36,9 +36,16 @@ public interface IScenario : IWorldEventListener
     // take the run for a fresh pull.
     FightMoment? Moment => null;
 
+    // Null: it always plays from its beginning to its end.
+    IStartPoints? StartPoints => null;
+
     // False for a scenario that casts from its own ScenarioHelperPools, which leaves the client's
     // actor slots to those.
     bool UsesZoneHelperPool => true;
+
+    // The player's limit break is refused while somebody else's is being cast, as the real game does.
+    // Bots' always are.
+    bool OneLimitBreakAtATime => false;
 
     void Run(SimWorld world, int? selectedAi);
     void Tick(float delta, float elapsed) { }

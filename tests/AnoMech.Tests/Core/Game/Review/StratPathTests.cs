@@ -2,6 +2,7 @@ using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
@@ -37,16 +38,29 @@ public class StratPathTests
     {
         var bot = new List<Vector3>();
         var signs = new List<Sign?>();
-        var driven = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
+        var limitBreaks = new Queue<(int Frame, ulong Target, Vector3? At)>();
+        void Pressed(SimPlayer player, uint action, ulong target, Vector3? at)
         {
-            PlayerRole = role, WriteArtifactsOnFailure = false,
-            Probe = p =>
+            if (LimitBreakHandler.IsLimitBreak(action)) limitBreaks.Enqueue((bot.Count, target, at));
+        }
+        SimPlayer.DebugBotPressed += Pressed;
+        try
+        {
+            var driven = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
             {
-                bot.Add(p.Member(role)!.Position);
-                signs.Add(p.World.Party.SignOn(p.Member(role)!));
-            },
-        });
-        Assert.That(driven.Passed, driven.ToString);
+                PlayerRole = role, WriteArtifactsOnFailure = false,
+                Probe = p =>
+                {
+                    bot.Add(p.Member(role)!.Position);
+                    signs.Add(p.World.Party.SignOn(p.Member(role)!));
+                },
+            });
+            Assert.That(driven.Passed, driven.ToString);
+        }
+        finally
+        {
+            SimPlayer.DebugBotPressed -= Pressed;
+        }
 
         var off = new List<string>();
         var offSince = -1f;
@@ -59,6 +73,11 @@ public class StratPathTests
             {
                 var i = frame++;
                 press(p);
+                if (limitBreaks.TryPeek(out var next) && i >= next.Frame)
+                {
+                    limitBreaks.Dequeue();
+                    Assert.That(Natives.PlayerInput.PressLimitBreakThree(next.Target, next.At), "the limit break the strat presses");
+                }
                 if (i >= bot.Count || p.Member(role) is not { StratPath: { } path } me) return;
                 if (signs[i] is { } sign && p.World.Party.SignOn(me) != sign) p.World.Party.Mark(sign, me);
                 me.SetPosition(path.Position);

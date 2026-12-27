@@ -51,6 +51,7 @@ public sealed class TopP6AlphaOmegaState
 
     public TopP6AlphaOmegaScenarioObjects Objects { get; } = new();
     public P6Practice Practice { get; }
+    public bool KeepsGoing { get; }
     public IReadOnlyList<ArrowPattern> Arrows { get; }
     public IReadOnlyList<ExaflareSweep> Exaflares { get; }
     // The first four Wave Cannon proteans target these; the other four go 2s later.
@@ -87,6 +88,7 @@ public sealed class TopP6AlphaOmegaState
     public TopP6AlphaOmegaState(Rng rng, SimParty party, TopP6AlphaOmegaStateOverrides overrides)
     {
         Practice = overrides.Practice;
+        KeepsGoing = overrides.Then == AfterStart.KeepGoing;
         bool[] arrows = [rng.NextBool(), rng.NextBool()];
         Arrows = [new(overrides.FirstArrowInFirst ?? arrows[0]), new(overrides.SecondArrowInFirst ?? arrows[1])];
         Exaflares = Rounds(i => Pinned(overrides.Exaflares[i], new ExaflareSweep(rng.NextInt(8), rng.NextSign())));
@@ -114,11 +116,12 @@ public sealed class TopP6AlphaOmegaState
     }
 
     // A peer's shadow of the host's roll: only what the AI reads, nothing rolled.
-    private TopP6AlphaOmegaState(P6Practice practice, ArrowPattern[] arrows, ExaflareSweep[] exaflares, PartyRole[] flareTargets,
+    private TopP6AlphaOmegaState(P6Practice practice, bool keepsGoing, ArrowPattern[] arrows, ExaflareSweep[] exaflares, PartyRole[] flareTargets,
         PartyRole leftDiveTank, PartyRole meteorMiddleHealer, PartyRole firstWaveCannonInvuln, PartyRole cosmoMemoryTank,
         PartyRole magicNumber1Healer, PartyRole firstMelee, PartyRole? enrageMelee, float[] reactions)
     {
         Practice = practice;
+        KeepsGoing = keepsGoing;
         Arrows = arrows;
         Exaflares = exaflares;
         ProteanFirstWave = [[], []];
@@ -137,7 +140,7 @@ public sealed class TopP6AlphaOmegaState
         LimitBreakDuties = Duties();
     }
 
-    public static TopP6AlphaOmegaState? FromNetworkReplay(P6Practice practice, bool[]? arrowsInFirst, int[]? exaflareStarts, int[]? exaflareTurns,
+    public static TopP6AlphaOmegaState? FromNetworkReplay(P6Practice practice, bool keepsGoing, bool[]? arrowsInFirst, int[]? exaflareStarts, int[]? exaflareTurns,
         PartyRole[]? flareTargets, PartyRole leftDiveTank, PartyRole meteorMiddleHealer, PartyRole firstWaveCannonInvuln,
         PartyRole cosmoMemoryTank, PartyRole magicNumber1Healer, PartyRole firstMelee, PartyRole? enrageMelee, float[]? reactions)
     {
@@ -151,7 +154,7 @@ public sealed class TopP6AlphaOmegaState
             || enrageMelee is { } enrage && !Melees.Contains(enrage)
             || reactions is not { Length: ReactionMoments * Seats } || reactions.Any(r => !float.IsFinite(r) || r is < 0f or > 1f))
             return null;
-        return new(practice, arrowsInFirst.Select(inFirst => new ArrowPattern(inFirst)).ToArray(),
+        return new(practice, keepsGoing, arrowsInFirst.Select(inFirst => new ArrowPattern(inFirst)).ToArray(),
             exaflareStarts.Zip(exaflareTurns, (start, turn) => new ExaflareSweep(start, turn)).ToArray(), flareTargets,
             leftDiveTank, meteorMiddleHealer, firstWaveCannonInvuln, cosmoMemoryTank, magicNumber1Healer, firstMelee, enrageMelee, reactions);
     }

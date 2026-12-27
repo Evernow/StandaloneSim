@@ -1,14 +1,19 @@
+using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 
 namespace AnoMech.Scenarios.Tea.P3AlexanderPrime;
 
 public enum InceptionDebuff { RestrainingOrder, SharedSentence, AggravatedAssault }
 
-public sealed class TeaP3AlexanderPrimeStateOverrides
+public sealed class TeaP3AlexanderPrimeStateOverrides : IStartPoints
 {
     // --- Fight-wide: one roll the whole sim shares -------------------------------------
     public P3Practice Practice { get; set; }
+    public AfterStart Then { get; set; }
+    IReadOnlyList<StartPoint> IStartPoints.All => TeaP3AlexanderPrimePractice.All;
+    int IStartPoints.Picked { get => (int)Practice; set => Practice = (P3Practice)value; }
     // Null = random.
     public PartyRole? RestrainingOrderTank { get; set; }
     public bool? AlexanderPrimeNorth { get; set; }

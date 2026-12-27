@@ -529,7 +529,7 @@ public class TopP6AlphaOmegaScenarioTests
         var reactions = new float[TopP6AlphaOmegaState.ReactionMoments * 8];
         TopP6AlphaOmegaState? Replay(int[]? exaflareStarts = null, PartyRole[]? flares = null, PartyRole leftDiveTank = MainTank,
             PartyRole firstMelee = MeleeDpsA, PartyRole? enrage = null, float[]? lags = null)
-            => TopP6AlphaOmegaState.FromNetworkReplay(P6Practice.WholePhase, [true, false], exaflareStarts ?? [0, 7], [1, -1],
+            => TopP6AlphaOmegaState.FromNetworkReplay(P6Practice.WholePhase, false, [true, false], exaflareStarts ?? [0, 7], [1, -1],
                 flares ?? [MainTank, OffTank, CasterDps], leftDiveTank, RegenHealer, OffTank, MainTank, ShieldHealer, firstMelee, enrage,
                 lags ?? reactions);
 

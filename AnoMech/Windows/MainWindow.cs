@@ -37,10 +37,10 @@ public unsafe class MainWindow : Window, IDisposable
     private static readonly Vector4 FailedColor = new(1f, 0.38f, 0.35f, 1f);
     // Fixed rather than theme-derived: Dalamud's default ButtonActive is red, which reads as
     // "stop"/error next to the semantic Start/Stop buttons.
-    private static readonly Vector4 SelectionColor = new(0.30f, 0.55f, 0.85f, 1f);
+    internal static readonly Vector4 SelectionColor = new(0.30f, 0.55f, 0.85f, 1f);
     private static readonly Vector4 SelectionHoveredColor = new(0.28f, 0.50f, 0.78f, 0.92f);
-    private static readonly Vector4 SelectionActiveColor = new(0.22f, 0.42f, 0.68f, 1f);
-    private static readonly Vector4 HoverColor = new(0.24f, 0.39f, 0.60f, 0.88f);
+    internal static readonly Vector4 SelectionActiveColor = new(0.22f, 0.42f, 0.68f, 1f);
+    internal static readonly Vector4 HoverColor = new(0.24f, 0.39f, 0.60f, 0.88f);
 
     private readonly Plugin plugin;
     private readonly TitleBarButton compactButton;
@@ -56,8 +56,12 @@ public unsafe class MainWindow : Window, IDisposable
     internal float ScenarioPanelHeight { get; private set; }
     internal bool IsActuallyCollapsed { get; private set; }
     private float _windowChromeHeight;
+    // The tallest the scenario list can be before it scrolls.
+    internal float ScenarioPanelRoom => ImGui.GetMainViewport().Size.Y - _windowChromeHeight;
     internal IScenario? SelectedScenario => _selectedScenario;
     private IScenario? _selectedScenario;
+    // Another click on the selected phase puts its starts away.
+    private bool _startsFolded;
 
     internal ScenarioSelection? Selection => _selectedScenario is { } scenario
         ? new ScenarioSelection(scenario, HasStartableStrat() ? _selectedStrat : null, _selectedWaymark, SelectedSeed, _roleOverride, _spectate)
@@ -397,7 +401,12 @@ public unsafe class MainWindow : Window, IDisposable
             {
                 if (phase.Title is { } title) widest = Math.Max(widest, ImGui.CalcTextSize(title).X + style.IndentSpacing);
                 foreach (var scenario in Plugin.Game.Catalog.ScenariosOf(phase))
-                    widest = Math.Max(widest, ImGui.CalcTextSize(ScenarioButtonLabel(scenario)).X + style.IndentSpacing);
+                {
+                    var row = ImGui.CalcTextSize(ScenarioButtonLabel(scenario)).X;
+                    if (scenario.StartPoints is { } starts)
+                        row = Math.Max(row + StartPointsUi.BadgeWidth(starts), StartPointsUi.WidestRow(starts));
+                    widest = Math.Max(widest, row + style.IndentSpacing);
+                }
             }
         }
         var measured = widest
@@ -517,6 +526,9 @@ public unsafe class MainWindow : Window, IDisposable
                     ImGui.SetTooltip(guest ? "The host picks the scenario." : "This scenario doesn't support multiplayer.");
                 else if (otherZone && ImGui.IsItemHovered())
                     ImGui.SetTooltip($"Starting it leaves {loaded!.Name} first.");
+                var starts = scenario.StartPoints;
+                var unfolded = selected && !_startsFolded;
+                if (starts != null) StartPointsUi.DrawBadge(starts, unfolded);
                 if (selected)
                 {
                     DrawSelectionAccent();
@@ -526,8 +538,10 @@ public unsafe class MainWindow : Window, IDisposable
                 {
                     ImGui.PopStyleColor(2);
                 }
+                if (starts != null && unfolded) StartPointsUi.DrawRows(starts, sectionRight, StartsLocked);
                 ImGui.PopID();
-                if (clicked) SelectScenario(scenario);
+                if (clicked && selected && starts != null) _startsFolded = !_startsFolded;
+                else if (clicked) SelectScenario(scenario);
             }
         }
         ImGui.PopStyleVar(2);
@@ -555,6 +569,7 @@ public unsafe class MainWindow : Window, IDisposable
             _waymarkMemory[previousScenario.Phase.Zone] = _selectedWaymark;
 
         _selectedScenario = scenario;
+        _startsFolded = false;
         _openZone = scenario.Phase.Zone;
         if (_openKind != scenario.Phase.Zone.Kind)
         {
@@ -579,7 +594,7 @@ public unsafe class MainWindow : Window, IDisposable
         }
     }
 
-    private const string MpDisabledReason = "Disabled in a multiplayer session.";
+    internal const string MpDisabledReason = "Disabled in a multiplayer session.";
 
     private static readonly string[] RegionOrder = ["NA", "EU", "JP"];
 
@@ -616,6 +631,7 @@ public unsafe class MainWindow : Window, IDisposable
         DrawScenarioHeader(game);
         if (inSession) DrawSession();
         DrawLatestPull();
+        DrawPickedStart(compact: false);
         DrawPrimaryActions(game, inSession);
         if (!inSession) DrawSoloOption(game);
         DrawLocationHint();
@@ -794,7 +810,7 @@ public unsafe class MainWindow : Window, IDisposable
         }
         ImGui.TextDisabled($"{scenario.Phase.Zone.Name} —");
         ImGui.SameLine(0f, 4f * uiScale);
-        ImGui.TextUnformatted(scenario.DisplayName());
+        ImGui.TextUnformatted(RunName(scenario));
         DrawRunStatus(game);
 
         var dividerColor = StyleColor(ImGuiCol.TextDisabled);
@@ -808,6 +824,21 @@ public unsafe class MainWindow : Window, IDisposable
         ImGui.SetCursorScreenPos(new Vector2(
             contentStart.X,
             dividerY + ImGui.GetStyle().ItemSpacing.Y));
+    }
+
+    // The picked start stands right below, so the name carries one only while the run plays another.
+    private static string RunName(IScenario scenario)
+        => Plugin.Game.LastRun is { Ended: false } run && run.Scenario == scenario && run.Name != scenario.NameWithStart(scenario.DisplayName())
+            ? run.Name : scenario.DisplayName();
+
+    private string? StartsLocked => IsGuest ? "The host picks where it starts."
+        : InSession && Plugin.Multiplayer.Session.Started ? MultiplayerUi.LockedWhileRunning : null;
+
+    internal void DrawPickedStart(bool compact)
+    {
+        if (_selectedScenario?.StartPoints is not { } starts) return;
+        if (compact) StartPointsUi.DrawDropdown(starts, 304f * ImGuiHelpers.GlobalScale, StartsLocked, InSession, RunActive);
+        else StartPointsUi.DrawPicked(starts, StartsLocked, InSession, RunActive);
     }
 
     // Left-aligned after the name: a right-aligned widget isn't always given the room to draw.
@@ -872,12 +903,13 @@ public unsafe class MainWindow : Window, IDisposable
             ImGui.SameLine();
             ImGui.TextDisabled($"{ShortName(scenario.Phase.Zone)} —");
             ImGui.SameLine(0f, 4f * uiScale);
-            ImGui.TextUnformatted(scenario.DisplayName());
+            ImGui.TextUnformatted(RunName(scenario));
             DrawRunStatus(game);
         }
         DrawLatestPull();
 
         var actionSize = new Vector2(96f * uiScale, 26f * uiScale);
+        if (game.ActiveScenario is not { } active || active == _selectedScenario) DrawPickedStart(compact: true);
         DrawPrimaryActions(game, inSession, actionSize);
         // Once it's over the actions have a Leave of their own.
         if (!inSession && RunLive(game))
@@ -936,7 +968,7 @@ public unsafe class MainWindow : Window, IDisposable
         return clicked;
     }
 
-    private void DrawPrimaryActions(AnoMech.Core.Game.Game game, bool inSession, Vector2 actionSize = default)
+    internal void DrawPrimaryActions(AnoMech.Core.Game.Game game, bool inSession, Vector2 actionSize = default)
     {
         if (actionSize == default) actionSize = new Vector2(140f, 32f) * ImGuiHelpers.GlobalScale;
         if (!inSession)
@@ -1078,7 +1110,7 @@ public unsafe class MainWindow : Window, IDisposable
         Math.Clamp(color.Z * factor, 0f, 1f),
         color.W);
 
-    private void DrawSoloOption(AnoMech.Core.Game.Game game)
+    internal void DrawSoloOption(AnoMech.Core.Game.Game game)
     {
         if (!_selectedScenario!.SupportsSolo) return;
         var running = RunLive(game);
@@ -1093,7 +1125,7 @@ public unsafe class MainWindow : Window, IDisposable
 
     // God mode, auto-restart and spectating are disabled while a session is being set up or is live;
     // forced off, not just disabled, so a stale value can't apply.
-    private void DrawRunOptions(AnoMech.Core.Game.Game game, PracticeLoop practice, bool mpActive)
+    internal void DrawRunOptions(AnoMech.Core.Game.Game game, PracticeLoop practice, bool mpActive)
     {
         ImGui.Spacing();
         if (mpActive) game.GodMode = false;
@@ -1106,6 +1138,14 @@ public unsafe class MainWindow : Window, IDisposable
         ImGui.SameLine();
         // A host rerunning on its own would desync the session, so this is solo-only.
         if (mpActive) practice.AutoRestart = false;
+        if (_selectedScenario?.StartPoints is not { PlaysOnePart: true }) DrawAutoRestart(practice, mpActive);
+        DrawSpectateOption(game, mpActive);
+        ImGui.TextDisabled($"Streak: {practice.Streak}");
+    }
+
+    // Hidden while one part of a phase is picked: Repeat takes its place.
+    private static void DrawAutoRestart(PracticeLoop practice, bool mpActive)
+    {
         ImGui.BeginDisabled(mpActive);
         var autoRestart = practice.AutoRestart;
         if (ImGui.Checkbox("Auto-restart", ref autoRestart)) practice.AutoRestart = autoRestart;
@@ -1117,8 +1157,6 @@ public unsafe class MainWindow : Window, IDisposable
                     ? "Restart the same scenario immediately after a successful run, using setup changes made during the run. A failed run turns this back off."
                     : "Restart the same scenario after every run, failed or not, using setup changes made during the run (Settings: Disable auto-restart on failure is off).");
         ImGui.SameLine();
-        DrawSpectateOption(game, mpActive);
-        ImGui.TextDisabled($"Streak: {practice.Streak}");
     }
 
     // Hidden in a fight nobody can spectate yet.

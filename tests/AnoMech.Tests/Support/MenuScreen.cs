@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Multiplayer;
 using AnoMech.Windows;
 using Dalamud.Bindings.ImGui;
@@ -15,12 +16,13 @@ using Dalamud.Plugin.Services;
 using Lumina;
 using Lumina.Data;
 using Lumina.Excel;
+using ZoneControl = AnoMech.Core.Native.Implementations.ZoneControl;
 
 namespace AnoMech.Tests;
 
 // The menu and its side panels on a real ImGui screen, drawn by Dalamud's own window code, so a
-// click or a key press does what it does in game. The menu's contents are left out: their icons
-// need Dalamud's font service.
+// click or a key press does what it does in game. Of the menu's contents only the picked start, Start and
+// the run options are there: the rest has icons, which need Dalamud's font service.
 internal sealed unsafe class MenuScreen : IDisposable
 {
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -43,14 +45,14 @@ internal sealed unsafe class MenuScreen : IDisposable
     // As the offline cover does over the title screen.
     public bool Covered { set => menu.Covered = value; }
 
-    public MenuScreen(bool offlineApp, Configuration? config = null)
+    public MenuScreen(bool offlineApp, Configuration? config = null, float height = 1080f)
     {
         ProvideKeys();
         context = ImGui.CreateContext();
         ImGui.SetCurrentContext(context);
         var io = ImGui.GetIO();
         io.IniFilename = null;
-        io.DisplaySize = new Vector2(1920, 1080);
+        io.DisplaySize = new Vector2(1920, height);
         io.DeltaTime = FrameSeconds;
         io.BackendFlags |= ImGuiBackendFlags.HasGamepad;
         io.Fonts.AddFontDefault();
@@ -60,16 +62,20 @@ internal sealed unsafe class MenuScreen : IDisposable
         DalamudServices.Install(nameof(Plugin.Config), config ?? new Configuration());
         DalamudServices.Install(nameof(Plugin.Game), Game = new Game());
         DalamudServices.Install(nameof(Plugin.Practice), new PracticeLoop(Game));
+        DalamudServices.Install(nameof(Plugin.Pulls), new PullHistory(Game));
         DalamudServices.Install(nameof(Plugin.Multiplayer), new MultiplayerManager());
         DalamudServices.Install(nameof(Plugin.LogManager), new LogManager());
         DalamudServices.Install(nameof(Plugin.DataManager), new NoSheets());
+        DalamudServices.Install(nameof(Plugin.ClientState), DispatchProxy.Create<IClientState, DalamudServices.NullService>());
         Plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
         menu = offlineApp ? new Menu(Plugin) { CanClose = false } : new Menu(Plugin);
-        // Clear of the side panels, which go to the corner while the menu draws no contents.
-        menu.Position = new Vector2(900, 300);
+        // The scenario list docks to its left; the party panel goes to the corner.
+        menu.Position = new Vector2(900, 0);
         menu.PositionCondition = ImGuiCond.Appearing;
         menu.TitleBarButtons.Clear();
         typeof(Plugin).GetProperty("MainWindow", Any)!.SetValue(Plugin, menu);
+        typeof(Plugin).GetProperty("Runs", Any)!.SetValue(Plugin, new RunController(Game, Plugin.Multiplayer));
+        Stay = null;
 
         hosts = new Window[] { menu, menu.ScenarioPanel, menu.PartyPanel }
             .Select(w => Activator.CreateInstance(HostType, BindingFlags.Instance | BindingFlags.NonPublic, null, [w], null)!).ToArray();
@@ -80,6 +86,7 @@ internal sealed unsafe class MenuScreen : IDisposable
 
     public void Dispose()
     {
+        Stay = null;
         ImGui.DestroyContext(context);
         services.Dispose();
     }
@@ -111,6 +118,18 @@ internal sealed unsafe class MenuScreen : IDisposable
             MenuNeverLeft &= MenuShown;
             ScenariosNeverLeft &= ScenariosShown;
         }
+    }
+
+    private static ZoneControl? Stay { set => typeof(ZoneControl).GetProperty("Current", Any)!.SetValue(null, value); }
+
+    // In the arena of the picked scenario, where Start needs nothing of the game.
+    public void EnterArena()
+    {
+        Game.ZoneIn(Picks!.Scenario.Phase.Zone, SessionMode.Local);
+        var stay = (ZoneControl)RuntimeHelpers.GetUninitializedObject(typeof(ZoneControl));
+        typeof(ZoneControl).GetProperty(nameof(ZoneControl.IsActive))!.SetValue(stay, true);
+        Stay = stay;
+        Play(1f);
     }
 
     // One of the plugin's own frames, for a run that has to play on.
@@ -207,11 +226,101 @@ internal sealed unsafe class MenuScreen : IDisposable
         Frames();
     }
 
-    public void HostSession()
+    public void HostSession() => StartSession(asHost: true);
+
+    // A guest of a host who has `scenario` picked.
+    public void JoinSession(IScenario scenario)
+    {
+        Plugin.Multiplayer.Session.ScenarioIndex = Game.Catalog.Scenarios.ToList().IndexOf(scenario);
+        StartSession(asHost: false);
+    }
+
+    public void LeaveSession() => typeof(MultiplayerManager).GetProperty(nameof(MultiplayerManager.SessionCode))!.SetValue(Plugin.Multiplayer, null);
+
+    private void StartSession(bool asHost)
     {
         void Set(string property, object value) => typeof(MultiplayerManager).GetProperty(property)!.SetValue(Plugin.Multiplayer, value);
-        Set(nameof(MultiplayerManager.IsHost), true);
+        Set(nameof(MultiplayerManager.IsHost), asHost);
         Set(nameof(MultiplayerManager.SessionCode), "K7MPQX");
+        Frames();
+    }
+
+    // The menu's picks as a start; null when they can't start one.
+    public RunScenarioParams? Picks => menu.Picks;
+
+    // What stands in the scenario list, and in the menu itself.
+    public IReadOnlyList<ShownText> ScenarioList => ShownText.In(Find("###AnoMechScenarioPanel").DrawList);
+    public IReadOnlyList<ShownText> Contents => ShownText.In(OnScreen().DrawList);
+    // What the dropdown that was clicked offers.
+    public IReadOnlyList<ShownText> Dropdown => Shown("##Combo_00") ? ShownText.In(Find("##Combo_00").DrawList) : [];
+    public bool MenuSmall => menu.Compact;
+
+    // Two controls ImGui takes for one: a click on the later one does nothing. Found by where the mouse
+    // finds each of them, as text on a place that isn't in one piece.
+    public IReadOnlyList<string> ControlsTakenForOne()
+    {
+        const float Step = 6f;
+        var texts = Contents;
+        var (left, right) = (texts.Min(t => t.Min.X) - Step, texts.Max(t => t.Max.X) + Step);
+        var (top, bottom) = (texts.Min(t => t.Min.Y) - Step, texts.Max(t => t.Max.Y) + Step);
+        var places = new Dictionary<uint, HashSet<(int X, int Y)>>();
+        for (var y = 0; top + y * Step < bottom; y++)
+            for (var x = 0; left + x * Step < right; x++)
+            {
+                ImGui.GetIO().AddMousePosEvent(left + x * Step, top + y * Step);
+                Frames(1);
+                if (context.HoveredId is var id and not 0) (places.TryGetValue(id, out var at) ? at : places[id] = []).Add((x, y));
+            }
+        ImGui.GetIO().AddMousePosEvent(-1f, -1f);
+        Frames();
+        return places.Values.Select(Pieces).Where(pieces => pieces.Count > 1).Select(pieces => string.Join(" + ", pieces.Select(Written))).ToList();
+
+        string Written(List<(int X, int Y)> piece) => texts.FirstOrDefault(t => piece.Any(p =>
+            left + p.X * Step is var x && top + p.Y * Step is var y && x >= t.Min.X && x <= t.Max.X && y >= t.Min.Y - 3f && y <= t.Max.Y + 3f))?.Text ?? "?";
+    }
+
+    private static List<List<(int X, int Y)>> Pieces(HashSet<(int X, int Y)> places)
+    {
+        var pieces = new List<List<(int X, int Y)>>();
+        while (places.Count > 0)
+        {
+            var piece = new List<(int X, int Y)>();
+            var open = new Queue<(int X, int Y)>([places.First()]);
+            while (open.TryDequeue(out var at))
+            {
+                if (!places.Remove(at)) continue;
+                piece.Add(at);
+                foreach (var (x, y) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) open.Enqueue((at.X + x, at.Y + y));
+            }
+            pieces.Add(piece);
+        }
+        return pieces;
+    }
+
+    public void Select(IScenario scenario)
+    {
+        typeof(MainWindow).GetMethod("SelectScenario", Any)!.Invoke(menu, [scenario, false]);
+        Frames();
+    }
+
+    // Whether the button behind it is lit.
+    public bool IsBlue(ShownText text)
+    {
+        var behind = ShownText.Behind(OnScreen().DrawList, text);
+        return (behind >> 16 & 0xFF) > 1.3f * (behind & 0xFF);
+    }
+
+    public void Click(ShownText text) => Click((text.Min + text.Max) / 2f);
+
+    public void ScrollScenarios(float notches)
+    {
+        var io = ImGui.GetIO();
+        var window = Find("###AnoMechScenarioPanel");
+        io.AddMousePosEvent(window.Pos.X + window.Size.X / 2f, window.Pos.Y + window.Size.Y / 2f);
+        Frames();
+        io.AddMouseWheelEvent(0f, notches);
+        Frames();
+        io.AddMousePosEvent(-1f, -1f);
         Frames();
     }
 
@@ -267,6 +376,27 @@ internal sealed unsafe class MenuScreen : IDisposable
 
         public override bool DrawConditions() => !Covered && base.DrawConditions();
 
-        public override void Draw() => ImGui.Dummy(new Vector2(600, 400));
+        public override void Draw()
+        {
+            DockScenarioList();
+            ImGui.Dummy(new Vector2(600, 0));
+            if (SelectedScenario is not null)
+            {
+                DrawPickedStart(Compact);
+                var inSession = Plugin.Multiplayer.InSession;
+                DrawPrimaryActions(Plugin.Game, inSession, new Vector2(96f, 26f));
+                if (!inSession) DrawSoloOption(Plugin.Game);
+                DrawRunOptions(Plugin.Game, Plugin.Practice, inSession);
+            }
+            ImGui.Dummy(new Vector2(600, 400));
+        }
+
+        // As MainWindow.Draw does before its contents.
+        private void DockScenarioList()
+        {
+            var bar = ImGui.GetFrameHeight();
+            typeof(MainWindow).GetProperty(nameof(ScenarioPanelAnchor), Any)!.SetValue(this, ImGui.GetWindowPos() + new Vector2(0f, bar));
+            typeof(MainWindow).GetField("_windowChromeHeight", Any)!.SetValue(this, bar);
+        }
     }
 }

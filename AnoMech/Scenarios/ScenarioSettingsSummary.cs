@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Windows.ScenarioSettings;
 
 namespace AnoMech.Scenarios;
@@ -20,10 +21,13 @@ public static class ScenarioSettingsSummary
     {
         var lines = new List<string>();
         if (overrides == null) return lines;
+        var starts = overrides as IStartPoints;
+        if (starts != null) lines.Add(starts.RunInWords());
         foreach (var property in overrides.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
         {
             if (!property.CanRead || property.GetIndexParameters().Length > 0) continue;
             if (property.PropertyType == typeof(bool)) continue;
+            if (starts != null && property.Name is "Practice" or nameof(IStartPoints.Then)) continue;
             object? value;
             try { value = property.GetValue(overrides); }
             catch { continue; }

@@ -17,8 +17,7 @@ using AnoMech.Scenarios.Fru.P3Apocalypse;
 using AnoMech.Scenarios.Fru.P3UltimateRelativity;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
-using AnoMech.Scenarios.Fru.P5FulgentBlade;
-using AnoMech.Scenarios.Fru.P5ParadiseRegained;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Top.P1ProgramLoop;
 using AnoMech.Scenarios.Top.P2PartySynergy;
 using AnoMech.Scenarios.Top.P3HelloWorld;
@@ -110,8 +109,7 @@ public sealed class ScenarioCatalog
         new FruP3ApocalypseScenario(),
         new FruP4DarklitDragonsongScenario(),
         new FruP4CrystallizeTimeScenario(),
-        new FruP5FulgentBladeScenario(),
-        new FruP5ParadiseRegainedScenario(),
+        new FruP5PandoraScenario(),
         new TopP1ProgramLoopScenario(),
         new TopP2PartySynergyScenario(),
         new TopP3IntermissionScenario(),

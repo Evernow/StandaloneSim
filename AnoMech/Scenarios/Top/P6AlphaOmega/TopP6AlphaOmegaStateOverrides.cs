@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 
 namespace AnoMech.Scenarios.Top.P6AlphaOmega;
 
@@ -10,10 +11,13 @@ public enum MeleeLimitBreaks { First, FirstAndEnrage, Second, SecondAndEnrage }
 
 public enum DiveSide { Left, Right }
 
-public sealed class TopP6AlphaOmegaStateOverrides
+public sealed class TopP6AlphaOmegaStateOverrides : IStartPoints
 {
     // --- Fight-wide: one roll the whole sim shares -------------------------------------
     public P6Practice Practice { get; set; }
+    public AfterStart Then { get; set; }
+    IReadOnlyList<StartPoint> IStartPoints.All => TopP6AlphaOmegaPractice.All;
+    int IStartPoints.Picked { get => (int)Practice; set => Practice = (P6Practice)value; }
     // null = random.
     public bool? FirstArrowInFirst { get; set; }
     public bool? SecondArrowInFirst { get; set; }

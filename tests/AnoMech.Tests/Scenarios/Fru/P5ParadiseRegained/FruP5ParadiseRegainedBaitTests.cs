@@ -1,11 +1,12 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Fru.P5ParadiseRegained;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Fru.FruConstants;
-using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -20,7 +21,7 @@ public class FruP5ParadiseRegainedBaitTests
 
     private static float AimedAt(int round) => LinesAt(round) - 0.1f;
 
-    private static IParadiseStrat Strat(int strat) => (IParadiseStrat)new FruP5ParadiseRegainedScenario().AiStrats[strat];
+    private static IParadiseStrat Strat(int strat) => ParadiseStrat(strat);
 
     private static Vector2 Flat(Vector3? spot) => new(spot!.Value.X, spot.Value.Z);
 
@@ -34,7 +35,7 @@ public class FruP5ParadiseRegainedBaitTests
                     from role in PerRole.All.Where(r => Strat(strat).BaitsRound(r) == round)
                     let bait = Flat(Strat(strat).LineSpot(role, round))
                     select new Takeover(AimedAt(round) - 0.05f, Inwards(bait, degreesOff(round, bait.X < 0f)), Bot: role);
-        return ScenarioRun.Execute(typeof(FruP5ParadiseRegainedScenario), strat, seed, new ScenarioRunOptions { Takeovers = baits.ToList() });
+        return ScenarioRun.Execute(typeof(FruP5PandoraScenario), strat, seed, new ScenarioRunOptions { Overrides = ParadiseRegained(), Takeovers = baits.ToList() });
     }
 
     // 13 is a player's own bait, sliding in on the last moment of a cast.
@@ -64,9 +65,9 @@ public class FruP5ParadiseRegainedBaitTests
         var gap = new Vector2(MathF.Sign(bait.X) * 1.2f, 7.6f);
         var from = AimedAt(round) - 1.8f;
         var walk = Astray.Walk(player, from, AimedAt(round) + late - Vector2.Distance(gap, bait) / RunSpeed, _ => gap);
-        var run = ScenarioRun.Execute(typeof(FruP5ParadiseRegainedScenario), strat, Random.Shared.Next(), new ScenarioRunOptions
+        var run = ScenarioRun.Execute(typeof(FruP5PandoraScenario), strat, Random.Shared.Next(), new ScenarioRunOptions
         {
-            PlayerRole = player, Takeovers = [new Takeover(from - 1f, null)], Probe = walk,
+            Overrides = ParadiseRegained(), PlayerRole = player, Takeovers = [new Takeover(from - 1f, null)], Probe = walk,
         });
         Assert.That(run.Passed, Is.True, run.ToString);
     }
@@ -77,7 +78,8 @@ public class FruP5ParadiseRegainedBaitTests
     {
         var round = Strat(0).BaitsRound(player);
         var west = Strat(0).StandsWest(player, round);
-        Negative<FruP5ParadiseRegainedScenario>(player)
+        Negative<FruP5PandoraScenario>(player)
+            .Overrides<object>(ParadiseRegained())
             .StrayFrom(LinesAt(round) - 1.7f, LinesAt(round) + 0.4f, home => Inwards(home, degrees))
             .ShouldKill(west ? ActionId.CruelPathOfLight : ActionId.CruelPathOfDarkness, player);
     }

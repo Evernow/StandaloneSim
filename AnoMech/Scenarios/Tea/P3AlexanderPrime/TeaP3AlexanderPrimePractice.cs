@@ -1,3 +1,5 @@
+using AnoMech.Core.Scenarios;
+
 namespace AnoMech.Scenarios.Tea.P3AlexanderPrime;
 
 public enum P3Practice
@@ -7,7 +9,7 @@ public enum P3Practice
     Wormhole,
 }
 
-public sealed record P3PracticeEntry(P3Practice Practice, string Label, float Start, string Covers);
+public sealed record P3PracticeEntry(P3Practice Practice, string Label, float Start, string Covers) : StartPoint(Label, Start, Covers);
 
 // Each mechanic starts where the party regroups under Alexander Prime before it, with his target
 // where the phase would have left it.
@@ -25,9 +27,11 @@ public static class TeaP3AlexanderPrimePractice
 
     public static P3PracticeEntry Of(P3Practice practice) => All[(int)practice];
 
-    // Where a run of `practice` stops: Wormhole's start after Inception, otherwise the phase's end.
-    public static float RunEnd(P3Practice practice) => practice == P3Practice.Inception ? Of(P3Practice.Wormhole).Start : float.MaxValue;
+    // Where a run stops: Wormhole's start after Inception alone, otherwise the phase's end.
+    public static float RunEnd(P3Practice practice, bool keepsGoing)
+        => practice == P3Practice.Inception && !keepsGoing ? Of(P3Practice.Wormhole).Start : float.MaxValue;
 
     // Whether a timeline moment is part of the run.
-    public static bool Covers(P3Practice practice, float time) => time >= Of(practice).Start && time < RunEnd(practice);
+    public static bool Covers(P3Practice practice, bool keepsGoing, float time)
+        => time >= Of(practice).Start && time < RunEnd(practice, keepsGoing);
 }

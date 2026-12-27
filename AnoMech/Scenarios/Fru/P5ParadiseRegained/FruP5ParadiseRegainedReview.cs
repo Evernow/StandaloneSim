@@ -27,7 +27,7 @@ public interface IParadiseStrat
     Vector3? GapSpot(PartyRole role, int round);
 }
 
-public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegainedState state, IParadiseStrat strat) : FruReview(pull)
+public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegainedState state, IParadiseStrat strat, bool linesOnly = false) : FruReview(pull)
 {
     private const int Rounds = 4, LineNeeds = 4;
     private const float LinesHitAfter = 0.23f;
@@ -62,11 +62,11 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         for (var wing = 0; wing < 2; wing++)
             if (time == WingAt(wing) || time == TetherAt(wing)) return Flat(strat.WingSpot(role, wing));
         for (var round = 0; round < Rounds; round++)
-            if (time == EchoAt(round)) return UsualGap(role, round);
+            if (time == state.EchoAt(round)) return UsualGap(role, round);
         return null;
     }
 
-    private static float LinesHitAt(int round) => LinesAt(round) + LinesHitAfter;
+    private float LinesHitAt(int round) => state.LinesAt(round) + LinesHitAfter;
     private static PartyRole WingTank(int wing) => wing == 0 ? PartyRole.MainTank : PartyRole.OffTank;
     private static string Colour(bool dark) => dark ? "dark" : "light";
     private Vector2 Tower(int tower) => Flat(state.TowerPosition(tower));
@@ -78,11 +78,23 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
 
     protected override void Describe()
     {
+        if (!linesOnly) DescribeTheTowers();
+        Fact("Your lines", r => $"start {(LightSide(r, 0) ? "southwest (light)" : "southeast (dark)")}, in front for the {Nth(strat.BaitsRound(r))} pair");
+        for (var i = 0; i < Rounds; i++)
+        {
+            var n = i;
+            Step($"Lines {n + 1}", LinesHitAt(n), "Two lines of 4, at the two people closest to her: light west, dark east. Then the echo hits the same two places again.", r => LinesResult(r, n));
+        }
+        Draw(new MapMark(MarkKind.Diamond, 0f, Pull.End, Vector2.Zero, White) { Label = "Pandora" });
+        if (!linesOnly) DrawWings();
+        DrawLines();
+    }
+
+    private void DescribeTheTowers()
+    {
         Fact("Towers", $"{TowerDir(0)}, then {TowerDir(1)}, then {TowerDir(2)}");
         Fact("Wings", $"{Colour(state.IsDark(0))}, then {Colour(state.IsDark(1))}");
         Fact("Your tower", r => TowerOf(r) is { } t ? $"{Nth(t)}, {TowerDir(t)}" : "none, you take a wing");
-        Fact("Your lines", r => $"start {(LightSide(r, 0) ? "southwest (light)" : "southeast (dark)")}, in front for the {Nth(strat.BaitsRound(r))} pair");
-
         for (var i = 0; i < 2; i++)
         {
             var n = i;
@@ -90,13 +102,6 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             Step($"Tether {n + 1}", TetherAt(n), state.IsDark(n) ? "Dark: it hits whoever is closest to her." : "Light: it hits whoever is farthest from her.", r => TetherResult(r, n));
         }
         Step("Tower 3", TowerHitAt(2), $"Two people take the {TowerDir(2)} tower.", r => TowerResult(r, 2));
-        for (var i = 0; i < Rounds; i++)
-        {
-            var n = i;
-            Step($"Lines {n + 1}", LinesHitAt(n), "Two lines of 4, at the two people closest to her: light west, dark east. Then the echo hits the same two places again.", r => LinesResult(r, n));
-        }
-        DrawWings();
-        DrawLines();
     }
 
     private PullHit? SoakOf(int tower) => Pull.HitsOf(ActionId.ParadiseTowerExplosion).FirstOrDefault(h => MathF.Abs(h.Time - TowerHitAt(tower)) < 0.6f);
@@ -128,7 +133,6 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
 
     private void DrawWings()
     {
-        Draw(new MapMark(MarkKind.Diamond, 0f, Pull.End, Vector2.Zero, White) { Label = "Pandora" });
         for (var t = 0; t < 3; t++) Circle(TowerShowAt(t), TowerHitAt(t), Tower(t), TowerRadius, Yellow, $"{t + 1}");
         foreach (var cleave in Pull.HitsOf(Cleaves))
             if (Shape(cleave, cleave.Time - 1.5f, cleave.Time + 0.6f, InTheDark(cleave) ? Dark : Light) is { } mark) Draw(mark);
@@ -164,8 +168,8 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         if (f.Hits.Count == 0) return null;
         if (f.Is(ActionId.ParadiseTowerFailure)) return TowerShort(f);
         if (f.Is(ActionId.ParadiseTowerExplosion)) return SecondTower(f);
-        if (f.Is(Cleaves)) return InTheCleave(f) ?? WeakFromBefore(f);
-        if (f.Is(Busters)) return TetherOnTheWrongPerson(f) ?? WeakFromBefore(f);
+        if (f.Is(Cleaves)) return InTheCleave(f) ?? WeakFromBefore(f) ?? OneTankLeft(f);
+        if (f.Is(Busters)) return TetherOnTheWrongPerson(f) ?? WeakFromBefore(f) ?? OneTankLeft(f);
         if (f.Is(Lines)) return BadLines(f);
         return f.Is(Echoes) ? InTheEcho(f) : null;
     }
@@ -260,12 +264,12 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
     // `crooked`: the line that went through where they stood, which a straight pair leaves free.
     private Fix EchoMove(PartyRole role, int round, string? crooked)
     {
-        var spot = SpotOf(role, EchoAt(round));
+        var spot = SpotOf(role, state.EchoAt(round));
         var place = Ground(spot);
-        var fix = crooked is not null ? $"You were right to step into the gap, but this time {crooked} came in crooked and covered part of it. Look at where the two lines hit, and stand clear of both. This time that was a step or two farther {Dir(spot - At(role, EchoAt(round)))}: {place}."
-            : LeftEarly(role, EchoAt(round)) ? $"You were right to step into the gap, but don't leave it before the echo. It's {place}."
+        var fix = crooked is not null ? $"You were right to step into the gap, but this time {crooked} came in crooked and covered part of it. Look at where the two lines hit, and stand clear of both. This time that was a step or two farther {Dir(spot - At(role, state.EchoAt(round)))}: {place}."
+            : LeftEarly(role, state.EchoAt(round)) ? $"You were right to step into the gap, but don't leave it before the echo. It's {place}."
             : $"The moment the two lines hit, step into the gap between them: {place}.";
-        return Do(role, EchoAt(round), $"{fix} {AfterTheEcho(role, round)}", LinesRule) with { Pictures = [.. LinePictures(role, round, At(role, EchoAt(round)), inTheEcho: true)] };
+        return Do(role, state.EchoAt(round), $"{fix} {AfterTheEcho(role, round)}", LinesRule) with { Pictures = [.. LinePictures(role, round, At(role, state.EchoAt(round)), inTheEcho: true)] };
     }
 
     // -- The pictures --
@@ -277,7 +281,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
     {
         const string you = "You were at the X.";
         // The echo hits where the lines really went.
-        var (line, gap) = (LineSpot(role, round), inTheEcho ? SpotOf(role, EchoAt(round)) : UsualGap(role, round));
+        var (line, gap) = (LineSpot(role, round), inTheEcho ? SpotOf(role, state.EchoAt(round)) : UsualGap(role, round));
         IEnumerable<MapMark> Both(uint? color = null) => inTheEcho ? LinesOf(round).Select(h => Shape(h, 0f, 0f, color ?? (InTheDark(h) ? Dark : Light))).OfType<MapMark>() : BothLines(round, color);
         yield return SouthOfHer(stoodAt, "The lines hit", inTheEcho ? "Four people in each." : you, line, Both(), Others(role, round), inTheEcho ? [] : [X(stoodAt)]);
         yield return SouthOfHer(stoodAt, "Into the gap", inTheEcho ? you : "The echo hits the same two places.", gap, Both(Orange), StepFrom(line, gap), inTheEcho ? [X(stoodAt)] : []);
@@ -403,6 +407,10 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             by.Select(r => TetherMove(r, wing)));
     }
 
+    private Finding? OneTankLeft(Failure f)
+        => f.Victims.FirstOrDefault(v => v.IsTank(), f.Victim) is var left && left.IsTank() && DeadBy(f.HitTime).Where(r => r.IsTank()).ToList() is { Count: > 0 } dead
+            ? Follows(dead, $"That left {You(left)} to take both {(f.Is(Cleaves) ? "wings" : "tethers")}, and nobody lives through two in a row.") : null;
+
     private Finding? BadLines(Failure f)
     {
         var round = Enumerable.Range(0, Rounds).MinBy(n => MathF.Abs(LinesHitAt(n) - f.HitTime));
@@ -444,7 +452,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         return In(step, Blame(f.HitTime, by, what, how, by.Select(r => LineMove(r, round, f.HitTime))));
     }
 
-    private static float AimedAt(int round) => LinesAt(round) - 0.1f;
+    private float AimedAt(int round) => state.LinesAt(round) - 0.1f;
 
     private IReadOnlyList<PartyRole> InFront(int round, Func<PartyRole, Vector2> p) => Living(AimedAt(round)).OrderBy(r => p(r).Length()).Take(2).ToList();
 
@@ -494,7 +502,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
 
     private Finding? InTheEcho(Failure f)
     {
-        var round = Enumerable.Range(0, Rounds).MinBy(n => MathF.Abs(EchoAt(n) - f.HitTime));
+        var round = Enumerable.Range(0, Rounds).MinBy(n => MathF.Abs(state.EchoAt(n) - f.HitTime));
         var line = $"the {Colour(InTheDark(f.Hit))} line";
         var aimedAt = AimedAt(round);
         var front = InFront(round, r => At(r, aimedAt)).MaxBy(r => InTheDark(f.Hit) ? At(r, aimedAt).X : -At(r, aimedAt).X);

@@ -1,10 +1,11 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
-using AnoMech.Scenarios.Fru.P5ParadiseRegained;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -19,14 +20,14 @@ namespace AnoMech.Tests;
 //   39.52 their echo where they went. 41.73 light at M1 (-4,4.1) with OT RH R, dark at M2 (4,4.1) with MT SH C.
 public class FruP5ParadiseRegainedScenarioTests
 {
-    private static NegativeRun<FruP5ParadiseRegainedScenario> Paradise(PartyRole player)
-        => Negative<FruP5ParadiseRegainedScenario>(player)
-            .Overrides<FruP5ParadiseRegainedStateOverrides>(o =>
+    private static NegativeRun<FruP5PandoraScenario> Paradise(PartyRole player)
+        => Negative<FruP5PandoraScenario>(player)
+            .Overrides<object>(ParadiseRegained(o =>
             {
                 o.Rotation = 0;
                 o.EastSecond = true;
                 o.DarkFirst = true;
-            });
+            }));
 
     [TestCase(ShieldHealer, 15.5f, 3f, 12f)]
     [TestCase(CasterDps, 19f, 6f, -10f)]

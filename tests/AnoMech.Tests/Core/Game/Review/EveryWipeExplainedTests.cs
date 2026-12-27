@@ -1,13 +1,14 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
+using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Fru.P2DiamondDust;
 using AnoMech.Scenarios.Fru.P2LightRampant;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
-using AnoMech.Scenarios.Fru.P5ParadiseRegained;
+using AnoMech.Scenarios.Fru.P5Pandora;
 
 namespace AnoMech.Tests;
 
@@ -24,14 +25,15 @@ public class EveryWipeExplainedTests
     {
         foreach (var scenario in ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone))
             for (var strat = 0; strat < scenario.AiStrats.Count; strat++)
-                yield return new TestCaseData(scenario.GetType(), strat, pulls).SetArgDisplayNames(scenario.Name, scenario.AiStrats[strat].Name);
+                foreach (var part in scenario.StartPoints is { } starts ? Enumerable.Range(0, starts.All.Count).Cast<int?>() : [null])
+                    yield return new TestCaseData(scenario.GetType(), strat, pulls, part).SetArgDisplayNames(scenario.Name, scenario.AiStrats[strat].Name, part is { } picked ? scenario.StartPoints!.All[picked].Label : "");
     }
 
     [TestCaseSource(nameof(Few))]
-    public void WanderingOffIsExplainedAndNamed(Type scenario, int strat, int pulls) => Wander(scenario, strat, pulls, firstSeed: 1);
+    public void WanderingOffIsExplainedAndNamed(Type scenario, int strat, int pulls, int? part) => Wander(scenario, strat, pulls, firstSeed: 1, part: part);
 
     [TestCaseSource(nameof(Few))]
-    public void BeingWrongJustAsSomethingHitsIsExplainedAndNamed(Type scenario, int strat, int pulls) => Wander(scenario, strat, pulls, firstSeed: 1, atAHit: true);
+    public void BeingWrongJustAsSomethingHitsIsExplainedAndNamed(Type scenario, int strat, int pulls, int? part) => Wander(scenario, strat, pulls, firstSeed: 1, part: part, atAHit: true);
 
     // Healer 2 runs over the edge of a Path of Light between the frame it's aimed and the one it hits.
     [TestCase(typeof(FruP4DarklitDragonsongScenario), 3, 91002)]
@@ -49,9 +51,9 @@ public class EveryWipeExplainedTests
     [TestCase(typeof(FruP2DiamondDustScenario), 1, 2002050)]
     [TestCase(typeof(FruP2DiamondDustScenario), 0, 500339)]
     // Melee 2 cuts across the first dark line as it hits, which leaves them unable to take the second.
-    [TestCase(typeof(FruP5ParadiseRegainedScenario), 0, 521933)]
-    public void NarrowMissesAreExplainedAndNamed(Type scenario, int strat, int seed)
-        => Assert.That(Wander(scenario, strat, pulls: 1, firstSeed: seed), Is.EqualTo(1), "the strat changed, and this pull no longer goes wrong");
+    [TestCase(typeof(FruP5PandoraScenario), 0, 521933, (int)P5Practice.ParadiseRegainedOne)]
+    public void NarrowMissesAreExplainedAndNamed(Type scenario, int strat, int seed, int? part = null)
+        => Assert.That(Wander(scenario, strat, pulls: 1, firstSeed: seed, part: part), Is.EqualTo(1), "the strat changed, and this pull no longer goes wrong");
 
     // The head never catches Melee 1, which also leaves the Unholy Darkness stack one short.
     [TestCase(typeof(FruP4CrystallizeTimeScenario), 0, 91584)]
@@ -64,20 +66,20 @@ public class EveryWipeExplainedTests
 
     // For whoever writes or changes a review. ANOMECH_WANDER_SEED starts it somewhere else.
     [Explicit, TestCaseSource(nameof(Many))]
-    public void ManyWaysOfWanderingOffAreExplained(Type scenario, int strat, int pulls)
-        => Wander(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000);
+    public void ManyWaysOfWanderingOffAreExplained(Type scenario, int strat, int pulls, int? part)
+        => Wander(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000, part: part);
 
     [Explicit, TestCaseSource(nameof(Many))]
-    public void ManyWaysOfBeingWrongJustAsSomethingHitsAreExplained(Type scenario, int strat, int pulls)
-        => Wander(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000, atAHit: true);
+    public void ManyWaysOfBeingWrongJustAsSomethingHitsAreExplained(Type scenario, int strat, int pulls, int? part)
+        => Wander(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000, part: part, atAHit: true);
 
     [Explicit, TestCaseSource(nameof(Many))]
-    public void ManyWaysOfWanderingOffInGodModeAreExplained(Type scenario, int strat, int pulls)
-        => Wander(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000, godMode: true);
+    public void ManyWaysOfWanderingOffInGodModeAreExplained(Type scenario, int strat, int pulls, int? part)
+        => Wander(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000, part: part, godMode: true);
 
     // A strat's walk ends when its person dies. In god mode nobody's does, so a tip that then names another place was wrong.
     [TestCaseSource(nameof(Few))]
-    public void ATipNamesTheSamePlacesWhenNobodyDies(Type scenario, int strat, int pulls) => WithAndWithoutDeaths(scenario, strat, pulls, firstSeed: 500);
+    public void ATipNamesTheSamePlacesWhenNobodyDies(Type scenario, int strat, int pulls, int? part) => WithAndWithoutDeaths(scenario, strat, pulls, firstSeed: 500, part: part);
 
     // Ranged 1 dies halfway to the Powerful Light stack.
     [TestCase(typeof(FruP2LightRampantScenario), 0, 160002)]
@@ -88,17 +90,17 @@ public class EveryWipeExplainedTests
     public void SteppingOnTheRimOfAPuddleIsExplained(Type scenario, int strat, int seed) => Wander(scenario, strat, pulls: 1, firstSeed: seed);
 
     [Explicit, TestCaseSource(nameof(Many))]
-    public void ManyTipsNameTheSamePlacesWhenNobodyDies(Type scenario, int strat, int pulls)
-        => WithAndWithoutDeaths(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000);
+    public void ManyTipsNameTheSamePlacesWhenNobodyDies(Type scenario, int strat, int pulls, int? part)
+        => WithAndWithoutDeaths(scenario, strat, pulls, int.TryParse(Environment.GetEnvironmentVariable("ANOMECH_WANDER_SEED"), out var seed) ? seed : 1000, part: part);
 
-    private static void WithAndWithoutDeaths(Type scenario, int strat, int pulls, int firstSeed)
+    private static void WithAndWithoutDeaths(Type scenario, int strat, int pulls, int firstSeed, int? part = null)
     {
-        var length = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { WriteArtifactsOnFailure = false }).Elapsed;
+        var clean = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { Overrides = From(part), WriteArtifactsOnFailure = false });
         var wrong = new List<string>();
         for (var seed = firstSeed; seed < firstSeed + pulls; seed++)
         {
-            var (run, role, how) = PlayWrong(scenario, strat, seed, length);
-            var (god, _, _) = PlayWrong(scenario, strat, seed, length, godMode: true);
+            var (run, role, how) = PlayWrong(scenario, strat, seed, clean.Elapsed, part: part, began: clean.StartedAt);
+            var (god, _, _) = PlayWrong(scenario, strat, seed, clean.Elapsed, godMode: true, part: part, began: clean.StartedAt);
             if (run.Review is not { Mistakes: [var mistake, ..] } died || god.Review is not { Mistakes: [var same, ..] } lived || mistake.What != same.What) continue;
             foreach (var (fix, whole) in mistake.Fixes.Zip(same.Fixes))
                 if (fix.Instead != whole.Instead || fix.Why != whole.Why)
@@ -108,16 +110,16 @@ public class EveryWipeExplainedTests
     }
 
     // How many went wrong.
-    private static int Wander(Type scenario, int strat, int pulls, int firstSeed, bool godMode = false, bool atAHit = false)
+    private static int Wander(Type scenario, int strat, int pulls, int firstSeed, bool godMode = false, bool atAHit = false, int? part = null)
     {
         Pull? pull = null;
-        var length = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { WriteArtifactsOnFailure = false, Probe = p => pull ??= p.World.SimEvents.Recorder?.Pull }).Elapsed;
-        var hits = atAHit ? pull!.Hits.Select(h => h.Time).Where(t => t > 6f).Distinct().ToList() : null;
+        var clean = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { Overrides = From(part), WriteArtifactsOnFailure = false, Probe = p => pull ??= p.World.SimEvents.Recorder?.Pull });
+        var hits = atAHit ? pull!.Hits.Select(h => h.Time).Where(t => t > clean.StartedAt + 6f).Distinct().ToList() : null;
         var wrong = new List<string>();
         var wipes = 0;
         for (var seed = firstSeed; seed < firstSeed + pulls; seed++)
         {
-            var (run, role, how) = PlayWrong(scenario, strat, seed, length, godMode: godMode, hits: hits);
+            var (run, role, how) = PlayWrong(scenario, strat, seed, clean.Elapsed, godMode: godMode, hits: hits, part: part, began: clean.StartedAt);
             if (run.Review is { } said)
             {
                 wipes++;
@@ -130,11 +132,11 @@ public class EveryWipeExplainedTests
         return wipes;
     }
 
-    internal static (ScenarioRun Run, PartyRole Role, string How) PlayWrong(Type scenario, int strat, int seed, float length, Action<ScenarioProbe>? watch = null, bool godMode = false, IReadOnlyList<float>? hits = null)
+    internal static (ScenarioRun Run, PartyRole Role, string How) PlayWrong(Type scenario, int strat, int seed, float length, Action<ScenarioProbe>? watch = null, bool godMode = false, IReadOnlyList<float>? hits = null, int? part = null, float began = 0f)
     {
         var random = new Random(seed);
         var role = (PartyRole)random.Next(8);
-        var from = 6f + (float)random.NextDouble() * (length - 9f);
+        var from = began + 6f + (float)random.NextDouble() * (length - began - 9f);
         var until = from + 1.5f + 3f * (float)random.NextDouble();
         var off = Vector2.Transform(new Vector2(3f + 12f * (float)random.NextDouble(), 0f), Matrix3x2.CreateRotation(MathF.Tau * (float)random.NextDouble()));
         var other = (PartyRole)(((int)role + random.Next(1, 8)) % 8);
@@ -149,7 +151,7 @@ public class EveryWipeExplainedTests
         };
         var run = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
         {
-            PlayerRole = role, GodMode = godMode, WriteArtifactsOnFailure = false, Takeovers = [new Takeover(from - 1f, null)],
+            Overrides = From(part), PlayerRole = role, GodMode = godMode, WriteArtifactsOnFailure = false, Takeovers = [new Takeover(from - 1f, null)],
             Probe = p =>
             {
                 if (p.Member(other)?.StratPath is { } path) theirs = new Vector2(path.Position.X, path.Position.Z);
@@ -159,6 +161,9 @@ public class EveryWipeExplainedTests
         });
         return (run, role, $"{how} from {from:F1}s to {until:F1}s");
     }
+
+    // Null: the whole of it.
+    private static Action<object>? From(int? part) => part is { } picked ? o => ((IStartPoints)o).Picked = picked : null;
 
     private static Vector2 Inside(Vector2 at) => at.Length() <= 19f ? at : Vector2.Normalize(at) * 19f;
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios.Umad.P3LimitCut;
 using static AnoMech.Core.Game.Party.PartyRole;
@@ -135,6 +136,19 @@ public class BotLimitBreakTests
 
         Assert.That(second, Is.False);
         Assert.That(run.Landings.Select(l => l.Landing.Role), Is.EqualTo(new[] { CasterDps }));
+    }
+
+    // Only a scenario with OneLimitBreakAtATime refuses the player's.
+    [Test]
+    public void ThePlayersOwnPressStillGoesThroughBesideABotsHere()
+    {
+        var taken = false;
+        Order(CasterDps, _ => GroundPoint, during: (p, _) =>
+        {
+            if (p.Crossed(PressAt + 1f)) taken = Natives.PlayerInput.PressLimitBreakThree((ulong)p.Member(ShieldHealer)!.GameObjectId, null);
+        });
+
+        Assert.That(taken, Is.True);
     }
 
     private sealed class Pressed

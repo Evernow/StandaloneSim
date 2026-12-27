@@ -351,4 +351,5 @@ public sealed class Game : IDisposable
 // A null Seed draws a fresh one on every start
 // A null SelectedAi runs no strat: solo, or a peer
 // Spectate: the strat plays the player's own seat too
-public sealed record RunScenarioParams(IScenario Scenario, IPartyProvider Party, int? SelectedAi, int SelectedWaymark, int? Seed = null, bool Spectate = false);
+// A null Start plays from the one that's picked
+public sealed record RunScenarioParams(IScenario Scenario, IPartyProvider Party, int? SelectedAi, int SelectedWaymark, int? Seed = null, bool Spectate = false, StartPick? Start = null);

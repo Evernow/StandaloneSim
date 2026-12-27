@@ -51,7 +51,7 @@ public sealed class SimParty : ISimObject
     {
         if (!mechanic && !Mitigation.Required) return false;
         if (world is not { } w || Get(role) is not { } member || !member.IsAlive()) return false;
-        if (AllMembers().Any(m => m.Proxy is { IsCasting: true } chara && LimitBreakHandler.IsLimitBreak(chara.CastActionId)))
+        if (LimitBreakHandler.IsBeingCast(this))
         {
             DiagnosticLog.Info($"[SimParty] {role} limit break skipped: another is being cast.");
             return false;

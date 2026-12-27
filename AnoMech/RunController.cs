@@ -96,7 +96,7 @@ internal sealed class RunController
     internal static RunScenarioParams? Params(ScenarioSelection selection, bool solo)
         => (solo ? !selection.Scenario.SupportsSolo : selection.Strat is null) ? null
             : new RunScenarioParams(selection.Scenario, new LocalPartyProvider { RoleOverride = selection.RoleOverride, Solo = solo },
-                solo ? null : selection.Strat, selection.Waymark, selection.Seed, CanSpectate(selection.Scenario, solo) && selection.Spectate);
+                solo ? null : selection.Strat, selection.Waymark, selection.Seed, CanSpectate(selection.Scenario, solo) && selection.Spectate, selection.Start);
 
     // Solo has no strat to watch.
     internal static bool CanSpectate(IScenario scenario, bool solo) => !solo && scenario.Phase.Zone.CanSpectate;

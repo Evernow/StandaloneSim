@@ -11,6 +11,7 @@ using AnoMech.Scenarios.Tea.P4PerfectAlexander;
 using AnoMech.Scenarios.Fru.P3UltimateRelativity;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Dsr.P3Nidhogg;
 using AnoMech.Scenarios.Dsr.P6WrothFlames;
 using AnoMech.Scenarios.Top;
@@ -90,8 +91,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(FruP3UltimateRelativityAiReplayStateMessage), "fruP3UltimateRelativityAiReplayState")]
 [JsonDerivedType(typeof(FruP4CrystallizeTimeAiReplayStateMessage), "fruP4CrystallizeTimeAiReplayState")]
 [JsonDerivedType(typeof(FruP4DarklitDragonsongAiReplayStateMessage), "fruP4DarklitDragonsongAiReplayState")]
-[JsonDerivedType(typeof(FruP5FulgentBladeAiReplayStateMessage), "fruP5FulgentBladeAiReplayState")]
-[JsonDerivedType(typeof(FruP5ParadiseRegainedAiReplayStateMessage), "fruP5ParadiseRegainedAiReplayState")]
+[JsonDerivedType(typeof(FruP5PandoraAiReplayStateMessage), "fruP5PandoraAiReplayState")]
 [JsonDerivedType(typeof(TopP5DeltaBeyondDefenseUpdateMessage), "topP5DeltaBeyondDefenseUpdate")]
 [JsonDerivedType(typeof(FruP4CrystallizeTimeDragonPuddlesUpdateMessage), "fruP4CrystallizeTimeDragonPuddlesUpdate")]
 [JsonDerivedType(typeof(TopP4BlueScreenStackTargetsUpdateMessage), "topP4BlueScreenStackTargetsUpdate")]
@@ -434,14 +434,14 @@ public sealed record TeaI2TemporalStasisAiReplayStateMessage(bool BruteJusticeEa
 // Every roll; the chakrams' and Incinerating Heat's targets are picked live and the peer reads them
 // off its own screen. Aggravated Assault is the two DPS left over.
 public sealed record TeaP3AlexanderPrimeAiReplayStateMessage(
-    P3Practice Practice, PartyRole[] OrbHolders, PartyRole RestrainingOrderTank, PartyRole RestrainingOrderDps, PartyRole SharedSentence,
+    P3Practice Practice, bool KeepsGoing, PartyRole[] OrbHolders, PartyRole RestrainingOrderTank, PartyRole RestrainingOrderDps, PartyRole SharedSentence,
     bool AlexanderPrimeNorth, int SacramentSpot, bool BruteJusticeNorthWest, bool PuddlesMirrored, PartyRole[] Numbers,
     PartyRole[] Enumerations) : MpMessage, IScenarioReplayStateMessage;
 
 // Every roll; the spreads a death leaves are re-aimed live and the peer reads them off its own
 // screen. Clones are in projection-id order, BetaClones by BetaRole.
 public sealed record TeaP4PerfectAlexanderAiReplayStateMessage(
-    P4Practice Practice, PartyRole LightBeacon, PartyRole DarkBeacon, PartyRole[] LightFollowers, bool FinalWordMotionFirst,
+    P4Practice Practice, bool KeepsGoing, PartyRole LightBeacon, PartyRole DarkBeacon, PartyRole[] LightFollowers, bool FinalWordMotionFirst,
     bool OpticalSpreadFirst, PartyRole[] OpticalStackTargets, PartyRole[] AlphaClones, bool AlphaFirstMotion, bool AlphaSecondMotion,
     int AlphaSafeClone, PartyRole[] BetaClones, bool BetaOpticalStack, int BetaOpticalClone, int BetaDonutClone, int[][] JudgmentOrders,
     PartyRole[] GraceTargets, int BotSeed) : MpMessage, IScenarioReplayStateMessage;
@@ -449,7 +449,7 @@ public sealed record TeaP4PerfectAlexanderAiReplayStateMessage(
 // What TopP6AlphaOmegaAi reads: the rolls its moves follow, the LB3 owners it can't derive from the
 // others, and each seat's stagger.
 public sealed record TopP6AlphaOmegaAiReplayStateMessage(
-    P6Practice Practice, bool[] ArrowsInFirst, int[] ExaflareStarts, int[] ExaflareTurns, PartyRole[] FlareTargets,
+    P6Practice Practice, bool KeepsGoing, bool[] ArrowsInFirst, int[] ExaflareStarts, int[] ExaflareTurns, PartyRole[] FlareTargets,
     PartyRole LeftDiveTank, PartyRole MeteorMiddleHealer, PartyRole FirstWaveCannonInvuln, PartyRole CosmoMemoryTank,
     PartyRole MagicNumber1Healer, PartyRole FirstMelee, PartyRole? EnrageMelee, float[] Reactions) : MpMessage, IScenarioReplayStateMessage;
 
@@ -550,11 +550,13 @@ public sealed record FruP4DarklitDragonsongAiReplayStateMessage(
     PartyRole[] LineupOrder, int TetherWaterIndex, int FreeWaterIndex, bool EastWing, PartyRole? SomberTank, int BotPacing,
     DarklitFreeDpsNorth FreeDpsNorth = DarklitFreeDpsNorth.Lineup) : MpMessage, IScenarioReplayStateMessage;
 
-// The subset FruP5FulgentBladeAi reads: where the pocket is.
-public sealed record FruP5FulgentBladeAiReplayStateMessage(int PositionIndex, int RotationIndex, bool Mirrored, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
+// The subset FruP5PandoraAi reads, round by round.
+public sealed record FruP5PandoraAiReplayStateMessage(
+    P5Practice Practice, bool KeepsGoing, FruP5FulgentBladeRound[] FulgentBlades, FruP5ParadiseRegainedRound[] ParadisesRegained,
+    PartyRole TankLimitBreaker, PartyRole MeleeLimitBreaker, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
 
-// The subset FruP5ParadiseRegainedAi reads.
-public sealed record FruP5ParadiseRegainedAiReplayStateMessage(int Rotation, bool DarkFirst, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
+public sealed record FruP5FulgentBladeRound(int PositionIndex, int RotationIndex, bool Mirrored, int BotPacing);
+public sealed record FruP5ParadiseRegainedRound(int Rotation, bool DarkFirst, int BotPacing);
 
 // Peer -> host: a status this player's own press put on one of the host's enemies, or a heal over
 // time on a seat, new or refreshed. The host holds every client's copy of them; Periodic carries

@@ -106,11 +106,40 @@ public partial class DebugBotReplayTests
         Verify(scenarioType, strat, runs: 1, link, seed);
     }
 
-    private static void Verify(Type scenarioType, int strat, int runs, ConnectionProfile? peerLink = null, int seed = 1)
+    private static IEnumerable<TestCaseData> PhasesWithStarts() =>
+        from scenario in ScenarioCatalog.Create().Scenarios.Where(s => s.SupportsMultiplayer && s.StartPoints != null)
+        from then in new[] { AfterStart.Stop, AfterStart.KeepGoing }
+        select new TestCaseData(scenario.GetType(), then).SetArgDisplayNames(scenario.FullName(), then.ToString());
+
+    // Each peer's own picks are the whole phase: where to start and what follows are the host's.
+    [TestCaseSource(nameof(PhasesWithStarts))]
+    public void EveryBotPeerStartsWhereTheHostPickedAndGoesOnAsLong(Type scenarioType, AfterStart then)
+    {
+        var starts = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenarioType).StartPoints!.All;
+        var picked = starts.Count / 2;
+        var shown = new Dictionary<PartyRole, (int, AfterStart)>();
+        var run = Verify(scenarioType, 0, runs: 1, beforeFrame: client =>
+        {
+            var scenario = client.Game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType);
+            if (client.IsHost)
+            {
+                (scenario.StartPoints!.Picked, scenario.StartPoints.Then) = (picked, then);
+                client.Multiplayer.PublishScenarioSettings(scenario);
+            }
+            else if (client.Game.ActiveScenario != null) shown[client.Seat] = (scenario.StartPoints!.Picked, scenario.StartPoints.Then);
+        });
+        Assert.That(shown, Has.Count.EqualTo(run.Peers.Count));
+        Assert.That(shown.Values, Has.All.EqualTo((picked, then)), "the start each peer's window shows");
+        var lasted = run.EndedAt - run.StartedAt;
+        if (then == AfterStart.KeepGoing) Assert.That(lasted, Is.GreaterThan(starts[^1].Start - starts[picked].Start), "the run stopped before the last part");
+        else Assert.That(lasted, Is.LessThan(starts[picked + 1].Start - starts[picked].Start + 12f), "the run went on past the picked part");
+    }
+
+    private static MultiplayerRun Verify(Type scenarioType, int strat, int runs, ConnectionProfile? peerLink = null, int seed = 1, Action<TestClient>? beforeFrame = null)
     {
         var peers = Enum.GetValues<PartyRole>().Where(r => r != HostSeat).Select(r => new PlayerSeat(r)).ToList();
         var run = MultiplayerRun.Play(scenarioType, strat, seed, new PlayerSeat(HostSeat), peers, peerLink: peerLink, runs: runs,
-            configure: client => client.Fake.UserActions.Enabled = true);
+            configure: client => client.Fake.UserActions.Enabled = true, beforeFrame: beforeFrame);
         Assert.That(run.Failure, Is.Null);
 
         var wrong = new List<string>();
@@ -127,6 +156,7 @@ public partial class DebugBotReplayTests
         foreach (var line in wrong.Take(20)) TestContext.Out.WriteLine(line);
         Assert.That(wrong, Is.Empty, "seats a peer's Ai played differently from the host's");
         Assert.That(run.Deaths, Is.Empty, () => string.Join(", ", run.Deaths.Select(d => $"{d.Role}: {d.Cause} at {d.Time:F1}s")));
+        return run;
     }
 
     private sealed record Move(string At, Vector2 To)

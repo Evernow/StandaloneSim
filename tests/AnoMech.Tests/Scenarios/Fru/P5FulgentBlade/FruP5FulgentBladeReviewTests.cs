@@ -5,6 +5,8 @@ using AnoMech.Core.Game.Review;
 using AnoMech.Multiplayer;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru.P5FulgentBlade;
+using AnoMech.Scenarios.Fru.P5Pandora;
+using static AnoMech.Tests.PandoraPart;
 
 namespace AnoMech.Tests;
 
@@ -26,9 +28,9 @@ public class FruP5FulgentBladeReviewTests
     {
         if (walks.TryGetValue(seed, out var known)) return known;
         var places = new Vector2[Places];
-        ScenarioRun.Execute(typeof(FruP5FulgentBladeScenario), 0, seed, new ScenarioRunOptions
+        ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, seed, new ScenarioRunOptions
         {
-            PlayerRole = Player, WriteArtifactsOnFailure = false, StopAt = SecondHit(Places - 1),
+            Overrides = FulgentBlade(), PlayerRole = Player, WriteArtifactsOnFailure = false, StopAt = SecondHit(Places - 1),
             Probe = p =>
             {
                 for (var place = 0; place < Places; place++)
@@ -72,7 +74,7 @@ public class FruP5FulgentBladeReviewTests
         var walk = Walk(seed);
         foreach (var (name, moves, told) in Wrong(place, walk))
         {
-            var run = ScenarioRun.Execute(typeof(FruP5FulgentBladeScenario), 0, seed, new ScenarioRunOptions { PlayerRole = Player, WriteArtifactsOnFailure = false, Takeovers = moves });
+            var run = ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, seed, new ScenarioRunOptions { Overrides = FulgentBlade(), PlayerRole = Player, WriteArtifactsOnFailure = false, Takeovers = moves });
             if (run.Review is not { Mistakes: [var mistake, ..] } review) { TestContext.Out.WriteLine($"{name}: nobody died"); continue; }
             var fix = mistake.Fixes.Single(f => f.Role == Player);
             TestContext.Out.WriteLine($"{name}: {Voice.Render(mistake.What, Player, review.Seats)} {Voice.Render(mistake.How, Player, review.Seats)}\n    {fix.Instead}\n    {fix.Why}\n    {string.Join(" / ", fix.Pictures.Select(p => $"{p.Title}: {p.Caption}"))}");
@@ -89,7 +91,7 @@ public class FruP5FulgentBladeReviewTests
     public void EveryoneInTheSessionGetsTheSamePictures()
     {
         var walk = Walk(1);
-        var run = ScenarioRun.Execute(typeof(FruP5FulgentBladeScenario), 0, 1, new ScenarioRunOptions { PlayerRole = Player, WriteArtifactsOnFailure = false, Takeovers = Wrong(0, walk).First().Moves });
+        var run = ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 1, new ScenarioRunOptions { Overrides = FulgentBlade(), PlayerRole = Player, WriteArtifactsOnFailure = false, Takeovers = Wrong(0, walk).First().Moves });
         string Pictures(PullReview? review) => JsonSerializer.Serialize(review!.Mistakes[0].Fixes[0].Pictures);
         var received = ReviewGuard.Checked(JsonSerializer.Deserialize<PullReview>(JsonSerializer.Serialize(run.Review)));
         Assert.That(received?.Mistakes[0].Fixes[0].Pictures, Has.Count.EqualTo(3));

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Windows.ScenarioSettings;
 using Dalamud.Bindings.ImGui;
 
@@ -16,9 +17,6 @@ public sealed class TopP6AlphaOmegaSettingsWindow
     private PartyRole editingSeat = PartyRole.MainTank;
 
     // Shared with the lobby summary, so peers read the host's picks as the host sees them.
-    private static readonly string[] PracticeLabels = TopP6AlphaOmegaPractice.All
-        .Select(entry => entry.Start > 0f ? $"{entry.Label}  ({Clock(entry.Start)})" : entry.Label)
-        .ToArray();
     private static readonly string[] ArrowLabels = ["Auto", "In first", "Out first"];
     private static readonly string[] InvulnLabels = ["OT first, MT second (NAUR)", "MT first, OT second"];
     private static readonly string[] TankOrderLabels = ["MT first", "OT first"];
@@ -31,7 +29,7 @@ public sealed class TopP6AlphaOmegaSettingsWindow
         ["", "First at Cosmo Dive 2", "First + enrage", "Second at Cosmo Dive 2", "Second + enrage"];
 
     // Solo, the player's own picks sit in this panel; a host assigns seats from the Multiplayer
-    // window. Only the settings the chosen practice reaches are shown.
+    // window. Only the settings the picked start reaches are shown.
     public void Draw()
     {
         var solo = !PerRole.SeatsActive;
@@ -42,7 +40,6 @@ public sealed class TopP6AlphaOmegaSettingsWindow
         }
         if (SettingsGrid.Begin("##p6alphaomega"))
         {
-            DrawPractice();
             if (ReachesFirstArrow)
                 Overrides.FirstArrowInFirst = ArrowRow("Cosmo Arrow 1:", "##arrow1", Overrides.FirstArrowInFirst);
             if (ReachesSecondArrow)
@@ -64,19 +61,9 @@ public sealed class TopP6AlphaOmegaSettingsWindow
         }
     }
 
-    private void DrawPractice()
-    {
-        SettingsGrid.Row("Practice:");
-        var index = (int)Overrides.Practice;
-        FitWidth(PracticeLabels);
-        if (ImGui.Combo("##p6practice", ref index, PracticeLabels, PracticeLabels.Length) && index >= 0 && index < PracticeLabels.Length)
-            Overrides.Practice = (P6Practice)index;
-        SettingsGrid.Row("");
-        ImGui.TextDisabled(TopP6AlphaOmegaPractice.Of(Overrides.Practice).Covers);
-    }
-
     private bool Reaches(params P6Practice[] mechanics)
-        => Overrides.Practice == P6Practice.WholePhase || mechanics.Contains(Overrides.Practice);
+        => Overrides.Practice == P6Practice.WholePhase || mechanics.Contains(Overrides.Practice)
+           || Overrides.Then == AfterStart.KeepGoing && mechanics.Any(m => m > Overrides.Practice);
 
     private bool ReachesFirstArrow => Reaches(P6Practice.CosmoArrowOne);
     private bool ReachesSecondArrow => Reaches(P6Practice.CosmoArrowTwo);
@@ -86,8 +73,6 @@ public sealed class TopP6AlphaOmegaSettingsWindow
     private bool ReachesTankLimitBreaks => Reaches(P6Practice.CosmoMemory, P6Practice.MagicNumberOne, P6Practice.MagicNumberTwo);
     private bool ReachesCosmoDive => Reaches(P6Practice.CosmoArrowOne, P6Practice.CosmoDiveTwo);
     private bool ReachesCosmoMeteor => Reaches(P6Practice.CosmoMeteor);
-
-    private static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
 
     // As wide as the longest option, so the closed box never cuts one off.
     private static void FitWidth(string[] labels)
@@ -120,10 +105,10 @@ public sealed class TopP6AlphaOmegaSettingsWindow
         SettingsGrid.ConflictRows(Overrides.Validate());
     }
 
-    // The lobby's read-only lines: the rows the practice reaches, worded as the panel words them.
+    // The lobby's read-only lines: the rows the picked start reaches, worded as the panel words them.
     public List<string> Summary()
     {
-        var lines = new List<string> { $"Practice: {PracticeLabels[(int)Overrides.Practice]}" };
+        var lines = new List<string> { Overrides.RunInWords() };
         if (ReachesFirstArrow && Overrides.FirstArrowInFirst is { } first) lines.Add($"Cosmo Arrow 1: {ArrowLabels[first ? 1 : 2]}");
         if (ReachesSecondArrow && Overrides.SecondArrowInFirst is { } second) lines.Add($"Cosmo Arrow 2: {ArrowLabels[second ? 1 : 2]}");
         if (ReachesInvulnOrder) lines.Add($"Wave Cannon invulns: {InvulnLabels[Overrides.MainTankInvulnsFirstWaveCannon ? 1 : 0]}");
@@ -191,7 +176,7 @@ public sealed class TopP6AlphaOmegaSettingsWindow
         }
     }
 
-    // The practice stays: Auto resets how the fight rolls, not which part of it runs.
+    // The start stays: Auto resets how the fight rolls, not which part of it runs.
     private void ResetAll()
     {
         Overrides.FirstArrowInFirst = null;

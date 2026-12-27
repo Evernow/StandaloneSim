@@ -55,6 +55,10 @@ public static class FruConstants
         public const uint OracleFloorApocalypse = 0x00200010;
         public const uint OracleFloorAfterApocalypse = 0x00080001;
         public const byte PandoraArena = 47;
+        // As Pandora's Box goes off, and once its light is gone.
+        public const uint PandoraArenaBox = 0x00100008;
+        public const uint PandoraArenaAfterBox = 0x00200001;
+        public const uint PandoraArenaEnd = 0x00080004;
 
         public const uint FreezeFloor = 0x00200010;
         public const uint ThawFloor = 0x00400001;
@@ -318,10 +322,23 @@ public static class FruConstants
         public const uint CruelPathOfDarkness = 40318;
         public const uint CruelPathOfLightEcho = 40119;
         public const uint CruelPathOfDarknessEcho = 40120;
+        public const uint PandorasBox = 40326;
+        public const uint ParadiseLost = 40327;
+        // Kills everyone, and Pandora doesn't live to finish it.
+        public const uint ParadiseLostEnrage = 40328;
     }
 
     public static class StatusId
     {
+        // The tank LB3s, and the invulnerabilities.
+        public const ushort LastBastion = 196;
+        public const ushort LandWaker = 863;
+        public const ushort DarkForce = 864;
+        public const ushort GunmetalSoul = 1931;
+        public const ushort HallowedGround = 82;
+        public const ushort Holmgang = 409;
+        public const ushort LivingDead = 810;
+        public const ushort Superbolide = 1836;
         public const ushort ThinIce = 911;
         public const ushort Levitation = 1390;
         public const ushort Incurable = 2398;

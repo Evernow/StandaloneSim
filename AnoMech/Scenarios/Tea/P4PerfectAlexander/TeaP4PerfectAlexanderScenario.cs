@@ -131,6 +131,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     public bool HasPerPlayerSettings => true;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();
     public object SettingsOverrides => settingsWindow.Overrides;
+    public IStartPoints? StartPoints => settingsWindow.Overrides;
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
     public float BgmSecondsAtStart => BgmAtStart + Practiced.Start;
 
@@ -394,7 +395,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s
-            ? new TeaP4PerfectAlexanderAiReplayStateMessage(s.Practice, s.LightBeacon, s.DarkBeacon, s.LightFollowers.ToArray(),
+            ? new TeaP4PerfectAlexanderAiReplayStateMessage(s.Practice, s.KeepsGoing, s.LightBeacon, s.DarkBeacon, s.LightFollowers.ToArray(),
                 s.FinalWordMotionFirst, s.OpticalSpreadFirst, s.OpticalStackTargets.ToArray(), s.AlphaClones.ToArray(), s.AlphaFirstMotion,
                 s.AlphaSecondMotion, s.AlphaSafeClone, s.BetaClones.ToArray(), s.BetaOpticalStack, s.BetaOpticalClone, s.BetaDonutClone,
                 s.JudgmentOrders.Select(o => o.ToArray()).ToArray(), s.GraceTargets.ToArray(), s.BotSeed)
@@ -403,7 +404,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {
         if (message is not TeaP4PerfectAlexanderAiReplayStateMessage msg || aiIndex < 0 || aiIndex >= AiStrats.Count) return null;
-        if (TeaP4PerfectAlexanderState.FromNetworkReplay(msg.Practice, msg.LightBeacon, msg.DarkBeacon, msg.LightFollowers,
+        if (TeaP4PerfectAlexanderState.FromNetworkReplay(msg.Practice, msg.KeepsGoing, msg.LightBeacon, msg.DarkBeacon, msg.LightFollowers,
                 msg.FinalWordMotionFirst, msg.OpticalSpreadFirst, msg.OpticalStackTargets, msg.AlphaClones, msg.AlphaFirstMotion,
                 msg.AlphaSecondMotion, msg.AlphaSafeClone, msg.BetaClones, msg.BetaOpticalStack, msg.BetaOpticalClone, msg.BetaDonutClone, msg.JudgmentOrders,
                 msg.GraceTargets, msg.BotSeed) is not { } shadowState) return null;
@@ -428,7 +429,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
 
     private void At(float time, Action action, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
     {
-        if (TeaP4PerfectAlexanderPractice.Covers(state.Practice, time)) world.Events.Add(time, action, file, line);
+        if (TeaP4PerfectAlexanderPractice.Covers(state.Practice, state.KeepsGoing, time)) world.Events.Add(time, action, file, line);
     }
 
     private void Helpers(float firstUse, float lastUse, int count)

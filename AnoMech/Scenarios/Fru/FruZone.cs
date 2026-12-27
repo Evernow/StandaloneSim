@@ -4,6 +4,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 using static AnoMech.Scenarios.Fru.FruConstants;
 
 namespace AnoMech.Scenarios.Fru;
@@ -34,6 +35,7 @@ public sealed class FruZone : IZone
     public uint TerritoryId => 1238;
     public Vector3 Origin => new(100f, 0f, 100f);
     public bool CanSpectate => true;
+    public StatusLanding? TankLimitBreakLanding => new StatusLanding(1.34f, 0.1335f, Shuffled: true);
 
     public IReadOnlyList<WaymarkLayout> WaymarkPresets { get; } =
         [new WaymarkLayout("Inner Circle", InnerCircleWaymarks), FruJpWaymarks.Layout];

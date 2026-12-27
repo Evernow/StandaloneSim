@@ -660,4 +660,24 @@ public static class FruActions
     };
 
     public static readonly EnemyAction CruelPathOfDarknessEcho = CruelPathOfLightEcho with { ActionId = ActionId.CruelPathOfDarknessEcho };
+
+    // Only a tank LB3, or an invuln, lives through Pandora's Box.
+    public static readonly EnemyAction PandorasBox = new(ActionId.PandorasBox)
+    {
+        Cast = new() { AnimationLock = 6.1f },
+        Effects =
+        [
+            Damage(VulnSpec.None
+                .ProtectedBy(StatusId.LastBastion)
+                .ProtectedBy(StatusId.LandWaker)
+                .ProtectedBy(StatusId.DarkForce)
+                .ProtectedBy(StatusId.GunmetalSoul)
+                .ProtectedBy(StatusId.HallowedGround)
+                .ProtectedBy(StatusId.Holmgang)
+                .ProtectedBy(StatusId.LivingDead)
+                .ProtectedBy(StatusId.Superbolide), Lethal),
+        ],
+        DeathExplanation = "no tank LB3",
+        Timing = new() { ImpactDelay = 2.32f },
+    };
 }

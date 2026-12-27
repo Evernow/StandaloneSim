@@ -24,6 +24,7 @@ public sealed class TeaP3AlexanderPrimeState
 
     public TeaP3AlexanderPrimeScenarioObjects Objects { get; } = new();
     public P3Practice Practice { get; }
+    public bool KeepsGoing { get; }
     // OrbHolders[k] is tethered to orb k.
     public IReadOnlyList<PartyRole> OrbHolders { get; }
     public PartyRole RestrainingOrderTank { get; }
@@ -58,6 +59,7 @@ public sealed class TeaP3AlexanderPrimeState
         this.rng = rng;
         var local = party.PlayerRole;
         Practice = overrides.Practice;
+        KeepsGoing = overrides.Then == AfterStart.KeepGoing;
         OrbHolders = PickOrbHolders(overrides.Orb.Resolve(local));
         RestrainingOrderTank = overrides.RestrainingOrderTank is { } tank && tank.IsTank() ? tank : rng.NextTankRole();
         (RestrainingOrderDps, SharedSentence) = PickDpsDebuffs(overrides.Debuff.Resolve(local));
@@ -122,11 +124,12 @@ public sealed class TeaP3AlexanderPrimeState
     }
 
     // A peer's shadow of the host's roll: nothing rolled.
-    private TeaP3AlexanderPrimeState(P3Practice practice, IReadOnlyList<PartyRole> orbHolders, PartyRole restrainingOrderTank,
+    private TeaP3AlexanderPrimeState(P3Practice practice, bool keepsGoing, IReadOnlyList<PartyRole> orbHolders, PartyRole restrainingOrderTank,
         PartyRole restrainingOrderDps, PartyRole sharedSentence, bool alexanderPrimeNorth, int sacramentSpot, bool bruteJusticeNorthWest,
         bool puddlesMirrored, IReadOnlyList<PartyRole> numbers, IReadOnlyList<PartyRole> enumerations)
     {
         Practice = practice;
+        KeepsGoing = keepsGoing;
         OrbHolders = orbHolders;
         RestrainingOrderTank = restrainingOrderTank;
         RestrainingOrderDps = restrainingOrderDps;
@@ -139,7 +142,7 @@ public sealed class TeaP3AlexanderPrimeState
         Enumerations = enumerations;
     }
 
-    public static TeaP3AlexanderPrimeState? FromNetworkReplay(P3Practice practice, PartyRole[] orbHolders, PartyRole restrainingOrderTank,
+    public static TeaP3AlexanderPrimeState? FromNetworkReplay(P3Practice practice, bool keepsGoing, PartyRole[] orbHolders, PartyRole restrainingOrderTank,
         PartyRole restrainingOrderDps, PartyRole sharedSentence, bool alexanderPrimeNorth, int sacramentSpot, bool bruteJusticeNorthWest,
         bool puddlesMirrored, PartyRole[] numbers, PartyRole[] enumerations)
     {
@@ -149,7 +152,7 @@ public sealed class TeaP3AlexanderPrimeState
         if (sacramentSpot is < 0 or >= SacramentSpots) return null;
         if (numbers.Length != 8 || numbers.Distinct().Count() != 8 || numbers.Any(r => !PerRole.All.Contains(r))) return null;
         if (enumerations.Length != 2 || enumerations.Distinct().Count() != 2 || enumerations.Any(r => !r.IsDps())) return null;
-        return new(practice, orbHolders, restrainingOrderTank, restrainingOrderDps, sharedSentence, alexanderPrimeNorth, sacramentSpot,
+        return new(practice, keepsGoing, orbHolders, restrainingOrderTank, restrainingOrderDps, sharedSentence, alexanderPrimeNorth, sacramentSpot,
             bruteJusticeNorthWest, puddlesMirrored, numbers, enumerations);
     }
 }

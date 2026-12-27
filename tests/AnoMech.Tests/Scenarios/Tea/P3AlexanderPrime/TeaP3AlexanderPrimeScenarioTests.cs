@@ -1764,7 +1764,7 @@ public class TeaP3AlexanderPrimeScenarioTests
         TeaP3AlexanderPrimeState? Roll(PartyRole[]? orbHolders = null, PartyRole tank = MainTank, PartyRole restrained = PhysRangedDps,
             PartyRole shared = MeleeDpsB, int spot = 1, PartyRole[]? numbers = null, PartyRole[]? marked = null,
             P3Practice practice = P3Practice.Wormhole)
-            => TeaP3AlexanderPrimeState.FromNetworkReplay(practice, orbHolders ?? orbs, tank, restrained, shared, false, spot, true, false,
+            => TeaP3AlexanderPrimeState.FromNetworkReplay(practice, false, orbHolders ?? orbs, tank, restrained, shared, false, spot, true, false,
                 numbers ?? PinnedNumbers, marked ?? enumerations);
 
         Assert.Multiple(() =>

@@ -4,7 +4,7 @@ using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
-using AnoMech.Scenarios.Fru.P5FulgentBlade;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Top.P3Intermission;
 using AnoMech.Scenarios.Top.P5Delta;
 using AnoMech.Scenarios.Umad.P5Flood;
@@ -85,6 +85,24 @@ public class ScenarioMusicTests
         Assert.That(checkedPairs, Is.GreaterThan(10));
     }
 
+    [Test]
+    public void EveryStartOfAPhaseIsAtItsOwnPlaceInTheMusicAndTheFight()
+    {
+        Assert.Multiple(() =>
+        {
+            foreach (var scenario in ScenariosWithMusic().Where(s => s.StartPoints is not null))
+            {
+                var starts = scenario.StartPoints!;
+                var (music, moment) = (scenario.BgmSecondsAtStart, scenario.Moment!.SecondsIntoPhase);
+                for (starts.Picked = 1; starts.Picked < starts.All.Count; starts.Picked++)
+                {
+                    Assert.That(scenario.BgmSecondsAtStart - music, Is.EqualTo(starts.Start.Start).Within(0.01f), $"{scenario.FullName()}, {starts.Start.Label}: the music");
+                    Assert.That(scenario.Moment!.SecondsIntoPhase - moment, Is.EqualTo(starts.Start.Start).Within(0.01f), $"{scenario.FullName()}, {starts.Start.Label}: the fight");
+                }
+            }
+        });
+    }
+
     // Timed against retail: what a track change sounds like there.
     [TestCase(0f, 1.5f)]
     [TestCase(1f, 1.5f)]
@@ -153,7 +171,7 @@ public class ScenarioMusicTests
     [Test]
     public void AutoRestartNeverRunsOutOfMusic()
     {
-        using var stay = new Stay(typeof(FruP5FulgentBladeScenario), music => (music.TracksLoop, music.TrackSeconds) = (false, 60f), solo: true);
+        using var stay = new Stay(typeof(FruP5PandoraScenario), music => (music.TracksLoop, music.TrackSeconds) = (false, 60f), solo: true, P5Practice.FulgentBladeOne);
         _ = new PracticeLoop(stay.Game) { AutoRestart = true, AutoDisableAutoRestart = false };
         var starts = 0;
         stay.Game.RunStarted += (_, _) => starts++;
@@ -166,7 +184,7 @@ public class ScenarioMusicTests
         Assert.That(starts, Is.GreaterThan(3), "runs");
     }
 
-    [TestCase(typeof(FruP5FulgentBladeScenario), false)]
+    [TestCase(typeof(FruP5PandoraScenario), false)]
     [TestCase(typeof(UmadP5FloodScenario), false)]
     [TestCase(typeof(TopP5DeltaScenario), true)]
     public void AFailedRunLeftOnScreenKeepsItsMusicAndTheVolumeSetting(Type scenarioType, bool loops)
@@ -195,7 +213,7 @@ public class ScenarioMusicTests
     [Test]
     public void TheZonesOwnMusicIsBackOnceTheScenariosStops([Values] bool loops, [Values("leave", "stop", "suppress")] string how)
     {
-        using var stay = new Stay(typeof(FruP5FulgentBladeScenario), music => music.TracksLoop = loops);
+        using var stay = new Stay(typeof(FruP5PandoraScenario), music => music.TracksLoop = loops);
         stay.Start();
         stay.Play(3f);
         Assert.That(stay.Music.Heard.Select(h => h.Track), Is.EqualTo(new[] { stay.Scenario.Phase.Bgm }));
@@ -216,7 +234,7 @@ public class ScenarioMusicTests
     [Test]
     public void AFightsOwnSilenceLastsUntilTheRestart([Values] bool loops)
     {
-        using var stay = new Stay(typeof(FruP5FulgentBladeScenario), music => music.TracksLoop = loops);
+        using var stay = new Stay(typeof(FruP5PandoraScenario), music => music.TracksLoop = loops);
         stay.Start();
         stay.Play(3f);
         stay.Game.World.SilenceBgm();
@@ -242,7 +260,7 @@ public class ScenarioMusicTests
         // The fight's own so far.
         public int TrackChanges => fake.Timeline.Rows.Count(r => r["kind"] == "bgm" && r["detail"] is "switch" or "silence");
 
-        public Stay(Type scenarioType, Action<FakeMusicOutput> music, bool solo = false)
+        public Stay(Type scenarioType, Action<FakeMusicOutput> music, bool solo = false, P5Practice? part = null)
         {
             music(fake.Music);
             Game? game = null;
@@ -254,6 +272,7 @@ public class ScenarioMusicTests
             Game = game = new Game();
             DalamudServices.Install(nameof(Plugin.Game), game);
             Scenario = game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType);
+            if (part is { } picked) (Scenario.StartPoints!.Picked, Scenario.StartPoints.Then) = ((int)picked, AfterStart.Repeat);
             run = RunController.Params(new ScenarioSelection(Scenario, 0, 0, 1, PartyRole.MeleeDpsB), solo)!;
             game.ZoneIn(Scenario.Phase.Zone, SessionMode.Local);
             Frame();
