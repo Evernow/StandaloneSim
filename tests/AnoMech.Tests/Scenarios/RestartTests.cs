@@ -69,10 +69,10 @@ public partial class RestartTests
 
     private static string What(Dictionary<string, string> row)
     {
-        var what = EntityIds().Replace(string.Join(' ', new[] { "kind", "actor_name", "id", "name", "target_name", "x", "z", "rot", "p", "detail" }.Select(c => row.GetValueOrDefault(c, ""))), "@");
+        var what = Warps().Replace(EntityIds().Replace(string.Join(' ', new[] { "kind", "actor_name", "id", "name", "target_name", "x", "z", "rot", "p", "detail" }.Select(c => row.GetValueOrDefault(c, ""))), "@"), "$1");
         // A tank's limit break reaches the party in an order no seed decides.
-        if (row["id"] == $"{TopConstants.StatusId.LandWaker}" || row.GetValueOrDefault("p", "").Contains($"0x{TopConstants.StatusId.LandWaker:X}")) what = what.Replace(row["actor_name"], "someone");
-        return Warps().Replace(what, "$1");
+        if (row["id"] == $"{TopConstants.StatusId.LandWaker}" || what.Contains($"0x{TopConstants.StatusId.LandWaker:X}")) what = what.Replace(row["actor_name"], "someone");
+        return what;
     }
 
     private static string? Difference(List<(float Time, string What)> actual, List<(float Time, string What)> expected)
