@@ -83,6 +83,21 @@ public class PullReviewTests
             Assert.That(peer.Pulls.Pulls.Select(p => p.View.Review.Mistakes.Count), Is.EqualTo(new[] { mine.Mistakes.Count }), peer.Name);
     }
 
+    // Every one of them explains the whole pull again, seconds of a connection this slow.
+    [Test]
+    public void ASlowConnectionKeepsUpWithEverythingThatGoesWrongInGodMode()
+    {
+        PlayerSeat[] idle = [new(PartyRole.MeleeDpsA, BotControlled: false), new(PartyRole.RegenHealer, BotControlled: false)];
+        var run = MultiplayerRun.Play(typeof(FruP5PandoraScenario), 0, 1, Host, idle, immortal: true,
+            peerLink: TestRelay.Perfect with { Name = "20 KB/s download", DownloadRate = 20_000 });
+        Assert.That(run.Failure, Is.Null);
+        Assert.That(run.Host.Multiplayer.RunEndReason, Is.Null, "the run went on to its end");
+        var mine = run.Host.Pulls.Pulls.Single().View.Review;
+        Assert.That(mine.Mistakes, Has.Count.GreaterThan(20));
+        foreach (var peer in run.Peers)
+            Assert.That(peer.Pulls.Pulls.Select(p => p.View.Review.Mistakes.Count), Is.EqualTo(new[] { mine.Mistakes.Count }), peer.Name);
+    }
+
     private static readonly PullReview Good = new()
     {
         Scenario = "", Strat = "", Length = 10f, ArenaRadius = 20f, Track = new PullTrack("", ""),

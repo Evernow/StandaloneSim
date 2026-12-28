@@ -220,6 +220,7 @@ public sealed partial class MultiplayerManager
         if (IsHost)
         {
             PublishActionSettingsIfChanged();
+            SendWaitingReview();
             pingTimer += deltaSeconds;
             if (pingTimer >= PingIntervalSeconds)
             {

@@ -97,11 +97,29 @@ public sealed partial class MultiplayerManager
     private void OnPartyMemberKilledHost(PartyRole role, string cause, uint? actionId, ushort? statusId)
         => _ = Send(new RoleKilledMessage(role, cause));
 
+    // A review is the whole pull again, seconds of a slow download, and god mode makes one per mistake: a newer one
+    // waits until everybody has the last, in place of any still waiting.
+    private PullReview? waitingReview;
+    private long lastReviewSeq;
+
     // The host's own seat holds their character's name, which they may not be playing under here.
-    private void OnRunReviewedHost(PullReview review, RunScenarioParams run) => _ = Send(new PullReviewMessage(review with
+    private void OnRunReviewedHost(PullReview review, RunScenarioParams run)
     {
-        Seats = review.Seats.Select(s => s is not null && s.Role == Session.RoleOf(MyPeerId) ? s with { Name = Session.NameOf(MyPeerId) } : s).ToList(),
-    }));
+        if (waitingReview is { } other && other.Id != review.Id) SendWaitingReview(force: true);
+        waitingReview = review with
+        {
+            Seats = review.Seats.Select(s => s is not null && s.Role == Session.RoleOf(MyPeerId) ? s with { Name = Session.NameOf(MyPeerId) } : s).ToList(),
+        };
+        SendWaitingReview();
+    }
+
+    private void SendWaitingReview(bool force = false)
+    {
+        if (waitingReview is not { } review || (!force && stream?.EveryoneHas(lastReviewSeq) == false)) return;
+        waitingReview = null;
+        _ = Send(new PullReviewMessage(review));
+        lastReviewSeq = stream?.Sent ?? 0;
+    }
 
     // The host reads its own bookkeeping; a peer reads what the host relayed (PeerStatusMessage).
     public bool IsPeerStale(Guid peerId) => IsHost

@@ -433,6 +433,7 @@ public sealed partial class MultiplayerManager : IDisposable
         // SessionEnded, to avoid a cascade.
         if (notifyOthers && relay is { IsConnected: true } activeRelay)
         {
+            SendWaitingReview(force: true);
             MpMessage ended = new SessionEndedMessage(MyPeerId);
             if (stream != null) ended = stream.Number(ended);
             _ = activeRelay.SendAsync(ended).ContinueWith(_ => activeRelay.Dispose());
@@ -442,6 +443,8 @@ public sealed partial class MultiplayerManager : IDisposable
         relay = null;
         CloseReplacedLink();
         stream = null;
+        waitingReview = null;
+        lastReviewSeq = 0;
         Embedded.Stop();
 
         running = false;

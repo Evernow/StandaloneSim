@@ -147,6 +147,8 @@ internal sealed class SessionStream(Guid self, bool isHost, long epoch, Func<lon
         return peerEpoch == remote.Epoch && peerSent > remote.Received ? AskGap(peer, remote) : null;
     }
 
+    public bool EveryoneHas(long seq) => log.Count == 0 || log.Peek().Seq > seq;
+
     // The peer left: nothing it hasn't taken is kept for it.
     public void Forget(Guid peer)
     {
