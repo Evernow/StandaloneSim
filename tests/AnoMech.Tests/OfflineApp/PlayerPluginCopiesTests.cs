@@ -492,10 +492,13 @@ public class PlayerPluginCopiesTests
         }.ToJsonString());
     }
 
+    // Two writes within one tick of the clock would leave a file with the same date.
     private static void Write(string path, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var before = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
         File.WriteAllText(path, text);
+        if (File.GetLastWriteTimeUtc(path) <= before) File.SetLastWriteTimeUtc(path, before.AddTicks(1));
     }
 
     // Times asked of each entry itself: a folder listing's can lag behind.

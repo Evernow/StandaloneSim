@@ -1,7 +1,9 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Fru.P2LightRampant;
 
 namespace AnoMech.Tests;
@@ -11,7 +13,7 @@ public class FruP2LightRampantHumanBotsTests
 {
     private const int Pulls = 24;
     private const float LineupDone = 9.2f, TowersHit = 19.02f, StacksHit = 25.02f, FirstOrbsBurst = 27.15f, LateOrbsBurst = 30.13f, OrbsAppear = 19.6f, BanishBallsAppear = 32f, MiddleTowerHits = 33.8f, BanishHits = 37.1f, HouseHits = 45.9f;
-    private const float PuddleLandsBeforeTheHit = 0.35f, FirstHammer = 15.85f, BetweenHammers = 1.58f;
+    private const float PuddleLandsBeforeTheHit = 0.35f, FirstHammer = 15.85f, BetweenHammers = 1.58f, PuddleRadius = 6f;
 
     private sealed record Seat(PartyRole Role, int? Tower, bool NorthStack, bool EarlyOrbStraightAhead, bool TakesTheMiddle, Func<float, Vector2> At, Func<float, float> LeavesAfter, Func<float, float> ArrivedBy);
 
@@ -123,6 +125,32 @@ public class FruP2LightRampantHumanBotsTests
         Assert.That(Median(Seats(strat).Select(s => s.LeavesAfter(BanishHits + 0.05f))), Is.EqualTo(38.8f).Within(0.9f));
         Assert.That(Median(Seats(strat).Select(s => s.ArrivedBy(HouseHits - 1f))), Is.EqualTo(39.9f).Within(0.9f));
         Assert.That(Seats(strat).Select(s => Vector2.Distance(s.At(43f), s.At(HouseHits))), Has.All.LessThan(0.1f));
+    }
+
+    // Their first puddle starts to burn while they walk past it.
+    [TestCaseSource(nameof(Strats))]
+    public void TheHammersKeepWellOutOfTheirOwnPuddles(int strat)
+    {
+        const float burnsAfterShowing = 1.5f, lastHammer = FirstHammer + 4 * BetweenHammers;
+        var nearest = new Dictionary<int, float>();
+        foreach (var seed in Enumerable.Range(1, 24).Append(479401939))
+        {
+            var (hammers, shown, near) = (new HashSet<PartyRole>(), new Dictionary<SimEventObject, float>(), float.MaxValue);
+            ScenarioRun.Execute(typeof(FruP2LightRampantScenario), strat, seed, new ScenarioRunOptions
+            {
+                WriteArtifactsOnFailure = false, StopAt = lastHammer,
+                Probe = p =>
+                {
+                    if (p.Crossed(FirstHammer + BetweenHammers + 0.1f)) hammers.UnionWith(PerRole.All.Where(r => p.Member(r)!.HasStatus(FruConstants.StatusId.MagicVulnerabilityUp)));
+                    foreach (var puddle in p.World.Children.OfType<SimEventObject>().Where(o => o.EObjRowId == FruConstants.EObjId.HolyPuddle)) shown.TryAdd(puddle, p.Time);
+                    foreach (var (puddle, _) in shown.Where(s => p.Time >= s.Value + burnsAfterShowing))
+                        near = hammers.Select(r => Vector3.Distance(p.Member(r)!.Position, puddle.Position)).Append(near).Min();
+                },
+            });
+            Assert.That(hammers, Has.Count.EqualTo(2));
+            nearest[seed] = near;
+        }
+        Assert.That(nearest.Where(n => n.Value < PuddleRadius + 0.3f), Is.Empty);
     }
 
     // The hammer player drops the last puddle by the wall, across the way to the stack.

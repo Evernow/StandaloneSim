@@ -27,6 +27,8 @@ public abstract class FruP2LightRampantMovementAi : IScenarioAi<FruP2LightRampan
     private const float SeesThePuddleGo = 0.2f;
     private const float LooksForAWayAroundEvery = 0.25f;
     private const float GetsOutBy = 0.4f;
+    private const float LooksAheadWithTheHammers = 0.9f;
+    private const float BurnsAlmost = 0.25f;
     private const float SeesTheTowersGoOff = 0.2f;
     private const float LeavesWithTimeToSpare = 0.6f;
 
@@ -171,7 +173,7 @@ public abstract class FruP2LightRampantMovementAi : IScenarioAi<FruP2LightRampan
     private Vector3 AroundThePuddles(PartyRole role, Vector3 from, Vector3 goal)
     {
         var now = world.Events.Elapsed;
-        if (State.BaitsHammer(role) && now < HammerAt(HammerWaves - 1)) return goal;
+        if (State.BaitsHammer(role) && now < HammerAt(HammerWaves - 1)) return PastTheirOwnPuddles(role, from, goal, now);
         var keepsOutOf = WhatToKeepOutOf(role, now).Select(danger => NeverDeeperInto(danger, from, now)).ToList();
         var staysOutOfTheGoal = keepsOutOf.Any(danger => HasToLeave(danger, from, now) && IsIn(danger, goal));
         if (!staysOutOfTheGoal && WalkableFloor.CanCross(from, goal, now, SeatWalk.RunSpeed, keepsOutOf)) return goal;
@@ -183,6 +185,34 @@ public abstract class FruP2LightRampantMovementAi : IScenarioAi<FruP2LightRampan
         if (!keepsOutOf.Any(danger => IsIn(danger, from)) && !WalkableFloor.CanCross(from, leg, now, SeatWalk.RunSpeed, keepsOutOf)) leg = from;
         detours[role] = (goal, leg, now + LooksForAWayAroundEvery);
         return leg;
+    }
+
+    // Bears away from the usual trail by no more than it takes: the hammers' puddles have to land about there.
+    private Vector3 PastTheirOwnPuddles(PartyRole role, Vector3 from, Vector3 goal, float now)
+    {
+        if (detours.TryGetValue(role, out var chosen) && chosen.Goal == goal && now < chosen.LooksAgainAt) return chosen.Leg;
+        var seen = puddles.Live();
+        bool IsClear(Vector3 to) => seen.All(puddle => PassesClearOf(puddle, from, to, now));
+        if (IsClear(goal)) return goal;
+        var step = goal - from;
+        var around = Enumerable.Range(1, 18).SelectMany(i => new[] { 5f * i, -5f * i }).Select(turn => from + At(Bearing(step) + turn, step.Length()));
+        var leg = around.Where(IsClear).Select(to => (Vector3?)to).FirstOrDefault() ?? (IsClear(from) ? from : goal);
+        detours[role] = (goal, leg, now + LooksForAWayAroundEvery);
+        return leg;
+    }
+
+    // Too near one that's about to burn, only a way that leads off from it will do.
+    private static bool PassesClearOf(SeenHolyPuddles.Puddle puddle, Vector3 from, Vector3 to, float now)
+    {
+        if (puddle.ArmsAt <= now + LooksAheadWithTheHammers && IsIn(puddle, to) && !IsIn(puddle, from)) return false;
+        var (length, nearest) = (Vector3.Distance(from, to), Vector3.Distance(puddle.Center, from));
+        for (var along = 0.5f; along < length + 0.5f; along += 0.5f)
+        {
+            var reached = MathF.Min(along, length);
+            var burns = now + reached / SeatWalk.RunSpeed > puddle.ArmsAt - BurnsAlmost;
+            if (burns && Vector3.Distance(puddle.Center, Vector3.Lerp(from, to, reached / length)) < MathF.Min(puddle.Reach + GetsOutBy, nearest + reached / 2f)) return false;
+        }
+        return true;
     }
 
     private static bool IsIn(SeenHolyPuddles.Puddle danger, Vector3 at) => Vector3.Distance(danger.Center, at) < danger.Reach + GetsOutBy;
