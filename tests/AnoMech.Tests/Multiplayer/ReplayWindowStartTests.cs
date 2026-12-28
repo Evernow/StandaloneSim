@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using AnoMech.Core.Game;
@@ -12,9 +13,9 @@ using Dalamud.Bindings.ImGui;
 
 namespace AnoMech.Tests;
 
-// The replay window's "Retry this same pull" and "Restart" in a session, clicked while the pull they're about
-// still stands: the host's one click ends it for everyone and starts the next. One that can't start leaves the
-// standing pull alone.
+// The replay window's "Retry this same pull" and "Restart" in a session, and the menu's own Restart, clicked while
+// a pull still stands: the host's one click ends it for everyone and starts the next. One that can't start leaves
+// the standing pull alone.
 #if DEBUG
 [Ignore("A debug build's menu brings tools that need the game. Run these with -c Release.")]
 #endif
@@ -32,13 +33,22 @@ public class ReplayWindowStartTests
 
     // A window asks ImGui for its scale, and without it waits for Dalamud's forever.
     [SetUp]
-    public void OpenImGui() => ImGui.SetCurrentContext(imGui = ImGui.CreateContext());
+    public unsafe void OpenImGui()
+    {
+        ImGui.SetCurrentContext(imGui = ImGui.CreateContext());
+        var io = ImGui.GetIO();
+        io.IniFilename = null;
+        io.DisplaySize = new Vector2(800, 200);
+        io.DeltaTime = 1f / 60f;
+        io.Fonts.AddFontDefault();
+        io.Fonts.Build();
+    }
 
     [TearDown]
     public void CloseImGui() => ImGui.DestroyContext(imGui);
 
-    // What one player has on screen: the replay window's two buttons, Stop, and the main window's picks. Only used
-    // in that client's own frames.
+    // What one player has on screen: the replay window's two buttons, the menu's row of them, and its picks. Only
+    // used in that client's own frames.
     private sealed class Screen
     {
         private readonly TestClient client;
@@ -69,6 +79,43 @@ public class ReplayWindowStartTests
             return null;
         }
 
+        // The menu's buttons from left to right, the greyed-out ones in brackets.
+        public string Menu => string.Join(" ", DrawMenu().Select(b => IsGrey(b) ? $"({b.Text})" : b.Text));
+
+        public string? ClickInMenu(string button) => ClickInMenu(DrawMenu().Single(b => b.Text == button));
+        public string? ClickLeftmostInMenu() => ClickInMenu(DrawMenu()[0]);
+
+        private string? ClickInMenu(ShownText button)
+        {
+            var io = ImGui.GetIO();
+            var at = (button.Min + button.Max) / 2f;
+            io.AddMousePosEvent(at.X, at.Y);
+            for (var i = 0; i < 3; i++) DrawMenu();
+            var tooltip = ImGuiP.FindWindowByName("##Tooltip_00") is { IsNull: false, Active: true } shown ? string.Join(" ", ShownText.In(shown.DrawList).Select(t => t.Text)) : "";
+            foreach (var down in new[] { true, false })
+            {
+                io.AddMouseButtonEvent(0, down);
+                DrawMenu();
+            }
+            io.AddMousePosEvent(-1f, -1f);
+            DrawMenu();
+            return IsGrey(button) ? tooltip : null;
+        }
+
+        private static bool IsGrey(ShownText button) => button.Strength < 0.9f;
+
+        private IReadOnlyList<ShownText> DrawMenu()
+        {
+            ImGui.NewFrame();
+            ImGui.SetNextWindowPos(Vector2.Zero);
+            ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize);
+            ImGui.Begin("menu", ImGuiWindowFlags.NoTitleBar);
+            main.DrawPrimaryActions(client.Game, client.Multiplayer.InSession, new Vector2(140, 32));
+            ImGui.End();
+            ImGui.Render();
+            return ShownText.In(ImGuiP.FindWindowByName("menu").DrawList);
+        }
+
         public void Stop() => runs.Reset();
         public void ReturnToInn() => runs.Leave();
         // The Leave button.
@@ -82,11 +129,10 @@ public class ReplayWindowStartTests
         public void PublishPicks() => client.Multiplayer.PublishSelectedScenario(main.SelectedScenario, main.Selection?.Strat);
     }
 
-    // A pull that Melee 1 wipes, and the host's click in the replay window half a second after `WhenItIs`.
+    // A pull that Melee 1 wipes, and the host's click `ReadsFor` seconds after `WhenItIs`.
     private sealed class Evening
     {
-        private const double ReadsFor = 0.5;
-
+        public double ReadsFor { get; init; } = 0.5;
         public SessionStatus WhenItIs { get; init; } = SessionStatus.Frozen;
         public Func<Screen, string?> Click { get; init; } = screen => screen.Retry();
         public Action<Evening, Screen>? BeforeTheClick { get; init; }
@@ -148,7 +194,7 @@ public class ReplayWindowStartTests
             if (clickedAt != null) return;
             if (readFrom == null)
             {
-                if (host.Pulls.Latest == null || host.Game.Status != WhenItIs) return;
+                if (host.Game.Status != WhenItIs || WhenItIs != SessionStatus.Running && host.Pulls.Latest == null) return;
                 readFrom = now;
                 BeforeTheClick?.Invoke(this, screen);
             }
@@ -207,6 +253,81 @@ public class ReplayWindowStartTests
     }
 
     [Test]
+    public void OneClickOnTheMenusRestartPlaysTheHostsPicksForEveryone(
+        [Values(SessionStatus.Running, SessionStatus.Failed, SessionStatus.Frozen)] SessionStatus whenItIs, [Values] bool pickedAnother)
+    {
+        var evening = new Evening
+        {
+            WhenItIs = whenItIs,
+            BeforeTheClick = (_, screen) => { if (pickedAnother) screen.Pick<FruP2DiamondDustScenario>(); },
+            Click = screen => screen.ClickInMenu(pickedAnother ? "Start" : "Restart"),
+        }.Play();
+        Assert.That(evening.Greyed, Is.Null, "the button");
+        var next = pickedAnother ? typeof(FruP2DiamondDustScenario) : typeof(FruP3UltimateRelativityScenario);
+        foreach (var client in evening.Everyone)
+            Assert.That(evening.Pulls[client], Is.EqualTo(new[] { (typeof(FruP3UltimateRelativityScenario), client.Seat), (next, client.Seat) }), client.Name);
+        Assert.That(evening.SeenInTheInn, Is.Empty);
+    }
+
+    // The pull's start is still on its way to the guests.
+    [Test]
+    public void ARestartRightAsThePullStartsLosesNobody([Values] bool offline)
+    {
+        var evening = new Evening { WhenItIs = SessionStatus.Running, ReadsFor = 0.05, Link = Distant, Offline = offline, Click = screen => screen.ClickInMenu("Restart") }.Play();
+        Assert.That(evening.Greyed, Is.Null, "the button");
+        foreach (var client in evening.Everyone)
+        {
+            Assert.That(evening.Pulls[client], Has.Count.EqualTo(2), client.Name);
+            Assert.That(client.Game.ActiveScenario, Is.Not.Null, $"{client.Name} plays");
+        }
+        Assert.That(evening.SeenInTheInn, Is.Empty);
+    }
+
+    [Test]
+    public void OnlyTheHostsMenuHasRestartAndItSaysWhileOneIsStarting()
+    {
+        List<string> host = [], guest = [];
+        new Evening
+        {
+            WhenItIs = SessionStatus.Running,
+            Link = Distant,
+            BeforeTheClick = (_, screen) => host.Add(screen.Menu),
+            Click = screen => screen.ClickInMenu("Restart"),
+            EachFrameAfter = (evening, client, screen) =>
+            {
+                if (client != evening.Everyone[0] && client != evening.Everyone[Tank]) return;
+                var seen = client.IsHost ? host : guest;
+                if (screen.Menu is var menu && menu != seen.LastOrDefault()) seen.Add(menu);
+            },
+        }.Play();
+        Assert.That(host, Is.EqualTo(new[]
+        {
+            "Restart Stop Return to inn", "(Waiting to start...) Stop Return to inn", "Waiting to start... Return to inn",
+            "(Waiting to start...) Stop Return to inn", "Restart Stop Return to inn",
+        }));
+        Assert.That(guest, Is.EqualTo(new[] { "Stop Return to inn", "(Waiting for host) Return to inn", "Stop Return to inn" }));
+    }
+
+    [Test]
+    public void ClickingOnInTheMenuUntilItStartsStillPlaysWhatWasClickedFirst([Values] bool retry)
+    {
+        var clicks = 0;
+        var evening = new Evening
+        {
+            Link = Distant,
+            BeforeTheClick = (_, screen) => { if (retry) screen.Pick<FruP2DiamondDustScenario>(); },
+            Click = screen => retry ? screen.Retry() : screen.ClickInMenu("Restart"),
+            EachFrameAfter = (evening, client, screen) =>
+            {
+                if (client.IsHost && evening.Pulls[client].Count < 2 && screen.ClickLeftmostInMenu() == null) clicks++;
+            },
+        }.Play();
+        Assert.That(clicks, Is.GreaterThan(0), "clicks the menu took");
+        foreach (var client in evening.Everyone)
+            Assert.That(evening.Pulls[client].Select(p => p.Scenario), Is.EqualTo(Enumerable.Repeat(typeof(FruP3UltimateRelativityScenario), 2)), client.Name);
+    }
+
+    [Test]
     public void ClickingOnUntilItStartsStartsOnePullAndAGuestStartsNone()
     {
         HashSet<string?> host = [], guests = [];
@@ -227,6 +348,7 @@ public class ReplayWindowStartTests
     private static IEnumerable<TestCaseData> Refusals()
     {
         yield return Refusal("someone without a seat", (evening, _) => evening.Everyone[Tank].Do(evening.Everyone[Tank].Multiplayer.ReleaseRole), screen => screen.Retry(), "hasn't taken a seat");
+        yield return Refusal("someone without a seat, in the menu", (evening, _) => evening.Everyone[Tank].Do(evening.Everyone[Tank].Multiplayer.ReleaseRole), screen => screen.ClickInMenu("Restart"), "hasn't taken a seat");
         yield return Refusal("a fight in another arena", (_, screen) => screen.Pick<TopP5DeltaScenario>(), screen => screen.Restart(), "Return to the inn first");
         yield return Refusal("the host off their tank", (evening, _) => evening.Everyone[0].Fake.BattleCharas.Player.ClassJob = (byte)JobId.Dragoon, screen => screen.Retry(), "not on a tank job");
 

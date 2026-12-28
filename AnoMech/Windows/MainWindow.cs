@@ -975,6 +975,11 @@ public unsafe class MainWindow : Window, IDisposable
             DrawStartButton(game, actionSize);
         else if (RunActive)
         {
+            if (!IsGuest)
+            {
+                DrawStartButton(game, actionSize);
+                ImGui.SameLine();
+            }
             if (DrawSemanticButton("Stop", actionSize, StopColor))
                 plugin.Runs.Reset();
         }
@@ -1033,22 +1038,22 @@ public unsafe class MainWindow : Window, IDisposable
         else if (selection != null) Plugin.Multiplayer.StopAndStart(selection);
     }
 
-    // A start replaces whatever run is standing, so it needs no Stop first.
+    // A start replaces whatever run is standing, a host's for everyone, so it needs no Stop first.
     private void DrawStartButton(AnoMech.Core.Game.Game game, Vector2 size)
     {
         var solo = SoloSelected;
         var selection = Selection;
-        var refusal = plugin.Runs.StartRefusal(selection, solo);
+        var refusal = StartRefusal(selection, solo);
         var restart = game.ActiveScenario is { } active && active == _selectedScenario;
         var switchZone = game.Zone is { } loaded && _selectedScenario is { } picked && picked.Phase.Zone != loaded
             ? picked.Phase.Zone
             : null;
-        var label = plugin.Runs.StartWaitingOn != null ? "Waiting to start..."
+        var label = plugin.Runs.StartWaitingOn != null || InSession && Plugin.Multiplayer.IsStarting ? "Waiting to start..."
             : switchZone != null ? $"Switch to {ShortName(switchZone)}"
             : restart ? "Restart" : "Start";
         ImGui.BeginDisabled(refusal != null);
         if (DrawSemanticButton($"{label}###start", size, StartColor))
-            plugin.Runs.Start(selection, solo);
+            Start(selection, solo);
         ImGui.EndDisabled();
         if (refusal != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip(refusal);

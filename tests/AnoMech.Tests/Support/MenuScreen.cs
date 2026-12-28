@@ -234,6 +234,7 @@ internal sealed unsafe class MenuScreen : IDisposable
         Frames();
     }
 
+    // A run that stands by then is the session's.
     public void HostSession() => StartSession(asHost: true);
 
     // A guest of a host who has `scenario` picked.
@@ -243,13 +244,23 @@ internal sealed unsafe class MenuScreen : IDisposable
         StartSession(asHost: false);
     }
 
-    public void LeaveSession() => typeof(MultiplayerManager).GetProperty(nameof(MultiplayerManager.SessionCode))!.SetValue(Plugin.Multiplayer, null);
+    public void LeaveSession()
+    {
+        typeof(MultiplayerManager).GetProperty(nameof(MultiplayerManager.SessionCode))!.SetValue(Plugin.Multiplayer, null);
+        SetInRun(false);
+    }
+
+    private void SetInRun(bool inRun)
+    {
+        foreach (var field in new[] { "running", "hostScenarioStarted" }) typeof(MultiplayerManager).GetField(field, Any)!.SetValue(Plugin.Multiplayer, inRun);
+    }
 
     private void StartSession(bool asHost)
     {
         void Set(string property, object value) => typeof(MultiplayerManager).GetProperty(property)!.SetValue(Plugin.Multiplayer, value);
         Set(nameof(MultiplayerManager.IsHost), asHost);
         Set(nameof(MultiplayerManager.SessionCode), "K7MPQX");
+        SetInRun(Game.ActiveScenario != null);
         Frames();
     }
 

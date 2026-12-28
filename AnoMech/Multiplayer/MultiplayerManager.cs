@@ -1082,6 +1082,8 @@ public sealed partial class MultiplayerManager : IDisposable
     public void StartScenario(ScenarioSelection? selection)
     {
         if (!IsHost || relay == null) return;
+        // Before any of this selection counts: another start is being checked.
+        if (IsStartCheckPending) return;
         if (!IsConnected)
         {
             DiagnosticLog.Warn("[Multiplayer] Cannot start: not connected to the relay.");
@@ -1123,7 +1125,6 @@ public sealed partial class MultiplayerManager : IDisposable
             DiagnosticLog.Warn("[Multiplayer] Cannot start: one or more claimed players are on a different plugin build.");
             return;
         }
-        if (IsStartCheckPending) return;
 
         BeginStartHold();
         Natives.Zone.EndSpeedBuffs();

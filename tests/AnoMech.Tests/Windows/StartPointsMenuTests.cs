@@ -223,7 +223,8 @@ public class StartPointsMenuTests
             screen.Play(1f);
             Wipe();
             if (asHost) screen.HostSession();
-            Assert.That(screen.MenuSmall, Is.EqualTo(smallWindow && Plugin.Pulls.LatestIsOnScreen), scenario.Name);
+            Assert.That(screen.MenuSmall, Is.EqualTo(smallWindow && (asHost || Plugin.Pulls.LatestIsOnScreen)), scenario.Name);
+            Assert.That((Written("Restart"), Written("Return to inn")), Is.EqualTo((true, asHost)), scenario.Name);
             small |= screen.MenuSmall;
             Assert.That(screen.ControlsTakenForOne(), Is.Empty, scenario.Name);
             screen.LeaveSession();
