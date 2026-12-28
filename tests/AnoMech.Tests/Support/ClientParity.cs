@@ -17,8 +17,8 @@ internal sealed record ParityGap(string Kind, string What, double At, int Count)
 // (SimTimeline), in each of the host's runs: every row one client got has to reach the other
 // within Slack, naming the same actors and carrying the same values. Left out is only what each client makes for itself: its
 // party's doppels and their ZoneIn, its own player's forced moves and falls, the players'
-// movement, which goes out as their poses, and what the two clients' own players press, which
-// each one's own game plays.
+// movement, which goes out as their poses, what the two clients' own players press, which
+// each one's own game plays, and the end of a cast a late peer's copy is still at as it's removed.
 //
 // What each client sets up for itself at a run's start (OwnSetup) has to be in place on the peer
 // before everything the host's client was shown after it: the host's packets reaching a client
@@ -33,7 +33,9 @@ internal static partial class ClientParity
     // The run's text and file tables, the timelines it preloads, its waymarks and its music.
     private static readonly HashSet<string> OwnSetup = ["rsv", "rsf", "preload", "waymarks", "bgm"];
 
-    private readonly record struct Row(double At, string Key, bool Own);
+    private const string CancelCast = "0xF";
+
+    private readonly record struct Row(double At, string Key, bool Own, bool CastCutByRemoval);
 
     // Timeline times are rounded to the millisecond: a row from the start's own frame can read as
     // just before it.
@@ -58,7 +60,7 @@ internal static partial class ClientParity
         var gaps = new List<(string Kind, string What, double At)>();
         var unmatched = new List<(double At, string Key)>();
         bool Within(double at, double from) => run.Fights.Any(f => at >= f.StartedAt + from - TimelineRounding && at <= f.EndedAt - slack);
-        foreach (var (at, key, _) in host)
+        foreach (var (at, key, _, _) in host)
         {
             if (!Within(at, 0)) continue;
             var index = Match(at, otherByKey[key], other, matched, slack);
@@ -73,8 +75,8 @@ internal static partial class ClientParity
         }
         for (var i = 0; i < other.Count; i++)
         {
-            var (at, key, _) = other[i];
-            if (matched[i] || !Within(at, slack)) continue;
+            var (at, key, _, _) = other[i];
+            if (matched[i] || other[i].CastCutByRemoval || !Within(at, slack)) continue;
             gaps.Add(($"{peer.Name} only", key, at));
         }
         gaps.AddRange(SetUpLate(host, other, otherByKey, at => Within(at, 0), slack, peer.Name));
@@ -115,7 +117,7 @@ internal static partial class ClientParity
         var firstShown = "";
         for (var h = host.Count - 1; h >= 0; h--)
         {
-            var (at, key, own) = host[h];
+            var (at, key, own, _) = host[h];
             if (!inFight(at)) continue;
             var copies = otherByKey[key].Where(i => Math.Abs(other[i].At - at) <= slack).ToList();
             if (copies.Count == 0) continue;
@@ -132,10 +134,12 @@ internal static partial class ClientParity
     private static List<Row> Rows(TestClient client, IReadOnlySet<string> players, PartyRole hostSeat, PartyRole peerSeat)
     {
         var rows = new List<Row>();
+        var removals = client.Fake.Timeline.Rows.Where(r => r["kind"] == "despawn").Select(r => (r["t"], r["actor"])).ToHashSet();
         foreach (var row in client.Fake.Timeline.Rows)
         {
             var at = double.Parse(row["t"], CultureInfo.InvariantCulture);
-            if (Key(client, row, at, players, hostSeat.ToString(), peerSeat.ToString()) is { } key) rows.Add(new Row(at, key, OwnSetup.Contains(row["kind"])));
+            if (Key(client, row, at, players, hostSeat.ToString(), peerSeat.ToString()) is { } key)
+                rows.Add(new Row(at, key, OwnSetup.Contains(row["kind"]), row["kind"] == "ac" && row["id"] == CancelCast && removals.Contains((row["t"], row["actor"]))));
         }
         return rows;
     }
