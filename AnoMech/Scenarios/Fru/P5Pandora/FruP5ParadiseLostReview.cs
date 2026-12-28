@@ -21,11 +21,11 @@ public sealed class FruP5ParadiseLostReview(Pull pull, FruP5PandoraState state, 
     {
         var melee = state.MeleeLimitBreaker;
         // Any limit break after Pandora's Box keeps the gauge from filling up again before the end.
-        var used = landed.Where(l => l.Counted && l.Time > FruP5PandoraPractice.Of(P5Practice.FulgentBladeTwo).Start).ToList();
+        var used = landed.Where(l => l.Counted && l.Time > FruP5PandoraPractice.Of(P5Practice.FulgentBladeTwo).PhaseTime).ToList();
         var other = used.FirstOrDefault(l => l.Role != melee);
         Fact("Last limit break", r => r == melee ? "yours" : ShortName(melee));
         Step("Paradise Lost", LimitBreakLandsBy, $"Her last cast. {You(melee)} uses the limit break when the gauge is full again.",
-            r => used.Any(l => l.Role == r && l.Time > FruP5PandoraPractice.Of(P5Practice.ParadiseLost).Start) ? $"{You(r)} used the limit break." : r != melee ? $"{You(r)} kept hitting her."
+            r => used.Any(l => l.Role == r && l.Time > FruP5PandoraPractice.Of(P5Practice.ParadiseLost).PhaseTime) ? $"{You(r)} used the limit break." : r != melee ? $"{You(r)} kept hitting her."
                 : other is null ? $"{You(r)} didn't use the limit break." : $"{You(other.Role)} had used the limit break, so the gauge wasn't full for {You(r)}.");
         Draw(new MapMark(MarkKind.Diamond, Pull.Frames.Count > 0 ? Pull.Frames[0].Time : 0f, Pull.End, Vector2.Zero, White) { Label = "Pandora" });
     }

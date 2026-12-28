@@ -31,7 +31,7 @@ public class FruP5PandoraHumanBotsTests
 
         public void Add(ScenarioProbe p)
         {
-            times.Add(p.Time);
+            times.Add(p.Time - Opens);
             foreach (var role in PerRole.All) seen[role].Add(p.Member(role) is { } member ? (member.Position, member.Rotation) : default);
         }
 
@@ -99,7 +99,7 @@ public class FruP5PandoraHumanBotsTests
     }
 
     [Test]
-    public void TheMainTankWaitsInFrontOfHerAndTheOthersBehind([ValueSource(nameof(Strats))] int strat, [Values(8f, 96.3f, BoxHits, 212f)] float time)
+    public void TheMainTankWaitsInFrontOfHerAndTheOthersBehind([ValueSource(nameof(Strats))] int strat, [Values(1.5f, 8f, 96.3f, BoxHits, 212f)] float time)
     {
         foreach (var pull in Pulls(strat))
         {

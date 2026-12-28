@@ -58,7 +58,7 @@ public class StartPointsTests
     private static bool PlaysTheNextOneToo(Type scenario, int start)
         => scenario == typeof(FruP5PandoraScenario) && (P5Practice)start is P5Practice.ParadiseRegainedOne or P5Practice.ParadiseRegainedTwo;
 
-    [TestCase(typeof(FruP5PandoraScenario), 5, AfterStart.KeepGoing, "Start: Fulgent Blade 2 (1:53), then keep going")]
+    [TestCase(typeof(FruP5PandoraScenario), 5, AfterStart.KeepGoing, "Start: Fulgent Blade 2 (1:57), then keep going")]
     [TestCase(typeof(TeaP3AlexanderPrimeScenario), 2, AfterStart.Stop, "Start: Wormhole (1:31), then stop")]
     [TestCase(typeof(TeaP4PerfectAlexanderScenario), 2, AfterStart.KeepGoing, "Start: Optical Sight (0:36), then keep going")]
     [TestCase(typeof(TopP6AlphaOmegaScenario), 8, AfterStart.KeepGoing, "Start: Cosmo Meteor (2:50), then keep going")]

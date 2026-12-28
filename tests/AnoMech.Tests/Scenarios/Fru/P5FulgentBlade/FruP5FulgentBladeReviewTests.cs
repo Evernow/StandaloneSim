@@ -18,8 +18,8 @@ public class FruP5FulgentBladeReviewTests
     private const int Places = 4;
 
     // When the strips hit that a place has to be out of. The first one of all lands farther out than the safe spot.
-    private static float FirstHit(int place) => FruP5FulgentBladeState.HitAt(0, place == 0 ? 1 : place * 2);
-    private static float SecondHit(int place) => FruP5FulgentBladeState.HitAt(0, place * 2 + 1);
+    private static float FirstHit(int place) => Opens + FruP5FulgentBladeState.HitAt(0, place == 0 ? 1 : place * 2);
+    private static float SecondHit(int place) => Opens + FruP5FulgentBladeState.HitAt(0, place * 2 + 1);
 
     private static readonly Dictionary<int, Vector2[]> walks = [];
 
@@ -59,7 +59,7 @@ public class FruP5FulgentBladeReviewTests
         string Past(int n) => Direction(walk[n + 1] - (n == 0 ? middle : walk[n - 1]));
         var hit = FirstHit(place);
         var before = place == 0 ? middle + 0.4f * (walk[1] - middle) : walk[place - 1];
-        var from = place == 0 ? 12.9f : SecondHit(place - 1) - 0.5f;
+        var from = place == 0 ? Opens + 12.9f : SecondHit(place - 1) - 0.5f;
         if (place + 1 < Places) yield return ("early", [new(hit - 0.2f, walk[place]), new(SecondHit(place) - 1.1f, walk[place + 1])], $"You stepped {To(place + 1)} one hit too early.");
         if (place + 1 < Places) yield return ("the wrong way", [new(from, before), new(place == 0 ? SecondHit(0) - 1.2f : SecondHit(place - 1) + 0.3f, walk[place + 1])], $"You stepped {Past(place)} instead of {To(place)}.");
         yield return ("not at all", [new(from, before)], place == 0 ? $"You didn't go to the {To(place)} side of the safe spot when the first two lines lit up." : $"You didn't step {To(place)} when the strips hit next to you.");

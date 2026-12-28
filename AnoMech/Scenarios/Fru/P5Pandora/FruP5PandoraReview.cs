@@ -43,7 +43,7 @@ internal static class FruP5PandoraReview
         void Add(P5Practice part, float clockStartsAt, Func<Pull, MechanicReview> explain)
         {
             var entry = FruP5PandoraPractice.Of(part);
-            var from = parts.Count == 0 ? 0f : MathF.Max(state.OnTheRunClock(entry.Start), stripsOverBy);
+            var from = parts.Count == 0 ? 0f : MathF.Max(state.OnTheRunClock(entry.PhaseTime), stripsOverBy);
             if (parts.Count > 0) parts[^1] = parts[^1] with { Until = from };
             parts.Add(new ReviewPart(entry.Label, clockStartsAt, from, float.MaxValue, explain));
         }

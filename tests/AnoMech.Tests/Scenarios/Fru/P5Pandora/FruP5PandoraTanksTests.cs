@@ -15,7 +15,7 @@ namespace AnoMech.Tests;
 
 // Pandora is on whoever provoked her last. She turns to them whenever nothing holds her, her first wing goes to
 // whoever has her as the cast for it starts, and her second to whoever has her as it goes off.
-// Times in a run from Paradise Regained: the wings' cast from 8.3, the wings at 15.7 and 19.4.
+// The phase's own times, and in a run from Paradise Regained: the wings' cast from 8.3, the wings at 15.7 and 19.4.
 public class FruP5PandoraTanksTests
 {
     private const float WingsCastAt = 8.3f, FirstWingAt = 15.7f, SecondWingAt = 19.4f;
@@ -31,13 +31,14 @@ public class FruP5PandoraTanksTests
     private sealed class Seen
     {
         public ScenarioRun Run { get; set; } = null!;
+        public float ClockStartsAt { get; init; }
         public List<(float Time, PartyRole? On, float Facing, Dictionary<PartyRole, Vector3> At)> Frames { get; } = [];
         public Dictionary<uint, List<PartyRole>> HitBy { get; } = [];
 
         public void Look(ScenarioProbe p)
         {
             if (Pandora(p) is not { } her) return;
-            Frames.Add((p.Time, (her.ShownTarget as ISimPartyMember)?.Role, her.Rotation,
+            Frames.Add((p.Time - ClockStartsAt, (her.ShownTarget as ISimPartyMember)?.Role, her.Rotation,
                 PerRole.All.Where(r => p.Member(r) is not null).ToDictionary(r => r, r => p.Member(r)!.Position)));
         }
 
@@ -71,10 +72,10 @@ public class FruP5PandoraTanksTests
     private static Seen Play(int strat, int seed, P5Practice start, PartyRole? person = null, Action<ScenarioProbe>? does = null, float? stopAt = null, AfterStart then = AfterStart.Stop,
         Action<FruP5PandoraStateOverrides>? pin = null)
     {
-        var seen = new Seen();
+        var seen = new Seen { ClockStartsAt = start <= P5Practice.FulgentBladeOne ? Opens : 0f };
         seen.Run = ScenarioRun.Execute(typeof(FruP5PandoraScenario), strat, seed, new ScenarioRunOptions
         {
-            WriteArtifactsOnFailure = false, PlayerRole = person ?? RegenHealer, StopAt = stopAt,
+            WriteArtifactsOnFailure = false, PlayerRole = person ?? RegenHealer, StopAt = seen.ClockStartsAt + stopAt,
             Takeovers = person is null ? [] : [new Takeover(0f, null)],
             Overrides = From(start, then, pin),
             Probe = p =>
@@ -202,7 +203,7 @@ public class FruP5PandoraTanksTests
     public void SheTurnsToTheirNewTankAboutASecondAfterTheProvoke()
     {
         const float at = 13f;
-        var pull = Play(0, 7, P5Practice.FulgentBladeOne, OffTank, Both(p => p.Member(OffTank)?.SetPosition(new Vector3(8f, 0f, 0f)), Provokes(OffTank, at)), stopAt: 16f);
+        var pull = Play(0, 7, P5Practice.FulgentBladeOne, OffTank, Both(p => p.Member(OffTank)?.SetPosition(new Vector3(8f, 0f, 0f)), Provokes(OffTank, Opens + at)), stopAt: 16f);
         Assert.Multiple(() =>
         {
             Assert.That(pull.On(at + 0.6f), Is.EqualTo(MainTank));
@@ -216,7 +217,7 @@ public class FruP5PandoraTanksTests
     {
         var pull = Play(0, 7, P5Practice.FulgentBladeOne, MainTank, p =>
         {
-            if (p.Crossed(12f)) p.Member(MainTank)?.Die(SimCharacterDeathExtensions.Environment, "test");
+            if (p.Crossed(Opens + 12f)) p.Member(MainTank)?.Die(SimCharacterDeathExtensions.Environment, "test");
         }, stopAt: 14f);
         Assert.Multiple(() =>
         {
@@ -228,7 +229,7 @@ public class FruP5PandoraTanksTests
     [Test]
     public void AMainTankBotTakesHerBackFromAnOffTankWhoTookHerForNothing([ValueSource(nameof(Strats))] int strat)
     {
-        var pull = Play(strat, 8, P5Practice.FulgentBladeOne, OffTank, Both(Walks(OffTank), Provokes(OffTank, 11f)), stopAt: 20f);
+        var pull = Play(strat, 8, P5Practice.FulgentBladeOne, OffTank, Both(Walks(OffTank), Provokes(OffTank, Opens + 11f)), stopAt: 20f);
         Assert.Multiple(() =>
         {
             Assert.That(pull.On(12.1f), Is.EqualTo(OffTank));
@@ -284,10 +285,10 @@ public class FruP5PandoraTanksTests
     [Test]
     public void ATankPractisingAloneHasHerFromEitherSeat([ValueSource(nameof(Tanks))] PartyRole tank)
     {
-        var seen = new Seen();
+        var seen = new Seen { ClockStartsAt = Opens };
         ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 1, new ScenarioRunOptions
         {
-            WriteArtifactsOnFailure = false, PlayerRole = tank, PlayerAlone = true, Solo = true, StopAt = 20f, Overrides = From(P5Practice.FulgentBladeOne),
+            WriteArtifactsOnFailure = false, PlayerRole = tank, PlayerAlone = true, Solo = true, StopAt = Opens + 20f, Overrides = From(P5Practice.FulgentBladeOne),
             Probe = Both(seen.Look, p => p.Member(tank)?.SetPosition(new Vector3(5f, 0f, 5f))),
         });
         Assert.Multiple(() =>
@@ -303,11 +304,11 @@ public class FruP5PandoraTanksTests
         var hit = new HashSet<PartyRole>();
         ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 1, new ScenarioRunOptions
         {
-            WriteArtifactsOnFailure = false, StopAt = 16f, Overrides = From(P5Practice.FulgentBladeOne),
+            WriteArtifactsOnFailure = false, StopAt = Opens + 16f, Overrides = From(P5Practice.FulgentBladeOne),
             Probe = p =>
             {
-                if (p.Crossed(12.5f)) p.Member(dead)?.Die(SimCharacterDeathExtensions.Environment, "test");
-                if (p.Crossed(15.9f)) foreach (var role in p.World.SimEvents.Recorder?.Pull.Hits.Where(h => h.ActionId == ActionId.PandoraAutoAttack && h.Time > 14f).SelectMany(h => h.Hits) ?? []) hit.Add(role);
+                if (p.Crossed(Opens + 12.5f)) p.Member(dead)?.Die(SimCharacterDeathExtensions.Environment, "test");
+                if (p.Crossed(Opens + 15.9f)) foreach (var role in p.World.SimEvents.Recorder?.Pull.Hits.Where(h => h.ActionId == ActionId.PandoraAutoAttack && h.Time > Opens + 14f).SelectMany(h => h.Hits) ?? []) hit.Add(role);
             },
         });
         Assert.That(hit, Is.EquivalentTo(new[] { Other(dead), MeleeDpsA }));

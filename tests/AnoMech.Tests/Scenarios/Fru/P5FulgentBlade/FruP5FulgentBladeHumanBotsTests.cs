@@ -24,7 +24,7 @@ public class FruP5FulgentBladeHumanBotsTests
 
         public void Add(ScenarioProbe p)
         {
-            times.Add(p.Time);
+            times.Add(p.Time - Opens);
             foreach (var role in PerRole.All) at[role].Add(p.Member(role)?.Position ?? default);
         }
 
@@ -122,7 +122,7 @@ public class FruP5FulgentBladeHumanBotsTests
             var at = new Vector3[8];
             ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 77, new ScenarioRunOptions
             {
-                WriteArtifactsOnFailure = false, StopAt = time,
+                WriteArtifactsOnFailure = false, StopAt = Opens + time,
                 Overrides = Pinned(pattern),
                 Probe = p => { foreach (var r in PerRole.All) at[(int)r] = p.Member(r)!.Position; },
             });

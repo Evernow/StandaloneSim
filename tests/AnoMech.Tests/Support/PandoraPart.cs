@@ -8,6 +8,9 @@ namespace AnoMech.Tests;
 // The settings of a P5 Pandora run that starts at one of its mechanics.
 internal static class PandoraPart
 {
+    // How far into a run that opens the phase its clock starts, which is the first Fulgent Blade's too.
+    public const float Opens = -FruP5PandoraPractice.PartyIsFree;
+
     public static Action<object> From(P5Practice start, AfterStart then = AfterStart.Stop, Action<FruP5PandoraStateOverrides>? pin = null) => o =>
     {
         var overrides = (FruP5PandoraStateOverrides)o;

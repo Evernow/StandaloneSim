@@ -66,17 +66,19 @@ public sealed class FruP5PandoraState
     // The part the run opens with.
     public P5Practice First => Practice == P5Practice.WholePhase ? P5Practice.FulgentBladeOne : Practice;
 
+    public bool OpensThePhase => First == P5Practice.FulgentBladeOne;
+
     public bool Plays(P5Practice part) => FruP5PandoraPractice.Plays(Practice, KeepsGoing, part);
 
     // A moment of the phase on the run's own clock, which starts where the run does.
-    public float OnTheRunClock(float time) => time - FruP5PandoraPractice.Of(Practice).Start;
+    public float OnTheRunClock(float time) => time - FruP5PandoraPractice.Of(Practice).PhaseTime;
 
     private void PlaceTheRounds()
     {
-        for (var round = 0; round < FulgentBlades.Count; round++) FulgentBlades[round].StartsAt = OnTheRunClock(FruP5PandoraPractice.Of(FulgentBladeParts[round]).Start);
+        for (var round = 0; round < FulgentBlades.Count; round++) FulgentBlades[round].StartsAt = OnTheRunClock(MathF.Max(0f, FruP5PandoraPractice.Of(FulgentBladeParts[round]).PhaseTime));
         for (var round = 0; round < ParadisesRegained.Count; round++)
         {
-            ParadisesRegained[round].StartsAt = OnTheRunClock(FruP5PandoraPractice.Of(ParadiseRegainedParts[round]).Start);
+            ParadisesRegained[round].StartsAt = OnTheRunClock(FruP5PandoraPractice.Of(ParadiseRegainedParts[round]).PhaseTime);
             ParadisesRegained[round].PartyIsThere = ParadiseRegainedParts[round] != First;
             ParadisesRegained[round].Second = round == 1;
         }

@@ -24,11 +24,12 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
 {
     private const float SwingLandsAfter = 0.71f;
     private const float HealthEvery = 0.5f;
+    private const float PandoraIsThere = -3.76f;
 
     public string Name => "Pandora";
     public IPhase Phase => FruZone.P5;
-    public FightMoment? Moment => new FightMoment(FruZone.Opening, 3, 80.9f, 870).After(Picked.Start) with { Cue = OpeningCast };
-    public float BgmSecondsAtStart => 15.52f + Picked.Start;
+    public FightMoment? Moment => new FightMoment(FruZone.Opening, 3, 76.9f, 866).After(Picked.Start) with { Cue = OpeningCast };
+    public float BgmSecondsAtStart => 11.52f + Picked.Start;
     // Nobody to share Akh Morn, the towers or the line stacks with, so only the exalines play solo.
     public bool SupportsSolo => FruP5PandoraState.FulgentBladeParts.Contains(Picked.Practice) && settingsWindow.Overrides.Then != AfterStart.KeepGoing;
     public bool SupportsMultiplayer => true;
@@ -52,7 +53,8 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         P5Practice.PolarizingStrikesTwo => new(ActionId.PolarizingStrikes, 1.54f),
         P5Practice.PandorasBox => new(ActionId.PandorasBox, 1.51f),
         P5Practice.ParadiseLost => new(ActionId.ParadiseLost, 1.5f),
-        _ => new(ActionId.FulgentBlade, 1.5f),
+        P5Practice.FulgentBladeTwo or P5Practice.FulgentBladeThree => new(ActionId.FulgentBlade, 1.5f),
+        _ => new(ActionId.FulgentBlade, 1.5f - FruP5PandoraPractice.PartyIsFree),
     };
 
     private SimWorld world = null!;
@@ -87,7 +89,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         world.Events.Add(0f, SpawnPandora);
         world.Events.Add(0f, aggro.HearProvokes);
         world.Events.Add(1f, aggro.Engage);
-        // Every start opens with a cast, which she makes facing north.
+        // Every later start opens with a cast, which she makes facing north.
         world.Events.Add(1.6f, aggro.TurnWithThem);
 
         var fulgentBlades = state.FulgentBlades.Select(round => new FruP5FulgentBlade(world, round, state.Objects, aggro)).ToList();
@@ -96,6 +98,11 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         SetUpTheGauge();
 
         Section(P5Practice.FulgentBladeOne);
+        At(PandoraIsThere, () => Pandora?.SetTargetable(true));
+        At(PandoraIsThere, aggro.Engage);
+        At(PandoraIsThere, aggro.TurnWithThem);
+        At(-2.78f, () => state.Objects.Talk(world, 0x24));
+        SwingAt(-0.64f);
         if (Covered) fulgentBlades[0].Schedule(solo);
 
         Section(P5Practice.ParadiseRegainedOne);
@@ -197,9 +204,9 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
             BNpcBaseId: BNpcBaseId.Pandora,
             NameId: BNpcNameId.Pandora,
             Level: Level,
-            Targetable: true,
+            Targetable: !state.OpensThePhase,
             EnemyList: EnemyListMode.Always,
-            Placement: new Placement(Vector3.Zero, MathF.PI),
+            Placement: new Placement(Vector3.Zero, state.OpensThePhase ? 0f : MathF.PI),
             LayoutId: LayoutId.PandoraP5));
         if (Pandora is { } pandora) pandora.ShowsWhoHasIt = true;
     }
@@ -220,7 +227,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
     {
         gauge = null;
         if (!state.Plays(P5Practice.PandorasBox) && !state.Plays(P5Practice.ParadiseLost)) return;
-        gauge = new FruP5PandoraGauge(FruP5PandoraPractice.Of(state.Practice).Start);
+        gauge = new FruP5PandoraGauge(FruP5PandoraPractice.Of(state.Practice).PhaseTime);
         world.Events.Add(0f, ShowGauge);
         world.OnLimitBreakLanded(landing =>
         {

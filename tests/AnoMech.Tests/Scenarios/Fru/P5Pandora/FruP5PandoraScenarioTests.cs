@@ -24,7 +24,7 @@ public class FruP5PandoraScenarioTests
     private const float AkhMornHits = 34.47f;
     private const float DiesAt = 268.1f;
 
-    private static float StartOf(P5Practice part) => FruP5PandoraPractice.Of(part).Start;
+    private static float StartOf(P5Practice part) => FruP5PandoraPractice.Of(part).PhaseTime;
 
     private static NegativeRun<FruP5PandoraScenario> Box(PartyRole player, Action<FruP5PandoraStateOverrides>? pin = null)
         => Negative<FruP5PandoraScenario>(player).Overrides<object>(From(P5Practice.PandorasBox, pin: pin)).FreezeAt(1f);
@@ -232,6 +232,32 @@ public class FruP5PandoraScenarioTests
         return seen;
     }
 
+    // Retail's: the party can act 5.5 s before her first cast, and hit her a moment later.
+    [Test]
+    public void ThePhaseOpensAsTheCutsceneEnds([Values(P5Practice.WholePhase, P5Practice.FulgentBladeOne)] P5Practice start)
+    {
+        (float? targetable, float? casts) = (null, null);
+        List<PullHit> swings = [];
+        ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 1, new ScenarioRunOptions
+        {
+            WriteArtifactsOnFailure = false, StopAt = 7f, Overrides = From(start),
+            Probe = p =>
+            {
+                if (p.World.Children.OfType<SimEnemy>().FirstOrDefault(e => e.BNpcBaseId == BNpcBaseId.Pandora) is not { } pandora) return;
+                if (pandora.Targetable) targetable ??= p.Time;
+                if (pandora is { IsCasting: true, CastActionId: ActionId.FulgentBlade }) casts ??= p.Time;
+                if (p.Crossed(6.9f)) swings = p.World.SimEvents.Recorder!.Pull.HitsOf(ActionId.PandoraAutoAttack).ToList();
+            },
+        });
+        Assert.Multiple(() =>
+        {
+            Assert.That(targetable, Is.EqualTo(0.24f).Within(0.05f), "she can be hit");
+            Assert.That(casts, Is.EqualTo(5.5f).Within(0.05f), "she casts Fulgent Blade");
+            Assert.That(swings.Select(h => h.Time), Has.Exactly(2).EqualTo(4.07f).Within(0.05f), "her first swing");
+            Assert.That(swings.SelectMany(h => h.Hits), Is.EquivalentTo(new[] { MainTank, OffTank }));
+        });
+    }
+
     [Test]
     public void SheLosesHpAllPhaseAndDiesJustBeforeTheEnrage()
     {
@@ -308,7 +334,7 @@ public class FruP5PandoraScenarioTests
         var at = new Dictionary<PartyRole, Vector2>();
         ScenarioRun.Execute(typeof(FruP5PandoraScenario), strat, 77, new ScenarioRunOptions
         {
-            WriteArtifactsOnFailure = false, StopAt = time,
+            WriteArtifactsOnFailure = false, StopAt = Opens + time,
             Overrides = From(P5Practice.WholePhase, pin: o =>
             {
                 (o.FulgentBlade2.PositionIndex, o.ParadiseRegained2.Rotation, o.FulgentBlade3.PositionIndex) = (0, 0, 0);
@@ -331,8 +357,8 @@ public class FruP5PandoraScenarioTests
         }
 
         var later = StartOf(P5Practice.FulgentBladeTwo);
-        var first = StayForAThirdHit(0f, FulgentBlade(o => (o.PositionIndex, o.RotationIndex, o.Mirrored) = (0, 0, false)));
-        var second = StayForAThirdHit(later, From(P5Practice.WholePhase, pin: o => (o.FulgentBlade2.PositionIndex, o.FulgentBlade2.RotationIndex, o.FulgentBlade2.Mirrored) = (0, 0, false)));
+        var first = StayForAThirdHit(Opens, FulgentBlade(o => (o.PositionIndex, o.RotationIndex, o.Mirrored) = (0, 0, false)));
+        var second = StayForAThirdHit(Opens + later, From(P5Practice.WholePhase, pin: o => (o.FulgentBlade2.PositionIndex, o.FulgentBlade2.RotationIndex, o.FulgentBlade2.Mirrored) = (0, 0, false)));
         var steps = second.Review.Steps;
         Assert.Multiple(() =>
         {
@@ -356,7 +382,7 @@ public class FruP5PandoraScenarioTests
     [TestCase(P5Practice.FulgentBladeThree, P5Practice.FulgentBladeThree)]
     public void AStripAfterAkhMornIsExplainedInEveryRound(P5Practice start, P5Practice round)
     {
-        var begins = StartOf(round) - StartOf(start);
+        var begins = MathF.Max(StartOf(round), 0f) - StartOf(start);
         Pull? clean = null;
         ScenarioRun.Execute(typeof(FruP5PandoraScenario), 0, 2, new ScenarioRunOptions { PlayerRole = PhysRangedDps, Overrides = From(start), StopAt = begins + 42f, Probe = p => clean ??= p.World.SimEvents.Recorder?.Pull });
         var floor = (from far in new[] { 10f, 14f, 18.5f } from step in Enumerable.Range(0, 72) select Vector2.Transform(new Vector2(0f, far), Matrix3x2.CreateRotation(step * MathF.PI / 36f))).ToList();

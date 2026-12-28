@@ -9,7 +9,8 @@ public sealed class FruP5PandoraGauge
 {
     public const float BarUnits = 10_000f;
     private const float FullUnits = 3 * BarUnits;
-    private const float UnitsAtPhaseStart = 24_860f;
+    // On the phase's clock.
+    private const float UnitsAtZero = 24_860f;
     private const float TickUnits = 220f;
     private const float TickSeconds = 3f;
     // When the tank LB3 for Pandora's Box empties it, for a run that starts later.
@@ -27,16 +28,19 @@ public sealed class FruP5PandoraGauge
 
     public FruP5PandoraGauge(float phaseTime)
     {
-        upTo = phaseTime > SpentAt ? SpentAt : 0f;
-        Units = phaseTime > SpentAt ? 0f : UnitsAtPhaseStart;
-        Advance(phaseTime);
+        (upTo, Units) = phaseTime > SpentAt ? (SpentAt, 0f) : (0f, UnitsAtZero);
+        Units = MathF.Min(FullUnits, Units + Gained(phaseTime));
+        upTo = phaseTime;
     }
+
+    private float Gained(float phaseTime)
+        => (MathF.Floor(phaseTime / TickSeconds) - MathF.Floor(upTo / TickSeconds)) * TickUnits
+           + Fills.Where(fill => fill.At > upTo && fill.At <= phaseTime).Sum(fill => fill.Units);
 
     // Whether it changed.
     public bool Advance(float phaseTime)
     {
-        var gained = (MathF.Floor(phaseTime / TickSeconds) - MathF.Floor(upTo / TickSeconds)) * TickUnits
-                     + Fills.Where(fill => fill.At > upTo && fill.At <= phaseTime).Sum(fill => fill.Units);
+        var gained = Gained(phaseTime);
         upTo = phaseTime;
         if (gained <= 0f || Units >= FullUnits) return false;
         Units = MathF.Min(FullUnits, Units + gained);

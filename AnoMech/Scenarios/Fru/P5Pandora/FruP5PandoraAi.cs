@@ -46,7 +46,7 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
         tanks = new FruP5PandoraTankAi(state, world, pacing.Fork("tanks"));
         tanks.LayOut();
 
-        if (FruP5PandoraState.FulgentBladeParts.Contains(state.First)) WalkTo(InLineWithHer, 0f, role => noise[role].NextSingle(0.3f, 2.5f));
+        if (FruP5PandoraState.FulgentBladeParts.Contains(state.First)) WalkTo(InLineWithHer, 0f, state.OpensThePhase ? LeavesOnceFree : role => noise[role].NextSingle(0.3f, 2.5f));
         FulgentBladeWalks(0);
         if (Follows(P5Practice.ParadiseRegainedOne))
         {
@@ -136,6 +136,13 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
 
     private void WalkInAfterAkhMorn(int round, float howFarOut)
         => WalkTo(role => OnTheirSide(role, round, howFarOut), state.FulgentBlades[round].StartsAt + AkhMornLands, LeavesAfterAkhMorn);
+
+    private float LeavesOnceFree(PartyRole role) => role switch
+    {
+        PartyRole.MainTank => noise[role].NextSingle(0.1f, 0.8f),
+        PartyRole.OffTank or PartyRole.MeleeDpsA or PartyRole.MeleeDpsB => noise[role].NextSingle(0.1f, 1.4f),
+        _ => noise[role].NextSingle(0.4f, 2.4f),
+    };
 
     private float LeavesAfterTheStrikes(PartyRole role, bool alreadyOnTheWay) => role switch
     {

@@ -16,15 +16,18 @@ public enum P5Practice
     ParadiseLost,
 }
 
-public sealed record P5PracticeEntry(P5Practice Practice, string Label, float Start, string Covers) : StartPoint(Label, Start, Covers);
+// PhaseTime: on the clock everything in the phase is timed by, which stands at PartyIsFree as the phase opens.
+public sealed record P5PracticeEntry(P5Practice Practice, string Label, float PhaseTime, string Covers) : StartPoint(Label, PhaseTime - FruP5PandoraPractice.PartyIsFree, Covers);
 
-// Start: seconds into the phase as every run plays it.
 public static class FruP5PandoraPractice
 {
+    // The cutscene is over and the party opens its burst.
+    public const float PartyIsFree = -4f;
+
     public static readonly P5PracticeEntry[] All =
     [
-        new(P5Practice.WholePhase, "Whole phase", 0f, "The first Fulgent Blade to Pandora's death."),
-        new(P5Practice.FulgentBladeOne, "Fulgent Blade 1", 0f, "The exalines, then Akh Morn's two stacks."),
+        new(P5Practice.WholePhase, "Whole phase", PartyIsFree, "The first Fulgent Blade to Pandora's death."),
+        new(P5Practice.FulgentBladeOne, "Fulgent Blade 1", PartyIsFree, "The exalines, then Akh Morn's two stacks."),
         new(P5Practice.ParadiseRegainedOne, "Paradise Regained 1", 37.4f, "The towers and wings, then Polarizing Strikes."),
         new(P5Practice.PolarizingStrikesOne, "Polarizing Strikes 1", 66.2f, "The four pairs of line stacks, from the last tower on."),
         new(P5Practice.PandorasBox, "Pandora's Box", 95f, "The raidwide that needs a tank LB3."),

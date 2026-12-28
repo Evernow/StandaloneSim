@@ -21,6 +21,7 @@ internal sealed class FruP5PandoraHealth(Rng rng)
 
     public float FractionAt(float phaseTime)
     {
+        phaseTime = MathF.Max(phaseTime, 0f);
         var at = Math.Clamp(phaseTime / EverySeconds, 0f, Percent.Length - 1.001f);
         var usual = float.Lerp(Percent[(int)at], Percent[(int)at + 1], at % 1f);
         // Under 1% off early on, and closing in on the kill as it nears.
