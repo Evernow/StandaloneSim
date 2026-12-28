@@ -19,8 +19,9 @@ internal enum PeerSeat
     // A mirror of an actor the host spawned: only the host's packets reach it, and the gains our
     // own presses announce on it.
     Silent,
-    // A seat the host's bot plays: this client spawns and despawns it, and gives it the ZoneIn
-    // each client makes for a spawn it sees; the rest is the host's.
+    // A seat the host's bot plays: this client spawns and despawns it, gives it the ZoneIn each
+    // client makes for a spawn it sees, and ends its cast with the run, which the host may not be
+    // there to do; the rest is the host's.
     Bot,
     // Another player's seat: a bot's, plus the steering from that player's poses (RemoteMotion).
     Remote,
@@ -257,6 +258,7 @@ internal sealed class PeerNatives
 internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattleCharaProxy
 {
     private const int StatusSlots = 60;
+    private const uint CancelCastCategory = 0x0F;
     private const uint GainEffectCategory = 0x14;
     private const uint LoseEffectCategory = 0x15;
 
@@ -318,7 +320,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
     {
         var passes = PacketRules.Controls.TryGetValue(category, out var rule) && Seat switch
         {
-            PeerSeat.Bot or PeerSeat.Remote => rule.Delivery == Delivery.ZoneIn,
+            PeerSeat.Bot or PeerSeat.Remote => rule.Delivery == Delivery.ZoneIn || category == CancelCastCategory,
             // Our own press's gain on the host's actor, which the host lists without announcing.
             PeerSeat.Silent => category == GainEffectCategory,
             // A status reported to the host is the host's to show (see WriteStatuses), and to announce.

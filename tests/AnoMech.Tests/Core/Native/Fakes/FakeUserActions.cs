@@ -13,6 +13,7 @@ internal sealed class FakeUserActions : IUserActions
     public void Act(PlayerAction action) => Acted?.Invoke(action);
     public void Enable() => Enabled = true;
     public void Disable() => Enabled = false;
+    public void OnScenarioEnd() { }
     public void OnSessionStart() { }
     public void OnScenarioStart() { }
     public void OnSessionEnd() { }

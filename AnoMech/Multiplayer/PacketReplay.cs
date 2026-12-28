@@ -400,6 +400,8 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         copy.Enemy?.Despawn();
         if (copy.Pet is { } pet) world.Party.Pets.Unmirror(pet);
         copy.Prop?.Despawn();
+        // The mirror's own cancel goes nowhere (SimCast.Despawn).
+        if (copy.Character is { IsCasting: true } casting) new ActorControl(() => casting).CancelCast(casting.CastActionId, CastCancelReason.Silent);
         copy.Character?.Despawn();
         copy.Object?.Despawn();
     }

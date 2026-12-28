@@ -188,6 +188,8 @@ public sealed class ScenarioSession
             + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords() ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}"
             + (run.Spectate ? ", spectated" : "");
         world.ApplyParty(roster);
+        // A cast begun while waiting would play on into the run.
+        world.Party.Player?.Casting.CallOff();
         instance.ApplyPhase(phase);
         Natives.Director.Commence();
         // zone.Run also creates the arena boundary PlacePlayer's out-of-arena check reads, so that
@@ -396,6 +398,7 @@ public sealed class ScenarioSession
         Spectate(false);
         FinishReview();
         world.Failed -= OnMechanicFailed;
+        Natives.UserActions.OnScenarioEnd();
         world.Events.Clear();
         world.Despawn();
 #if DEBUG

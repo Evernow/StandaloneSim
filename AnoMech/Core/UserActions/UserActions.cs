@@ -140,7 +140,7 @@ public sealed class UserActions : IUserActions
     // Called by Game at scenario start.
     public void OnScenarioStart()
     {
-        pendingResolve = false;
+        DropPendingCast();
         if (!SimActive) return;
         foreach (var handler in handlers) if (Runs(handler)) handler.OnScenarioStart();
     }
@@ -165,11 +165,25 @@ public sealed class UserActions : IUserActions
     // Called by Game when the player leaves the sim zone.
     public void OnSessionEnd()
     {
+        DropPendingCast();
         foreach (var handler in handlers) handler.OnSessionEnd();
         if (gaugeSnapshot is { } snapshot) JobGaugeEdit.Restore(snapshot);
         gaugeSnapshot = null;
         RestoreHaste();
         hasteSnapshot = null;
+    }
+
+    // Called by Game as a run ends.
+    public void OnScenarioEnd() => DropPendingCast();
+
+    // Its bar goes with the run (SimCharacter.ClearRunState), but one cut inside the slidecast window
+    // would still land.
+    private void DropPendingCast()
+    {
+        if (!pendingResolve) return;
+        pendingResolve = false;
+        pendingMax = 0;
+        foreach (var handler in handlers) if (Runs(handler, pendingType, pendingAction)) handler.OnCastInterrupted(pendingType, pendingAction);
     }
 
     // Called each frame by Plugin.OnFrameworkUpdate.

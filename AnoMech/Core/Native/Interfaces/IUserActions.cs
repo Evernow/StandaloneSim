@@ -14,6 +14,7 @@ public interface IUserActions : IDisposable
     void OnSessionStart();
     void OnScenarioStart();
     void OnSessionEnd();
+    void OnScenarioEnd();
 
     void Tick(float deltaSeconds);
 

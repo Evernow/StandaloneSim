@@ -101,11 +101,14 @@ public sealed class SimCast : ISimObject
             remainingAnimationLock = MathF.Max(0f, remainingAnimationLock - deltaSeconds);
     }
 
-    // Character::Terminate's scheduler teardown crashes on a still-live cast timeline
-    // (C0000005 at TimelineGroup.PlayAction), so the cast is called off before the despawn.
-    public void Despawn()
+    // Whatever bar the client shows, a player's own press included.
+    public void CallOff()
     {
         if (parent.Proxy is { IsCasting: true } chara)
             parent.ActorControl.CancelCast(chara.CastActionId, CastCancelReason.Silent);
     }
+
+    // Character::Terminate's scheduler teardown crashes on a still-live cast timeline
+    // (C0000005 at TimelineGroup.PlayAction), so the cast is called off before the despawn.
+    public void Despawn() => CallOff();
 }

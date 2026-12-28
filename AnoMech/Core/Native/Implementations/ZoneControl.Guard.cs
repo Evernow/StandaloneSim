@@ -64,6 +64,8 @@ public sealed unsafe partial class ZoneControl
     public static void NoteActionPressed(ActionType type, uint actionId)
     {
         if (type != ActionType.Action || actionId is not (TeleportActionId or ReturnActionId)) return;
+        // The server never hears of it.
+        if (Current is { guardArmed: true }) return;
         if (ZoneChangeCastCompleted) return;
         zoneChangePressedAt = Stopwatch.GetTimestamp();
         zoneChangeActionId = actionId;
@@ -192,6 +194,8 @@ public sealed unsafe partial class ZoneControl
 
     private static void TickZoneChangeLatch()
     {
+        // As NoteActionPressed. One begun before the firewall trips the guard instead.
+        if (Current is { guardArmed: true }) return;
         var player = Plugin.ObjectTable.LocalPlayer;
         // The cast on screen is what the server acts on, whichever press it came from: a later
         // press the game refused (it re-latches the press hook) must not release it.

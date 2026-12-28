@@ -132,6 +132,7 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
 
     public override void Despawn()
     {
+        Casting.Despawn();
         base.Despawn();
         limitBreakRoot = 0f;
         Revive();

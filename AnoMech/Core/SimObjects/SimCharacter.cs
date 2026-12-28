@@ -581,6 +581,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // A party member outlives the run: back on its feet at full HP, with nothing the run put on it.
     internal virtual void ClearRunState()
     {
+        Casting.CallOff();
         EndStatuses(null);
         designations.Clear();
         if (ActorControl.Confused) ActorControl.SetConfused(false);

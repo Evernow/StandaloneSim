@@ -374,7 +374,8 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     public void Despawn()
     {
         if (slot < 0) return;
-        Record("despawn");
+        // The real client can crash on it (SimCast.Despawn).
+        Record("despawn", detail: IsCasting ? "mid-cast" : "");
         owner.Free(slot);
     }
 

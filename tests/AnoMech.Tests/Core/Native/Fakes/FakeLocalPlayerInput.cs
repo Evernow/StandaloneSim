@@ -25,6 +25,20 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
         ActionExecuted?.Invoke(ActionType.Action, actionId, targetId, null);
     }
 
+    // The same of a press with a cast bar, which the client is showing as the module hears of it. False
+    // while the player is casting already.
+    public bool ExecuteCast(uint actionId, ulong targetId, Vector3? location = null)
+    {
+        if (player.IsCasting) return false;
+        if (Natives.PlayerActionState is FakePlayerActionState client) client.LastActionSequence++;
+        player.IsCasting = true;
+        player.CastActionId = actionId;
+        player.CurrentCastTime = 0f;
+        player.TotalCastTime = Natives.Data.Action(actionId)!.CastSeconds;
+        ActionExecuted?.Invoke(ActionType.Action, actionId, location is null ? targetId : NoTarget, location);
+        return true;
+    }
+
     public bool MovementInputActive { get; set; }
     public bool IsJumping { get; set; }
     public bool IsAutoAttacking => false;
