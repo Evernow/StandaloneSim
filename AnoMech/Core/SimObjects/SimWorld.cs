@@ -39,6 +39,10 @@ public sealed class SimWorld : ISimObject, IDisposable
     // Root container — Game owns its lifetime; no parent reaps it.
     public bool IsActive => true;
     public EventScheduler Events { get; }
+
+    // What an action of a player, a bot or a pet does some time after it. Apart from Events: it runs on in a
+    // frozen run, and a run ends without waiting for it.
+    internal EventScheduler PressEvents { get; } = new();
     // The zone's origin for as long as an InstanceSession holds it; outlives the runs inside it.
     public Vector3 ScenarioOrigin { get; set; }
 
@@ -286,6 +290,7 @@ public sealed class SimWorld : ISimObject, IDisposable
 
     public void Tick(float deltaSeconds)
     {
+        PressEvents.Tick(deltaSeconds);
         Map.Tick();
         Party.Tick(deltaSeconds);
         children.Update(deltaSeconds);
@@ -298,6 +303,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     // runs out, and their pets go on.
     internal void TickFrozen(float deltaSeconds)
     {
+        PressEvents.Tick(deltaSeconds);
         foreach (var member in Party.AllMembers()) member.TickFrozen(deltaSeconds);
         foreach (var enemy in children.OfType<SimEnemy>().Where(e => e.IsActive)) enemy.TickFrozen(deltaSeconds);
         Party.Pets.Tick(deltaSeconds);
@@ -307,6 +313,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     public void Despawn()
     {
         SimEvents.Clear();
+        PressEvents.Clear();
         children.Despawn();
         standingActors.Clear();
         enemyList.Clear();

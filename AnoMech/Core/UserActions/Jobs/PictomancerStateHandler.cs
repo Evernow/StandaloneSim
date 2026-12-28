@@ -43,7 +43,7 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
         var level = Natives.PlayerActionState.Level;
 
         if (actionId == StarryMuse) landscape.Lay(player.Position);
-        if (actionId == StarPrism) Plugin.Game.Events.Add(StarPrismHealsAfter, () => ActionEffectHandler.Follow(StarPrismHeal));
+        if (actionId == StarPrism) Plugin.Game.World.PressEvents.Add(StarPrismHealsAfter, () => ActionEffectHandler.Follow(StarPrismHeal));
         if (actionId == TemperaGrassa) coatTraded = true;
         if (actionId == TemperaCoat) coatTraded = false;
         if (SpendsHyperphantasia(actionId) && landscape.Holds(player) && player.HasStatus(Hyperphantasia))

@@ -81,7 +81,7 @@ internal sealed unsafe class WhiteMageStateHandler : IUserActionHandler
     private void Ring(int stacks, float after)
     {
         var spot = bell;
-        Plugin.Game?.Events.Add(after, () => ActionEffectHandler.Follow(LiturgyHeal, spot, stacks));
+        Plugin.Game?.World.PressEvents.Add(after, () => ActionEffectHandler.Follow(LiturgyHeal, spot, stacks));
     }
 
     public uint? AdjustActionId(uint actionId)

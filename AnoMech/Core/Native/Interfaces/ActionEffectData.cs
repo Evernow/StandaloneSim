@@ -53,6 +53,9 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
     // Param4 bit: the effect applies to the source.
     private const byte AtSourceFlag = 0x80;
 
+    public bool GivesStatus => Type is StatusGainType or StatusGainSourceType;
+    public bool AtSource => (Param4 & AtSourceFlag) != 0;
+
     // attackType and aspect as in the Action sheet; both 0 is a typeless hit.
     // A hit that takes HP.
     public bool IsDamage => Type == DamageType && (Value | Param3) != 0;

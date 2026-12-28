@@ -120,7 +120,7 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
         if (star is not { } standing) return;
         star = null;
         var burst = standing.Age < StarGrows ? StellarBurst : StellarExplosion;
-        Plugin.Game?.Events.Add(after, () => ActionEffectHandler.Follow(burst, standing.Spot));
+        Plugin.Game?.World.PressEvents.Add(after, () => ActionEffectHandler.Follow(burst, standing.Spot));
     }
 
     // The server keeps the button that follows shut for a second, so a double tap doesn't use it up.

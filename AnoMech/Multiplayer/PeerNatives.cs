@@ -21,7 +21,7 @@ internal enum PeerSeat
     Silent,
     // A seat the host's bot plays: this client spawns and despawns it, gives it the ZoneIn each
     // client makes for a spawn it sees, and ends its cast with the run, which the host may not be
-    // there to do; the rest is the host's.
+    // there to do; the rest is the host's, but for the gains our own presses announce on it.
     Bot,
     // Another player's seat: a bot's, plus the steering from that player's poses (RemoteMotion).
     Remote,
@@ -47,6 +47,9 @@ internal sealed class PeerNatives
 
     public PeerProxy LocalPlayer { get; }
 
+    // A gain our own press gave that character, as our client is told of it by itself: its status and param.
+    public event Action<GameObjectId, ushort, ushort>? Gained;
+
     // From the first run on the arena (map effects, director, weather, enemy list) is the host's;
     // the zone-in and its first phase are each client's own.
     public bool HostOwnsArena { get; set; }
@@ -64,8 +67,10 @@ internal sealed class PeerNatives
         RealZone = Natives.Zone;
         RealConditions = Natives.PlayerConditions;
         Waymarks = new WatchedWaymarks(Natives.Waymarks);
-        LocalPlayer = new PeerProxy(RealCharas.LocalPlayer, PeerSeat.LocalPlayer);
+        LocalPlayer = Proxy(RealCharas.LocalPlayer, PeerSeat.LocalPlayer);
     }
+
+    private PeerProxy Proxy(IBattleCharaProxy inner, PeerSeat seat) => new(inner, seat, (who, statusId, param) => Gained?.Invoke(who, statusId, param));
 
     public static PeerNatives Install()
     {
@@ -126,7 +131,7 @@ internal sealed class PeerNatives
             if (natives.adoptingCharacter is { } adopted)
             {
                 entityId = adopted.EntityId;
-                return new PeerProxy(adopted.Chara, PeerSeat.Silent);
+                return natives.Proxy(adopted.Chara, PeerSeat.Silent);
             }
             entityId = 0;
             DiagnosticLog.Warn($"[Multiplayer] Peer: refused a local spawn of BNpcBase {config.BNpcBaseId} -- the host spawns every NPC.");
@@ -134,7 +139,7 @@ internal sealed class PeerNatives
         }
 
         public IBattleCharaProxy? SpawnDoppel(PartyMemberPreset preset, byte level, Placement placement, out uint entityId)
-            => natives.RealCharas.SpawnDoppel(preset, level, placement, out entityId) is { } chara ? new PeerProxy(chara, PeerSeat.Bot) : null;
+            => natives.RealCharas.SpawnDoppel(preset, level, placement, out entityId) is { } chara ? natives.Proxy(chara, PeerSeat.Bot) : null;
 
         public PlayerLook? LocalPlayerLook => natives.RealCharas.LocalPlayerLook;
 
@@ -259,7 +264,7 @@ internal sealed class PeerNatives
 
 // An actor's native as this client's own sim reaches it on a peer (see PeerSeat). Reads always go
 // through: the sim reads what its client shows.
-internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattleCharaProxy
+internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<GameObjectId, ushort, ushort> gained) : IBattleCharaProxy
 {
     private const int StatusSlots = 60;
     private const uint CancelCastCategory = 0x0F;
@@ -325,15 +330,17 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
     {
         var passes = PacketRules.Controls.TryGetValue(category, out var rule) && Seat switch
         {
-            PeerSeat.Bot or PeerSeat.Remote => rule.Delivery == Delivery.ZoneIn || category == CancelCastCategory,
-            // Our own press's gain on the host's actor, which the host lists without announcing.
+            // A gain is our own press's: the host lists it without announcing it to us.
+            PeerSeat.Bot or PeerSeat.Remote => rule.Delivery == Delivery.ZoneIn || category is CancelCastCategory or GainEffectCategory,
             PeerSeat.Silent => category == GainEffectCategory,
-            // A status reported to the host is the host's to show (see WriteStatuses), and to announce.
+            // A status reported to the host is the host's to show (see WriteStatuses), and to end.
             PeerSeat.LocalPlayer => rule.OwnPlayer
-                                    && !(category is GainEffectCategory or LoseEffectCategory && HostReport.IsReported((ushort)arg1)),
+                                    && !(category == LoseEffectCategory && HostReport.IsReported((ushort)arg1)),
             _ => false,
         };
-        if (passes) inner.ActorControl(category, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+        if (!passes) return;
+        inner.ActorControl(category, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+        if (category == GainEffectCategory) gained(GameObjectId, (ushort)arg1, (ushort)arg2);
     }
 
     public void ActorControlTarget(uint category, GameObjectId target, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0) { }

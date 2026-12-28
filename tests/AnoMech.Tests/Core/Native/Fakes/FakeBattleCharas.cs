@@ -106,6 +106,23 @@ internal sealed class FakeBattleCharas : IBattleCharas
 
     internal FakeCharacter? ActorAt(int slot) => slot < 0 ? Player : slots[slot];
 
+    // The text of a gain over a character: from a GainEffect, or an ActionEffect's entry once an EffectResult
+    // confirms it.
+    internal Action<uint, ushort>? GainTold;
+
+    private readonly Dictionary<uint, (uint Caster, IReadOnlyList<ActionEffectTarget> Targets)> unconfirmed = [];
+
+    internal void Sent(uint sequence, uint caster, ActionEffectData effect)
+    {
+        if (effect.Targets?.Any(t => t.Effects?.Any(e => e.GivesStatus) == true) == true) unconfirmed[sequence] = (caster, effect.Targets);
+    }
+
+    internal void Confirmed(uint sequence, byte index, uint who)
+    {
+        if (!unconfirmed.TryGetValue(sequence, out var effect) || effect.Targets.ElementAtOrDefault(index) is not { Effects: { } entries } target) return;
+        foreach (var entry in entries.Where(e => e.GivesStatus && who == (e.AtSource ? effect.Caster : target.Id.ObjectId))) GainTold?.Invoke(who, entry.Value);
+    }
+
     // Every EffectResult any proxy of this table was sent, whatever the sequence.
     internal Action<SentResult>? ResultSent;
 

@@ -262,7 +262,7 @@ public sealed class ActionResult : IDisposable
             if (mpGain > 0 && (ReferenceEquals(who, Source) || k == 0 && !sourceListed)) entries.Add(ActionEffectEntry.MpGain(mpGain));
             Fit(entries, comboMarker is not null && k == 0);
             foreach (var status in own.Concat(sourceGains))
-                if (entries.Any(e => e.Type is StatusGainType or StatusGainSourceType && e.Value == status.StatusId)) listedGains.Add(status);
+                if (entries.Any(e => e.GivesStatus && e.Value == status.StatusId)) listedGains.Add(status);
             if (comboMarker is { } marker && k == 0) entries.Add(ActionEffectEntry.ActionMarker(marker));
             targets.Add(new ActionEffectTarget(who.GameObjectId, entries));
 
@@ -274,10 +274,12 @@ public sealed class ActionResult : IDisposable
 
             Snapshot(who, k < hostileCount, own, stats, critRate, dhRate, multiplier * TakenMultiplier(who));
         }
+        Gave = targets.Select(t => t with { Effects = t.Effects!.Where(e => e.GivesStatus).ToList() }).Where(t => t.Effects!.Count > 0).ToList();
         return targets;
     }
 
-    private const byte StatusGainType = 0x0E, StatusGainSourceType = 0x0F;
+    // Of the built lists, the statuses alone.
+    internal IReadOnlyList<ActionEffectTarget> Gave { get; private set; } = [];
 
     // The ActionEffect's limits.
     private const int MaxTargets = 32;
@@ -434,7 +436,6 @@ public sealed class ActionResult : IDisposable
         if (sequence == 0) return;
         foreach (var confirmation in confirmations)
         {
-            var delay = selfOnly ? SelfOnlyDelay : (auto ? AutoDelay : FirstDelay) + PairDelay * ((confirmation.Index + 1) / 2);
             var (who, index) = (confirmation.Who, confirmation.Index);
             void Send()
             {
@@ -442,10 +443,13 @@ public sealed class ActionResult : IDisposable
                 var to = direct ? Natives.PlayerActionState.Direct(proxy) : proxy;
                 to.ReceiveEffectResult(sequence, index, proxy.Health);
             }
-            if (Plugin.Game is { } game) game.Events.Add(delay, Send);
+            if (Plugin.Game is { } game) game.World.PressEvents.Add(ConfirmedAfter(index, selfOnly, auto), Send);
             else Send();
         }
     }
+
+    internal static float ConfirmedAfter(int index, bool selfOnly, bool auto = false)
+        => selfOnly ? SelfOnlyDelay : (auto ? AutoDelay : FirstDelay) + PairDelay * ((index + 1) / 2);
 
     public const float FirstDelay = 0.55f, SelfOnlyDelay = 0.3f, AutoDelay = 0.5f, PairDelay = 0.25f;
 }

@@ -175,7 +175,7 @@ internal sealed class DispelEffect(float lands) : IActionEffect
     {
         if (member.ActiveStatuses.FirstOrDefault(s => Natives.Data.Status(s.StatusId) is { CanDispel: true }) is not { } status) return;
         void Remove() => member.RemoveStatus(status.StatusId, sourceObject: status.SourceObject);
-        if (Plugin.Game is { } game) game.Events.Add(lands, Remove);
+        if (Plugin.Game is { } game) game.World.PressEvents.Add(lands, Remove);
         else Remove();
     }
 }
@@ -295,7 +295,7 @@ internal sealed class LimitBreakStatusEffect(ushort statusId, float duration) : 
         for (var k = 0; k < members.Count; k++)
         {
             var member = members[k];
-            game.Events.Add(landing.OnCaster + landing.EachNext * k, () =>
+            game.World.PressEvents.Add(landing.OnCaster + landing.EachNext * k, () =>
             {
                 if (!member.IsAlive()) return;
                 member.AddStatus(statusId, duration).ShownAsFrom(ctx.Caster);

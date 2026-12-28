@@ -110,7 +110,7 @@ internal sealed unsafe class NinjaStateHandler : IUserActionHandler
             if (Hit.Bit && PartyPets.ShadowAttackOf(actionId) is { } shadow) JobActions.NinShadowHit(player, shadow.ActionId);
         }
         if (Array.IndexOf(Dotons, actionId) >= 0) doton = player.Placement();
-        else if (CallsNozuchi(actionId, player)) Plugin.Game.Events.Add(HollowNozuchiAfter, () => ActionEffectHandler.Follow(HollowNozuchi, doton));
+        else if (CallsNozuchi(actionId, player)) Plugin.Game.World.PressEvents.Add(HollowNozuchiAfter, () => ActionEffectHandler.Follow(HollowNozuchi, doton));
         if (mudras.Count > 0 && !mudrasClosed && Mudra(actionId) is null && !IsJutsu(actionId) && actionId != Ninjutsu && TenChiJinMudra(actionId) is null)
         {
             if (!mudrasBroken) mudraLeft = FailedMudraSeconds;

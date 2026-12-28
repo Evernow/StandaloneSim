@@ -118,6 +118,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(PeerClearedRoleStatusMessage), "peerClearedRoleStatus")]
 [JsonDerivedType(typeof(KickMessage), "kick")]
 [JsonDerivedType(typeof(ActedMessage), "acted")]
+[JsonDerivedType(typeof(PeerGainedMessage), "peerGained")]
 [JsonDerivedType(typeof(StreamStateMessage), "streamState")]
 [JsonDerivedType(typeof(StreamGapMessage), "streamGap")]
 [JsonDerivedType(typeof(StreamLostMessage), "streamLost")]
@@ -589,9 +590,13 @@ public sealed record PeerClearedRoleStatusMessage(Guid PeerId, List<ushort> Stat
 
 // Peer -> host: a step of this player's own action (IUserActions.Acted), which the host shows on
 // the peer's seat for the rest of the party. Target names an actor as a GamePacket does; Location
-// is an area-targeted action's world-space ground point.
+// is an area-targeted action's world-space ground point; Gave PlayerAction's.
 public sealed record ActedMessage(Guid PeerId, PlayerActionStep Step, ActionType ActionType, uint ActionId, uint Target, float CastSeconds,
-    float? LocationX = null, float? LocationY = null, float? LocationZ = null) : MpMessage, IPeerMessage;
+    float? LocationX = null, float? LocationY = null, float? LocationZ = null, List<EffectTargetPacket>? Gave = null) : MpMessage, IPeerMessage;
+
+// Peer -> host: this player's client was told of a gain its own press gave Target outside any ActionEffect
+// (a song's, or more of them than one holds), for the rest of the party's to be told.
+public sealed record PeerGainedMessage(Guid PeerId, uint Target, ushort StatusId, ushort Param) : MpMessage, IPeerMessage;
 
 public sealed record DsrP3NidhoggAiReplayStateMessage(
     Dictionary<PartyRole, int> Order, Dictionary<PartyRole, JumpKind> Jump, int[] OrdersWithArrows,

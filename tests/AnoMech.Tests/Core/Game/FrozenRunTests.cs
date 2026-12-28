@@ -57,6 +57,86 @@ public class FrozenRunTests
         Assert.That(problems, Is.Empty);
     }
 
+    // Whatever shows after a button in a live pull shows in one that stands still: what comes some time after
+    // the press too (a late heal, a detonation), and the text of every buff it gives.
+    [TestCaseSource(nameof(Jobs))]
+    public void EveryButtonDoesWhatItDoesInALivePull(JobId job)
+    {
+        var (live, _, _) = PressEverything(job, frozen: false);
+        var (still, promised, told) = PressEverything(job, frozen: true);
+        Assert.That(live, Has.Count.GreaterThan(5), "actions a live pull shows");
+        Assert.That(live.Except(still).Select(id => $"{Natives.Data.ActionName(id)} ({id})"), Is.Empty, "actions only a live pull shows");
+        Assert.That(promised, Has.Count.GreaterThan(2), "buffs the job's buttons gave");
+        Assert.That(promised.Except(told), Is.Empty, "buffs whose text never showed");
+    }
+
+    private static (HashSet<uint> Actions, HashSet<string> Promised, HashSet<string> Told) PressEverything(JobId job, bool frozen)
+    {
+        using var stay = new Stay(job);
+        if (frozen) stay.Freeze();
+        var actions = new HashSet<uint>();
+        var promised = new HashSet<string>();
+        var told = new HashSet<string>();
+        var player = (FakeBattleChara)stay.Fake.BattleCharas.LocalPlayer;
+        string Gain(uint who, ushort statusId) => $"{Natives.Data.StatusName(statusId)} ({statusId}) on {who:X}";
+        player.EffectReceived += effect =>
+        {
+            actions.Add(effect.ActionId);
+            foreach (var target in effect.Targets ?? [])
+                foreach (var entry in (target.Effects ?? []).Where(e => e.GivesStatus))
+                    promised.Add(Gain(entry.AtSource ? player.EntityId : target.Id.ObjectId, entry.Value));
+        };
+        stay.Fake.BattleCharas.GainTold += (who, statusId) => told.Add(Gain(who, statusId));
+        foreach (var id in DataminingGameData.JobActionIds((uint)job, 100))
+        {
+            stay.Press(id);
+            stay.Play(0.4f);
+        }
+        stay.Play(4f);
+        Assert.That(stay.Game.Paused, Is.EqualTo(frozen));
+        return (actions, promised, told);
+    }
+
+    private const uint Esuna = 7568, ArcaneCircle = 24405, Wildfire = 2878, Detonator = 16766;
+    private const ushort Throttle = 700, ImmortalSacrifice = 2592, WildfireOnTheEnemy = 861;
+
+    [Test]
+    public void EsunaTakesADebuffOff()
+    {
+        using var stay = new Stay(JobId.WhiteMage);
+        stay.Game.Player!.AddStatus(Throttle, 60f);
+        stay.Freeze();
+        Assert.That(Holds(stay, Throttle), "before it");
+        stay.Press(Esuna);
+        stay.Play(1.5f);
+        Assert.That(Holds(stay, Throttle), Is.False);
+    }
+
+    [Test]
+    public void ArcaneCircleStillGathersItsStacks()
+    {
+        using var stay = new Stay(JobId.Reaper);
+        stay.Freeze();
+        stay.Press(ArcaneCircle);
+        stay.Play(5f);
+        Assert.That(stay.Fake.BattleCharas.Player.StatusSlots.Single(s => s.StatusId == ImmortalSacrifice).Param, Is.EqualTo(7));
+    }
+
+    [Test]
+    public void DetonatorSetsOffWildfire()
+    {
+        using var stay = new Stay(JobId.Machinist);
+        stay.Freeze();
+        stay.Press(Wildfire);
+        stay.Play(1.5f);
+        Assert.That(stay.Shown().Any(s => s.StatusId == WildfireOnTheEnemy), "before it");
+        stay.Press(Detonator);
+        stay.Play(2f);
+        Assert.That(stay.Shown().Any(s => s.StatusId == WildfireOnTheEnemy), Is.False);
+    }
+
+    private static bool Holds(Stay stay, ushort statusId) => stay.Fake.BattleCharas.Player.StatusSlots.Any(s => s.StatusId == statusId);
+
     [Test]
     public void TheFightsOwnDebuffsStayAndTheirTimersNeverGoBackUp()
     {

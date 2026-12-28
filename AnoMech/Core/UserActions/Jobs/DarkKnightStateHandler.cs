@@ -44,7 +44,7 @@ internal sealed unsafe class DarkKnightStateHandler : IUserActionHandler
         else if (actionId == LivingShadow) shadowDue = ShadowDelay;
         else if (actionId == BlackestNight) TrackBarriers(player);
         else if (actionId == SaltedEarth) patch = player.Placement();
-        else if (actionId == SaltAndDarkness) Plugin.Game?.Events.Add(0f, () => ActionEffectHandler.Follow(SaltAndDarknessHit, patch));
+        else if (actionId == SaltAndDarkness) Plugin.Game?.World.PressEvents.Add(0f, () => ActionEffectHandler.Follow(SaltAndDarknessHit, patch));
     }
 
     public void OnTick(float deltaSeconds)

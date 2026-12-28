@@ -346,8 +346,8 @@ public abstract class SimCharacter : ISimObject, IPositioned
         return status;
     }
 
-    // One a multiplayer peer's own press applied: that player's client showed the gain from its own
-    // action, so it is listed and not announced again.
+    // One a multiplayer peer's own press applied: the gain comes with that player's action, or on its own
+    // (MultiplayerManager.OnPeerGained), so it is only listed here.
     internal SimStatus AddReportedStatus(ushort statusId, float duration, ushort? statusParam)
         => AddStatus(statusId, duration, statusParam, default, announceGain: false, hidden: false, listed: true, appliedBy: null);
 
@@ -443,7 +443,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
         var slots = new StatusSlot[StatusSlots];
         foreach (var status in statusList)
             if (status.IsActive && status.Slot >= 0 && !status.Hidden)
-                slots[status.Slot] = new StatusSlot(status.StatusId, status.StatusParam, status.RemainingTime, (status.ShownSource ?? status.SourceObject).ObjectId);
+                slots[status.Slot] = new StatusSlot(status.StatusId, status.StatusParam, status.RemainingTime, (status.ShownSource ?? status.SourceObject).ObjectId) { Strength = status.Strength };
         var shield = Mitigation.ShieldFraction(statusList.Where(s => s.IsActive).Select(s => s.StatusId));
         chara.ReceiveStatusList(slots, health, mana, (byte)Math.Clamp(shield * 100f, 0f, 100f));
     }

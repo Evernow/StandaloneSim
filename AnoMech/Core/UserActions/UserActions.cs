@@ -232,9 +232,19 @@ public sealed class UserActions : IUserActions
         }
         else
         {
-            Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, actionType, actionId, targetId, Location: location));
-            using (BeginResult(actionType, actionId, targetId))
-                foreach (var handler in handlers) if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, targetId, location);
+            Resolve(actionType, actionId, targetId, location);
+        }
+    }
+
+    private void Resolve(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
+    {
+        using var result = BeginResult(actionType, actionId, targetId);
+        foreach (var handler in handlers)
+        {
+            if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, targetId, location);
+            // The party is shown the action when its player's own client is, with what it gave.
+            if (handler is ActionEffectHandler)
+                Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, actionType, actionId, targetId, Location: location, Gave: result?.Gave));
         }
     }
 
@@ -258,10 +268,7 @@ public sealed class UserActions : IUserActions
         if (Committed())
         {
             processedSeq = Natives.PlayerActionState.LastActionSequence; // dedup any re-entrant combo fire during dispatch
-            Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, pendingType, pendingAction, pendingTarget, Location: pendingLocation));
-            using (BeginResult(pendingType, pendingAction, pendingTarget))
-                foreach (var handler in handlers)
-                    if (Runs(handler, pendingType, pendingAction)) handler.OnAction(pendingType, pendingAction, pendingTarget, pendingLocation);
+            Resolve(pendingType, pendingAction, pendingTarget, pendingLocation);
         }
         else
         {

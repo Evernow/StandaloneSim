@@ -32,7 +32,23 @@ public class GuestBuffTests
     [TestCaseSource(nameof(Jobs))]
     public void EveryButtonsBuffsAreOnEveryScreen(JobId job)
     {
+        var screens = PressEverything(job, byHost: false);
+        TestContext.Out.WriteLine($"{screens.Given.Count} buffs: {string.Join("; ", screens.Given.Order())}");
+        foreach (var problem in screens.Problems) TestContext.Out.WriteLine(problem);
+        Assert.That(screens.Given, Has.Count.GreaterThan(2), "buffs the job's buttons gave");
+        Assert.That(screens.Problems, Is.Empty);
+        screens.EveryoneIsToldTheSame();
+    }
+
+    [Test]
+    public void WhatTheHostsButtonsGiveIsToldOnEveryScreen([Values(JobId.Dragoon, JobId.Dancer, JobId.Bard, JobId.Scholar, JobId.Warrior)] JobId job)
+        => PressEverything(job, byHost: true).EveryoneIsToldTheSame();
+
+    // Each of the job's buttons in a live pull, then again in one that stands still.
+    private static Screens PressEverything(JobId job, bool byHost)
+    {
         var seat = SeatOf(job);
+        var presser = byHost ? 0 : 1;
         List<uint> actions = [];
         using (new PluginServicesState())
         {
@@ -53,20 +69,21 @@ public class GuestBuffTests
             foreach (var from in new[] { FirstPress, frozenFrom })
             {
                 var id = actions[i];
-                inputs.Add((from + i * Gap, 1, c => Press(c, id)));
+                inputs.Add((from + i * Gap, presser, c => Press(c, id)));
             }
         var end = frozenFrom + actions.Count * Gap + Tail;
 
         var screens = new Screens(seat);
-        var run = MultiplayerRun.Play(typeof(FruP4CrystallizeTimeScenario), 0, 1, new PlayerSeat(Host, BotControlled: false),
-            [new PlayerSeat(seat, BotControlled: false), new PlayerSeat(Watcher, BotControlled: false)], Link, Link, immortal: true,
-            inputs: inputs, after: end - frozenFrom + FreezeSeconds, configure: c => PlayAs(c, c.Seat == seat ? job : null), beforeFrame: screens.Look);
+        var run = MultiplayerRun.Play(typeof(FruP4CrystallizeTimeScenario), 0, 1, new PlayerSeat(byHost ? seat : Host, BotControlled: false),
+            [new PlayerSeat(byHost ? Host : seat, BotControlled: false), new PlayerSeat(Watcher, BotControlled: false)], Link, Link, immortal: true,
+            inputs: inputs, after: end - frozenFrom + FreezeSeconds, configure: c =>
+            {
+                PlayAs(c, c.Seat == seat ? job : null);
+                screens.Listen(c);
+            }, beforeFrame: screens.Look);
         Assert.That(run.Failure, Is.Null);
         Assert.That(run.InputsLeft, Is.Zero);
-        TestContext.Out.WriteLine($"{screens.Given.Count} buffs: {string.Join("; ", screens.Given.Order())}");
-        foreach (var problem in screens.Problems) TestContext.Out.WriteLine(problem);
-        Assert.That(screens.Given, Has.Count.GreaterThan(2), "buffs the job's buttons gave");
-        Assert.That(screens.Problems, Is.Empty);
+        return screens;
     }
 
     private const ushort BattleLitany = 786, TechnicalFinish = 1822;
@@ -134,6 +151,7 @@ public class GuestBuffTests
     private static readonly PartyBuff[] PartyBuffs =
     [
         new(JobId.Dancer, 16196, 1.05), new(JobId.Dancer, 16196, 1.05, Both: true),    // Technical Finish
+        new(JobId.Dancer, 16193, 1.01), new(JobId.Dancer, 16195, 1.03),                // with one step, with three
         new(JobId.Ninja, 36957, 1.05), new(JobId.Ninja, 36957, 1.05, Both: true),      // Dokumori, on the boss
         new(JobId.Dragoon, 3557, null),                                                // Battle Litany
         new(JobId.Scholar, 7436, null),                                                // Chain Stratagem, on the boss
@@ -218,6 +236,44 @@ public class GuestBuffTests
         private readonly Dictionary<(PartyRole Client, string Problem), double> wrongFor = [];
         public readonly SortedSet<string> Problems = [];
         public readonly HashSet<string> Given = [];
+        // How often each client showed the text of a gain over whom.
+        private readonly Dictionary<PartyRole, Dictionary<string, int>> told = [];
+        // How often the presser's own actions named each mitigation it gave.
+        private readonly Dictionary<string, int> mitigation = [];
+
+        public void EveryoneIsToldTheSame()
+        {
+            var own = told[presser];
+            Assert.That(own, Has.Count.GreaterThan(2), "gains the presser was told of");
+            Assert.That(mitigation.Where(m => own.GetValueOrDefault(m.Key) != m.Value).Select(m => $"{m.Key}: {own.GetValueOrDefault(m.Key)} times for {m.Value} presses"), Is.Empty, "the presser's screen");
+            Assert.Multiple(() =>
+            {
+                foreach (var (client, seen) in told)
+                    Assert.That(own.Keys.Union(seen.Keys).Where(k => own.GetValueOrDefault(k) != seen.GetValueOrDefault(k))
+                        .Select(k => $"{k}: {seen.GetValueOrDefault(k)} times, {own.GetValueOrDefault(k)} on the presser's"), Is.Empty, $"{client}'s screen");
+            });
+        }
+
+        public void Listen(TestClient client)
+        {
+            var seen = told[client.Seat] = [];
+            string Gain(uint who, ushort statusId)
+            {
+                var over = client.Game.World.Party.FilledSlots().Where(s => s.member.EntityId == who).Select(s => s.role.ToString()).FirstOrDefault("an enemy");
+                return $"{Natives.Data.StatusName(statusId)} ({statusId}) over {over}";
+            }
+            client.Fake.BattleCharas.GainTold += (who, statusId) => seen[Gain(who, statusId)] = seen.GetValueOrDefault(Gain(who, statusId)) + 1;
+            if (client.Seat != presser || client.Fake.BattleCharas.LocalPlayer is not FakeBattleChara own) return;
+            own.EffectReceived += effect =>
+            {
+                foreach (var target in effect.Targets ?? [])
+                    foreach (var entry in (target.Effects ?? []).Where(e => e.GivesStatus && HostReport.IsReported(e.Value)))
+                    {
+                        var gain = Gain(entry.AtSource ? own.EntityId : target.Id.ObjectId, entry.Value);
+                        mitigation[gain] = mitigation.GetValueOrDefault(gain) + 1;
+                    }
+            };
+        }
 
         public void Look(TestClient client)
         {

@@ -283,7 +283,7 @@ public sealed partial class MultiplayerManager
                         DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported status {applied.StatusId} on role {role}, but that slot is empty -- dropping.");
                         continue;
                     }
-                    var status = member.AddStatus(applied.StatusId, duration, applied.Param);
+                    var status = member.AddReportedStatus(applied.StatusId, duration, applied.Param);
                     if (Plugin.Game.World.Party.Get(reporter) is { } presser) status.ShownAsFrom(presser);
                     DiagnosticLog.Info($"[Multiplayer] Host: applied {who}'s reported status {applied.StatusId} (duration={duration:F1}) to role {role}.");
                 }
@@ -325,6 +325,9 @@ public sealed partial class MultiplayerManager
                 DiagnosticLog.Info($"[Multiplayer] Host: {who} (role {role}) attacked enemy 0x{attacked.Enemy:X}.");
                 break;
             }
+            case PeerGainedMessage gained when IsHost:
+                OnPeerGained(gained);
+                break;
             // Only a cleanser's own press.
             case PeerDispelledMessage dispelled when IsHost:
             {

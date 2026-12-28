@@ -39,7 +39,10 @@ internal sealed class PacketRecorder
     private readonly HashSet<uint> unruled = [];
     private readonly RecordingBattleChara localPlayer;
     private PartyRole? shownBy;
+    private bool shownOnAll;
     private bool everyClient, seatsTagged;
+    // Counted down, clear of the client's own.
+    private uint unshownSequence = uint.MaxValue;
 
     public bool Recording { get; set; }
     public bool HasPending => pending.Count > 0;
@@ -133,17 +136,18 @@ internal sealed class PacketRecorder
 
     private void Add(GamePacket packet, uint actor = PacketActor.None)
     {
-        if (Records(actor)) pending.Add(shownBy is { } seat && actor == PacketActor.Seat(seat) ? packet with { ShownBy = seat } : packet);
+        if (Records(actor)) pending.Add(shownBy is { } seat && (shownOnAll || actor == PacketActor.Seat(seat)) ? packet with { ShownBy = seat } : packet);
     }
 
     // What `show` sends that seat's own character is its player's own action, which its client
     // showed already: tagged so that client skips it, and kept off the host's own player when the
-    // seat is the host's. What it sends any other character goes to every client.
-    public void ShownBy(PartyRole seat, Action show)
+    // seat is the host's. What it sends any other character goes to every client, unless that client
+    // showed it on them all.
+    public void ShownBy(PartyRole seat, Action show, bool onAll = false)
     {
-        shownBy = seat;
+        (shownBy, shownOnAll) = (seat, onAll);
         try { show(); }
-        finally { shownBy = null; }
+        finally { (shownBy, shownOnAll) = (null, false); }
     }
 
     // Before the run, what `show` sends and the actors it spawns from then on.
@@ -158,7 +162,7 @@ internal sealed class PacketRecorder
     private bool Records(uint actor) => Recording || everyClient || (PacketActor.IsSpawned(actor) && spawned.Contains(actor));
 
     private bool AlreadyShown(RecordingBattleChara proxy)
-        => shownBy is { } seat && ReferenceEquals(proxy, localPlayer) && seats.TryGetValue(proxy, out var own) && own.Role == seat;
+        => shownBy is { } seat && (shownOnAll || ReferenceEquals(proxy, localPlayer)) && seats.TryGetValue(localPlayer, out var own) && own.Role == seat;
 
     // ── Addressing ───────────────────────────────────────────────────────────
 
@@ -296,7 +300,7 @@ internal sealed class PacketRecorder
             var slots = new List<StatusSlotPacket>();
             for (var i = 0; i < statuses.Count; i++)
                 if (statuses[i] is { StatusId: not 0 } s)
-                    slots.Add(new StatusSlotPacket((byte)i, s.StatusId, s.Param, s.RemainingTime, SourceOf(s.SourceEntityId)));
+                    slots.Add(new StatusSlotPacket((byte)i, s.StatusId, s.Param, s.RemainingTime, SourceOf(s.SourceEntityId), s.Strength));
             return new StatusListPacket(actor, slots, health, proxy.MaxHealth, mana, shield);
         });
 
@@ -457,7 +461,7 @@ internal sealed class PacketRecorder
 
         public uint ReceiveActionEffect(ActionEffectData effect)
         {
-            var sequence = recorder.AlreadyShown(this) ? 0 : inner.ReceiveActionEffect(effect);
+            var sequence = recorder.AlreadyShown(this) ? recorder.unshownSequence-- : inner.ReceiveActionEffect(effect);
             recorder.RecordEffect(this, sequence, effect);
             return sequence;
         }
@@ -466,7 +470,7 @@ internal sealed class PacketRecorder
         {
             recorder.Record(this, Delivery.Everyone, (actor, _) => new EffectResultPacket(actor, globalSequence, targetIndex, health, inner.MaxHealth,
                 statuses?.Select(s => new StatusSlotPacket(s.Slot, s.Status.StatusId, s.Status.Param, s.Status.RemainingTime, recorder.SourceOf(s.Status.SourceEntityId))).ToList()));
-            inner.ReceiveEffectResult(globalSequence, targetIndex, health, statuses);
+            if (!recorder.AlreadyShown(this)) inner.ReceiveEffectResult(globalSequence, targetIndex, health, statuses);
         }
 
         public void ActorControl(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0, uint arg7 = 0, uint arg8 = 0)

@@ -67,7 +67,7 @@ internal sealed class SageStateHandler : IUserActionHandler
         if (Natives.Data.Action(actionId) is { PrimaryCostType: EukrasianMpCostType } row)
             ManaHandler.Add(player, -row.PrimaryCostValue * 100);
         if (actionId == KardiaAction) kardia.Name(targetId);
-        if (actionId == Pneuma) Plugin.Game.Events.Add(PneumaHealsAfter, () => ActionEffectHandler.Follow(PneumaHeal));
+        if (actionId == Pneuma) Plugin.Game.World.PressEvents.Add(PneumaHealsAfter, () => ActionEffectHandler.Follow(PneumaHeal));
         if (HealsKardion(actionId) && Hit.Bit && player.HasStatus(Kardia) && KardionHeld(player))
             player.RemoveStatus(Soteria, stacks: 1);
     }

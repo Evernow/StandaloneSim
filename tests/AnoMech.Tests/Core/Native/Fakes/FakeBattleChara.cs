@@ -122,6 +122,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
             },
             data: effect);
         owner.RecordEffect(sequence, EntityId, effect.ActionId);
+        owner.Sent(sequence, EntityId, effect);
         if (Actor is { } caster)
             foreach (var target in effect.Targets ?? [])
                 if (target.Id == owner.Player.GameObjectId)
@@ -182,6 +183,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
             impactRow = owner.Timeline.Rows[^1];
         }
         owner.RecordResult(globalSequence, EntityId, statuses, impactRow);
+        owner.Confirmed(globalSequence, targetIndex, EntityId);
         owner.ResultSent?.Invoke(new SentResult(EntityId, globalSequence, targetIndex, health, statuses));
         if (Actor is not { } a) return;
         WriteStatusSlots(a, (statuses ?? []).Select(s => ((int)s.Slot, s.Status)), recordList: false);
@@ -214,6 +216,9 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
         Record(slot < 0 ? "ac_self" : "ac", $"0x{category:X}", p: SimTimeline.Params(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8));
         switch (category)
         {
+            case 0x14: // gain effect
+                owner.GainTold?.Invoke(EntityId, (ushort)arg1);
+                break;
             case 0x04: // combat
                 if (Actor is { } fighter) fighter.InCombat = arg1 != 0;
                 break;

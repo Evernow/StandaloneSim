@@ -44,7 +44,7 @@ internal sealed unsafe class MachinistStateHandler : IUserActionHandler
     public void OnAction(ActionType actionType, uint actionId)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.Machinist || Plugin.Game is not { Player: { } player } game) return;
-        if (actionId == Detonator) game.Events.Add(DetonateDelay, () => GoOff(player));
+        if (actionId == Detonator) game.World.PressEvents.Add(DetonateDelay, () => GoOff(player));
         else if (actionId == Wildfire) Ignite(game, player);
         else CountForWildfire(actionId);
 

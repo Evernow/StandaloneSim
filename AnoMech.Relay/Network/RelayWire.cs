@@ -172,7 +172,7 @@ public static class RelayWire
     {
         "hello", "claim", "release", "pose", "pong", "startCheckResponse", "startAbort", "entered", "sessionEnded",
         "resetRequest", "leaveRequest", "peerAppliedEnemyStatus", "peerAppliedRoleStatus", "streamGap", "streamLost", "acted",
-        "peerDispelled", "peerProvokedEnemy", "peerAttackedEnemy", "peerClearedRoleStatus",
+        "peerDispelled", "peerProvokedEnemy", "peerAttackedEnemy", "peerClearedRoleStatus", "peerGained",
         "emoted", "emoteLoop", "markingEdit", "partyChat", "readyCheckRequest",
     };
 

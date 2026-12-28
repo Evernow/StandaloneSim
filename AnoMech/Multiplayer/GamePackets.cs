@@ -110,7 +110,7 @@ public sealed record ControlTargetPacket(uint Actor, uint Category, uint Target,
 
 public sealed record StatusListPacket(uint Actor, List<StatusSlotPacket> Slots, uint Health, uint MaxHealth, uint Mana, byte Shield) : GamePacket;
 
-public sealed record StatusSlotPacket(byte Slot, ushort StatusId, ushort Param, float RemainingTime, uint Source);
+public sealed record StatusSlotPacket(byte Slot, ushort StatusId, ushort Param, float RemainingTime, uint Source, int? Strength = null);
 
 public sealed record MapEffectPacket(uint PacketFlags, byte Index) : GamePacket;
 

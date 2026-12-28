@@ -73,6 +73,9 @@ internal static partial class ClientParity
             if (index >= 0) matched[index] = true;
             else gaps.Add(("host only", key, at));
         }
+        // What a peer sent as its link broke can reach the host in the last seconds, whose own rows aren't asked for.
+        foreach (var (at, key, _, _) in host.Where(r => !Within(r.At, 0)))
+            if (Match(at, otherByKey[key], other, matched, slack) is >= 0 and var index) matched[index] = true;
         for (var i = 0; i < other.Count; i++)
         {
             var (at, key, _, _) = other[i];

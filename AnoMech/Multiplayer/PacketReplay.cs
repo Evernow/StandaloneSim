@@ -34,8 +34,8 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
     // As many as a spawn packet carries.
     private const int SpawnStatuses = 30;
     private const int SignCount = 17;
-    private const int MaxEffectTargets = 64;
-    private const int MaxEntriesPerTarget = 8;
+    internal const int MaxEffectTargets = 64;
+    internal const int MaxEntriesPerTarget = 8;
     private const int EffectResultMaxStatuses = 4;
     private const int MaxDirectorDataBytes = 256;
     private const int MaxHaters = 32;
@@ -562,7 +562,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             if (s.Slot < StatusSlots)
             {
                 listed.Add((p.Actor, s.StatusId, s.Source));
-                slots[s.Slot] = new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, 0f, 86_400f), StatusSource(p.Actor, s.StatusId, s.Source));
+                slots[s.Slot] = new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, 0f, 86_400f), StatusSource(p.Actor, s.StatusId, s.Source)) { Strength = s.Strength };
             }
         ForgetStatusSources(p.Actor, listed);
         var health = Scale(p.Health, p.MaxHealth, chara.MaxHealth);
@@ -590,8 +590,9 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             if (shownStatuses.TryGetValue(key, out var shown) && shown.IsActive)
                 shown.Refresh(slot.RemainingTime, slot.Param);
             else
-                shownStatuses[key] = mirror.ShowStatus(slot.StatusId, slot.Param, slot.RemainingTime,
+                shownStatuses[key] = shown = mirror.ShowStatus(slot.StatusId, slot.Param, slot.RemainingTime,
                     source == 0 ? default : new GameObjectId { ObjectId = source, Type = 0 });
+            shown.Strength = slot.Strength;
         }
         foreach (var key in shownStatuses.Keys.Where(k => k.Actor == actor && !keys.Contains(k)).ToList())
         {

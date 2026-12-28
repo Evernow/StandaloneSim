@@ -132,7 +132,7 @@ internal static unsafe partial class JobActions
             var delay = FirstSacrifice;
             foreach (var member in ActionTargets.Friendly(ctx).Where(m => !ReferenceEquals(m, ctx.Caster)))
             {
-                game.Events.Add(delay, () =>
+                game.World.PressEvents.Add(delay, () =>
                 {
                     if (!member.IsAlive() || !ctx.Caster.IsAlive()) return;
                     member.RemoveStatus(2600);

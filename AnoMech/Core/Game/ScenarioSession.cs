@@ -177,6 +177,7 @@ public sealed class ScenarioSession
         // The run's clock starts at 0, as EventScheduler.FromRunStart's offsets assume: a stay's
         // first run follows no End to have cleared it.
         world.Events.Clear();
+        world.PressEvents.Clear();
         var phase = Scenario.Phase;
         var zone = phase.Zone;
         world.PlaceWaymarks(ResolveWaymarks(zone, run.SelectedWaymark));

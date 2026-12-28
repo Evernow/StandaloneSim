@@ -163,7 +163,11 @@ public sealed partial class MultiplayerManager
         // Our own seed, as each client rolls: a peer's bot replays the host's rolls from its
         // replay state, never from a stream it shares with the host.
         peerRunParams = new RunScenarioParams(scenario, new LobbyPartyProvider(this, isPeer: true), null, Session.SelectedWaymark, NextSeed());
-        peerNatives ??= PeerNatives.Install();
+        if (peerNatives == null)
+        {
+            peerNatives = PeerNatives.Install();
+            peerNatives.Gained += OnOwnGain;
+        }
         if (replay == null)
         {
             replay = new PacketReplay(peerNatives, Plugin.Game.World, myRole);
