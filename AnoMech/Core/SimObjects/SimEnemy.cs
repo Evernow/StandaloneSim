@@ -216,8 +216,8 @@ public sealed class SimEnemy : SimNpc
     protected override void OnPacketSpawned(IBattleCharaProxy chara)
     {
         var targetableBefore = chara.TargetableStatus;
-        if (SpawnConfig.Targetable) // enemies spawn untargettable
-            SetTargetable(SpawnConfig.Targetable);
+        // Enemies spawn untargetable, and one asked for while the actor was on its way reached nothing.
+        if (SpawnConfig.Targetable || desiredTargetable) SetTargetable(true);
         // Retail engages enemies ~0.8s into the pull and adds on arrival; the sim has no pre-pull,
         // so they are engaged from their spawn.
         if (SpawnConfig.Engaged)

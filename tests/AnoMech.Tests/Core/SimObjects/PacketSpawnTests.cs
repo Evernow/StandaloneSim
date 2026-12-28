@@ -1,4 +1,7 @@
+using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Scenarios;
 
 namespace AnoMech.Tests;
 
@@ -25,5 +28,40 @@ public class PacketSpawnTests
         party.RunFor(0.2f);
         Assert.That(enemy.PacketSpawnPending, Is.False);
         Assert.That(enemy.ShowsStatus(Medicated), Is.True);
+    }
+
+    private const float Fps60 = 1f / 60f;
+    // The first run after the app starts.
+    private const float Stutters = 0.086f;
+    private const byte TargetableBits = 0x3;
+
+    private static IEnumerable<TestCaseData> Runs()
+        => from scenario in ScenarioCatalog.Create().Scenarios
+           where scenario.AiStrats.Count > 0
+           from start in Enumerable.Range(0, scenario.StartPoints?.All.Count ?? 1)
+           from frame in new[] { Fps60, Stutters }
+           select new TestCaseData(scenario.GetType(), scenario.StartPoints is null ? (int?)null : start, frame).SetArgDisplayNames(scenario.FullName(), scenario.StartPoints?.All[start].Label ?? "", $"{1f / frame:F0} fps");
+
+    // Whatever a fight makes targetable, the player can click on, however late the actor arrives.
+    [TestCaseSource(nameof(Runs))]
+    public void EveryTargetableEnemyCanBeTargetedOnceItIsThere(Type scenario, int? start, float frame)
+    {
+        var wholeFight = start is (null or 0) && frame == Fps60;
+        var (seen, cannot) = (new HashSet<uint>(), new HashSet<string>());
+        ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions
+        {
+            WriteArtifactsOnFailure = false, FrameSeconds = frame, PacketSpawnFrames = (10, 10), StopAt = wholeFight ? null : 5f,
+            Overrides = start is { } picked ? o => ((IStartPoints)o).Picked = picked : null,
+            Probe = p =>
+            {
+                foreach (var enemy in p.World.Children.OfType<SimEnemy>().Where(e => e is { Targetable: true, PacketSpawnPending: false, PacketSpawnFailed: false, Dead: false }))
+                {
+                    seen.Add(enemy.EntityId);
+                    if ((enemy.Proxy!.TargetableStatus & TargetableBits) != TargetableBits) cannot.Add(enemy.DisplayName);
+                }
+            },
+        });
+        Assert.That(cannot, Is.Empty);
+        if (wholeFight) Assert.That(seen, Is.Not.Empty, "nothing to click on in the whole fight");
     }
 }
