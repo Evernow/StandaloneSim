@@ -78,6 +78,7 @@ internal sealed class FakePlayerActionState(FakeBattleCharas battleCharas) : IPl
 
     public uint ComboAction { get; set; }
     public float ComboTimer { get; set; }
+    public void SetCombo(uint actionId, float seconds) => (ComboAction, ComboTimer) = (actionId, actionId == 0 ? 0f : seconds);
 
     // A plugin's GetAdjustedActionId hook, answering over the client's own (Native) when set.
     public Func<uint, uint>? Adjust { get; set; }

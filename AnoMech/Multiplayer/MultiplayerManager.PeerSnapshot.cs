@@ -9,7 +9,9 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 
 namespace AnoMech.Multiplayer;
 
@@ -162,7 +164,8 @@ public sealed partial class MultiplayerManager
         DiagnosticLog.Info($"[Multiplayer] Peer entering '{scenario.Name}' as {myRole}.");
         // Our own seed, as each client rolls: a peer's bot replays the host's rolls from its
         // replay state, never from a stream it shares with the host.
-        peerRunParams = new RunScenarioParams(scenario, new LobbyPartyProvider(this, isPeer: true), null, Session.SelectedWaymark, NextSeed());
+        peerRunParams = new RunScenarioParams(scenario, new LobbyPartyProvider(this, isPeer: true), null, Session.SelectedWaymark, NextSeed(),
+            Rotation: RotationPicks.For);
         if (peerNatives == null)
         {
             peerNatives = PeerNatives.Install();

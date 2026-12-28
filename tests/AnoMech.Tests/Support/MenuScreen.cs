@@ -5,9 +5,12 @@ using System.Runtime.InteropServices;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.UserActions;
 using AnoMech.Multiplayer;
 using AnoMech.Windows;
+using AnoMech.Windows.ScenarioSettings;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game;
 using Dalamud.Game.ClientState.Keys;
@@ -21,8 +24,8 @@ using ZoneControl = AnoMech.Core.Native.Implementations.ZoneControl;
 namespace AnoMech.Tests;
 
 // The menu and its side panels on a real ImGui screen, drawn by Dalamud's own window code, so a
-// click or a key press does what it does in game. Of the menu's contents only the picked start, Start and
-// the run options are there: the rest has icons, which need Dalamud's font service.
+// click or a key press does what it does in game. Of the menu's contents only the rotation's row, the picked
+// start, Start and the run options are there: the rest has icons, which need Dalamud's font service.
 internal sealed unsafe class MenuScreen : IDisposable
 {
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -43,6 +46,12 @@ internal sealed unsafe class MenuScreen : IDisposable
 
     public Plugin Plugin { get; }
     public Game Game { get; }
+
+    public JobId Job { set => fake.BattleCharas.Player.ClassJob = (byte)value; }
+
+    // Where each run so far put the player's rotation.
+    public IReadOnlyList<RotationStart?> RotationStarts => fake.UserActions.Starts;
+    public bool RotationWindowOpen => menu.RotationWindow.IsOpen;
     // As the offline cover does over the title screen.
     public bool Covered { set => menu.Covered = value; }
 
@@ -401,8 +410,14 @@ internal sealed unsafe class MenuScreen : IDisposable
         {
             DockScenarioList();
             ImGui.Dummy(new Vector2(600, 0));
-            if (SelectedScenario is not null)
+            if (SelectedScenario is { } scenario)
             {
+                var job = (JobId)Natives.BattleCharas.LocalPlayer.ClassJob;
+                if (CommonStarts.Of(scenario, job) != null && SettingsGrid.Begin("##setup"))
+                {
+                    DrawRotationRow(scenario, job);
+                    SettingsGrid.End();
+                }
                 DrawPickedStart(Compact);
                 var inSession = Plugin.Multiplayer.InSession;
                 DrawPrimaryActions(Plugin.Game, inSession, new Vector2(96f, 26f));

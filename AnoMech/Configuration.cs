@@ -1,7 +1,9 @@
+using AnoMech.Core.RotationStarts;
 using Dalamud.Configuration;
 using System;
 using AnoMech.Multiplayer;
 using AnoMech.Network;
+using System.Collections.Generic;
 
 namespace AnoMech;
 
@@ -20,6 +22,11 @@ public class Configuration : IPluginConfiguration
     public bool ShowSelfMarkCard { get; set; } = true;
     public bool AutoDisableAutoRestart { get; set; } = true;
     public string LastSelectedScenario { get; set; } = "";
+
+    // Where each job's rotation stands when a mechanic starts (RotationPicks), and the starts saved by name.
+    public Dictionary<string, RotationPick> RotationPicks { get; set; } = [];
+    public Dictionary<string, List<NamedStart>> SavedRotationStarts { get; set; } = [];
+    public bool BotsUsePartyBuffs { get; set; } = true;
 
     // The player's own multiplayer server (see AnoMech.Relay.Host/README.md), used instead of
     // DefaultRelay while UseCustomRelay is on. Kept while the default is picked, so switching

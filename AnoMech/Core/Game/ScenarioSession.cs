@@ -7,6 +7,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 
@@ -66,6 +67,7 @@ public sealed class ScenarioSession
     private readonly List<RunIssue> issues = [];
     private SimEnemy? markHelper;
     private PullRecorder? recorder;
+    private BotPartyBuffs? partyBuffs;
     private float? reviewAt;
     private string? lastSaid;
     // What it takes to roll it again, as it was when the run started.
@@ -223,7 +225,9 @@ public sealed class ScenarioSession
         Scenario.RunInstanceEvents(world);
         instance.PlacePlayer();
         world.Party.Player?.StratPath?.PlaceOnSeat();
-        Natives.UserActions.OnScenarioStart();
+        var rotation = Natives.UserActions.Enabled ? run.Rotation?.Invoke(Scenario, Natives.BattleCharas.LocalPlayer.ClassJob) : null;
+        Natives.UserActions.OnScenarioStart(rotation?.Start);
+        if (Mode != SessionMode.Peer && rotation?.PartyTimes is { } times) partyBuffs = new BotPartyBuffs(world, times);
         StartMusic();
         Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Starting: {Scenario.NameWithStart(Scenario.FullName())}{(Mode != SessionMode.Peer && zone.SeatOrder.Any(seat => roster[(int)seat] is null) ? " (Solo)" : "")}" });
     }
@@ -233,6 +237,7 @@ public sealed class ScenarioSession
         if (Mode == SessionMode.Peer) return;
         elapsed += deltaSeconds;
         recorder?.Tick(godMode());
+        partyBuffs?.Tick(deltaSeconds);
         Scenario.Tick(deltaSeconds, elapsed);
         UpdateMechanicResult(deltaSeconds);
         if (elapsed >= reviewAt) RaiseReview();

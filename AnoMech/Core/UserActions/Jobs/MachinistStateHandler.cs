@@ -29,7 +29,7 @@ internal sealed unsafe class MachinistStateHandler : IUserActionHandler
 
     // From the press: when the robot takes the Battery Gauge, and how long its bit stays.
     private const float RookDue = 0.65f, QueenDue = 0.45f, RookOut = 10.7f, QueenOut = 20.5f, QueenOutWithoutCollider = 15.5f;
-    private const int CrownedColliderLevel = 86;
+    private const int QueenLevel = 80, CrownedColliderLevel = 86;
 
     private float overheatLeft, robotDue, robotLeft, robotOut;
     private bool queen, robotSeen;
@@ -39,6 +39,19 @@ internal sealed unsafe class MachinistStateHandler : IUserActionHandler
         overheatLeft = robotDue = robotLeft = robotOut = 0f;
         fire = null;
         hits.Clear();
+    }
+
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.Machinist) return;
+        var g = JobGaugeEdit.Snapshot().Machinist;
+        overheatLeft = g.OverheatTimeRemaining / 1000f;
+        robotLeft = g.SummonTimeRemaining / 1000f;
+        if (robotLeft <= 0f) return;
+        queen = Natives.PlayerActionState.Level >= QueenLevel;
+        robotSeen = false;
+        robotOut = robotLeft + (!queen ? RookOut - RookDue - RookSeconds
+            : (Natives.PlayerActionState.Level >= CrownedColliderLevel ? QueenOut : QueenOutWithoutCollider) - QueenDue - QueenSeconds);
     }
 
     public void OnAction(ActionType actionType, uint actionId)
@@ -121,6 +134,14 @@ internal sealed unsafe class MachinistStateHandler : IUserActionHandler
         if (game.World.Children.OfType<SimEnemy>().FirstOrDefault(press.Struck) is not { } enemy || enemy.FindStatus(EnemyWildfire) is not { } status) return;
         enemy.ChangeStatusParam(status, 0);
         fire = new Fire(enemy, status, press.MultiplierOn(enemy));
+        status.RanOut = () => GoOff(player);
+    }
+
+    // A Wildfire already on the enemy as the run starts.
+    public void BurnOn(SimEnemy enemy, SimStatus status)
+    {
+        if (status.StatusId != EnemyWildfire || Plugin.Game?.Player is not { } player) return;
+        fire = new Fire(enemy, status, 1.0);
         status.RanOut = () => GoOff(player);
     }
 

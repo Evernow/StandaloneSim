@@ -59,7 +59,8 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
             row.SByte("ClassJob"),
             row.Bool("IsRoleAction"),
             row.Bool("IsPvP"),
-            row.Bool("CanTargetHostile"));
+            row.Bool("CanTargetHostile"),
+            row.UInt("Icon"));
     }
 
     public IEnumerable<uint> ComboPrerequisites()
@@ -130,7 +131,7 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
         => Statuses.Value.Row(statusId) is { } row
             ? new StatusRow(statusId, Resolve(row.Text("Name")) ?? "", row.Bool("LockMovement"), row.Bool("LockActions"), row.Bool("LockControl"), row.Byte("MaxStacks"),
                 row.Byte("ParamEffect"), row.Bool("CanDispel"), row.Byte("ExclusionGroup"), row.Bool("Transfiguration"),
-                row.Bool("CanStatusOff"))
+                row.Bool("CanStatusOff"), row.UInt("Icon"))
             : null;
 
     public TransformationRow? Transformation(uint transformationId)

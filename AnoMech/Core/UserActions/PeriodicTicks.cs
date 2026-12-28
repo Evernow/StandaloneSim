@@ -40,6 +40,16 @@ internal sealed class PeriodicTicks : IUserActionHandler
         Add(new Snapshot(holder, status, player, true, DamageModel.Base(stats, job, level, potency, DamageModel.Kind.Periodic), stats, level, DamageModel.CritRate(stats, level), 0f, 1.0));
     }
 
+    // The same for a DoT on an enemy.
+    internal static void Dot(SimPlayer player, SimCharacter holder, SimStatus status, int potency)
+    {
+        int level = Natives.PlayerActionState.Level;
+        var job = (byte)PlayerJob.Current;
+        var stats = DamageModel.StatsOf(player, job, level);
+        Add(new Snapshot(holder, status, player, false, DamageModel.Base(stats, job, level, potency, DamageModel.Kind.Periodic), stats, level,
+            DamageModel.CritRate(stats, level), DamageModel.DirectHitRate(stats, level), 1.0));
+    }
+
     internal static IReadOnlyCollection<Snapshot> Active => Current?.snapshots.Values ?? (IReadOnlyCollection<Snapshot>)[];
 
     private void Hold(Snapshot snapshot)

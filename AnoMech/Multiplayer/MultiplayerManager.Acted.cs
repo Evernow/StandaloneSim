@@ -46,6 +46,26 @@ public sealed partial class MultiplayerManager
                 action.Gave is { Count: > 0 } gave ? gave.Select(t => new EffectTargetPacket(r.HostActorOfObject((ulong)t.Id), t.Effects?.ToList())).ToList() : null));
     }
 
+    // The host spawns every pet, so one that is out as this player's run starts is its to bring.
+    internal void ReportPetOut(PetOut pet, ulong targetId)
+    {
+        if (IsHost || !running || !peerRunStarted || replay is not { } r) return;
+        _ = Send(new ActedMessage(MyPeerId, PlayerActionStep.Resolved, ActionType.Action, pet.Action, r.HostActorOfObject(targetId), 0f,
+            Before: new CalledBefore(pet.Age, pet.Strikes, pet.Kamaitachi)));
+    }
+
+    private void OnPeerPetOut(PartyRole seat, ActedMessage acted, CalledBefore before)
+    {
+        if (Plugin.Game.World.Party.Get(seat) is not { } member || member is not ISimPartyMember { ClassJob: var job }) return;
+        if (!PetOut.BelongsTo(acted.ActionId, job))
+        {
+            DiagnosticLog.Warn($"[Multiplayer] Host: {seat} starts with the pet of action {acted.ActionId}, which its job has none of -- dropping.");
+            return;
+        }
+        var pet = new PetOut(acted.ActionId, NetGuard.Clamp(before.Age, 0f, PetOut.Longest), Math.Clamp(before.Strikes, 0, PetOut.MostStrikes), before.Kamaitachi);
+        Plugin.Game.World.Party.Pets.Resume(member, pet, (ulong)(HostObjectOf(acted.Target) ?? 0));
+    }
+
     // Its own seat only, a player's action only, on a ground point only if it is area-targeted, as
     // the client reports one (LocalPlayerInputHooks).
     private void OnPeerActed(ActedMessage acted)
@@ -54,6 +74,11 @@ public sealed partial class MultiplayerManager
         if (acted.ActionType == ActionType.PetAction)
         {
             OnPeerPetCommand(seat, acted);
+            return;
+        }
+        if (acted.Before is { } before)
+        {
+            OnPeerPetOut(seat, acted, before);
             return;
         }
         if (!Enum.IsDefined(acted.Step) || acted.ActionType != ActionType.Action || !SimAssets.AllowAction(acted.ActionId, "a player's action")) return;

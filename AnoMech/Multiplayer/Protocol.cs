@@ -590,9 +590,14 @@ public sealed record PeerClearedRoleStatusMessage(Guid PeerId, List<ushort> Stat
 
 // Peer -> host: a step of this player's own action (IUserActions.Acted), which the host shows on
 // the peer's seat for the rest of the party. Target names an actor as a GamePacket does; Location
-// is an area-targeted action's world-space ground point; Gave PlayerAction's.
+// is an area-targeted action's world-space ground point; Gave PlayerAction's. Before: the press called a pet
+// before the run started.
 public sealed record ActedMessage(Guid PeerId, PlayerActionStep Step, ActionType ActionType, uint ActionId, uint Target, float CastSeconds,
-    float? LocationX = null, float? LocationY = null, float? LocationZ = null, List<EffectTargetPacket>? Gave = null) : MpMessage, IPeerMessage;
+    float? LocationX = null, float? LocationY = null, float? LocationZ = null, List<EffectTargetPacket>? Gave = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CalledBefore? Before = null) : MpMessage, IPeerMessage;
+
+// Age: seconds ago. Strikes and Kamaitachi: what Bunshin's shadow has left.
+public sealed record CalledBefore(float Age, int Strikes, bool Kamaitachi);
 
 // Peer -> host: this player's client was told of a gain its own press gave Target outside any ActionEffect
 // (a song's, or more of them than one holds), for the rest of the party's to be told.

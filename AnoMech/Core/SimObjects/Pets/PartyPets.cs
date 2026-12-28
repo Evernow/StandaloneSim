@@ -219,6 +219,33 @@ public sealed partial class PartyPets
         }
     }
 
+    // The moment a pet called before the run started is being brought up to; null otherwise.
+    private float? catchingUpTo;
+    private const float CatchUpStep = 0.05f;
+
+    // `owner`'s pet as it is some time after the press that called it: what it has done by then stays undone,
+    // the rest comes when it is due.
+    internal void Resume(SimCharacter owner, PetOut pet, ulong targetId)
+    {
+        if (!Spawns || world is null || owner.Dead) return;
+        if (owners.TryGetValue(owner, out var was)) Drop(was);
+        var now = clock;
+        catchingUpTo = now;
+        clock = now - pet.Age;
+        OwnerAction(owner, pet.Action, targetId);
+        while (clock < now)
+        {
+            clock = MathF.Min(clock + CatchUpStep, now);
+            RunTimers();
+        }
+        catchingUpTo = null;
+        var o = Get(owner);
+        (o.ShadowStrikes, o.ShadowKamaitachi) = (pet.Strikes, pet.Kamaitachi);
+        o.DemiAttacks = Math.Clamp((int)MathF.Floor((pet.Age - DemiFirstAttack) / DemiAttackEvery) + 1, 0, DemiAttacksPerTrance);
+        o.OwnerHit = o.DemiAttacks > 0;
+        o.NextLook = MathF.Max(o.NextLook, now);
+    }
+
     private void After(Owned? o, float seconds, Action run) => timers.Add(new Timer(clock + seconds, o, o?.Generation ?? 0, run));
 
     private void RunLandings()
@@ -288,7 +315,9 @@ public sealed partial class PartyPets
         After(o, spawnDelay, () =>
         {
             o.Coming = null;
-            Embody(o, identity, identity.PopsIn, summoned: true);
+            // One that has been out a while fades in, as at zone-in.
+            if (catchingUpTo is null) Embody(o, identity, identity.PopsIn, summoned: true);
+            else if (Embody(o, identity, displayPopsIn: false, summoned: false)) SendPetInfo(o, identity);
         });
     }
 
@@ -313,7 +342,7 @@ public sealed partial class PartyPets
         SendBuddy(o, identity.Row, pet.EntityId);
         if (summoned) SendPetInfo(o, identity);
         Station(o, pet);
-        After(o, summoned ? RevealDelay : WalkInRevealDelay, () =>
+        After(o, (catchingUpTo ?? clock) - clock + (summoned ? RevealDelay : WalkInRevealDelay), () =>
         {
             if (summoned) pet.ActorControl.PopIn();
             else pet.ActorControl.FadeIn();

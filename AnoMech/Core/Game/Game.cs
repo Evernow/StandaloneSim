@@ -5,6 +5,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
@@ -356,4 +357,6 @@ public sealed class Game : IDisposable
 // A null SelectedAi runs no strat: solo, or a peer
 // Spectate: the strat plays the player's own seat too
 // A null Start plays from the one that's picked
-public sealed record RunScenarioParams(IScenario Scenario, IPartyProvider Party, int? SelectedAi, int SelectedWaymark, int? Seed = null, bool Spectate = false, StartPick? Start = null);
+// Rotation: asked for the scenario and the player's job as each run starts; null is a fresh pull
+public sealed record RunScenarioParams(IScenario Scenario, IPartyProvider Party, int? SelectedAi, int SelectedWaymark, int? Seed = null, bool Spectate = false, StartPick? Start = null,
+    Func<IScenario, byte, RunRotation?>? Rotation = null);

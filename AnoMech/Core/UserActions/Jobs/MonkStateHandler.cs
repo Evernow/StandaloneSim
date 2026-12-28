@@ -59,6 +59,11 @@ internal sealed unsafe class MonkStateHandler : IUserActionHandler
         if (PlayerJob.Current == JobId.Monk && Plugin.Game?.Player is { } player) player.AddStatus(JobActions.MnkFormlessFist, 30f).ShownAsFrom(player);
     }
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current == JobId.Monk) blitzLeft = JobGaugeEdit.Snapshot().Monk.BlitzTimeRemaining / 1000f;
+    }
+
     public void OnTick(float deltaSeconds)
     {
         if (PlayerJob.Current != JobId.Monk) return;

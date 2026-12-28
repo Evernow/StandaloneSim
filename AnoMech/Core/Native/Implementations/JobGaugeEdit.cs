@@ -57,6 +57,13 @@ internal unsafe ref struct JobGaugeEdit
         state.SendGauge(PacketOf(Scratch));
     }
 
+    // Every byte the packet carries.
+    public void Write(ReadOnlySpan<byte> values)
+    {
+        if (Gauge == null) return;
+        values.CopyTo(new Span<byte>((byte*)Gauge + ActorGaugePacket.ManagerValuesOffset, ActorGaugePacket.ValuesLength));
+    }
+
     // Every byte the packet carries to 0.
     public void Clear()
     {

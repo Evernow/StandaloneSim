@@ -1,4 +1,5 @@
 using System;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.Native.Interfaces;
@@ -12,7 +13,7 @@ public interface IUserActions : IDisposable
 
     // A true zone entry: snapshots the real job gauge for OnSessionEnd to restore.
     void OnSessionStart();
-    void OnScenarioStart();
+    void OnScenarioStart(RotationStart? rotation = null);
     void OnSessionEnd();
     void OnScenarioEnd();
 

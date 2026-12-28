@@ -81,7 +81,7 @@ internal static unsafe partial class JobActions
         },
         TimedGauges =
         [
-            new(JobId.Gunbreaker, GnbAmmoComboStep, 30f, decay: true, writeTimer: (jgm, v) => jgm->Gunbreaker.MaxTimerDuration = (short)v),   // the route's time left
+            new(JobId.Gunbreaker, GnbAmmoComboStep, 30f, decay: true, writeTimer: (jgm, v) => jgm->Gunbreaker.MaxTimerDuration = (short)v, readTimer: jgm => jgm->Gunbreaker.MaxTimerDuration),   // the route's time left
         ],
     };
 }

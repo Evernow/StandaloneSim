@@ -34,6 +34,11 @@ internal sealed unsafe class PictomancerStateHandler : IUserActionHandler
         coatTraded = false;
     }
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current == JobId.Pictomancer && Plugin.Game?.Player is { } player && player.HasStatus(Hyperphantasia)) landscape.Lay(player.Position);
+    }
+
     public void OnSessionEnd() => landscape.Lift();
 
     public void OnAction(ActionType actionType, uint actionId)

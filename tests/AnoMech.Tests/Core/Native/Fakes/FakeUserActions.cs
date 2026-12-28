@@ -1,4 +1,5 @@
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Tests;
@@ -15,8 +16,12 @@ internal sealed class FakeUserActions : IUserActions
     public void Disable() => Enabled = false;
     public void OnScenarioEnd() { }
     public void OnSessionStart() { }
-    public void OnScenarioStart() { }
+    public void OnScenarioStart(RotationStart? rotation = null) => Starts.Add(rotation);
     public void OnSessionEnd() { }
+
+    // Where each run so far put the player; null for a fresh pull.
+    public List<RotationStart?> Starts { get; } = [];
+
     public void Tick(float deltaSeconds) { }
     public void OnPartyHit(SimCharacter member) => PartyHit?.Invoke(member);
 

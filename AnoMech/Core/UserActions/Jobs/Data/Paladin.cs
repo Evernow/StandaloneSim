@@ -58,7 +58,7 @@ internal static unsafe partial class JobActions
         },
         TimedGauges =
         [
-            new(JobId.Paladin, PldConfiteorStep, 30f, decay: true, writeTimer: (jgm, v) => jgm->Paladin.ConfiteorComboTimer = (ushort)v),   // Confiteor route
+            new(JobId.Paladin, PldConfiteorStep, 30f, decay: true, writeTimer: (jgm, v) => jgm->Paladin.ConfiteorComboTimer = (ushort)v, readTimer: jgm => jgm->Paladin.ConfiteorComboTimer),   // Confiteor route
         ],
         AutoAttack = [Gauge(PldOath, 5)],   // Oath Mastery
         StartingResources = [SetGauge(PldOath, 100)],

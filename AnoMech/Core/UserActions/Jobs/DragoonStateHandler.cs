@@ -13,6 +13,11 @@ internal sealed unsafe class DragoonStateHandler : IUserActionHandler
 
     public void OnScenarioStart() => lifeLeft = 0f;
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current == JobId.Dragoon) lifeLeft = JobGaugeEdit.Snapshot().Dragoon.LotdTimer / 1000f;
+    }
+
     public void OnAction(ActionType actionType, uint actionId)
     {
         if (actionType == ActionType.Action && actionId == Geirskogul && Hit.Landed) lifeLeft = JobActions.DrgLifeOfTheDragonMs / 1000f;

@@ -36,6 +36,15 @@ internal sealed unsafe class DarkKnightStateHandler : IUserActionHandler
         barriers.Clear();
     }
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.DarkKnight || Plugin.Game?.Player is not { } player) return;
+        var g = JobGaugeEdit.Snapshot().DarkKnight;
+        (darkside, shadow) = (g.DarksideTimer / 1000f, g.ShadowTimer / 1000f);
+        patch = player.Placement();
+        TrackBarriers(player);
+    }
+
     public void OnAction(ActionType actionType, uint actionId)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.DarkKnight || Plugin.Game?.Player is not { } player) return;

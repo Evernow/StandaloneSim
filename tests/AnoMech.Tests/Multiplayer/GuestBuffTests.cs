@@ -1,6 +1,7 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
@@ -188,6 +189,7 @@ public class GuestBuffTests
             configure: c =>
             {
                 PlayAs(c, c.Seat == seat ? job : c.IsHost ? JobId.Paladin : watchers);
+                StartFresh(c, fight);
                 foreach (var (attribute, value) in Gear) c.Fake.PlayerActionState.Attributes[attribute] = value;
             },
             beforeFrame: client =>
@@ -219,6 +221,13 @@ public class GuestBuffTests
         // A number is within 5% of what it'd be without its roll.
         static double Middle(List<(uint Amount, bool Critical)> numbers) => (numbers.Min(n => n.Amount) + numbers.Max(n => n.Amount)) / 2.0;
     }
+
+    // No buffs but the ones the test presses: nobody starts in the middle of a rotation, and the bots hold theirs.
+    private static void StartFresh(TestClient client, Type fight) => client.Do(() =>
+    {
+        Plugin.Config.BotsUsePartyBuffs = false;
+        RotationPicks.Set(client.Game.Catalog.Scenarios.Single(s => s.GetType() == fight), (JobId)client.Fake.BattleCharas.Player.ClassJob, new RotationPick { Card = RotationCard.Fresh });
+    });
 
     // Strength, Dexterity, Mind, weapon and magic damage, tenacity, direct hit, critical hit, determination: neither
     // a critical nor a direct hit of their own.

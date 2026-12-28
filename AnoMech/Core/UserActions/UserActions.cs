@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Implementations.Pointers;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions.Jobs;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -31,12 +32,15 @@ public sealed class UserActions : IUserActions
 
     private readonly TimeStop timeStop = new();
 
+    private readonly RotationStartHandler rotationStart;
+
     private static List<IUserActionHandler> Handlers()
     {
         var actionEffects = new ActionEffectHandler();
         return
         [
             new ResetHandler(),
+            new RotationStartHandler(),
             actionEffects.Reader,
             new CastTimeHandler(),
             new ManaHandler(),
@@ -110,6 +114,8 @@ public sealed class UserActions : IUserActions
     {
         this.hooks = hooks;
         Periodic = handlers.OfType<PeriodicTicks>().Single();
+        rotationStart = handlers.OfType<RotationStartHandler>().Single();
+        rotationStart.PutOnBoss += handlers.OfType<MachinistStateHandler>().Single().BurnOn;
         hooks.ActionExecuted += OnActionExecuted;
         hooks.AdjustActionId = AdjustActionId;
         hooks.AdjustCastTime = AdjustCastTime;
@@ -137,12 +143,15 @@ public sealed class UserActions : IUserActions
         if (hasteSnapshot is { } haste && Natives.PlayerActionState.Haste != haste) Natives.PlayerActionState.SendHaste(haste);
     }
 
-    // Called by Game at scenario start.
-    public void OnScenarioStart()
+    // Called by Game at scenario start. rotation: null for a fresh pull.
+    public void OnScenarioStart(RotationStart? rotation = null)
     {
         DropPendingCast();
         if (!SimActive) return;
         foreach (var handler in handlers) if (Runs(handler)) handler.OnScenarioStart();
+        if (rotation is null || !Enabled || Plugin.Game?.Player is not { } player) return;
+        rotationStart.Begin(rotation, player);
+        foreach (var handler in handlers) handler.OnRotationStart();
     }
 
     // Called by Game when the sim zone first loads (a true session start, not a restart within

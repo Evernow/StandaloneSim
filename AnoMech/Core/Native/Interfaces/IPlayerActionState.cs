@@ -31,6 +31,9 @@ public interface IPlayerActionState
     uint ComboAction { get; }
     float ComboTimer { get; }
 
+    // Has the client continue a linear combo from `actionId` for `seconds`, as after its marker; 0 ends it.
+    void SetCombo(uint actionId, float seconds);
+
     // The id the game uses `actionId` as at the player's level: an upgrade's.
     uint AdjustedActionId(uint actionId);
 

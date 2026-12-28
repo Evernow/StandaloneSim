@@ -102,6 +102,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(MainWindow);
             windowSystem.AddWindow(MainWindow.ScenarioPanel);
             windowSystem.AddWindow(MainWindow.PartyPanel);
+            windowSystem.AddWindow(MainWindow.RotationWindow);
             PullReviewWindow = new PullReviewWindow(Pulls, MainWindow);
             windowSystem.AddWindow(PullReviewWindow);
             FailureBanner = new FailureBanner();

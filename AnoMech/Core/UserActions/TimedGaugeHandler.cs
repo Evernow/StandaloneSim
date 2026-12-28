@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using AnoMech.Core.Native.Implementations;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using System.Linq;
 
 namespace AnoMech.Core.UserActions;
 
@@ -11,7 +12,7 @@ namespace AnoMech.Core.UserActions;
 // Both are server-driven in the real game (the ActorGauge packet the sim firewalls), so we
 // run them here and send the ActorGauge ourselves. `writeTimer` (optional) is the gauge's own countdown field
 // (WhiteMage.LilyTimer, Sage.AddersgallTimer) — the visible fill ring; kept in sync as ms.
-internal sealed unsafe class TimedGauge(JobId job, ResourceGauge gauge, float seconds, bool decay, int amount = 1, GaugeWriter? writeTimer = null)
+internal sealed unsafe class TimedGauge(JobId job, ResourceGauge gauge, float seconds, bool decay, int amount = 1, GaugeWriter? writeTimer = null, GaugeReader? readTimer = null)
 {
     public JobId Job => job;
     public ResourceGauge Gauge => gauge;
@@ -19,6 +20,7 @@ internal sealed unsafe class TimedGauge(JobId job, ResourceGauge gauge, float se
     public bool Decay => decay;
     public int Amount => amount;
     public GaugeWriter? WriteTimer => writeTimer;
+    public GaugeReader? ReadTimer => readTimer;
 }
 
 internal sealed unsafe class TimedGaugeHandler : IUserActionHandler
@@ -28,6 +30,17 @@ internal sealed unsafe class TimedGaugeHandler : IUserActionHandler
 
     // A pull starts every timer afresh, as ResetHandler does the gauge.
     public void OnScenarioStart() => trackers.Clear();
+
+    public void OnRotationStart()
+    {
+        var jgm = JobGaugeEdit.Peek();
+        if (jgm == null) return;
+        foreach (var tg in JobActions.TimedGauges.Where(tg => tg.Job == PlayerJob.Current))
+        {
+            var timer = (tg.ReadTimer?.Invoke(jgm) ?? 0) / 1000f;
+            trackers[tg] = new Tracker { LastValue = tg.Gauge.Read(jgm), Timer = tg.Decay && timer <= 0f ? tg.Seconds : timer };
+        }
+    }
 
     public void OnTick(float deltaSeconds)
     {

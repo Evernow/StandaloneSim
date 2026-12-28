@@ -28,7 +28,7 @@ internal sealed unsafe class ScholarStateHandler : IUserActionHandler
     private const ushort Galvanize = 297, Catalyze = 1918, EmergencyTactics = 792, RecitationStatus = 1896;
     private const ushort SeraphismStatus = 3884, SeraphismAura = 3885, FeyUnion = 1223;
 
-    private const ushort SacredSoilAura = 299;
+    private const ushort SacredSoilAura = 299, DissipationStatus = 791;
 
     private const float SeraphSeconds = 22f, DismissSeconds = 30.6f, SeraphismRadius = 50f, DeploymentRadius = 30f, FeyUnionRange = 30f;
     private const float AuraSeconds = 5f, SacredSoilRadius = 15f;
@@ -52,6 +52,15 @@ internal sealed unsafe class ScholarStateHandler : IUserActionHandler
         unionComing = unionTarget = unionFairy = null;
         seraphism.End();
         soil.End();
+    }
+
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.Scholar || Plugin.Game?.Player is not { } player) return;
+        seraphLeft = JobGaugeEdit.Snapshot().Scholar.SeraphTimer / 1000f;
+        dismissedLeft = seraphLeft <= 0f && player.FindStatus(DissipationStatus) is { } dissipation ? dissipation.RemainingTime : 0f;
+        soilSpot = player.Placement();
+        EditGauge(g => g->DismissedFairy = seraphLeft > 0f || dismissedLeft > 0f ? DismissedEos : (byte)0);
     }
 
     public void OnTick(float deltaSeconds)

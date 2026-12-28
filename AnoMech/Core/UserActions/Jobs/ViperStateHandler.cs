@@ -34,6 +34,12 @@ internal sealed unsafe class ViperStateHandler : IUserActionHandler
 
     public void OnScenarioStart() => windowLeft = 0f;
 
+    // The gauge doesn't say how long the coils have been open.
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current == JobId.Viper && (int)JobGaugeEdit.Snapshot().Viper.DreadCombo is > 0 and < ReawakenedStep) windowLeft = WindowSeconds;
+    }
+
     public void OnAction(ActionType actionType, uint actionId)
     {
         if (actionType != ActionType.Action) return;

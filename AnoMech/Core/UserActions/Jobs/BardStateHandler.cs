@@ -52,6 +52,15 @@ internal sealed unsafe class BardStateHandler : IUserActionHandler
 
     public void OnScenarioStart() => songLeft = nextProcAt = 0f;
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.Bard) return;
+        var g = JobGaugeEdit.Snapshot().Bard;
+        songLeft = (g.SongFlags & SongMask) != 0 ? g.SongTimer / 1000f : 0f;
+        nextProcAt = MathF.Max(MathF.Ceiling(songLeft / ProcSeconds) - 1f, 0f) * ProcSeconds;
+        aura.End();
+    }
+
     public void OnAction(ActionType actionType, uint actionId, ulong targetId)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.Bard || Plugin.Game?.Player is not { } player) return;

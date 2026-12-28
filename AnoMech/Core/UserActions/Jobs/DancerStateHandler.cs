@@ -41,6 +41,19 @@ internal sealed unsafe class DancerStateHandler : IUserActionHandler
         else if (Plugin.Game?.Player is { } player) partner.Restore(player);
     }
 
+    // Mid-dance: as many steps danced, the rest rolled anew.
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.Dancer || Plugin.Game?.Player is not { } player) return;
+        using var edit = JobGaugeEdit.Begin();
+        if (edit.Gauge == null) return;
+        var danced = edit.Gauge->Dancer.StepIndex;
+        ClearDance(edit.Gauge);
+        if ((player.HasStatus(TechnicalStepStatus) ? 4 : player.HasStatus(StandardStepStatus) ? 2 : 0) is not (> 0 and var steps)) return;
+        SeedDance(edit.Gauge, steps);
+        edit.Gauge->Dancer.StepIndex = (byte)System.Math.Min((int)danced, steps);
+    }
+
     public void OnAction(ActionType actionType, uint actionId, ulong targetId)
     {
         if (actionType != ActionType.Action || PlayerJob.Current != JobId.Dancer || Plugin.Game?.Player is not { } player) return;

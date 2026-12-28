@@ -55,7 +55,7 @@ internal static unsafe partial class JobActions
         StartingResources = [SetGauge(SgeAddersgall, 3), SetGauge(SgeAddersting, 3)],
         TimedGauges =
         [
-            new(JobId.Sage, SgeAddersgall, 20f, decay: false, writeTimer: (jgm, v) => jgm->Sage.AddersgallTimer = (short)v), // Addersgall: +1 every 20s, in or out of combat (trait 370)
+            new(JobId.Sage, SgeAddersgall, 20f, decay: false, writeTimer: (jgm, v) => jgm->Sage.AddersgallTimer = (short)v, readTimer: jgm => jgm->Sage.AddersgallTimer), // Addersgall: +1 every 20s, in or out of combat (trait 370)
         ],
     };
 

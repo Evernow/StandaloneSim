@@ -3,6 +3,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
@@ -16,6 +17,7 @@ public class FrozenRunTests
 {
     private const ushort Debuff = 2454, FlourishingSymmetry = 3017, FlourishingFlow = 3018, ThreefoldFanDance = 1820, FourfoldFanDance = 2699, FinishingMoveReady = 3868;
     private const ushort DiveReady = 1243, NastrondReady = 3844, LanceChargeStatus = 1864, SprintStatus = 50;
+    private const ushort EnhancedVoidReaping = 2590, EnhancedCrossReaping = 2591, Enshrouded = 2593;
     private const uint Sprint = 3, LanceCharge = 85, Geirskogul = 3555, HighJump = 16478, Flourish = 16013;
     private const float FreezeSeconds = 5f, Tolerance = 0.5f, ShownWithin = 0.1f;
     private static readonly ushort[] Procs = [FlourishingSymmetry, FlourishingFlow, ThreefoldFanDance, FourfoldFanDance, FinishingMoveReady];
@@ -55,6 +57,33 @@ public class FrozenRunTests
         Assert.That(stay.Game.Paused);
         Assert.That(given, Has.Count.GreaterThan(2), "buffs the job's buttons gave");
         Assert.That(problems, Is.Empty);
+    }
+
+    [TestCaseSource(nameof(Jobs))]
+    public void WhatARotationStartsWithRunsOut(JobId job)
+    {
+        var start = EveryUsualStart.Of(job).Where(s => s.Level == 100).Select(s => s.Start).MaxBy(s => s.Own.Concat(s.OnBoss).Sum(h => h.Seconds))!;
+        var starting = start.Own.Concat(start.OnBoss).Select(h => h.Id).ToHashSet();
+        using var stay = new Stay(job, start);
+        stay.Freeze();
+        var due = stay.Shown().Where(s => s.Left > Tolerance && starting.Contains(s.StatusId)).ToDictionary(s => (s.Who, s.StatusId), s => s.Left);
+        Assert.That(due, Is.Not.Empty, "of the start's buffs and marks still on as it froze");
+        // These go with Enshroud.
+        foreach (var held in due.Keys.Where(k => k.StatusId is EnhancedVoidReaping or EnhancedCrossReaping).ToList())
+            due[held] = MathF.Min(due[held], due.GetValueOrDefault((held.Who, Enshrouded), float.PositiveInfinity));
+        var ended = new Dictionary<(string Who, ushort StatusId), float>();
+        var at = 0f;
+        stay.Play(due.Values.Max() + 2f, () =>
+        {
+            at += ScenarioRun.FrameSeconds;
+            foreach (var gone in due.Keys.Except(stay.Shown().Select(s => (s.Who, s.StatusId)))) ended.TryAdd(gone, at);
+        });
+        Assert.That(stay.Game.Paused);
+        Assert.Multiple(() =>
+        {
+            foreach (var (held, left) in due)
+                Assert.That(ended.GetValueOrDefault(held, float.PositiveInfinity), Is.EqualTo(left).Within(Tolerance), $"{Natives.Data.StatusName(held.StatusId)} ({held.StatusId}) on {held.Who} ends");
+        });
     }
 
     // Whatever shows after a button in a live pull shows in one that stands still: what comes some time after
@@ -238,7 +267,8 @@ public class FrozenRunTests
         public FakeGame Fake { get; }
         public Game Game { get; }
 
-        public Stay(JobId job)
+        // A null start is a fresh pull.
+        public Stay(JobId job, RotationStart? start = null)
         {
             Fake = FakeGame.Install();
             Fake.BattleCharas.Player.ClassJob = (byte)job;
@@ -254,7 +284,7 @@ public class FrozenRunTests
             module.Enable();
             var scenario = game.Catalog.Scenarios.Single(s => s is FruP4CrystallizeTimeScenario);
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
-            game.StartScenario(RunController.Params(new ScenarioSelection(scenario, 0, 0, 1, PartyRole.PhysRangedDps), solo: false)!);
+            game.StartScenario(RunController.Params(new ScenarioSelection(scenario, 0, 0, 1, PartyRole.PhysRangedDps), solo: false)! with { Rotation = (_, _) => new RunRotation(start, null) });
             Play(1f);
         }
 

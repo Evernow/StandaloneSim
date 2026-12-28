@@ -34,6 +34,14 @@ internal sealed unsafe class BlackMageStateHandler : IUserActionHandler
         circle.Lift();
     }
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.BlackMage || Plugin.Game?.Player is not { } player) return;
+        polyglotLeft = JobGaugeEdit.Snapshot().BlackMage.EnochianTimer is > 0 and var left ? left / 1000f : PolyglotSeconds;
+        circleIn = 0f;
+        if (player.HasStatus(LeyLinesStatus)) circle.Lay(player.Position);
+    }
+
     public void OnSessionEnd() => circle.Lift();
 
     public void OnAction(ActionType actionType, uint actionId, ulong targetId, Vector3? location)

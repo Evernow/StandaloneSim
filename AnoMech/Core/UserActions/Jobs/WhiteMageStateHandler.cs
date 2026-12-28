@@ -32,6 +32,13 @@ internal sealed unsafe class WhiteMageStateHandler : IUserActionHandler
         asylum.End();
     }
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.WhiteMage || Plugin.Game?.Player is not { } player) return;
+        lilyTimer = JobGaugeEdit.Snapshot().WhiteMage.LilyTimer / 1000f;
+        asylumSpot = bell = player.Placement();
+    }
+
     public void OnTick(float deltaSeconds)
     {
         if (PlayerJob.Current != JobId.WhiteMage || Plugin.Game?.Player is not { } player) return;

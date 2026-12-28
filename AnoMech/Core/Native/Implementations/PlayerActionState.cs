@@ -62,6 +62,14 @@ internal sealed unsafe class PlayerActionState : IPlayerActionState
         }
     }
 
+    public void SetCombo(uint actionId, float seconds)
+    {
+        var am = ActionManager.Instance();
+        if (am == null) return;
+        am->Combo.Action = actionId;
+        am->Combo.Timer = actionId == 0 ? 0f : seconds;
+    }
+
     public uint AdjustedActionId(uint actionId)
     {
         var am = ActionManager.Instance();

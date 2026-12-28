@@ -18,6 +18,10 @@ using AnoMech.Core.Game.Party;
 using SessionStatus = AnoMech.Core.Game.SessionStatus;
 using PracticeLoop = AnoMech.Core.Game.PracticeLoop;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.RotationStarts;
+using AnoMech.Core.UserActions;
+using AnoMech.Multiplayer;
+using AnoMech.Windows.RotationStarts;
 using static AnoMech.Core.Game.Game;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Offline;
@@ -50,6 +54,7 @@ public unsafe class MainWindow : Window, IDisposable
     private DutyKind? _pendingKind;
     internal ScenarioPanelWindow ScenarioPanel { get; }
     internal PartyPanelWindow PartyPanel { get; }
+    internal RotationStartWindow RotationWindow { get; } = new();
     private readonly MultiplayerUi multiplayerUi;
     internal Vector2 ScenarioPanelAnchor { get; private set; }
     internal Vector2 RightPanelAnchor { get; private set; }
@@ -740,7 +745,10 @@ public unsafe class MainWindow : Window, IDisposable
     private void DrawSections(IScenario scenario, bool inSession, bool mpGuest)
     {
         // In a session the seat comes from the Party panel, so Setup can be left with nothing.
-        var hasSetup = !inSession || HasStratChoice(scenario) || HasWaymarkChoice(scenario);
+        var job = (JobId)Core.Native.Interfaces.Natives.BattleCharas.LocalPlayer.ClassJob;
+        var hasRotation = CommonStarts.Of(scenario, job) != null;
+        RotationWindow.Follow(scenario, job, () => BotJobs(inSession, mpGuest));
+        var hasSetup = !inSession || hasRotation || HasStratChoice(scenario) || HasWaymarkChoice(scenario);
         if (hasSetup)
         {
             if (ImGui.TreeNodeEx("Setup###scenario-setup-v3",
@@ -751,6 +759,7 @@ public unsafe class MainWindow : Window, IDisposable
                     if (!inSession) DrawRoleSelector();
                     DrawStratSelector(mpGuest);
                     DrawWaymarkSelector();
+                    if (hasRotation) DrawRotationRow(scenario, job);
                     SettingsGrid.End();
                 }
                 ImGui.TreePop();
@@ -1219,6 +1228,26 @@ public unsafe class MainWindow : Window, IDisposable
                 Plugin.Game.World.PlaceWaymarks(presets[shown].Markers);
             _shownWaymark = shown;
         }
+    }
+
+    internal void DrawRotationRow(IScenario scenario, JobId job)
+    {
+        var resolved = Core.Native.Interfaces.Natives.UserActions.Enabled;
+        SettingsGrid.Row("Rotation:");
+        ImGui.BeginDisabled(!resolved);
+        if (ImGui.Button($"{RotationStartWindow.InWords(scenario, job)}###rotation-start", new Vector2(SetupDropdownWidth * ImGuiHelpers.GlobalScale, 0f))) RotationWindow.Toggle();
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip(resolved ? "Where your gauge, buffs and cooldowns are when the mechanic starts. Counts from the next run, auto-restarts included."
+                : "Needs \"Resolve your own actions\" in the settings.");
+    }
+
+    // The jobs of the seats bots take; null for a guest, whose host decides what they do.
+    private IReadOnlyCollection<JobId>? BotJobs(bool inSession, bool mpGuest)
+    {
+        if (mpGuest) return null;
+        IPartyProvider party = inSession ? new LobbyPartyProvider(Plugin.Multiplayer, isPeer: false) : new LocalPartyProvider { RoleOverride = _roleOverride, Solo = SoloSelected };
+        return party.Roster(Core.Native.Interfaces.Natives.BattleCharas.LocalPlayer.ClassJob).OfType<BotSlot>().Select(bot => (JobId)bot.Preset.ClassJob).ToList();
     }
 
     private void DrawRoleSelector()

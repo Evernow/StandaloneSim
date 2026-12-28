@@ -15,6 +15,7 @@ internal sealed class ResetHandler : IUserActionHandler
     public void OnScenarioStart()
     {
         Natives.PlayerActionState.ClearRecasts();
+        Natives.PlayerActionState.SetCombo(0, 0f);
         ClearGauge();
         if (Plugin.Game?.Player is { } player) JobActions.ApplyStartingResources(player, rng);
     }

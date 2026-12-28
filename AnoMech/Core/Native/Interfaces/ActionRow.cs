@@ -35,4 +35,5 @@ public sealed record ActionRow(
     sbyte ClassJob = -1,
     bool IsRoleAction = false,
     bool IsPvP = false,
-    bool CanTargetHostile = false);
+    bool CanTargetHostile = false,
+    uint Icon = 0);

@@ -139,6 +139,9 @@ internal static class HostReport
     public static void PressedStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, float startsIn, int stacks)
         => RoleStatus(roles, statusId, duration > 0f ? duration + startsIn : duration, stacks);
 
+    // The host spawns every pet, so one that is out as the run starts is its to bring.
+    public static void PetOut(PetOut pet, ulong targetId) => Plugin.Multiplayer?.ReportPetOut(pet, targetId);
+
     // True when a host now owns the cleanse.
     public static bool Dispelled(PartyRole role) => Plugin.Multiplayer?.ReportDispelled(role) ?? false;
 

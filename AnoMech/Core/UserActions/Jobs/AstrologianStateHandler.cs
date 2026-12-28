@@ -51,6 +51,13 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
         if (edit.Gauge != null) DealAstral(ref edit.Gauge->Astrologian);
     }
 
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.Astrologian || Plugin.Game?.Player is not { } player) return;
+        if (player.FindStatus(EarthlyDominance) is { } young) star = (player.Placement(), StarGrows - young.RemainingTime);
+        else if (player.FindStatus(GiantDominance) is { } grown) star = (player.Placement(), StarGrows * 2f - grown.RemainingTime);
+    }
+
     private static void DealAstral(ref AstrologianGauge g)
     {
         g.Cards = Pack(AstrologianCard.Balance, AstrologianCard.Arrow, AstrologianCard.Spire, AstrologianCard.Lord);

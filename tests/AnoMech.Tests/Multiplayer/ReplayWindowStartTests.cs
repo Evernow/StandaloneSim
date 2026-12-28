@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Fru.P2DiamondDust;
@@ -135,6 +136,8 @@ public class ReplayWindowStartTests
         public double ReadsFor { get; init; } = 0.5;
         public SessionStatus WhenItIs { get; init; } = SessionStatus.Frozen;
         public Func<Screen, string?> Click { get; init; } = screen => screen.Retry();
+        // What everyone sets on their own screen before the first pull.
+        public Action<TestClient>? AtFirst { get; init; }
         public Action<Evening, Screen>? BeforeTheClick { get; init; }
         // What a client's player does (the host 0), and how long after the click.
         public IReadOnlyList<(double After, int Client, Action<TestClient, Screen> Do)> Then { get; init; } = [];
@@ -173,7 +176,11 @@ public class ReplayWindowStartTests
                 beforeFrame: client =>
                 {
                     var now = client.Fake.Timeline.Clock();
-                    if (!screens.TryGetValue(client, out var screen)) screens[client] = screen = new Screen(client);
+                    if (!screens.TryGetValue(client, out var screen))
+                    {
+                        screens[client] = screen = new Screen(client);
+                        AtFirst?.Invoke(client);
+                    }
                     if (client.IsHost) ReadAndClick(client, screen, now);
                     if (clickedAt is not { } at) return;
                     if (!client.Fake.Zone.IsActive) SeenInTheInn.Add(client.Name);
@@ -240,6 +247,26 @@ public class ReplayWindowStartTests
                 Assert.That(again.Seats, Is.EqualTo(first.Seats), $"{client.Name}: who sat where");
             }
         });
+    }
+
+    [Test]
+    public void RetryStartsEveryonesRotationWhereTheyPickedItAgain()
+    {
+        static IScenario Relativity(TestClient client) => client.Game.Catalog.Scenarios.Single(s => s is FruP3UltimateRelativityScenario);
+        static JobId Job(TestClient client) => (JobId)client.Fake.BattleCharas.Player.ClassJob;
+        var evening = new Evening
+        {
+            AtFirst = client =>
+            {
+                client.Fake.UserActions.Enabled = true;
+                RotationPicks.Set(Relativity(client), Job(client), new RotationPick { Usual = 1 });
+            },
+        }.Play();
+        foreach (var client in evening.Everyone)
+        {
+            var picked = CommonStarts.Of(Relativity(client), Job(client))!.Starts[1].Start;
+            Assert.That(client.Fake.UserActions.Starts, Is.EqualTo(new[] { picked, picked }), client.Name);
+        }
     }
 
     [Test]

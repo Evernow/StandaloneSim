@@ -4,6 +4,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -33,7 +34,7 @@ internal sealed class RotationRig : IDisposable
     private readonly RotationInput input = new();
     private readonly FakeCharacter self;
 
-    public RotationRig(JobId job, byte level, bool party = false, float framesPerSecond = 60f)
+    public RotationRig(JobId job, byte level, bool party = false, float framesPerSecond = 60f, RotationStart? start = null, bool bossComesLate = false)
     {
         frameSeconds = 1f / framesPerSecond;
         Fake = FakeGame.Install();
@@ -56,7 +57,8 @@ internal sealed class RotationRig : IDisposable
         if (Fake.BattleCharas.LocalPlayer is not FakeBattleChara chara) throw new InvalidOperationException("The local player has no fake character.");
         chara.EffectReceived += KeepCombo;
         Module.OnSessionStart();
-        Module.OnScenarioStart();
+        if (bossComesLate) Dummy.SetTargetable(false);
+        Module.OnScenarioStart(start);
         Frame();
     }
 

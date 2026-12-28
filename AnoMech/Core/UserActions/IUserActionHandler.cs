@@ -41,6 +41,10 @@ internal interface IUserActionHandler
     // A scenario started — reset cooldowns/gauges the server would otherwise track.
     void OnScenarioStart() { }
 
+    // The run started the player mid-rotation: their gauge, statuses and recasts stand, and each clock the
+    // handler keeps itself is read off them. After every OnScenarioStart.
+    void OnRotationStart() { }
+
     // The player leaves for the inn, where the module may run on: what waits in the arena is dropped.
     void OnSessionEnd() { }
 

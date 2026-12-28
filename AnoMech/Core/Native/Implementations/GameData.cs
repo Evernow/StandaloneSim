@@ -52,7 +52,8 @@ internal sealed class GameData : IGameData
             (sbyte)row.ClassJob.RowId,
             row.IsRoleAction,
             row.IsPvP,
-            row.CanTargetHostile);
+            row.CanTargetHostile,
+            row.Icon);
     }
 
     public IEnumerable<uint> ComboPrerequisites()
@@ -90,7 +91,7 @@ internal sealed class GameData : IGameData
     public StatusRow? Status(ushort statusId)
         => Plugin.DataManager.GetExcelSheet<LuminaStatus>().TryGetRow(statusId, out var row)
             ? new StatusRow(statusId, row.Name.ExtractText(), row.LockMovement, row.LockActions, row.LockControl, row.MaxStacks, row.ParamEffect,
-                row.CanDispel, row.Unknown0, row.Transfiguration, row.CanStatusOff)
+                row.CanDispel, row.Unknown0, row.Transfiguration, row.CanStatusOff, row.Icon)
             : null;
 
     public TransformationRow? Transformation(uint transformationId)

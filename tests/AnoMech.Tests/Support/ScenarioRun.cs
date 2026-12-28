@@ -4,6 +4,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
@@ -66,6 +67,9 @@ internal sealed record ScenarioRunOptions
 
     // Seats on another job than the standard party's, the player's included.
     public IReadOnlyDictionary<PartyRole, JobId> Jobs { get; init; } = new Dictionary<PartyRole, JobId>();
+
+    // Where the player's rotation starts, and what the bots do with their party buffs; a fresh pull by default.
+    public RunRotation? Rotation { get; init; }
 
     // Runs played before this one in the same stay. Everyone is back where the first one found them for each next.
     public IReadOnlyList<EarlierRun> Before { get; init; } = [];
@@ -314,7 +318,7 @@ internal sealed partial record ScenarioRun(
                 setOverrides(scenario.Pins ?? scenario.SettingsOverrides
                              ?? throw new InvalidOperationException($"{scenarioType.Name} has no settings overrides."));
             void Start(int runSeed, IScenario played) => game.StartScenario(new RunScenarioParams(played, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone }, options.Jobs),
-                options.PlayerAlone ? null : played == scenario ? strat : 0, 0, runSeed));
+                options.PlayerAlone ? null : played == scenario ? strat : 0, 0, runSeed, Rotation: (_, _) => options.Rotation));
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
             List<(PartyRole Role, Placement At)>? stood = null;
             foreach (var (earlier, cutAt, other) in options.Before)

@@ -44,6 +44,19 @@ internal sealed unsafe class SummonerStateHandler : IUserActionHandler
         rekindled.Clear();
     }
 
+    // An egi on its way out is taken as gone: only the demi's timer stands.
+    public void OnRotationStart()
+    {
+        if (PlayerJob.Current != JobId.Summoner) return;
+        using var edit = JobGaugeEdit.Begin();
+        if (edit.Gauge == null) return;
+        var g = &edit.Gauge->Summoner;
+        attunementLeft = g->AttunementTimer / 1000f;
+        demiOut = Demi(g);
+        if (PetOut.DemiOut(*g)) tranceLeft = g->SummonTimer / 1000f;
+        else (g->SummonTimer, g->ReturnSummon) = (0, 0);
+    }
+
     public void OnAction(ActionType actionType, uint actionId, ulong targetId)
     {
         if (actionType != ActionType.Action) return;

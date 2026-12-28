@@ -48,6 +48,33 @@ public class MultiplayerPetTests
         });
     }
 
+    private const uint SeraphPress = 16545, SeraphBody = 10487, EosBody = 1008;
+
+    // A guest whose rotation starts with a pet out has it on every client for what is left of its time. The
+    // other guest's job has no such pet, and nobody sees one of theirs.
+    [Test]
+    public void AGuestsPetThatIsOutAtTheStartIsOutForEveryone()
+    {
+        const float age = 12f, seraphStays = 22f;
+        var seen = new Dictionary<(double At, int Client), List<(uint Owner, uint Body)>>();
+        Action<TestClient> Look(double at, int index) => client => seen[(at, index)] =
+            client.Fake.BattleCharas.LiveNpcs.Where(n => n.IsDrawObjectVisible && n.BaseId is SeraphBody or EosBody).Select(n => (n.OwnerId, n.BaseId)).ToList();
+        Action<TestClient> Out(uint press) => _ => Plugin.Multiplayer.ReportPetOut(new PetOut(press, age), 0);
+        double[] looks = [5, 2 + seraphStays - age + 4];
+        var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, new PlayerSeat(PartyRole.MeleeDpsA),
+            [new PlayerSeat(PartyRole.ShieldHealer), new PlayerSeat(PartyRole.CasterDps)], immortal: true, timeout: 18,
+            inputs: [(2, 1, Out(SeraphPress)), (2, 2, Out(SeraphPress)), .. from at in looks from client in Enumerable.Range(0, 3) select (at, client, Look(at, client))]);
+        Assert.That(run.Failure, Is.Null.Or.Contains("the fight to end"));
+        Assert.Multiple(() =>
+        {
+            for (var client = 0; client < 3; client++)
+            {
+                Assert.That(seen[(looks[0], client)].Select(p => p.Body), Is.EqualTo(new[] { SeraphBody }), $"client {client}, while she is out");
+                Assert.That(seen[(looks[1], client)].Select(p => p.Body), Is.EqualTo(new[] { EosBody }), $"client {client}, after her time");
+            }
+        });
+    }
+
     // Retail's walk-in comes with its owner's zone-in: every client shows the peer Scholar's Eos a
     // fade-in after its party is seated there, well before the run starts.
     [Test]

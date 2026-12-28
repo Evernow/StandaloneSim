@@ -294,6 +294,11 @@ public sealed partial class PartyPets
     // and heals from its owner's stats, as a pet has none of its own.
     private void Resolve(Owned o, SimPet pet, uint petActionId, float animationLock, SimCharacter? target, bool friendly, bool marker = false)
     {
+        if (catchingUpTo is not null)
+        {
+            o.BusyUntil = clock + animationLock;
+            return;
+        }
         var at = (ulong)(target ?? o.Owner).GameObjectId;
         using var result = ActionResult.Begin(pet, petActionId, at, o.Owner, PotencyScale(o, pet));
         Landed(o.Owner, petActionId, pet);
