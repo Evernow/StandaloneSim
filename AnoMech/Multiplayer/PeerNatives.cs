@@ -375,20 +375,33 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
         WriteStatuses(health, mana, shield);
     }
 
-    // The host's keep their slots. One of ours fills its own slot, or the next free one, unless
-    // the host shows it too; a status our press reports to the host (mitigation, Sprint) is shown
-    // from there, as the server's answer to the press, so the host's damage checks and every
-    // client agree on it.
+    // What our presses give our seat goes to the host for the others to see; here our own list, which a
+    // press changes at once, says when it's there, and the host's copy only where.
+    private readonly HashSet<ushort> shownFromHere = [];
+
+    public void ShowOwn(ushort statusId) => shownFromHere.Add(statusId);
+
+    private bool IsCopyOfOurs(StatusSlot status) => status.SourceEntityId == EntityId && shownFromHere.Contains(status.StatusId);
+
+    // The host's list has its copy of one of ours, whose end our own sim announces.
+    public bool HostCopies(ushort statusId) => Array.Exists(hostStatuses, s => s.StatusId == statusId && IsCopyOfOurs(s));
+
+    // The host's keep their slots. One of ours fills its copy's slot there, its own, or the next free
+    // one, unless the host shows another's of the same id; mitigation and Sprint (HostReport) are shown
+    // from the host, as the server's answer to the press, so the host's damage checks and every client
+    // agree on them.
     private void WriteStatuses(uint health, uint mana, byte shield)
     {
-        var combined = hostStatuses.ToArray();
+        var combined = hostStatuses.Select(s => IsCopyOfOurs(s) ? default : s).ToArray();
+        bool Free(int slot) => combined[slot].StatusId == 0 && hostStatuses[slot].StatusId == 0;
         for (var i = 0; i < ownStatuses.Length; i++)
         {
             ownShownAt[i] = -1;
             var own = ownStatuses[i];
             if (own.StatusId == 0 || HostReport.IsReported(own.StatusId)) continue;
             if (Array.Exists(combined, s => s.StatusId == own.StatusId)) continue;
-            var slot = combined[i].StatusId == 0 ? i : Array.FindIndex(combined, s => s.StatusId == 0);
+            var slot = Array.FindIndex(hostStatuses, s => s.StatusId == own.StatusId && IsCopyOfOurs(s));
+            if (slot < 0) slot = Free(i) ? i : Enumerable.Range(0, StatusSlots).FirstOrDefault(Free, -1);
             if (slot < 0) continue;
             combined[slot] = own;
             ownShownAt[i] = slot;

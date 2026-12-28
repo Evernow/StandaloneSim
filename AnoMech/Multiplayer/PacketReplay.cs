@@ -25,6 +25,7 @@ namespace AnoMech.Multiplayer;
 internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRole myRole)
 {
     private const uint NoTarget = 0xE0000000;
+    private const uint LoseEffectCategory = 0x15;
     private const uint SetTetherCategory = 0x23;
     private const uint ClearTetherCategory = 0x2F;
     private const uint MarkingCategory = 0x1F6;
@@ -509,6 +510,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         }
         if (p.Category == LimitBreakGaugeCategory) gaugeAsFound ??= Natives.LimitBreak.Read();
         if (p.Category == SetTetherCategory && !SimAssets.Allow(SimAssetKind.Tether, args[1], "tether")) return;
+        if (p.Category == LoseEffectCategory && IsOurSeat(p.Actor) && natives.LocalPlayer.HostCopies((ushort)args[0])) return;
         if (Character(p.Actor) is { } chara)
             chara.ActorControl(p.Category, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7]);
         else if (spawned.GetValueOrDefault(p.Actor)?.Object is { } obj)
@@ -566,21 +568,23 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         var health = Scale(p.Health, p.MaxHealth, chara.MaxHealth);
         if (IsOurSeat(p.Actor)) natives.LocalPlayer.ApplyHostStatuses(slots, health, p.Mana, p.Shield);
         else chara.ReceiveStatusList(slots, health, p.Mana, p.Shield);
-        if (MirrorStatuses) ShowStatuses(p.Actor, slots);
+        ShowStatuses(p.Actor, slots);
     }
 
-    // The list names whoever the client shows as the applier, not the sim's own key: a lone id is
-    // kept under no source, as the sim keys a status it applies once. A status our own press
-    // reported to the host is our own sim's already.
+    // What another player's press gave is held under that player, so a press of ours of the same id never
+    // takes it for its own; our own sim's numbers count it (ActionResult). What our press gave is our own
+    // sim's already. With MirrorStatuses, the fight's too: the list names whoever the client shows as the
+    // applier, not the sim's own key, so a lone id is kept under no source, as the sim keys a status it
+    // applies once.
     private void ShowStatuses(uint actor, StatusSlot[] slots)
     {
         if (MirrorOf(actor) is not { } mirror) return;
-        var own = IsOurSeat(actor);
-        var listed = slots.Where(s => s.StatusId != 0 && !(own && HostReport.IsReported(s.StatusId))).ToList();
+        var players = world.Party.FilledSlots().ToDictionary(s => s.member.EntityId, s => s.role);
+        var listed = slots.Where(s => s.StatusId != 0 && (players.TryGetValue(s.SourceEntityId, out var giver) ? giver != myRole : MirrorStatuses)).ToList();
         var keys = new HashSet<(uint, ushort, uint)>();
         foreach (var slot in listed)
         {
-            var source = listed.Count(s => s.StatusId == slot.StatusId) > 1 ? slot.SourceEntityId : 0;
+            var source = players.ContainsKey(slot.SourceEntityId) || listed.Count(s => s.StatusId == slot.StatusId) > 1 ? slot.SourceEntityId : 0;
             var key = (actor, slot.StatusId, source);
             if (!keys.Add(key)) continue;
             if (shownStatuses.TryGetValue(key, out var shown) && shown.IsActive)

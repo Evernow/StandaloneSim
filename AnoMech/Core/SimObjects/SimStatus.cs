@@ -20,7 +20,7 @@ public sealed class SimStatus : ISimObject
     internal GameObjectId? ShownSource { get; set; }
 
     // Put there by a player's own button or their pet, not by the fight.
-    private bool fromParty;
+    internal bool FromParty { get; private set; }
 
     public bool IsActive { get; private set; }
 
@@ -98,7 +98,7 @@ public sealed class SimStatus : ISimObject
     public SimStatus ShownAsFrom(SimCharacter applier)
     {
         ShownSource = applier.GameObjectId;
-        fromParty = applier is ISimPartyMember or SimPet;
+        FromParty = applier is ISimPartyMember or SimPet;
         return this;
     }
 
@@ -162,7 +162,7 @@ public sealed class SimStatus : ISimObject
     // The run is frozen: a player's own runs on. The fight's stays, its time counting down as the client shows it.
     internal void TickFrozen(float deltaSeconds)
     {
-        if (fromParty) Tick(deltaSeconds);
+        if (FromParty) Tick(deltaSeconds);
         else if (IsActive && duration > 0f && !target.StatusTimersHeld) elapsed += deltaSeconds;
     }
 

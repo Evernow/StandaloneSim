@@ -558,12 +558,13 @@ public sealed record FruP5PandoraAiReplayStateMessage(
 public sealed record FruP5FulgentBladeRound(int PositionIndex, int RotationIndex, bool Mirrored, int BotPacing);
 public sealed record FruP5ParadiseRegainedRound(int Rotation, bool DarkFirst, int BotPacing);
 
-// Peer -> host: a status this player's own press put on one of the host's enemies, or a heal over
-// time on a seat, new or refreshed. The host holds every client's copy of them; Periodic carries
-// what its ticks take from the press. Target names an actor as a GamePacket does; Param is the
-// status's whole param (its stacks).
-public sealed record PeerAppliedStatusMessage(Guid PeerId, uint Target, ushort StatusId, float Duration, ushort Param, PeriodicNumbers? Periodic = null)
-    : MpMessage, IPeerMessage;
+// Peer -> host: a status this player's own press put on one of the host's enemies or on a seat, new
+// or changed; or, Ended, that it came off a seat before its time. The host holds every client's copy
+// of them; Periodic carries what its ticks take from the press. Target names an actor as a GamePacket
+// does; Duration 0 lasts until it's ended; Param is the status's whole param (its stacks); Strength is
+// SimStatus's.
+public sealed record PeerAppliedStatusMessage(Guid PeerId, uint Target, ushort StatusId, float Duration, ushort Param, PeriodicNumbers? Periodic = null,
+    int? Strength = null, bool Ended = false) : MpMessage, IPeerMessage;
 
 // PeriodicTicks.Snapshot's numbers; Crit is the crit stat its crit damage scales with.
 public sealed record PeriodicNumbers(bool Heal, long Base, int Level, int Crit, float CritRate, float DirectHitRate, double Multiplier);

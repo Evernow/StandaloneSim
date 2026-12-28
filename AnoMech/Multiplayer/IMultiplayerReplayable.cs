@@ -31,7 +31,7 @@ public interface IMultiplayerReplayable : IScenario
     void RefreshLiveHandles(object shadowState, IReadOnlyDictionary<int, SimEnemy> peerEnemies) { }
 
     // Optional, peer-only: this client's own sim also holds the statuses the host's lists show,
-    // for a strat that reads them and the locks they bring. Off, it holds only its own.
+    // for a strat that reads them and the locks they bring. Off, it holds only what the players' presses gave.
     bool MirrorsHostStatuses => false;
 
     // Optional, peer-only, every frame: per-frame Ai work the scenario's own Tick drives on the

@@ -121,9 +121,9 @@ internal sealed class StatusEffect(ushort statusId, float duration, ushort? stat
 }
 
 // A peer runs no scenario logic: the host decides who lives, from the statuses on its own copy
-// of each character. Only the statuses the host acts on (mitigation, knockback immunity) and
-// Sprint, which every other client shows, are sent, with what a scenario reacts to: a provoke,
-// an enemy's first hit, a cleanse.
+// of each character. The statuses the host acts on (mitigation, knockback immunity) and Sprint are
+// sent as they are given, with what a scenario reacts to: a provoke, an enemy's first hit, a
+// cleanse. Every other status goes by MultiplayerManager.ReportOwnStatuses.
 internal static class HostReport
 {
     public static bool IsReported(ushort statusId)

@@ -89,7 +89,8 @@ public sealed class ActionResult : IDisposable
         // Retail copies the owner's buffs onto its pet.
         held = numbersFrom.ActiveStatuses.Select(s => s.StatusId).ToHashSet();
         foreach (var status in numbersFrom.ActiveStatuses) heldStacks[status.StatusId] = status.Stacks;
-        heldBuffs = numbersFrom.ActiveStatuses.SelectMany(s => Potencies.BuffsOf(s, level)).Where(b => b.On?.Invoke(actionId) ?? true).ToList();
+        // Two players' buff of one kind counts once.
+        heldBuffs = numbersFrom.ActiveStatuses.DistinctBy(s => s.StatusId).SelectMany(s => Potencies.BuffsOf(s, level)).Where(b => b.On?.Invoke(actionId) ?? true).ToList();
         stats = DamageModel.StatsOf(numbersFrom, classJob, level);
         combo = source is SimPlayer && PlayerCombo.IsActiveContinuation(actionId);
         var action = Natives.Data.Action(actionId);
@@ -153,7 +154,7 @@ public sealed class ActionResult : IDisposable
     private const ushort ChainStratagem = 1221;
     private const float ChainStratagemRate = 0.10f;
 
-    private static float CritRateTaken(SimCharacter target) => target.HasStatus(ChainStratagem) ? ChainStratagemRate : 0f;
+    private static float CritRateTaken(SimCharacter target) => target.ActiveStatuses.Any(s => s.StatusId == ChainStratagem) ? ChainStratagemRate : 0f;
 
     // Opens the use: what the source holds now (statuses, combo, gauge) decides its potency, before
     // the effects spend it. owner: a pet's. potencyScale: what the tooltip's damage potency is
@@ -381,9 +382,10 @@ public sealed class ActionResult : IDisposable
     private static double TakenMultiplier(IEnumerable<SimStatus> statuses, SimCharacter source, int level)
     {
         var multiplier = 1.0;
+        var counted = new HashSet<ushort>();
         foreach (var status in statuses)
             foreach (var b in Potencies.BuffsOf(status, level))
-                if (b.Kind == BuffKind.DamageTaken && (!b.Own || status.ShownSource == source.GameObjectId)) multiplier *= 1 + b.Percent / 100.0;
+                if (b.Kind == BuffKind.DamageTaken && (!b.Own || status.ShownSource == source.GameObjectId) && counted.Add(status.StatusId)) multiplier *= 1 + b.Percent / 100.0;
         return multiplier;
     }
 
