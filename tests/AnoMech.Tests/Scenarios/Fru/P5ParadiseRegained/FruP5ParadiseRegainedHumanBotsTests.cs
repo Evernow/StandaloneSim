@@ -176,7 +176,9 @@ public class FruP5ParadiseRegainedHumanBotsTests
             Assert.That(seats.Select(s => s.LeavesAfter(lines)), Has.All.GreaterThan(lines + 0.9f));
             Assert.That(Median(seats.Select(s => s.LeavesAfter(lines))), Is.EqualTo(lines + 1.25f).Within(0.2f));
             Assert.That(Median(seats.Select(s => s.OnTheFloor(echo).Length())), Is.EqualTo(8.8f).Within(0.6f));
-            Assert.That(seats.Select(s => MathF.Abs(MathF.Atan2(s.OnTheFloor(echo).X, s.OnTheFloor(echo).Y)) * 180f / MathF.PI), Has.All.LessThan(20f));
+            // Whoever has her mostly goes round her side after the last pair, back to her front.
+            var gap = seats.Where(s => round + 1 < Rounds || !s.Role.IsTank()).ToList();
+            Assert.That(gap.Select(s => MathF.Abs(MathF.Atan2(s.OnTheFloor(echo).X, s.OnTheFloor(echo).Y)) * 180f / MathF.PI), Has.All.LessThan(20f));
             if (round + 1 < Rounds) Assert.That(Median(seats.Select(s => s.LeavesAfter(echo))), Is.EqualTo(echo + 0.8f).Within(0.25f));
         }
     }

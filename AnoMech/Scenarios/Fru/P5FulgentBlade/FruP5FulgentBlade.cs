@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
-using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios.Fru.P5Pandora;
@@ -16,7 +15,7 @@ namespace AnoMech.Scenarios.Fru.P5FulgentBlade;
 // Pandora's exalines: three groups of two seams, each seam splitting into a light and a dark strip
 // telegraphed by its first cast's omen and then rolling on as instant hits.
 // Akh Morn closes it on one member of each light party.
-internal sealed class FruP5FulgentBlade(SimWorld world, FruP5FulgentBladeState state, FruP5PandoraObjects objects)
+internal sealed class FruP5FulgentBlade(SimWorld world, FruP5FulgentBladeState state, FruP5PandoraObjects objects, FruP5PandoraAggro aggro)
 {
     private const uint SeamAppearState = 1;
     private const uint SeamAppearMask = 0x2;
@@ -34,30 +33,30 @@ internal sealed class FruP5FulgentBlade(SimWorld world, FruP5FulgentBladeState s
     public void Schedule(bool solo)
     {
         At(1.5f, () => Pandora?.Cast(Actions.FulgentBlade));
-        At(1.5f, () => Pandora?.KeepFacing(world.Party.Get(PartyRole.MainTank)));
         At(1.5f, SpawnSeams);
         At(9.45f, () => BeatAllSeams(SeamAppearState, SeamAppearMask));
-        At(10.65f, objects.SwingAtTanks);
-        At(11.35f, () => objects.AutoAttackTanks(world.Party));
+        At(10.65f, objects.Swing);
+        At(11.35f, aggro.AutoAttack);
         At(11.45f, () => BeatSeams(0, SeamArmState, SeamArmMask));
         At(11.55f, () => StartStrips(0));
-        At(13.8f, objects.SwingAtTanks);
-        At(14.55f, () => objects.AutoAttackTanks(world.Party));
+        At(13.8f, objects.Swing);
+        At(14.55f, aggro.AutoAttack);
         At(15.45f, () => BeatSeams(1, SeamArmState, SeamArmMask));
         At(15.6f, () => StartStrips(1));
-        At(16.9f, objects.SwingAtTanks);
-        At(17.7f, () => objects.AutoAttackTanks(world.Party));
+        At(16.9f, objects.Swing);
+        At(17.7f, aggro.AutoAttack);
         At(18.5f, () => BeatSeams(0, SeamFireState, SeamFireMask));
         At(19.45f, () => BeatSeams(2, SeamArmState, SeamArmMask));
         At(19.55f, () => StartStrips(2));
-        At(20.05f, objects.SwingAtTanks);
+        At(20.05f, objects.Swing);
         At(20.75f, () => RemoveSeams(0));
-        At(20.8f, () => objects.AutoAttackTanks(world.Party));
+        At(20.8f, aggro.AutoAttack);
         At(22.55f, () => BeatSeams(1, SeamFireState, SeamFireMask));
-        At(23.3f, objects.SwingAtTanks);
-        At(23.95f, () => objects.AutoAttackTanks(world.Party));
+        At(23.3f, objects.Swing);
+        At(23.95f, aggro.AutoAttack);
         At(24.75f, () => RemoveSeams(1));
         At(26.35f, () => Pandora?.Cast(ActionId.AkhMornPandora, animationLock: 3.1f));
+        At(26.45f, aggro.HoldStill);
         At(26.5f, () => BeatSeams(2, SeamFireState, SeamFireMask));
         At(28.75f, () => RemoveSeams(2));
         for (var group = 0; group < GroupCount; group++)
@@ -74,6 +73,7 @@ internal sealed class FruP5FulgentBlade(SimWorld world, FruP5FulgentBladeState s
             At(34.05f, PickAkhMornTargets);
             At(34.45f, AkhMornOnLightParties);
         }
+        At(37.8f, aggro.TurnWithThem);
     }
 
     private void At(float time, Action action, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)

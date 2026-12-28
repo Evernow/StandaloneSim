@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Scenarios.Fru.P5Pandora;
 using static AnoMech.Core.Game.Review.Voice;
 using static AnoMech.Scenarios.Fru.FruConstants;
 using static AnoMech.Scenarios.Fru.P5ParadiseRegained.FruP5ParadiseRegainedState;
@@ -18,19 +19,24 @@ public interface IParadiseStrat
     string FirstWingPlace { get; }
     int? TowerOf(PartyRole role);
     int BaitsRound(PartyRole role);
-    // West is the light line.
+    // West is the light line, or wherever her left is.
     bool StandsWest(PartyRole role, int round);
     // From when a tower is up until its wing and its tether have hit.
     Vector3? WingSpot(PartyRole role, int wing);
     // As a pair of lines is aimed, and from when it has hit until its echo has too.
     Vector3? LineSpot(PartyRole role, int round);
     Vector3? GapSpot(PartyRole role, int round);
+    // Back to her front, instead of into the last gap.
+    bool GoesRoundHer(PartyRole role);
 }
 
-public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegainedState state, IParadiseStrat strat, bool linesOnly = false) : FruReview(pull)
+public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegainedState state, IParadiseStrat strat, FruP5PandoraTargets targets, bool linesOnly = false) : FruReview(pull)
 {
     private const int Rounds = 4, LineNeeds = 4;
     private const float LinesHitAfter = 0.23f;
+    private const float WingsCastAt = 8.3f;
+    // Whoever took her longer ago than this did it for the wings before.
+    private const float TimeToTakeHerBack = 60f;
 
     protected override IReadOnlyList<ReviewName> Names { get; } =
     [
@@ -42,8 +48,8 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         Name("dark tether", "Goes to whoever is closest to her and hits them hard. The tank who isn't taking the wing stands right under her."),
         Name("light tether", "Goes to whoever is farthest from her and hits them hard. The tank who isn't taking the wing runs far out."),
         Name("Polarizing Strikes", "A cast bar on the boss. A light line and a dark line hit at the same time, one at each of the two people in front. You can't take the same colour twice in a row."),
-        Name("light line", "One of the two lines from Polarizing Strikes. It's always the one in the west."),
-        Name("dark line", "One of the two lines from Polarizing Strikes. It's always the one in the east."),
+        Name("light line", "One of the two lines from Polarizing Strikes. It's the one on her left, which is west while she faces north."),
+        Name("dark line", "One of the two lines from Polarizing Strikes. It's the one on her right, which is east while she faces north."),
         Name("echo", "Each line hits its own place a second time, a couple of seconds later."),
         Name("Pandora", "The boss of this phase."),
     ];
@@ -76,14 +82,21 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
     private IReadOnlyList<PartyRole> SoakersOf(int tower) => Everyone.Where(r => TowerOf(r) == tower).ToList();
     private bool LightSide(PartyRole role, int round) => strat.StandsWest(role, round);
 
+    // She keeps facing the way she cast Polarizing Strikes, and the lines are behind her: south, unless a tank had her turned.
+    private Vector2 Behind => Vector2.Normalize(LineSpot(PartyRole.MainTank, 0) + LineSpot(PartyRole.OffTank, 0));
+    private Vector2 ToTheLight => new(-Behind.Y, Behind.X);
+    private bool SheWasTurned => Behind.Y < 0.999f;
+    private string Side(bool light) => TrueDir(Behind + (light ? ToTheLight : -ToTheLight));
+    private string StraightBehind => SheWasTurned ? $"straight behind her, {TrueDir(Behind)}" : "straight south of her";
+
     protected override void Describe()
     {
         if (!linesOnly) DescribeTheTowers();
-        Fact("Your lines", r => $"start {(LightSide(r, 0) ? "southwest (light)" : "southeast (dark)")}, in front for the {Nth(strat.BaitsRound(r))} pair");
+        Fact("Your lines", r => $"start {Side(LightSide(r, 0))} ({Colour(!LightSide(r, 0))}), in front for the {Nth(strat.BaitsRound(r))} pair");
         for (var i = 0; i < Rounds; i++)
         {
             var n = i;
-            Step($"Lines {n + 1}", LinesHitAt(n), "Two lines of 4, at the two people closest to her: light west, dark east. Then the echo hits the same two places again.", r => LinesResult(r, n));
+            Step($"Lines {n + 1}", LinesHitAt(n), $"Two lines of 4, at the two people closest to her: light {TrueDir(ToTheLight)}, dark {TrueDir(-ToTheLight)}. Then the echo hits the same two places again.", r => LinesResult(r, n));
         }
         Draw(new MapMark(MarkKind.Diamond, 0f, Pull.End, Vector2.Zero, White) { Label = "Pandora" });
         if (!linesOnly) DrawWings();
@@ -168,8 +181,8 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         if (f.Hits.Count == 0) return null;
         if (f.Is(ActionId.ParadiseTowerFailure)) return TowerShort(f);
         if (f.Is(ActionId.ParadiseTowerExplosion)) return SecondTower(f);
-        if (f.Is(Cleaves)) return InTheCleave(f) ?? WeakFromBefore(f) ?? OneTankLeft(f);
-        if (f.Is(Busters)) return TetherOnTheWrongPerson(f) ?? WeakFromBefore(f) ?? OneTankLeft(f);
+        if (f.Is(Cleaves)) return WrongTankAtTheStart(f) ?? NoSwap(f) ?? InTheCleave(f) ?? WeakFromBefore(f) ?? OneTankLeft(f);
+        if (f.Is(Busters)) return WrongTankAtTheStart(f) ?? TetherOnTheWrongPerson(f) ?? WeakFromBefore(f) ?? OneTankLeft(f);
         if (f.Is(Lines)) return BadLines(f);
         return f.Is(Echoes) ? InTheEcho(f) : null;
     }
@@ -204,13 +217,15 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
 
     private string WhenTheWing(int wing) => wing == 0 ? "When the second tower appears" : "When the first tether has hit";
 
+    private string ForTheSecondWing => $"stand straight across from the tower ahead on your {(state.IsDark(0) ? "right" : "left")}, as you look at her from the first tower";
+
     private Fix WingMove(PartyRole role, int wing)
     {
         var (dark, tank) = (state.IsDark(wing), WingTank(wing));
         var spot = SpotOf(role, WingAt(wing));
         if (role == tank)
         {
-            var place = wing == 0 ? $"stand {strat.FirstWingPlace}, as you look at her from the first tower" : $"stand straight across from the tower ahead on your {(state.IsDark(0) ? "right" : "left")}, as you look at her from the first tower";
+            var place = wing == 0 ? $"stand {strat.FirstWingPlace}, as you look at her from the first tower" : ForTheSecondWing;
             return Do(role, WingAt(wing), $"The {Nth(wing)} wing was {Colour(dark)}, and it's yours. {WhenTheWing(wing)}, {place}: {Toward(spot)}. She turns to you, and that leaves the {TrueDir(SafeFrom(wing))} side safe for the others. Stay there until it hits{(wing == 0 ? ", then go take the second tether" : "")}.", WingRule(wing));
         }
         return Do(role, WingAt(wing), $"The {Nth(wing)} wing was {Colour(dark)}, and {You(tank)} turned her to the {TrueDir(SpotOf(tank, WingAt(wing)))}. That left the {TrueDir(SafeFrom(wing))} side safe. {WhenTheWing(wing)}, {(TowerOf(role) == wing ? $"{(wing == 0 ? "stay in" : "go to")} your tower, {Toward(Tower(wing))}, which is on that side" : $"go {Ground(spot)}")}. Stay there until the wing has hit.", WingRule(wing));
@@ -225,15 +240,15 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         return Do(role, TetherAt(wing), role == tank
                 ? $"{goesTo} It's yours. {when}, {(dark ? "go stand right under her" : $"run far out, {Ground(spot)}")}, and stay there until it has hit you. It hits right after the wing."
                 : $"{goesTo} {You(tank)} takes it {(dark ? "right under her, so everyone else stays farther out" : "far out, so everyone else stays closer in")}. You belonged {Ground(spot)}. Stay there until it has hit, which is right after the wing.",
-            "The two tanks swap: MT takes the first wing and the second tether, OT takes the first tether and the second wing. Whichever tank isn't taking the wing takes the tether that comes with it.");
+            $"The two tanks swap: {ShortName(WingTank(0))} takes the first wing and the second tether, {ShortName(WingTank(1))} takes the first tether and the second wing. Whichever tank isn't taking the wing takes the tether that comes with it.");
     }
 
-    private string Out(PartyRole role, int round) => LightSide(role, round) ? "southwest" : "southeast";
-    private string WaymarkOut(PartyRole role, int round) => WaymarkBy(new Vector2(LightSide(role, round) ? -1f : 1f, 1f));
+    private string Out(PartyRole role, int round) => Side(LightSide(role, round));
+    private string WaymarkOut(PartyRole role, int round) => WaymarkBy(Behind + (LightSide(role, round) ? ToTheLight : -ToTheLight));
     private PartyRole InFrontOf(PartyRole role, int round) => Everyone.First(r => strat.BaitsRound(r) == round && LightSide(r, round) == LightSide(role, round));
 
-    private const string LinesRule = "Two lines hit at the same time, four times in a row: a light one to the west of Pandora and a dark one to the east. They go to the two people closest to her, and each one needs four people in it. A moment later the same two places get hit again, which is the echo, so everyone waits that out in the gap between them. "
-        + "Whoever was in front can't take that colour again right away, so they come out of the gap on the other side, and the next two go in front: tanks first, then melee, ranged and healers. MT, H1, M1 and R1 start southwest, and OT, H2, M2 and R2 southeast.";
+    private string LinesRule => $"Two lines hit at the same time, four times in a row: a light one {(SheWasTurned ? $"on Pandora's left and a dark one on her right. She faced {TrueDir(-Behind)} when she started, so everyone goes {TrueDir(Behind)}, behind her." : "to the west of Pandora and a dark one to the east.")} They go to the two people closest to her, and each one needs four people in it. A moment later the same two places get hit again, which is the echo, so everyone waits that out in the gap between them. "
+        + "Whoever was in front can't take that colour again right away, so they come out of the gap on the other side, and the next two go in front: tanks first, then melee, ranged and healers. MT, H1, M1 and R1 start " + $"{Side(light: true)}, and OT, H2, M2 and R2 {Side(light: false)}.";
 
     // `when`: the moment they stood in the wrong place.
     private Fix LineMove(PartyRole role, int round, float when)
@@ -243,7 +258,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             : turn > round ? $"Your turn in front hadn't come yet, so stay on the side you started on: {Out(role, round)}, toward {WaymarkOut(role, round)}, a step or two behind {You(InFrontOf(role, round))}."
             : $"You had already been in front, so you belong on the other side now: {Out(role, round)}, toward {WaymarkOut(role, round)}, at the back, behind {You(InFrontOf(role, round))}.";
         var go = round == 0 ? "Go there when the last tower has gone off." : "Go there when the echo of the pair before has hit.";
-        return Do(role, LinesHitAt(round), $"{place} {go} The moment the lines hit, step into the gap between them, straight south of her. {AfterTheEcho(role, round)}", LinesRule)
+        return Do(role, LinesHitAt(round), $"{place} {go} The moment the lines hit, {IntoTheGap(role, round)}", LinesRule)
             with { Pictures = [.. LinePictures(role, round, At(role, when), inTheEcho: false)] };
     }
 
@@ -253,8 +268,15 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         var place = $"{Out(role, round)}, toward {WaymarkOut(role, round)}, {(strat.BaitsRound(role) > round ? "a step or two" : "at the back,")} behind {You(InFrontOf(role, round))}";
         var fix = LeftEarly(role, when) ? $"You were already in the right spot, so stay there: {place}. Don't cross in front of them until the lines have hit."
             : $"You had the correct side, but you were too far forward. {(round == 0 ? "When the last tower has gone off" : "When the echo of the pair before has hit")}, go all the way out: {place}. Stay behind them until the lines have hit.";
-        return LineMove(role, round, when) with { Instead = $"{fix} The moment they hit, step into the gap between them, straight south of her. {AfterTheEcho(role, round)}" };
+        return LineMove(role, round, when) with { Instead = $"{fix} The moment they hit, {IntoTheGap(role, round)}" };
     }
+
+    // Whoever has her can skip the last gap.
+    private bool GoesRound(PartyRole role, int round) => round + 1 == Rounds && strat.GoesRoundHer(role);
+    private string RoundHerSide(PartyRole role) => $"run around her {TrueDir(LightSide(role, Rounds - 1) ? ToTheLight : -ToTheLight)} side toward her front";
+    private string IntoTheGap(PartyRole role, int round) => GoesRound(role, round)
+        ? $"{RoundHerSide(role)}. That gets you clear of the last echo, and you turn her north again."
+        : $"step into the gap between them, {StraightBehind}. {AfterTheEcho(role, round)}";
 
     private string AfterTheEcho(PartyRole role, int round) => round + 1 == Rounds ? "Wait there until the echo has hit too."
         : strat.BaitsRound(role) == round ? "When the echo has hit too, step out on the other side, at the back."
@@ -267,9 +289,10 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         var spot = SpotOf(role, state.EchoAt(round));
         var place = Ground(spot);
         var fix = crooked is not null ? $"You were right to step into the gap, but this time {crooked} came in crooked and covered part of it. Look at where the two lines hit, and stand clear of both. This time that was a step or two farther {Dir(spot - At(role, state.EchoAt(round)))}: {place}."
+            : GoesRound(role, round) ? $"That was the last pair, and she's on you, so don't wait in the line. The moment the two lines hit, {RoundHerSide(role)}. The echo only hits the two lines again, so you're clear of it there, and you turn her north again."
             : LeftEarly(role, state.EchoAt(round)) ? $"You were right to step into the gap, but don't leave it before the echo. It's {place}."
             : $"The moment the two lines hit, step into the gap between them: {place}.";
-        return Do(role, state.EchoAt(round), $"{fix} {AfterTheEcho(role, round)}", LinesRule) with { Pictures = [.. LinePictures(role, round, At(role, state.EchoAt(round)), inTheEcho: true)] };
+        return Do(role, state.EchoAt(round), GoesRound(role, round) ? fix : $"{fix} {AfterTheEcho(role, round)}", LinesRule) with { Pictures = [.. LinePictures(role, round, At(role, state.EchoAt(round)), inTheEcho: true)] };
     }
 
     // -- The pictures --
@@ -283,18 +306,18 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         // The echo hits where the lines really went.
         var (line, gap) = (LineSpot(role, round), inTheEcho ? SpotOf(role, state.EchoAt(round)) : UsualGap(role, round));
         IEnumerable<MapMark> Both(uint? color = null) => inTheEcho ? LinesOf(round).Select(h => Shape(h, 0f, 0f, color ?? (InTheDark(h) ? Dark : Light))).OfType<MapMark>() : BothLines(round, color);
-        yield return SouthOfHer(stoodAt, "The lines hit", inTheEcho ? "Four people in each." : you, line, Both(), Others(role, round), inTheEcho ? [] : [X(stoodAt)]);
-        yield return SouthOfHer(stoodAt, "Into the gap", inTheEcho ? you : "The echo hits the same two places.", gap, Both(Orange), StepFrom(line, gap), inTheEcho ? [X(stoodAt)] : []);
+        yield return BehindHer(stoodAt, "The lines hit", inTheEcho ? "Four people in each." : you, line, Both(), Others(role, round), inTheEcho ? [] : [X(stoodAt)]);
+        yield return BehindHer(stoodAt, GoesRound(role, round) ? "Around her side" : "Into the gap", inTheEcho ? you : "The echo hits the same two places.", gap, Both(Orange), StepFrom(line, gap), inTheEcho ? [X(stoodAt)] : []);
         if (round + 1 < Rounds)
-            yield return SouthOfHer(stoodAt, "Then step out", strat.BaitsRound(role) == round ? "To the other side, at the back." : strat.BaitsRound(role) == round + 1 ? "In front, for the next pair." : "To the same side, at the back.",
+            yield return BehindHer(stoodAt, "Then step out", strat.BaitsRound(role) == round ? "To the other side, at the back." : strat.BaitsRound(role) == round + 1 ? "In front, for the next pair." : "To the same side, at the back.",
                 LineSpot(role, round + 1), Others(role, round + 1), StepFrom(gap, LineSpot(role, round + 1)));
     }
 
     // Close up, unless where they stood wouldn't be on it.
-    private Picture SouthOfHer(Vector2 stoodAt, string title, string caption, Vector2 you, params IEnumerable<IEnumerable<MapMark>> marks)
+    private Picture BehindHer(Vector2 stoodAt, string title, string caption, Vector2 you, params IEnumerable<IEnumerable<MapMark>> marks)
     {
         const float across = 18f;
-        var middle = new Vector2(0f, 5f);
+        var middle = Behind * 5f;
         var (off, her) = (Vector2.Abs(stoodAt - middle), new MapMark(MarkKind.Diamond, 0f, 0f, Vector2.Zero, White) { Label = "Pandora" });
         return MathF.Max(off.X, off.Y) > across / 2f - 1f ? WholeFloor(title, caption, you, [.. marks, [her]])
             : new Picture(title, caption, you, middle, across, [.. marks.SelectMany(m => m), her]);
@@ -313,6 +336,61 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
     private IEnumerable<MapMark> Others(PartyRole role, int round)
         => Everyone.Where(r => r != role).GroupBy(r => LineSpot(r, round))
             .Select(g => new MapMark(MarkKind.Circle, 0f, 0f, g.Key, White) { Size = 0.9f, Label = g.Any(r => strat.BaitsRound(r) == round) ? ShortName(g.First()) : null });
+
+    // -- The tank swap --
+
+    private const string OneWingEach = "A wing makes a tank weak to the next one, so each tank takes one. The first goes to whoever has her when the cast bar for Wings Dark and Light starts, and the second to whoever has her when it goes off. So the other tank provokes in between.";
+
+    private float? Provoked(PartyRole tank, float after, float until) => targets.LastProvoke(tank, state.StartsAt + after, state.StartsAt + until) - state.StartsAt;
+
+    private Fix SwapMove(PartyRole tank, string first)
+        => Do(tank, WingAt(1), $"{first} The first wing still goes to {You(WingTank(0))}, because she picks that one when the bar starts. Take the first tether {(state.IsDark(0) ? "right under her" : "far out")}. When it has hit, {ForTheSecondWing}: {Toward(SpotOf(tank, WingAt(1)))}. She turns to you there for the second wing.", OneWingEach);
+
+    // The second wing went to the tank who had just taken the first.
+    private Finding? NoSwap(Failure f)
+    {
+        var (first, second) = (WingTank(0), WingTank(1));
+        if (!StartedOn(first) || f.HitTime < (WingAt(0) + WingAt(1)) / 2f || targets.On(state.StartsAt + WingAt(1)) != first || !Alive(second, WingAt(1))) return null;
+        var others = f.Victims.Where(v => v != first).ToList();
+        var both = $"so {You(first)} took both, and nobody lives through two in a row.{(others.Count > 0 ? $" It hit {You(others)} too." : "")}";
+        var pressed = Provoked(second, WingsCastAt - FruP5PandoraAggro.ProvokeTakes, WingAt(1));
+        var back = Provoked(first, WingsCastAt, WingAt(1));
+        return In("Tower 2", back > (pressed ?? WingAt(1))
+            ? Blame(back.Value, [first], $"{You(first)} provoked her back before the second wing.", $"It goes to whoever has her, {both}",
+                Do(first, WingAt(1), $"After the first wing, leave her to {You(second)}. Take the second tether {(state.IsDark(1) ? "right under her" : "far out")}, and provoke her back only once the second wing has hit. Then face her north for Polarizing Strikes.", OneWingEach))
+            : pressed is not null
+                ? Blame(pressed.Value, [second], $"{You(second)} provoked her too late for the second wing.", $"She takes a moment to turn to a new tank, and the wing went off before she had, {both}",
+                    SwapMove(second, "You were right to provoke her, but do it sooner: when you see the cast bar for Wings Dark and Light, and not after the first wing has hit."))
+                : Blame(WingAt(1), [second], $"{You(second)} didn't provoke her for the second wing.", $"It goes to whoever has her, {both}",
+                    SwapMove(second, "When you see the cast bar for Wings Dark and Light, provoke her. That's what gives you the second wing.")));
+    }
+
+    // The first wing went to the off tank: they provoked her before the cast, or the main tank never took her back.
+    private Finding? WrongTankAtTheStart(Failure f)
+    {
+        var (first, second) = (WingTank(0), WingTank(1));
+        if (!StartedOn(second) || !Alive(first, WingsCastAt) || TradedPlaces) return null;
+        var wing = f.HitTime < (TetherAt(0) + WingAt(1)) / 2f ? 0 : 1;
+        var others = f.Victims.Where(v => !v.IsTank()).ToList();
+        var how = $"The first wing goes to whoever has her when that cast bar starts, so {You(second)} got it and not {You(first)}."
+            + (f.Is(Busters) ? $" That left the {Colour(InTheDark(f.Hit))} tether to {You(f.Victims)}."
+                : wing == 0 && others.Count > 0 ? $" She turned to {You(second)}, and it hit {You(others)}."
+                : wing == 1 && f.Victims.Contains(second) ? " The second one went there too, and nobody lives through two in a row." : "");
+        var tookHerAt = targets.Since(state.StartsAt + WingsCastAt) - state.StartsAt;
+        if (tookHerAt > WingsCastAt - TimeToTakeHerBack)
+            return In($"Tower {wing + 1}", Blame(tookHerAt - FruP5PandoraAggro.ProvokeTakes, [second], $"{You(second)} provoked her before Wings Dark and Light had started.", how,
+                Do(second, f.HitTime, $"Leave her to {You(first)} until you see the cast bar for Wings Dark and Light, and provoke her then. That way {You(first)} takes the first wing, and you take the first tether and the second wing.", OneWingEach)));
+        var takeHerBack = $"once the second wing has hit in the first Paradise Regained, provoke her back from {You(second)}, and face her north for Polarizing Strikes. Any time before the next cast bar for Wings Dark and Light still works. The first wing is then yours again. {WhenTheWing(0)}, stand {strat.FirstWingPlace}, as you look at her from the first tower: {Toward(SpotOf(first, WingAt(0)))}.";
+        return In($"Tower {wing + 1}", Provoked(first, WingsCastAt - FruP5PandoraAggro.ProvokeTakes, f.HitTime) is { } late
+            ? Blame(late, [first], $"{You(first)} provoked her back too late for the first wing.", how, Do(first, f.HitTime, $"You were right to provoke her back, but do it sooner: {takeHerBack}", OneWingEach))
+            : Blame(WingsCastAt, [first], $"{You(first)} hadn't provoked her back when Wings Dark and Light started.", how, Do(first, f.HitTime, takeHerBack, OneWingEach)));
+    }
+
+    private bool StartedOn(PartyRole tank) => targets.On(state.StartsAt + WingsCastAt) == tank;
+
+    // Two tanks who agreed on it, each in the other's place.
+    private bool TradedPlaces => targets.On(state.StartsAt + WingAt(1)) == WingTank(0)
+        && Vector2.Distance(At(WingTank(1), WingAt(0)), SpotOf(WingTank(0), WingAt(0))) <= 2f * OnSpot;
 
     // -- Which mistake it was --
 
@@ -349,7 +427,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
             var turned = MathF.Atan2(p(tank).Y, p(tank).X) - MathF.Atan2(At(tank, f.HitTime).Y, At(tank, f.HitTime).X);
             return f.Victims.Any(v => v != tank && f.Hit.Covers(Vector2.Transform(p(v), Matrix3x2.CreateRotation(-turned))));
         });
-        if (by.Count == 0) return Alive(tank, f.HitTime) ? null : Follows([tank], $"That turned Pandora to somebody else, and the {colour} wing's cleave hit {You(f.Victims)}.");
+        if (by.Count == 0) return Alive(tank, f.HitTime) || f.Victims.All(v => v == WingTank(1 - wing)) ? null : Follows([tank], $"That turned Pandora to somebody else, and the {colour} wing's cleave hit {You(f.Victims)}.");
         if (by.Contains(tank) && !f.Victims.Contains(tank))
             return Blame(f.HitTime, by, $"{You(tank)} aimed the {colour} wing's cleave at {You(f.Victims)}{(by.Except([tank]).ToList() is { Count: > 0 } also ? $", and {You(also)} {Was(also)} in the wrong place too" : "")}.", "Pandora turns to the tank, and the cleave covers the side of her that wing is on.", by.Select(r => WingMove(r, wing)));
         var tookTheFirst = wing == 1 && by.All(r => r == WingTank(0));
@@ -418,7 +496,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         bool Had(PartyRole role, bool dark) => Pull.Stacks(role, dark ? StatusId.DarkResistanceDown : StatusId.LightResistanceDown, f.HitTime - 0.05f) > 0;
         (IReadOnlyList<PartyRole> Light, IReadOnlyList<PartyRole> Dark) Inside(Func<PartyRole, Vector2> p)
         {
-            var baits = living.OrderBy(r => p(r).Length()).Take(2).OrderBy(r => p(r).X).ToList();
+            var baits = living.OrderBy(r => p(r).Length()).Take(2).OrderByDescending(r => Vector2.Dot(p(r), ToTheLight)).ToList();
             return baits.Count < 2 ? ([], []) : (living.Where(r => f.Hit.CoversFrom(p(baits[0]), p(r))).ToList(), living.Where(r => f.Hit.CoversFrom(p(baits[1]), p(r))).ToList());
         }
         var by = WhoseFault(f.HitTime, living, p =>
@@ -505,7 +583,7 @@ public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegained
         var round = Enumerable.Range(0, Rounds).MinBy(n => MathF.Abs(state.EchoAt(n) - f.HitTime));
         var line = $"the {Colour(InTheDark(f.Hit))} line";
         var aimedAt = AimedAt(round);
-        var front = InFront(round, r => At(r, aimedAt)).MaxBy(r => InTheDark(f.Hit) ? At(r, aimedAt).X : -At(r, aimedAt).X);
+        var front = InFront(round, r => At(r, aimedAt)).MaxBy(r => Vector2.Dot(At(r, aimedAt), InTheDark(f.Hit) ? -ToTheLight : ToTheLight));
         var aimed = strat.BaitsRound(front) == round ? $"{You(front)} aimed that one from the wrong spot." : $"{You(front)} {Was(front)} in front for that one, and it wasn't {Their(front)} turn.";
         var crooked = f.Victims.Where(r => f.Hit.Covers(UsualGap(r, round)) && Vector2.Distance(At(r, f.HitTime), UsualGap(r, round)) < 1f).ToList();
         return Stood(f, by => by.All(crooked.Contains) ? $"{You(by)} went to the usual gap, but {line} had gone through it, and its echo hit {Them(by)}."

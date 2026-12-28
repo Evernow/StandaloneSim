@@ -369,7 +369,7 @@ internal sealed class PacketRecorder
         var sent = new List<HaterPacket>();
         foreach (var hater in haters)
             if (ActorOf(hater.EntityId) is var actor and not PacketActor.None)
-                sent.Add(new HaterPacket(actor, hater.Enmity));
+                sent.Add(new HaterPacket(actor, hater.Enmity, ActorOf(hater.HeldBy)));
         Add(new HatersPacket(sent));
     }
 
@@ -412,6 +412,7 @@ internal sealed class PacketRecorder
         public bool HasDrawObject => inner.HasDrawObject;
         public bool IsDrawObjectVisible => inner.IsDrawObjectVisible;
         public byte ModelState => inner.ModelState;
+        public GameObjectId TargetId => inner.TargetId;
         public NpcAppearance? Appearance => inner.Appearance;
         public bool IsCasting => inner.IsCasting;
         public uint CastActionId => inner.CastActionId;
@@ -592,6 +593,9 @@ internal sealed class PacketRecorder
             recorder.realHaters.Receive(haters);
             recorder.RecordHaters(haters);
         }
+
+        public uint PartyHateOn => recorder.realHaters.PartyHateOn;
+        public void ReceiveParty(IReadOnlyList<PartyHate> shares) => recorder.realHaters.ReceiveParty(shares);
     }
 
     private sealed class RecordingZone(PacketRecorder recorder) : IZoneControl

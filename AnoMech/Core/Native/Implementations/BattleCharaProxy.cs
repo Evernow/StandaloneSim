@@ -441,6 +441,15 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
         }
     }
 
+    public GameObjectId TargetId
+    {
+        get
+        {
+            var obj = Ptr;
+            return obj == null ? default : obj->GetTargetId();
+        }
+    }
+
     // ── Statuses ─────────────────────────────────────────────────────────────
 
     // Party members and enemies alike get the Double list retail sends to players; the handler

@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
+using AnoMech.Core;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -12,6 +14,10 @@ public abstract class FruP5ParadiseRegainedMovementAi : IParadiseStrat
     private const int Rounds = 4;
     protected const float FirstWingInPlaceBy = 15.2f;
     private const float SecondWingInPlaceBy = 19.1f;
+    private const float SeesHerFacingAfter = 0.5f;
+    private const float StillNorth = 15f * MathF.PI / 180f;
+    private const float SkipsTheLastGap = 0.7f;
+    private const float LeavesTheLastLinesAfter = 0.95f;
 
     public abstract string Name { get; }
     public abstract string Group { get; }
@@ -25,16 +31,31 @@ public abstract class FruP5ParadiseRegainedMovementAi : IParadiseStrat
 
     protected FruP5ParadiseRegainedState State { get; private set; } = null!;
     private SeenCruelPaths paths = null!;
+    private readonly HashSet<PartyRole> skipsTheLastGap = [];
+    private PartyRole? goesRoundHer;
+    private float turned;
 
-    internal void LayOut(FruP5ParadiseRegainedState state, SeatWalks walks, SimWorld world)
+    internal void LayOut(FruP5ParadiseRegainedState state, SeatWalks walks, SimWorld world, Func<PartyRole, bool> hasHer, Func<SimEnemy?> pandora)
     {
-        State = state;
+        (State, turned, goesRoundHer) = (state, 0f, null);
+        skipsTheLastGap.Clear();
+        world.Events.Add(state.StartsAt + state.StrikesCastAt + SeesHerFacingAfter, () =>
+        {
+            var off = pandora() is { } her ? MathUtil.NormalizeRotation(her.Rotation - MathF.PI) : 0f;
+            turned = MathF.Abs(off) > StillNorth ? off : 0f;
+        });
+        world.Events.Add(state.StartsAt + state.LinesAt(Rounds - 1) + LeavesTheLastLinesAfter - 0.05f, () =>
+        {
+            foreach (var role in skipsTheLastGap)
+                if (turned == 0f && hasHer(role)) goesRoundHer = role;
+        });
         paths = new SeenCruelPaths(world, state);
         for (var round = 0; round < Rounds; round++) paths.Watch(round);
         var noise = new Rng(state.BotPacing).Fork("fru-p5-paradise-regained-ai");
         foreach (var role in Enum.GetValues<PartyRole>())
         {
             var pace = noise.Fork(role.ToString());
+            if (role.IsTank() && noise.Fork($"{role} last").NextSingle() < SkipsTheLastGap) skipsTheLastGap.Add(role);
             LayOutTheWalk(role, walks.Onward(role, pace, state.StartsAt), pace);
         }
     }
@@ -85,7 +106,7 @@ public abstract class FruP5ParadiseRegainedMovementAi : IParadiseStrat
 
     private void StepIntoTheGapAndBackOut(SeatWalk walk, PartyRole role, int round, Rng pace)
     {
-        walk.Leave(State.LinesAt(round) + 0.95f, State.LinesAt(round) + 1.45f, InTheGap(role, round, pace), inPlaceBy: State.EchoAt(round) - 0.15f);
+        walk.Leave(State.LinesAt(round) + LeavesTheLastLinesAfter, State.LinesAt(round) + 1.45f, InTheGap(role, round, pace), inPlaceBy: State.EchoAt(round) - 0.15f);
         if (round + 1 == Rounds) return;
         var next = round + 1;
         walk.Leave(State.EchoAt(round) + 0.5f, State.EchoAt(round) + (BaitOrder(role) <= round ? 0.95f : 1.2f), ForTheLines(role, next, pace), inPlaceBy: State.LinesAt(next) - 0.2f);
@@ -115,6 +136,11 @@ public abstract class FruP5ParadiseRegainedMovementAi : IParadiseStrat
     public Vector3? WingSpot(PartyRole role, int wing) => State.Rotate(wing == 0 ? FirstWingSpot(role) : SecondWingSpot(role));
     public Vector3? LineSpot(PartyRole role, int round) => LineSpotOf(role, round);
     public Vector3? GapSpot(PartyRole role, int round) => GapSpotOf(role, round);
+    public bool GoesRoundHer(PartyRole role) => goesRoundHer == role;
+    internal bool SkipsTheLastGapAs(PartyRole role) => skipsTheLastGap.Contains(role);
+    internal Vector3 BesideHer(PartyRole role) => new(LineSpotOf(role, Rounds - 1).X < 0f ? -6.2f : 6.2f, 0f, -2.2f);
+
+    private Vector3 BehindHer(float x, float z) => Vector3.Transform(new Vector3(x, 0f, z), Matrix4x4.CreateRotationY(turned));
 
     private static int BaitOrder(PartyRole role) => role switch
     {
@@ -130,25 +156,26 @@ public abstract class FruP5ParadiseRegainedMovementAi : IParadiseStrat
     private static bool StartsWest(PartyRole role)
         => role is PartyRole.MainTank or PartyRole.RegenHealer or PartyRole.MeleeDpsA or PartyRole.PhysRangedDps;
 
-    private static Vector3 LineSpotOf(PartyRole role, int round)
+    private Vector3 LineSpotOf(PartyRole role, int round)
     {
         var order = BaitOrder(role);
         var side = StartsWest(role) == order >= round ? -1f : 1f;
         return ((order - round + Rounds) % Rounds) switch
         {
-            0 => new Vector3(side * 4.1f, 0f, 4.25f),
-            1 => new Vector3(side * 5.36f, 0f, 4.98f),
-            2 => new Vector3(side * 5.31f, 0f, 5.86f),
-            _ => new Vector3(side * 5.87f, 0f, 6.01f),
+            0 => BehindHer(side * 4.1f, 4.25f),
+            1 => BehindHer(side * 5.36f, 4.98f),
+            2 => BehindHer(side * 5.31f, 5.86f),
+            _ => BehindHer(side * 5.87f, 6.01f),
         };
     }
 
-    private static Vector3 GapSpotOf(PartyRole role, int round)
+    private Vector3 GapSpotOf(PartyRole role, int round)
     {
+        if (round + 1 == Rounds && GoesRoundHer(role)) return BesideHer(role);
         var order = BaitOrder(role);
         var ownSide = StartsWest(role) ? -1f : 1f;
-        if (order < round) return new Vector3(-ownSide * 1.8f, 0f, 8.8f);
-        if (order == round) return round + 1 == Rounds ? new Vector3(ownSide * 1f, 0f, 7.7f) : new Vector3(-ownSide * 0.2f, 0f, 8.2f);
-        return order == round + 1 ? new Vector3(ownSide * 1.2f, 0f, 7.6f) : new Vector3(ownSide * 2.4f, 0f, 9.3f);
+        if (order < round) return BehindHer(-ownSide * 1.8f, 8.8f);
+        if (order == round) return round + 1 == Rounds ? BehindHer(ownSide * 1f, 7.7f) : BehindHer(-ownSide * 0.2f, 8.2f);
+        return order == round + 1 ? BehindHer(ownSide * 1.2f, 7.6f) : BehindHer(ownSide * 2.4f, 9.3f);
     }
 }

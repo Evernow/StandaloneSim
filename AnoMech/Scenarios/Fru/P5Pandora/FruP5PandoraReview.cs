@@ -10,7 +10,7 @@ namespace AnoMech.Scenarios.Fru.P5Pandora;
 // Each round and cast the run plays, from where it starts to where the next one does.
 internal static class FruP5PandoraReview
 {
-    public static MechanicReview Of(Pull pull, FruP5PandoraState state, FruP5PandoraAi strat, IReadOnlyList<FruLimitBreak> limitBreaks, IReadOnlyList<FruLimitBreakBar> bars)
+    public static MechanicReview Of(Pull pull, FruP5PandoraState state, FruP5PandoraAi strat, FruP5PandoraTargets targets, IReadOnlyList<FruLimitBreak> limitBreaks, IReadOnlyList<FruLimitBreakBar> bars)
     {
         var parts = new List<ReviewPart>();
         // The last ones still roll when the next part has begun.
@@ -37,7 +37,7 @@ internal static class FruP5PandoraReview
             if (!state.Plays(PolarizingStrikesParts[round])) return;
             var linesOnly = !state.Plays(ParadiseRegainedParts[round]);
             Add(linesOnly ? PolarizingStrikesParts[round] : ParadiseRegainedParts[round], state.ParadisesRegained[round].StartsAt,
-                its => new FruP5ParadiseRegainedReview(its, state.ParadisesRegained[round], strat.ParadiseRegained(round), linesOnly));
+                its => new FruP5ParadiseRegainedReview(its, state.ParadisesRegained[round], strat.ParadiseRegained(round), targets, linesOnly));
         }
 
         void Add(P5Practice part, float clockStartsAt, Func<Pull, MechanicReview> explain)

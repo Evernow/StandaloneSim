@@ -47,7 +47,9 @@ public class FruP5ParadiseRegainedReviewTests
         var (tip, pictures) = (wrong!.Tip, wrong.Fix.Pictures);
         Assert.Multiple(() =>
         {
-            if (slip != Slip.ForTheLines) Assert.That(tip, Does.StartWith(slip == Slip.ForTheEcho ? "The moment the two lines hit, step into the gap" : "You were right to step into the gap, but don't leave it before the echo."));
+            // The tank who has her goes round her side instead of into the last gap.
+            if (slip != Slip.ForTheLines && round == Rounds - 1 && gap[seat].Y < 3f) Assert.That(tip, Does.StartWith("That was the last pair, and she's on you").And.Contain(mine.X < 0f ? "her west side" : "her east side"));
+            else if (slip != Slip.ForTheLines) Assert.That(tip, Does.StartWith(slip == Slip.ForTheEcho ? "The moment the two lines hit, step into the gap" : "You were right to step into the gap, but don't leave it before the echo."));
             else
             {
                 Assert.That(tip, Does.Contain(mine.X < 0f ? "southwest" : "southeast").And.Not.Contain(mine.X < 0f ? "southeast" : "southwest"));
@@ -124,7 +126,8 @@ public class FruP5ParadiseRegainedReviewTests
         Assert.That(died, Is.GreaterThan(0), "nobody died");
     }
 
-    // Each tank takes one wing and the other one's tether, so whoever is left gets two of the same.
+    // Each tank takes one wing and the other one's tether, so whoever is left gets two of the same. Without the off
+    // tank she turns back to the main tank for the second wing, across the party.
     [Test]
     public void WhoeverMadeOneTankTakeBothKilledThemToo([Values(P5Practice.ParadiseRegainedOne, P5Practice.ParadiseRegainedTwo)] P5Practice round, [Values(MainTank, OffTank)] PartyRole gone)
     {
@@ -141,8 +144,9 @@ public class FruP5ParadiseRegainedReviewTests
             Assert.That(mistakes.Select(m => Voice.Render(m.What, gone, run.Review.Seats)), Is.EqualTo(new[] { "You walked into the wall." }), $"seed {seed}, {at:F2}");
             var how = Voice.Render(mistakes[0].How, gone, run.Review.Seats);
             if (Regex.Match(how, $@"That left {Named(left)} \([\w ]+\) to take both (wings|tethers), and nobody lives through two in a row\.") is { Success: true } said) both.Add(said.Groups[1].Value);
+            if (gone == OffTank && how.Contains("That turned Pandora to somebody else")) both.Add("turned");
         }
-        Assert.That(both, Is.EquivalentTo(gone == MainTank ? new[] { "wings", "tethers" } : ["tethers"]));
+        Assert.That(both, Is.EquivalentTo(gone == MainTank ? new[] { "wings", "tethers" } : ["turned"]));
     }
 
     private static float OffTheLine(MapMark line, Vector2 at)

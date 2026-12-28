@@ -151,6 +151,9 @@ public sealed class SimEnemy : SimNpc
     }
 
     public EnemyListMode EnemyListMode { get; }
+    // The enemy list and the party list show who has it. Without this the enemy list always says the player does and
+    // the party list says nothing: few scenarios keep their boss's target right.
+    public bool ShowsWhoHasIt { get; set; }
     private bool manualInEnemyList;
 
     // OnlyWhenVisible reads the live DrawObject.IsVisible flag, so any draw-lifecycle
@@ -255,6 +258,9 @@ public sealed class SimEnemy : SimNpc
 
     // Nothing reads it on its own: a cast aims at it only when the scenario passes it.
     public SimCharacter? Target { get; private set; }
+
+    // Whom this client shows it targeting: on a peer's copy of it, the host's target once that has arrived.
+    public SimCharacter? ShownTarget => Proxy is { Exists: true } chara ? world.Party.ActiveMembers().FirstOrDefault(m => m.GameObjectId == chara.TargetId) : null;
 
     private bool provokable;
     private bool followsTarget = true;

@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Fru;
@@ -7,7 +8,8 @@ using AnoMech.Scenarios.Fru;
 namespace AnoMech.Tests;
 
 // A person who walks the strat's way at a player's speed, and slides on Diamond Dust's ice, except from `from`
-// to `until`, when they go where `astray` sends them instead. They press Arm's Length when the strat has it up.
+// to `until`, when they go where `astray` sends them instead. They press Arm's Length when the strat has it up, and
+// provoke when it says so.
 // Needs a Takeover before `from`.
 internal static class Astray
 {
@@ -27,12 +29,24 @@ internal static class Astray
     public static Action<ScenarioProbe> PressesWithTheStrat(PartyRole role)
     {
         var up = false;
+        StratPath? heard = null;
+        var provokes = false;
         return p =>
         {
             if (p.Member(role) is not { StratPath: { } path } me || !me.IsAlive()) return;
+            if (heard != path) (heard = path).Pressed += action => provokes |= action == JobActions.Provoke;
+            if (provokes) Provoke(p, me);
+            provokes = false;
             if (path.KnockbackImmune && !up) me.AddStatus(KnockbackImmunity.ArmsLength, KnockbackImmunity.Seconds);
             up = path.KnockbackImmune;
         };
+    }
+
+    // At the one enemy there is to provoke.
+    public static void Provoke(ScenarioProbe p, SimCharacter by)
+    {
+        if (p.World.Children.OfType<SimEnemy>().FirstOrDefault(e => e is { IsActive: true, Targetable: true }) is { } enemy)
+            JobActions.ApplyEffects(by, JobActions.Provoke, (ulong)enemy.GameObjectId, Random.Shared);
     }
 
     private static void Step(ScenarioProbe p, PartyRole role, float from, float until, Func<Vector2, Vector2> astray)

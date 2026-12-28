@@ -18,7 +18,7 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
     private const float BoxHits = 108.21f;
     private const float FinisherTakes = 5f;
     private const float AkhMornLands = 34.47f;
-    private static readonly Vector3 BesideHer = new(6.2f, 0f, -2.2f);
+    private const float StaysWhereAkhMornLeftThem = 0.6f;
     private const float SameWay = 0.999f;
 
     private readonly FruP5ParadiseRegainedMovementAi strat = paradiseRegained();
@@ -30,6 +30,7 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
     private FruP5PandoraState state = null!;
     private SimWorld world = null!;
     private SeatWalks walks = null!;
+    private FruP5PandoraTankAi tanks = null!;
     private Dictionary<PartyRole, Rng> noise = [];
     private Dictionary<PartyRole, Vector3> places = [];
 
@@ -42,6 +43,8 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
         var pacing = new Rng(state.BotPacing).Fork("fru-p5-pandora-ai");
         noise = Enum.GetValues<PartyRole>().ToDictionary(role => role, role => pacing.Fork(role.ToString()));
         places = [];
+        tanks = new FruP5PandoraTankAi(state, world, pacing.Fork("tanks"));
+        tanks.LayOut();
 
         if (FruP5PandoraState.FulgentBladeParts.Contains(state.First)) WalkTo(InLineWithHer, 0f, role => noise[role].NextSingle(0.3f, 2.5f));
         FulgentBladeWalks(0);
@@ -80,6 +83,7 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
 
     public void Tick(FruP5PandoraState stateParam, SimWorld worldParam, float delta)
     {
+        tanks.Tick();
         walks.Tick();
         foreach (var member in world.Party.ActiveMembers().Where(world.Party.StratMoves).ToList())
             if (member.MoveDestination is null && LooksAwayFromHer(member)) member.Face(state.Objects.Pandora);
@@ -98,30 +102,44 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
 
     private void ParadiseRegainedWalks(int round)
     {
-        if (state.Plays(FruP5PandoraState.PolarizingStrikesParts[round])) paradisesRegained[round].LayOut(state.ParadisesRegained[round], walks, world);
+        if (state.Plays(FruP5PandoraState.PolarizingStrikesParts[round])) paradisesRegained[round].LayOut(state.ParadisesRegained[round], walks, world, tanks.Has, () => state.Objects.Pandora);
     }
 
     private SeatWalk Walk(PartyRole role, float startsAt) => walks.Onward(role, noise[role], startsAt);
 
-    private void WalkTo(Func<PartyRole, Vector3> spot, float startsAt, Func<PartyRole, float> leavesAt, Vector3? tankGoesBy = null)
+    private void WalkTo(Func<PartyRole, Vector3> spot, float startsAt, Func<PartyRole, float> leavesAt, Func<PartyRole, Vector3>? roundHer = null)
     {
-        foreach (var role in noise.Keys)
+        var spots = noise.Keys.ToDictionary(role => role, spot);
+        foreach (var (role, place) in spots)
         {
-            var place = places[role] = spot(role);
+            places[role] = place;
             var (walk, leaves) = (Walk(role, startsAt), leavesAt(role));
-            if (role == PartyRole.MainTank && tankGoesBy is { } by) walk.Leave(leaves, leaves, () => by, 0.6f).Then(() => place);
-            else walk.Leave(leaves, leaves, () => place);
+            if (!role.IsTank())
+            {
+                walk.Leave(leaves, leaves, () => place);
+                continue;
+            }
+            bool GoesToHerFront() => role == PartyRole.MainTank || tanks.Has(role);
+            Vector3 There() => GoesToHerFront() ? spots[PartyRole.MainTank] : place;
+            if (roundHer is null)
+            {
+                walk.Leave(leaves, leaves, There);
+                continue;
+            }
+            var aside = SeatWalk.Somewhere(noise[role], 0.6f);
+            walk.Leave(leaves, leaves, () => GoesToHerFront() ? roundHer(role) + aside : place).Then(There);
         }
     }
 
     private void LineUpAfterTheStrikes(int round, bool strikesPlayed)
-        => WalkTo(InLineWithHer, state.ParadisesRegained[round].StartsAt + state.ParadisesRegained[round].EchoAt(3), LeavesAfterTheStrikes, strikesPlayed ? BesideHer : null);
+        => WalkTo(InLineWithHer, state.ParadisesRegained[round].StartsAt + state.ParadisesRegained[round].EchoAt(3), role => LeavesAfterTheStrikes(role, strikesPlayed && paradisesRegained[round].SkipsTheLastGapAs(role)), strikesPlayed ? paradisesRegained[round].BesideHer : null);
 
     private void WalkInAfterAkhMorn(int round, float howFarOut)
         => WalkTo(role => OnTheirSide(role, round, howFarOut), state.FulgentBlades[round].StartsAt + AkhMornLands, LeavesAfterAkhMorn);
 
-    private float LeavesAfterTheStrikes(PartyRole role) => role switch
+    private float LeavesAfterTheStrikes(PartyRole role, bool alreadyOnTheWay) => role switch
     {
+        _ when alreadyOnTheWay => noise[role].NextSingle(0f, 0.3f),
         PartyRole.MainTank => noise[role].NextSingle(0.2f, 1.3f),
         PartyRole.RegenHealer or PartyRole.ShieldHealer => noise[role].NextSingle(0.4f, 5.4f),
         PartyRole.CasterDps => noise[role].NextSingle(0.3f, 4.4f),
@@ -180,7 +198,11 @@ public sealed class FruP5PandoraAi(Func<FruP5ParadiseRegainedMovementAi> paradis
 
     private Vector3 OnTheirSide(PartyRole role, int round, float howFarOut)
     {
-        if (role == PartyRole.MainTank) return new Vector3(0f, 0f, -5.6f) + SeatWalk.Somewhere(noise[role], 1.2f);
+        if (role == PartyRole.MainTank)
+        {
+            var stays = noise[role].NextSingle() < StaysWhereAkhMornLeftThem;
+            return (stays ? FruP5FulgentBladeAi.AkhMornSpot(state.FulgentBlades[round], role) * 0.8f : new Vector3(0f, 0f, -5.6f)) + SeatWalk.Somewhere(noise[role], 1.2f);
+        }
         var outward = Vector3.Normalize(state.FulgentBlades[round].Origin);
         var across = new Vector3(outward.Z, 0f, -outward.X) * ((int)role % 2 == 0 ? -1f : 1f);
         var (aside, away) = role switch

@@ -32,6 +32,7 @@ internal sealed class FakeGame
     private readonly FakeInstanceContentDirector director;
     private readonly FakeRsfFunctions rsf;
     private readonly FakeHaterList haterList;
+    public FakeHaterList Haters => haterList;
     private readonly FakeLimitBreakController limitBreak;
     private readonly FakeWaymarks waymarks;
     private readonly FakeBgm bgm;

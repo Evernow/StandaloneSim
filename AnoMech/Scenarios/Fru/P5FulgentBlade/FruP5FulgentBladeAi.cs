@@ -34,7 +34,9 @@ public sealed class FruP5FulgentBladeAi : IFulgentStrat
         _ => new Vector3(-0.4f, 0f, -2.6f),
     });
 
-    public Vector3 AkhMornSpot(PartyRole role)
+    public Vector3 AkhMornSpot(PartyRole role) => AkhMornSpot(state, role);
+
+    internal static Vector3 AkhMornSpot(FruP5FulgentBladeState state, PartyRole role)
     {
         var outward = Vector3.Normalize(state.Origin);
         var bossLeft = new Vector3(outward.Z, 0f, -outward.X);
@@ -43,7 +45,8 @@ public sealed class FruP5FulgentBladeAi : IFulgentStrat
 
     private void LayOutTheWalk(PartyRole role, SeatWalk walk)
     {
-        walk.Leave(10.7f, 14f, () => state.Origin, 1.4f)
+        var (from, to) = role.IsTank() ? (9.9f, 13.2f) : (10.7f, 14f);
+        walk.Leave(from, to, () => state.Origin, 1.4f)
             .Leave(14f, 17.4f, () => DodgeSpot(0), Clumped)
             .Leave(SecondHit + 0.4f, SecondHit + 1.2f, () => DodgeSpot(1), Clumped, inPlaceBy: ThirdHit - InPlaceBeforeAHit)
             .Leave(FourthHit + 0.4f, FourthHit + 1.2f, () => DodgeSpot(2), Clumped, inPlaceBy: FifthHit - InPlaceBeforeAHit)

@@ -206,6 +206,10 @@ internal sealed class PeerNatives
         {
             if (!natives.HostOwnsArena) natives.RealHaters.Receive(haters);
         }
+
+        // Each client's own, whoever owns the arena: it goes by this player's target.
+        public uint PartyHateOn => natives.RealHaters.PartyHateOn;
+        public void ReceiveParty(IReadOnlyList<PartyHate> shares) => natives.RealHaters.ReceiveParty(shares);
     }
 
     private sealed class PeerZone(PeerNatives natives) : IZoneControl
@@ -279,6 +283,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat) : IBattl
     public bool HasDrawObject => inner.HasDrawObject;
     public bool IsDrawObjectVisible => inner.IsDrawObjectVisible;
     public byte ModelState => inner.ModelState;
+    public GameObjectId TargetId => inner.TargetId;
     public NpcAppearance? Appearance => inner.Appearance;
     public bool IsCasting => inner.IsCasting;
     public uint CastActionId => inner.CastActionId;

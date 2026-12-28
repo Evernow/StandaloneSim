@@ -93,6 +93,9 @@ public interface IBattleCharaProxy
 
     byte TargetableStatus { get; }
 
+    // Whom the client shows it targeting; its target of target, for an enemy the player has targeted.
+    GameObjectId TargetId { get; }
+
     // ── Statuses ─────────────────────────────────────────────────────────────
 
     // The server's status-list packet: statuses[i] lands in StatusManager slot i, slots past the

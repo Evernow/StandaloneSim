@@ -62,6 +62,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
     public FruP5PandoraState? LastState { get; private set; }
     private IReadOnlyList<FruP5ParadiseRegained> paradisesRegained = [];
     private P5Practice section;
+    private FruP5PandoraAggro aggro = null!;
     private FruP5PandoraGauge? gauge;
     private FruP5PandoraHealth health = null!;
     private float nextHealth;
@@ -82,11 +83,15 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         strat = selectedAi is { } idx && idx < AiStrats.Count ? (FruP5PandoraAi)AiStrats[idx] : null;
         strat?.Run(state, world);
 
+        aggro = new FruP5PandoraAggro(world, state.Objects);
         world.Events.Add(0f, SpawnPandora);
-        world.Events.Add(1f, () => Pandora?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false));
+        world.Events.Add(0f, aggro.HearProvokes);
+        world.Events.Add(1f, aggro.Engage);
+        // Every start opens with a cast, which she makes facing north.
+        world.Events.Add(1.6f, aggro.TurnWithThem);
 
-        var fulgentBlades = state.FulgentBlades.Select(round => new FruP5FulgentBlade(world, round, state.Objects)).ToList();
-        paradisesRegained = state.ParadisesRegained.Select(round => new FruP5ParadiseRegained(world, round, state.Objects)).ToList();
+        var fulgentBlades = state.FulgentBlades.Select(round => new FruP5FulgentBlade(world, round, state.Objects, aggro)).ToList();
+        paradisesRegained = state.ParadisesRegained.Select(round => new FruP5ParadiseRegained(world, round, state.Objects, aggro)).ToList();
         var solo = selectedAi is null;
         SetUpTheGauge();
 
@@ -106,14 +111,17 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         if (Covered) paradisesRegained[0].ScheduleTheStrikes();
 
         Section(P5Practice.PandorasBox);
+        At(90.45f, aggro.TurnWithThem);
         SwingAt(90.21f);
-        FaceTheMainTankFrom(91.5f);
         At(91.81f, () => state.Objects.Talk(world, 0x2A, RyneBattleTalk));
         SwingAt(93.36f);
         At(96.51f, () => Pandora?.Cast(Actions.PandorasBox));
+        At(96.61f, aggro.HoldStill);
         At(97.39f, () => state.Objects.Talk(world, 0x22));
         At(104.42f, () => state.Objects.Talk(world, 0x26));
         At(110.49f, () => world.Map.AddEffect(MapEffect.PandoraArenaBox, MapEffect.PandoraArena));
+
+        At(114.64f, aggro.TurnWithThem);
 
         Section(P5Practice.FulgentBladeTwo);
         if (Covered) fulgentBlades[1].Schedule(solo);
@@ -131,14 +139,13 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         if (Covered) paradisesRegained[1].ScheduleTheStrikes();
 
         Section(P5Practice.FulgentBladeThree);
+        At(202.5f, aggro.TurnWithThem);
         SwingAt(202.25f);
-        FaceTheMainTankFrom(203.3f);
         if (Covered) fulgentBlades[2].Schedule(solo);
         At(230f, () => state.Objects.Talk(world, 0x2D, GaiaBattleTalk));
         At(235.04f, () => state.Objects.Talk(world, 0x2E, RyneBattleTalk));
 
         Section(P5Practice.ParadiseLost);
-        FaceTheMainTankFrom(238.5f);
         At(240.04f, () => state.Objects.Talk(world, 0x2F));
         SwingAt(241.44f);
         SwingAt(244.58f);
@@ -152,6 +159,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
 
     public void Tick(float delta, float elapsed)
     {
+        aggro.Tick();
         strat?.Tick(state, world, delta);
         foreach (var paradise in paradisesRegained) paradise.Tick();
         if (gauge?.Advance(PhaseTime) == true) ShowGauge();
@@ -179,17 +187,13 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
     private void SwingAt(float time)
     {
         if (state.OnTheRunClock(time) < 0f) return;
-        At(time, state.Objects.SwingAtTanks);
-        At(time + SwingLandsAfter, () => state.Objects.AutoAttackTanks(world.Party));
-    }
-
-    private void FaceTheMainTankFrom(float time)
-    {
-        if (Covered) world.Events.Add(MathF.Max(1f, state.OnTheRunClock(time)), () => Pandora?.KeepFacing(world.Party.Get(PartyRole.MainTank)));
+        At(time, state.Objects.Swing);
+        At(time + SwingLandsAfter, aggro.AutoAttack);
     }
 
     private void SpawnPandora()
-        => state.Objects.Pandora = world.SpawnEnemy(new EnemySpawnConfig(
+    {
+        state.Objects.Pandora = world.SpawnEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.Pandora,
             NameId: BNpcNameId.Pandora,
             Level: Level,
@@ -197,6 +201,8 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
             EnemyList: EnemyListMode.Always,
             Placement: new Placement(Vector3.Zero, MathF.PI),
             LayoutId: LayoutId.PandoraP5));
+        if (Pandora is { } pandora) pandora.ShowsWhoHasIt = true;
+    }
 
     // Before the cast that would kill everyone goes off.
     private void PandoraDies()
@@ -240,7 +246,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         }
     }
 
-    public MechanicReview? Review(Pull pull) => strat is { } ran ? FruP5PandoraReview.Of(pull, state, ran, limitBreaks, limitBreakBars) : null;
+    public MechanicReview? Review(Pull pull) => strat is { } ran ? FruP5PandoraReview.Of(pull, state, ran, aggro.Targets, limitBreaks, limitBreakBars) : null;
 
     // -- Multiplayer --
 

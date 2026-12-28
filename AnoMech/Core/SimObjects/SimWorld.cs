@@ -23,6 +23,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     // Ownership
     private readonly SimChildren children = new();
     private readonly EnemyList enemyList = new();
+    private readonly PartyEnmity partyEnmity = new();
 
     // Zone loading and map effects entry point.
     public MapController Map { get; } = new();
@@ -288,7 +289,8 @@ public sealed class SimWorld : ISimObject, IDisposable
         Map.Tick();
         Party.Tick(deltaSeconds);
         children.Update(deltaSeconds);
-        enemyList.Tick(children.OfType<SimEnemy>(), deltaSeconds);
+        enemyList.Tick(children.OfType<SimEnemy>(), Party.Player, deltaSeconds);
+        partyEnmity.Tick(children.OfType<SimEnemy>(), Party, deltaSeconds);
         SimEvents.Dispatch();
     }
 
@@ -308,6 +310,7 @@ public sealed class SimWorld : ISimObject, IDisposable
         children.Despawn();
         standingActors.Clear();
         enemyList.Clear();
+        partyEnmity.Clear();
         Obstacles.Clear();
         limitBreakRules.Clear();
         NpcKnockbackStopRadius = null;

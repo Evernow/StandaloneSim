@@ -51,8 +51,12 @@ internal sealed class StratPath(SimCharacter seat, ObstacleField obstacles) : IN
     // The strat has this seat's knockback immunity up, whether or not the person pressed theirs.
     public bool KnockbackImmune => knockbackImmuneFor > 0f;
 
+    // Everything the strat has this seat press, whether or not the person did.
+    public event Action<uint>? Pressed;
+
     public void Press(uint actionId)
     {
+        Pressed?.Invoke(actionId);
         if (KnockbackImmunity.IsImmunityAction(actionId)) knockbackImmuneFor = KnockbackImmunity.Seconds;
     }
 

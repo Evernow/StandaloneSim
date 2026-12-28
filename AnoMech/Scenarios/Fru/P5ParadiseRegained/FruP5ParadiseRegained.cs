@@ -15,11 +15,12 @@ using Actions = AnoMech.Scenarios.Fru.FruActions;
 namespace AnoMech.Scenarios.Fru.P5ParadiseRegained;
 
 // The towers with Pandora's wings, then Polarizing Strikes.
-internal sealed class FruP5ParadiseRegained(SimWorld world, FruP5ParadiseRegainedState state, FruP5PandoraObjects objects)
+internal sealed class FruP5ParadiseRegained(SimWorld world, FruP5ParadiseRegainedState state, FruP5PandoraObjects objects, FruP5PandoraAggro aggro)
 {
     private SimEnemy? Pandora => objects.Pandora;
     private readonly MapEffectTower?[] towers = new MapEffectTower?[3];
     private SimTether? wingTether;
+    private SimCharacter? firstWingOn;
     // Per round: where the light and the dark line point, from the center.
     private readonly (float Light, float Dark)?[] lineAims = new (float, float)?[4];
 
@@ -35,33 +36,32 @@ internal sealed class FruP5ParadiseRegained(SimWorld world, FruP5ParadiseRegaine
         At(TowerShowAt(0), () => ShowTower(0));
         At(8.3f, () =>
         {
-            Pandora?.KeepFacing(null);
+            // Whoever provokes her from here on only takes the second one.
+            firstWingOn = aggro.Holder;
+            aggro.HoldStill();
             Pandora?.SetModelState(4);
             TetherWingBait(0);
             Pandora?.Cast(state.DarkFirst ? ActionId.WingsDarkThenLight : ActionId.WingsLightThenDark, animationLock: 0.2f);
         });
         At(TowerShowAt(1), () => ShowTower(1));
-        At(12.4f, TargetWingBait);
         At(TowerShowAt(2), () => ShowTower(2));
-        At(15.5f, () => FaceTank(PartyRole.MainTank));
+        At(15.5f, () => Pandora?.Face(firstWingOn.IsAlive() ? firstWingOn : aggro.Holder));
         At(TowerHitAt(0), () => { ResolveTower(0); WingCleave(0); });
         At(16.5f, () => WingBuster(0));
         At(17f, () => TetherWingBait(1));
         At(TowerHitAt(1), () => ResolveTower(1));
-        At(19.4f, () => { FaceTank(PartyRole.OffTank); WingCleave(1); });
+        At(19.4f, () => { Pandora?.Face(aggro.Holder); WingCleave(1); });
+        At(19.5f, aggro.TurnWithThem);
         At(20.2f, () => { WingBuster(1); Pandora?.SetModelState(0); });
         At(20.7f, () => wingTether?.Despawn());
         At(TowerHitAt(2), () => ResolveTower(2));
-        At(23.1f, () =>
-        {
-            Pandora?.SetRotation(MathF.PI);
-            Pandora?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false);
-        });
     }
 
     public void ScheduleTheStrikes()
     {
         At(state.StrikesCastAt, () => Pandora?.Cast(ActionId.PolarizingStrikes, animationLock: 2.1f));
+        // Not between these casts either: which side each line is on goes by how the first one found her.
+        At(state.StrikesCastAt + 0.1f, aggro.HoldStill);
         for (var round = 0; round < 4; round++)
         {
             var r = round;
@@ -89,12 +89,6 @@ internal sealed class FruP5ParadiseRegained(SimWorld world, FruP5ParadiseRegaine
         towers[tower] = new MapEffectTower(world.Map, slot, state.TowerPosition(tower), TowerRadius, MapEffect.TowerOccupied[..2], MapEffect.DarklitTowerEmpty);
     }
 
-    private void FaceTank(PartyRole role)
-    {
-        if (world.Party.Get(role) is not { } tank || !tank.IsAlive()) return;
-        Pandora?.Face(tank);
-    }
-
     private void ResolveTower(int tower)
     {
         towers[tower] = null;
@@ -109,11 +103,6 @@ internal sealed class FruP5ParadiseRegained(SimWorld world, FruP5ParadiseRegaine
         wingTether = state.IsDark(wing)
             ? world.Tether(Pandora, End.ClosestPlayer(), TetherId.WingsDark)
             : world.Tether(Pandora, End.FarthestPlayer(), TetherId.WingsLight);
-    }
-
-    private void TargetWingBait()
-    {
-        if (wingTether?.B is { } bait) Pandora?.SetTarget(bait, follow: false);
     }
 
     private void WingCleave(int wing) => Pandora?.Cast(state.IsDark(wing) ? Actions.WingsCleaveDark : Actions.WingsCleaveLight);

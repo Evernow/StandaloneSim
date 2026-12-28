@@ -357,6 +357,9 @@ internal unsafe class PacketDispatcherPointers
     [Signature("48 89 74 24 ?? 57 48 83 EC ?? 0F B6 02 33 F6 89 05 ?? ?? ?? ?? 48 8B FA 40 38 32", UseFlags = SignatureUseFlags.Pointer, ScanType = ScanType.Text)]
     public static HandleUpdateHaterPacketDelegate HandleUpdateHaterPacket { get; private set; } = null!;
 
+    [Signature("0F B6 02 45 33 C0 89 05 ?? ?? ?? ?? 44 38 02 76 ?? 4C 8D 0D ?? ?? ?? ?? 4C 2B CA", UseFlags = SignatureUseFlags.Pointer, ScanType = ScanType.Text)]
+    public static HandleUpdateHaterPacketDelegate HandleUpdateHatePacket { get; private set; } = null!;
+
     // replay 0 is what the live packet dispatcher passes.
     [Signature("48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC ?? 83 3D ?? ?? ?? ?? 03 41 0F B6 F0 48 8B DA 8B F9 74 ?? 48 81 C2 68 01 00 00", UseFlags = SignatureUseFlags.Pointer, ScanType = ScanType.Text)]
     public static HandleStatusEffectListDoublePacketDelegate HandleStatusEffectListDoublePacket { get; private set; } = null!;
