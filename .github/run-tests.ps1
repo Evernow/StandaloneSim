@@ -17,6 +17,7 @@ $bots = @('DebugBotReplayTests')
 # RunClockTests plays every fight twice: too long for other multiplayer, already the slowest group.
 $peers = @('PeerCleanupTests', 'PeerParityTests', 'RunClockTests')
 $catalog = @('ScenarioCatalogTests')
+$windows = @('EveryWindowTests', 'EveryScenarioOnScreenTests', 'SessionOnScreenTests')
 
 function In($classes) { '(' + (($classes | ForEach-Object { "FullyQualifiedName~AnoMech.Tests.$_." }) -join '|') + ')' }
 function NotIn($classes) { ($classes | ForEach-Object { "FullyQualifiedName!~AnoMech.Tests.$_." }) -join '&' }
@@ -69,8 +70,9 @@ $groups = switch ($Job) {
   }
   'tests' {
     @{ Name = 'scenario catalog'; Project = $tests; Filter = "$(In $catalog)&$notReal" }
-    @{ Name = 'other multiplayer'; Project = $tests; Filter = "$(In $multiplayer)&$(NotIn ($link + $motion + $bots + $peers))&$notReal" }
-    @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog))&$notReal" }
+    @{ Name = 'windows'; Project = $tests; Filter = "$(In $windows)&$notReal" }
+    @{ Name = 'other multiplayer'; Project = $tests; Filter = "$(In $multiplayer)&$(NotIn ($link + $motion + $bots + $peers + $windows))&$notReal" }
+    @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog + $windows))&$notReal" }
     @{ Name = 'relay'; Project = $relay; Filter = $null }
   }
   'real' {

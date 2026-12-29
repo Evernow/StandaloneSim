@@ -1,8 +1,6 @@
 using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
-using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.RotationStarts;
@@ -10,42 +8,26 @@ using AnoMech.Core.Scenarios;
 using AnoMech.Core.UserActions;
 using AnoMech.Multiplayer;
 using AnoMech.Windows;
-using AnoMech.Windows.ScenarioSettings;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game;
-using Dalamud.Game.ClientState.Keys;
 using Dalamud.Interface.Windowing;
-using Dalamud.Plugin.Services;
-using Lumina;
-using Lumina.Data;
-using Lumina.Excel;
 using ZoneControl = AnoMech.Core.Native.Implementations.ZoneControl;
 
 namespace AnoMech.Tests;
 
-// The menu and its side panels on a real ImGui screen, drawn by Dalamud's own window code, so a
-// click or a key press does what it does in game. Of the menu's contents only the rotation's row, the picked
-// start, Start and the run options are there: the rest has icons, which need Dalamud's font service.
+// A player's game with the plugin's windows on screen (PluginWindows), to click and type in.
 internal sealed unsafe class MenuScreen : IDisposable
 {
     private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-    // Dalamud's focus management, which closes on Escape, and no fades, which need the game's renderer.
-    private const int DrawFlags = 2 | 8;
-    private const float FrameSeconds = 1f / 60f;
-    private static readonly Type HostType = typeof(Window).Assembly.GetType("Dalamud.Interface.Windowing.WindowHost", throwOnError: true)!;
-    private static readonly MethodInfo DrawWindow = HostType.GetMethod("DrawInternal", Any)!;
-    private static int* keysHeld;
+    private const float FrameSeconds = PluginWindows.FrameSeconds;
 
     private readonly PluginServicesState services = new();
-    private readonly ImGuiContextPtr context;
-    private readonly object[] hosts;
-    private readonly object parameters;
-    private readonly Menu menu;
-    private readonly PullReviewWindow replay;
+    private readonly PluginWindows windows;
+    private readonly PluginWindows.Menu menu;
     private readonly FakeGame fake;
 
-    public Plugin Plugin { get; }
+    public Plugin Plugin => windows.Plugin;
     public Game Game { get; }
+    public IReadOnlyList<Window> Windows => windows.All;
 
     public JobId Job { set => fake.BattleCharas.Player.ClassJob = (byte)value; }
 
@@ -55,50 +37,23 @@ internal sealed unsafe class MenuScreen : IDisposable
     // As the offline cover does over the title screen.
     public bool Covered { set => menu.Covered = value; }
 
-    public MenuScreen(bool offlineApp, Configuration? config = null, float height = 1080f)
+    public MenuScreen(bool offlineApp, Configuration? settings = null, float height = 1080f)
     {
-        ProvideKeys();
-        context = ImGui.CreateContext();
-        ImGui.SetCurrentContext(context);
-        var io = ImGui.GetIO();
-        io.IniFilename = null;
-        io.DisplaySize = new Vector2(1920, height);
-        io.DeltaTime = FrameSeconds;
-        io.BackendFlags |= ImGuiBackendFlags.HasGamepad;
-        io.Fonts.AddFontDefault();
-        io.Fonts.Build();
-
         fake = FakeGame.Install();
-        DalamudServices.Install(nameof(Plugin.Config), config ?? new Configuration());
+        DalamudServices.Install(nameof(Plugin.Config), settings ?? new Configuration());
         DalamudServices.Install(nameof(Plugin.Game), Game = new Game());
-        DalamudServices.Install(nameof(Plugin.Practice), new PracticeLoop(Game));
         DalamudServices.Install(nameof(Plugin.Pulls), new PullHistory(Game));
         DalamudServices.Install(nameof(Plugin.Multiplayer), new MultiplayerManager());
-        DalamudServices.Install(nameof(Plugin.LogManager), new LogManager());
-        DalamudServices.Install(nameof(Plugin.DataManager), new NoSheets());
-        DalamudServices.Install(nameof(Plugin.ClientState), DispatchProxy.Create<IClientState, DalamudServices.NullService>());
-        Plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
-        menu = offlineApp ? new Menu(Plugin) { CanClose = false } : new Menu(Plugin);
-        // The scenario list docks to its left; the party panel goes to the corner.
-        menu.Position = new Vector2(900, 0);
-        menu.PositionCondition = ImGuiCond.Appearing;
-        menu.TitleBarButtons.Clear();
-        typeof(Plugin).GetProperty("MainWindow", Any)!.SetValue(Plugin, menu);
-        typeof(Plugin).GetProperty("Runs", Any)!.SetValue(Plugin, new RunController(Game, Plugin.Multiplayer));
         Stay = null;
-
-        replay = new PullReviewWindow(Plugin.Pulls, menu);
-        hosts = new Window[] { menu, menu.ScenarioPanel, menu.PartyPanel, replay }
-            .Select(w => Activator.CreateInstance(HostType, BindingFlags.Instance | BindingFlags.NonPublic, null, [w], null)!).ToArray();
-        parameters = Activator.CreateInstance(DrawWindow.GetParameters()[0].ParameterType)!;
-        parameters.GetType().GetProperty("Flags")!.SetValue(parameters, Enum.ToObject(HostType.GetNestedType("WindowDrawFlags", Any)!, DrawFlags));
+        windows = new PluginWindows(offlineApp, height);
+        menu = windows.Main;
         Frames();
     }
 
     public void Dispose()
     {
         Stay = null;
-        ImGui.DestroyContext(context);
+        windows.Dispose();
         services.Dispose();
     }
 
@@ -121,11 +76,7 @@ internal sealed unsafe class MenuScreen : IDisposable
     {
         for (var i = 0; i < count; i++)
         {
-            ImGui.NewFrame();
-            foreach (var host in hosts) DrawWindow.Invoke(host, [parameters, null]);
-            ImGui.Render();
-            foreach (var host in hosts)
-                if (HostType.GetField("lastError", Any)!.GetValue(host) is Exception error) throw new InvalidOperationException("A window failed to draw", error);
+            windows.Draw();
             MenuNeverLeft &= MenuShown;
             ScenariosNeverLeft &= ScenariosShown;
         }
@@ -196,25 +147,29 @@ internal sealed unsafe class MenuScreen : IDisposable
 
     public void OpenReplay(ReviewedPull pull)
     {
-        replay.Show(pull);
+        Plugin.PullReviewWindow.Show(pull);
         Frames();
     }
 
     public void PressEscape()
     {
-        keysHeld[1] = 1;
+        PluginWindows.EscapeHeld = true;
         Frames();
-        keysHeld[1] = 0;
+        PluginWindows.EscapeHeld = false;
         Frames();
     }
 
+    // With the gamepad driving ImGui, as it takes in game: that lets go of the button it stands on, which
+    // Dalamud's close waits for.
     public void PressGamepadClose()
     {
         var io = ImGui.GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags.NavEnableGamepad;
         io.AddKeyEvent(ImGuiKey.GamepadFaceRight, true);
         Frames();
         io.AddKeyEvent(ImGuiKey.GamepadFaceRight, false);
         Frames();
+        io.ConfigFlags &= ~ImGuiConfigFlags.NavEnableGamepad;
     }
 
     public void Type(string command)
@@ -299,7 +254,7 @@ internal sealed unsafe class MenuScreen : IDisposable
             {
                 ImGui.GetIO().AddMousePosEvent(left + x * Step, top + y * Step);
                 Frames(1);
-                if (context.HoveredId is var id and not 0) (places.TryGetValue(id, out var at) ? at : places[id] = []).Add((x, y));
+                if (ImGui.GetCurrentContext().HoveredId is var id and not 0) (places.TryGetValue(id, out var at) ? at : places[id] = []).Add((x, y));
             }
         ImGui.GetIO().AddMousePosEvent(-1f, -1f);
         Frames();
@@ -333,6 +288,85 @@ internal sealed unsafe class MenuScreen : IDisposable
         Frames();
     }
 
+    // As picked in Setup.
+    public void Select(IScenario scenario, int strat)
+    {
+        Select(scenario);
+        if (scenario.AiStrats.Count > 0) Field("_selectedStratGroup").SetValue(menu, scenario.AiStrats[strat].Group);
+        Field("_selectedStrat").SetValue(menu, strat);
+        Frames();
+        Assert.That(menu.Selection?.Strat, Is.EqualTo(strat), "the picked strat");
+    }
+
+    public void Solo(bool on) => Field("_soloMode").SetValue(menu, on);
+    public void Spectate(bool on) => Field("_spectate").SetValue(menu, on);
+
+    private static FieldInfo Field(string name) => typeof(MainWindow).GetField(name, Any)!;
+
+    // Everything there is to open, with the scenario's settings unfolded.
+    public void OpenEverything()
+    {
+        foreach (var window in windows.All) window.IsOpen = true;
+        menu.ScenarioPanel.Open();
+        menu.PartyPanel.RequestOpen();
+        if (Plugin.Pulls.Latest is { } pull) Plugin.PullReviewWindow.Show(pull);
+        var main = Find(menu.WindowName);
+        ImGui.SetInt(new ImGuiStoragePtr(&main.Handle->StateStorage), ImGuiP.GetID(main, "###scenario-config-v3"), 1);
+        Frames();
+    }
+
+    public bool IsShown<T>() where T : Window => windows.IsShown(windows.All.OfType<T>().Single());
+
+    // The mouse over every place of every window, for what only a tooltip draws.
+    public void HoverEverywhere(float step)
+    {
+        foreach (var window in windows.All)
+            foreach (var at in PlacesIn(window, step))
+            {
+                ImGui.GetIO().AddMousePosEvent(at.X, at.Y);
+                Frames(1);
+            }
+        ImGui.GetIO().AddMousePosEvent(-1f, -1f);
+        Frames();
+    }
+
+    // Every control of the menu, its lists, the rotation window and the replay, found where the mouse finds it and
+    // clicked once; a dropdown is left on its last line. putBack: the menu as it was, before each next one. How many
+    // there were. Not Settings: it opens folders and web pages.
+    public int ClickEverything(float step, Action putBack)
+    {
+        var clicked = new HashSet<uint>();
+        for (var (pass, before) = (0, -1); pass < 5 && clicked.Count > before; pass++)
+        {
+            before = clicked.Count;
+            foreach (var window in new Window[] { menu, menu.ScenarioPanel, menu.PartyPanel, menu.RotationWindow, Plugin.PullReviewWindow })
+                foreach (var at in PlacesIn(window, step))
+                {
+                    // They could lie over it.
+                    foreach (var over in windows.All.Where(w => w is ConfigWindow or PlayerPluginsWindow)) over.IsOpen = false;
+                    ImGui.GetIO().AddMousePosEvent(at.X, at.Y);
+                    Frames(1);
+                    if (!Under(window) || ImGui.GetCurrentContext().HoveredId is not (var id and not 0) || !clicked.Add(id)) continue;
+                    Click(at);
+                    if (Dropdown is [.., var last]) Click(last);
+                    if (ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup)) Click(new Vector2(1f, 1f));
+                    putBack();
+                }
+        }
+        return clicked.Count;
+    }
+
+    // Whether the mouse is on that window and no other.
+    private static bool Under(Window window)
+        => ImGui.GetCurrentContext().HoveredWindow is { IsNull: false } hovered && hovered.RootWindow.ID == Find(window.WindowName).ID;
+
+    private static IEnumerable<Vector2> PlacesIn(Window window, float step)
+    {
+        for (var y = step / 2f; Shown(window.WindowName) && y < Find(window.WindowName).Size.Y; y += step)
+            for (var x = step / 2f; Shown(window.WindowName) && x < Find(window.WindowName).Size.X; x += step)
+                yield return Find(window.WindowName).Pos + new Vector2(x, y);
+    }
+
     // Whether the button behind it is lit.
     public bool IsBlue(ShownText text)
     {
@@ -363,76 +397,5 @@ internal sealed unsafe class MenuScreen : IDisposable
     {
         var window = Find(name);
         return !window.IsNull && window.Active && !window.Hidden;
-    }
-
-    // Dalamud reads Escape from the game's memory, through a service that can be given only once.
-    private static void ProvideKeys()
-    {
-        if (keysHeld != null) return;
-        var dalamud = typeof(Window).Assembly;
-        var service = dalamud.GetType("Dalamud.Service`1", throwOnError: true)!;
-        void Provide(object instance) => service.MakeGenericType(instance.GetType()).GetMethod("Provide", Any)!.Invoke(null, [instance]);
-        Provide(Activator.CreateInstance(dalamud.GetType("Dalamud.IoC.Internal.ServiceContainer", throwOnError: true)!, nonPublic: true)!);
-
-        var keys = RuntimeHelpers.GetUninitializedObject(dalamud.GetType("Dalamud.Game.ClientState.Keys.KeyState", throwOnError: true)!);
-        var held = (int*)NativeMemory.AllocZeroed(256, sizeof(int));
-        var index = (byte*)NativeMemory.AllocZeroed(256);
-        index[(int)VirtualKey.ESCAPE] = 1;
-        keys.GetType().GetField("bufferBase", Any)!.SetValue(keys, (nint)held);
-        keys.GetType().GetField("indexBase", Any)!.SetValue(keys, (nint)index);
-        Provide(keys);
-        // Asking for any other service would wait forever; now it fails at once.
-        ((CancellationTokenSource)dalamud.GetType("Dalamud.ServiceManager", throwOnError: true)!.GetField("UnloadCancellationTokenSource", Any)!.GetValue(null)!).Cancel();
-        keysHeld = held;
-    }
-
-    private sealed class NoSheets : IDataManager
-    {
-        public ClientLanguage Language => ClientLanguage.English;
-        public GameData GameData => null!;
-        public ExcelModule Excel => null!;
-        public bool HasModifiedGameDataFiles => false;
-        public ExcelSheet<T> GetExcelSheet<T>(ClientLanguage? language = null, string? name = null) where T : struct, IExcelRow<T> => null!;
-        public SubrowExcelSheet<T> GetSubrowExcelSheet<T>(ClientLanguage? language = null, string? name = null) where T : struct, IExcelSubrow<T> => null!;
-        public FileResource? GetFile(string path) => null;
-        public T? GetFile<T>(string path) where T : FileResource => null;
-        public Task<T> GetFileAsync<T>(string path, CancellationToken cancellationToken) where T : FileResource => throw new FileNotFoundException(path);
-        public bool FileExists(string path) => false;
-    }
-
-    private sealed class Menu(Plugin plugin) : MainWindow(plugin)
-    {
-        public bool Covered { get; set; }
-
-        public override bool DrawConditions() => !Covered && base.DrawConditions();
-
-        public override void Draw()
-        {
-            DockScenarioList();
-            ImGui.Dummy(new Vector2(600, 0));
-            if (SelectedScenario is { } scenario)
-            {
-                var job = (JobId)Natives.BattleCharas.LocalPlayer.ClassJob;
-                if (CommonStarts.Of(scenario, job) != null && SettingsGrid.Begin("##setup"))
-                {
-                    DrawRotationRow(scenario, job);
-                    SettingsGrid.End();
-                }
-                DrawPickedStart(Compact);
-                var inSession = Plugin.Multiplayer.InSession;
-                DrawPrimaryActions(Plugin.Game, inSession, new Vector2(96f, 26f));
-                if (!inSession) DrawSoloOption(Plugin.Game);
-                DrawRunOptions(Plugin.Game, Plugin.Practice, inSession);
-            }
-            ImGui.Dummy(new Vector2(600, 400));
-        }
-
-        // As MainWindow.Draw does before its contents.
-        private void DockScenarioList()
-        {
-            var bar = ImGui.GetFrameHeight();
-            typeof(MainWindow).GetProperty(nameof(ScenarioPanelAnchor), Any)!.SetValue(this, ImGui.GetWindowPos() + new Vector2(0f, bar));
-            typeof(MainWindow).GetField("_windowChromeHeight", Any)!.SetValue(this, bar);
-        }
     }
 }
