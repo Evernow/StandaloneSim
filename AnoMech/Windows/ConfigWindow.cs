@@ -113,6 +113,9 @@ public class ConfigWindow : Window, IDisposable
         }
 
         ImGui.Separator();
+        PingSettingUi.Draw(Plugin.Ping, Plugin.Game.ActiveScenario != null);
+
+        ImGui.Separator();
 
         var logging = configuration.EnableEventLogging;
         if (ImGui.Checkbox("Enable event logging", ref logging))

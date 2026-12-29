@@ -341,8 +341,24 @@ public sealed class TopP3HelloWorldScenario : IMultiplayerReplayable
         tethersMeasuredFrom = world.Events.Elapsed + TetherFirstCheck;
     }
 
-    // An unsoaked tower's own raidwide is already on its way.
+    // Longer than a hit waits for a guest (EnemyActionHandler.LongestWait).
+    private const float TowersLatest = 0.5f;
+
+    // With a simulated ping the towers are decided as they show, up to 0.04s after this is due.
     private void ResolvePatch(int patch)
+    {
+        var due = world.Events.Elapsed;
+        void Try()
+        {
+            if (!world.Party.SimulatesPing) JudgePatch(patch);
+            else if (world.Events.Elapsed - due < TowersLatest && towerResolves.Contains(null)) world.Events.Add(0.001f, Try);
+            else world.Events.Backdated(due, () => JudgePatch(patch));
+        }
+        Try();
+    }
+
+    // An unsoaked tower's own raidwide is already on its way.
+    private void JudgePatch(int patch)
     {
         resolvedPatch = patch;
         var towers = state.Towers[patch];

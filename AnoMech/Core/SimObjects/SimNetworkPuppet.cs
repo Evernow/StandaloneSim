@@ -1,9 +1,11 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Ping;
 
 namespace AnoMech.Core.SimObjects;
 
@@ -37,6 +39,61 @@ public sealed class SimNetworkPuppet : SimNpc, ISimPartyMember
 
     // Its walk alone, while the rest of the run stands frozen.
     internal void FollowPose(float deltaSeconds) => motion.Tick(deltaSeconds, new MotionGates(this.IsAlive(), MovementLocked, AnimationLock));
+
+    // Their own ping simulation: what their client told the server, by the run time their screen
+    // showed as it did.
+    private PingTiming? ping;
+    private readonly SendHistory sends = new();
+    private float judgedAt;
+
+    internal override PingTiming? Ping => ping;
+
+    // Another pose of theirs; timing null: they don't simulate one. shown null: not known yet. acted:
+    // they pressed something with it.
+    internal void SimulatePing(PingTiming? timing, float? shown = null, Placement pose = default, bool acted = false)
+    {
+        ping = timing;
+        if (timing is null)
+        {
+            sends.Clear();
+            ReadAsSet(null);
+            return;
+        }
+        if (shown is not { } runTime) return;
+        if (ActorControl.Confused) sends.Clear();
+        sends.Sample(pose, runTime);
+        if (acted) sends.Send(pose);
+    }
+
+    // As the server has them at that run time, or the last that came of them before it could.
+    internal Placement? KnownAt(float runTime)
+        => motion.CountsAt is { } there ? new Placement(there, Live.Rotation)
+            : ping is { } timing && sends.Any ? sends.At(runTime - timing.LookBack)
+            : null;
+
+    // Whether the spot they are shown at is from that run time on their screen, or later.
+    internal bool ShowsAsOf(float runTime) => !sends.Any || sends.Clock >= runTime;
+
+    internal bool HeardUpTo(float runTime) => ping is not { } timing || !sends.Any || sends.Clock >= runTime - timing.LookBack;
+
+    internal void JudgeAt(float runTime)
+    {
+        if (ping is not { } timing) return;
+        judgedAt = runTime;
+        if (motion.CountsAt is null && sends.Any) ReadAsSent(sends, runTime - timing.LookBack);
+        else ReadAsSet(KnownAt(runTime));
+    }
+
+    internal override Vector3 RecordedSpot
+        => ping is { } timing && sends.Any ? sends.At(judgedAt - MathF.Max(0f, timing.LookBack - PingTiming.Recorded.LookBack)).Position : base.RecordedSpot;
+
+    internal override bool Stirred(float seconds)
+        => ping is { } timing && (sends.SentBetween(judgedAt - timing.LookBack - seconds, judgedAt - timing.LookBack) || Proxy is { IsCasting: true });
+
+    private protected override void OnForced(ForcedMove move)
+    {
+        if (ping is not null && move is ForcedMove.Teleport teleport) motion.CountAt(teleport.To.Position);
+    }
 
     public Vector3 PosePosition => motion.PosePosition;
     public Vector3 PoseVelocity => motion.PoseVelocity;

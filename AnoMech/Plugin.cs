@@ -9,6 +9,7 @@ using AnoMech.Core.Native.Implementations.Interop;
 using AnoMech.Core.Native.Implementations.Pointers;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Multiplayer;
+using AnoMech.PingSimulation;
 using AnoMech.Windows;
 using Dalamud.Game.Command;
 using Dalamud.Game.DutyState;
@@ -54,6 +55,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     internal static PracticeLoop Practice { get; private set; } = null!;
     internal static PullHistory Pulls { get; private set; } = null!;
     internal static MultiplayerManager Multiplayer { get; private set; } = null!;
+    internal static PingSetting Ping { get; private set; } = null!;
     internal RunController Runs { get; private set; } = null!;
 
     private readonly WindowSystem windowSystem = new("AnoMech");
@@ -92,6 +94,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             Practice = new PracticeLoop(Game) { AutoDisableAutoRestart = Config.AutoDisableAutoRestart };
             Pulls = new PullHistory(Game);
             Multiplayer = new MultiplayerManager();
+            Ping = new PingSetting(Config, new NetworkPingProbe());
             Runs = new RunController(Game, Multiplayer);
             if (Config.EnableUserActions) Natives.UserActions.Enable();
             ConfigWindow = new ConfigWindow(this);
@@ -249,6 +252,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         TimelineDebug.Shutdown();
         Multiplayer?.Dispose();
+        Ping?.Dispose();
         Game?.Dispose();
         fightFollower?.Dispose();
         if (offlineTitleEntry != null) TitleScreenMenu.RemoveEntry(offlineTitleEntry);

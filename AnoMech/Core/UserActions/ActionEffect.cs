@@ -129,21 +129,25 @@ internal static class HostReport
     public static bool IsReported(ushort statusId)
         => Mitigation.ByStatusId.ContainsKey(statusId) || KnockbackImmunity.IsImmunity(statusId) || statusId == JobActions.SprintStatus;
 
-    public static void RoleStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, int stacks)
+    public static void RoleStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, int stacks, float? landsIn = null)
     {
         if (IsReported(statusId))
-            Plugin.Multiplayer?.ReportAppliedRoleStatus(roles, statusId, duration, (ushort)stacks);
+            Plugin.Multiplayer?.ReportAppliedRoleStatus(roles, statusId, duration, (ushort)stacks, landsIn);
     }
 
     // A press's, whose time runs only `startsIn` seconds from now.
     public static void PressedStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, float startsIn, int stacks)
-        => RoleStatus(roles, statusId, duration > 0f ? duration + startsIn : duration, stacks);
+    {
+        if (Plugin.Game?.Player is { Ping: not null } player) RoleStatus(roles, statusId, duration, stacks, MathF.Max(0f, startsIn - player.AnswerOverdue));
+        else RoleStatus(roles, statusId, duration > 0f ? duration + startsIn : duration, stacks);
+    }
 
     // The host spawns every pet, so one that is out as the run starts is its to bring.
     public static void PetOut(PetOut pet, ulong targetId) => Plugin.Multiplayer?.ReportPetOut(pet, targetId);
 
     // True when a host now owns the cleanse.
-    public static bool Dispelled(PartyRole role) => Plugin.Multiplayer?.ReportDispelled(role) ?? false;
+    public static bool Dispelled(PartyRole role, float lands)
+        => Plugin.Multiplayer?.ReportDispelled(role, Plugin.Game?.Player is { Ping: not null } player ? MathF.Max(0f, lands - player.AnswerOverdue) : null) ?? false;
 
     public static void Provoked(IReadOnlyList<SimEnemy> enemies) => Plugin.Multiplayer?.ReportProvokedEnemies(enemies);
 
@@ -170,7 +174,7 @@ internal sealed class DispelEffect(float lands) : IActionEffect
     public void Apply(ActionContext ctx)
     {
         foreach (var member in ActionTargets.Friendly(ctx))
-            if (member is not ISimPartyMember slot || !HostReport.Dispelled(slot.Role))
+            if (member is not ISimPartyMember slot || !HostReport.Dispelled(slot.Role, lands))
                 Dispel(member, lands);
     }
 

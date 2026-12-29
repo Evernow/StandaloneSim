@@ -7,6 +7,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Ping;
 using AnoMech.Core.UserActions;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -104,17 +105,72 @@ public abstract class SimCharacter : ISimObject, IPositioned
 
     // What mechanics and the AI read, like the server's position; CharacterMotion says where each
     // kind of character gets it.
-    public Vector3 Position => Motion.Position;
-    public float Rotation => Motion.Rotation;
+    public Vector3 Position => ReadAs?.Position ?? Motion.Position;
+    public float Rotation => ReadAs?.Rotation ?? Motion.Rotation;
+
+    // Where they really are, on the screen of whoever plays them.
+    internal Placement Live => new(Motion.Position, Motion.Rotation);
+
+    // What Position and Rotation say in its place, for a player whose ping is simulated and for
+    // anyone while a cast is decided late (EnemyActionHandler).
+    internal Placement? ReadAs { get; set; }
+
+    // Where Position was until this frame, when they walked here from it: a runner's jumps from send to
+    // send, and what they ran through on the way.
+    internal Vector3? WalkedFrom { get; private set; }
+
+    private protected void ReadAsSent(SendHistory sends, double time)
+    {
+        var before = ReadAs?.Position;
+        var now = sends.At(time);
+        ReadAs = now;
+        WalkedFrom = before is { } from && from != now.Position && sends.WalkedTo(time) ? from : null;
+    }
+
+    private protected void ReadAsSet(Placement? at)
+    {
+        ReadAs = at;
+        WalkedFrom = null;
+    }
+
+    // A player judged as late as their ping would have it; null for everyone else, and while off.
+    internal virtual PingTiming? Ping => null;
+
+    // Where a scenario takes a spot at a time measured on a player's own screen: the delay of the
+    // one who recorded it is in that time already.
+    internal virtual Vector3 RecordedSpot => Position;
+
+    // A move, a turn or an action the server knew of within `seconds` before it decides now.
+    internal virtual bool Stirred(float seconds) => false;
 
     // Yalms (XZ) between Position and the model at the start of the last tick.
     public float ModelDivergence => Motion.ModelDivergence;
     public float MaxModelDivergence => Motion.MaxModelDivergence;
 
     // Teleport: an ActorSetPos.
-    public void SetPosition(Vector3 position) => Motion.SetPosition(position);
-    public void SetPosition(Placement placement) => Motion.SetPlacement(placement);
-    public void SetRotation(float rotation) => Motion.SetPlacement(new Placement(Position, rotation));
+    public void SetPosition(Vector3 position)
+    {
+        Motion.SetPosition(position);
+        ReadWhereSet();
+    }
+
+    public void SetPosition(Placement placement)
+    {
+        Motion.SetPlacement(placement);
+        ReadWhereSet();
+    }
+
+    public void SetRotation(float rotation)
+    {
+        Motion.SetPlacement(new Placement(Motion.Position, rotation));
+        ReadWhereSet();
+    }
+
+    // A move of the sim's own, made while a cast is decided late, counts at once.
+    private void ReadWhereSet()
+    {
+        if (ReadAs is not null && Ping is null) ReadAs = Live;
+    }
 
     // Set on a party seat for the length of a run (SimParty.TraceStratPaths).
     internal StratPath? StratPath { get; set; }
@@ -242,6 +298,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
     private void ForceNow(ForcedMove move)
     {
         Motion.Force(move);
+        OnForced(move);
         StratPath?.Force(move);
     }
 
@@ -251,6 +308,8 @@ public abstract class SimCharacter : ISimObject, IPositioned
     {
         if (this.IsAlive()) Motion.Force(move);
     }
+
+    private protected virtual void OnForced(ForcedMove move) { }
 
     internal bool WalksWith(INavigated walker) => ReferenceEquals(Motion, walker);
 
@@ -311,6 +370,8 @@ public abstract class SimCharacter : ISimObject, IPositioned
         bool listed, (EnemyAction Action, SimCharacter Caster)? appliedBy)
     {
         Core.DiagnosticLog.Info($"[SimCharacter] AddStatus: {DiagnosticName} gets status {statusId} (duration={duration:F1}, statusParam={statusParam?.ToString() ?? "default"}, source=0x{sourceObject.ObjectId:X}).");
+        // Its time runs from the tick that adds it, which an event clock set back doesn't move.
+        if (duration > 0f && SimEvents is { Late: > 0f and var late }) duration = MathF.Max(0.001f, duration - late);
         var existing = FindStatus(statusId, sourceObject);
         var previous = existing?.Stacks ?? 0;
         var param = SimStatus.IsStacking(statusId)
@@ -473,6 +534,11 @@ public abstract class SimCharacter : ISimObject, IPositioned
     }
 
     public bool HasStatus(ushort statusId) => FindStatus(statusId) != null;
+
+    // One that counts for a hit: with a simulated ping, a player's own only once the server has it up.
+    internal SimStatus? FindProtection(ushort statusId) => FindStatus(statusId) is { } status && Protects(status) ? status : null;
+    internal IEnumerable<SimStatus> Protections => statusList.Where(s => s.IsActive && Protects(s));
+    private bool Protects(SimStatus status) => Ping is null || status.Landed;
 
     // What this client shows on the character, for a bot reading its own screen: on a peer the
     // sim's own list holds none of the host's statuses, which reach only its client. A status shows

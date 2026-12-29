@@ -157,6 +157,21 @@ public sealed class SimParty : ISimObject
     public bool IsBotDriven(SimCharacter member)
         => member is SimNetworkPuppet puppet ? puppet.BotDriven : !ReferenceEquals(member, Player) || DebugBotControl.Enabled;
 
+    // Whether anyone in it is judged as late as their ping would have it.
+    internal bool SimulatesPing => DecidesLate || Array.Exists(slots, m => m?.Ping is not null);
+
+    // For a test: hits are decided the way a simulated ping needs them to be, with nobody having one.
+    internal bool DecidesLate { get; set; }
+
+    // The guests as the server has them now, before anything is judged in a frame.
+    internal void JudgeGuestsAt(float runTime)
+    {
+        foreach (var guest in slots.OfType<SimNetworkPuppet>()) guest.JudgeAt(runTime);
+    }
+
+    // Whether what decides a hit at that run time has come from every guest it could still come from.
+    internal bool HeardFromGuests(float runTime) => slots.OfType<SimNetworkPuppet>().All(g => !g.IsAlive() || g.HeardUpTo(runTime));
+
     // The seats this client's orders move: its own bots, and its player under DebugBotControl. A
     // remote seat is moved by its own client, whoever plays it.
     public bool IsDrivenHere(SimCharacter member)
@@ -183,7 +198,7 @@ public sealed class SimParty : ISimObject
     // Where the strat has a seat, for working out its next order: a person's own spot isn't on the
     // strat's way.
     public Vector3 StratPosition(SimCharacter member)
-        => IsDrivenHere(member) ? member.Position : member.StratPath?.Position ?? member.Position;
+        => IsDrivenHere(member) ? member.Live.Position : member.StratPath?.Position ?? member.Position;
 
     internal IEnumerable<SimCharacter> ActiveMembers()
     {

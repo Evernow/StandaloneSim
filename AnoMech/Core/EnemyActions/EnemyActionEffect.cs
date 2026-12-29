@@ -77,8 +77,9 @@ public static class EnemyActionEffects
     // Away from the caster, by a Knockback sheet row. Survivors only.
     // `knockbackDelay` is from resolve and used only for bots and NPCs; null = TimingSpec.ImpactDelay.
     // ignoresKbi: false only where retail lets knockback immunity stop it and a strat relies on that.
-    public static IEnemyActionEffect Knockback(uint knockbackId, float? knockbackDelay = null, bool ignoresKbi = true)
-        => new KnockbackEffect((_, _) => Natives.Data.Knockback(knockbackId) is { } kb ? (kb.Distance, kb.Speed) : null, knockbackDelay, ignoresKbi, knockbackId);
+    // immunityWithPing: retail lets it, but only a player with a simulated ping is given that.
+    public static IEnemyActionEffect Knockback(uint knockbackId, float? knockbackDelay = null, bool ignoresKbi = true, bool immunityWithPing = false)
+        => new KnockbackEffect((_, _) => Natives.Data.Knockback(knockbackId) is { } kb ? (kb.Distance, kb.Speed) : null, knockbackDelay, ignoresKbi, knockbackId, immunityWithPing);
 
     // A scripted push away from the caster, which no Knockback row describes. Survivors only.
     // `pushDelay` and `ignoresKbi` as Knockback's.
@@ -279,10 +280,14 @@ internal sealed class ApplyRuinEffect(RuinSpec ruin, ushort statusId, int times,
 
 internal sealed class GazeEffect(bool lookAway, IEnemyActionEffect[] onFail) : IEnemyActionEffect
 {
+    // Side-on fails in the real fight; without a simulated ping only facing away does.
+    private static bool FailsToLookAt(SimCharacter who, System.Numerics.Vector3 from)
+        => who.Ping is null ? who.Placement().IsLookingAwayFrom(from) : !who.Placement().IsLookingAt(from) && who.Placement().DistanceSq(from) > 1e-4f;
+
     public void Apply(EnemyActionContext ctx, IReadOnlyList<SimCharacter> hits)
     {
         var from = ctx.Origin.Position;
-        var failed = hits.Where(t => lookAway ? t.Placement().IsLookingAt(from) : t.Placement().IsLookingAwayFrom(from)).ToList();
+        var failed = hits.Where(t => lookAway ? t.Placement().IsLookingAt(from) : FailsToLookAt(t, from)).ToList();
         foreach (var e in onFail)
             e.Apply(ctx, failed);
         foreach (var target in hits.Except(failed))
@@ -290,7 +295,7 @@ internal sealed class GazeEffect(bool lookAway, IEnemyActionEffect[] onFail) : I
     }
 }
 
-internal sealed class KnockbackEffect(Func<EnemyActionContext, SimCharacter, (float Distance, float Speed)?> push, float? knockbackDelay, bool ignoresKbi, uint? knockbackRow = null) : IEnemyActionEffect
+internal sealed class KnockbackEffect(Func<EnemyActionContext, SimCharacter, (float Distance, float Speed)?> push, float? knockbackDelay, bool ignoresKbi, uint? knockbackRow = null, bool immunityWithPing = false) : IEnemyActionEffect
 {
     public void Apply(EnemyActionContext ctx, IReadOnlyList<SimCharacter> hits)
     {
@@ -298,7 +303,7 @@ internal sealed class KnockbackEffect(Func<EnemyActionContext, SimCharacter, (fl
         {
             if (ctx.IsKilled(target) || !target.IsAlive()) continue;
             if (push(ctx, target) is { } p)
-                ctx.Knockback(target, p.Distance, p.Speed, knockbackDelay, knockbackRow, ignoresKbi);
+                ctx.Knockback(target, p.Distance, p.Speed, knockbackDelay, knockbackRow, ignoresKbi && !(immunityWithPing && target.Ping is not null));
         }
     }
 }

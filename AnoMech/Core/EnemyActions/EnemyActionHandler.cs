@@ -68,19 +68,93 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
             > 0f and var bar => bar + CastSpec.ActionEffectOffset,
             _ => 0f,
         };
+        void ReleaseNow()
+        {
+            if (releasing == handle) releasing = null;
+            if (handle.IsCancelled) return;
+            if (casting == handle) casting = null;
+            Release(action, target, location, castTarget, animationVariation, delivery);
+        }
+        if (world.Party.SimulatesPing && resolveAt < releaseAt)
+        {
+            ResolveAsItShows(action, target, at.Originator, location, delivery, resolveAt, releaseAt, handle, ReleaseNow);
+            return;
+        }
         Schedule(resolveAt, () =>
         {
             if (handle.IsCancelled) return;
             if (casting == handle) casting = null;
             Resolve(action, target, at.Originator, location, delivery, MathF.Max(0f, releaseAt - resolveAt));
         }, handle);
-        Schedule(releaseAt, () =>
+        Schedule(releaseAt, ReleaseNow, handle);
+    }
+
+    // How long a hit waits for a guest whose link is slower than the ping they simulate.
+    private const float LongestWait = 0.35f;
+
+    // For a player whose ping is simulated: the server decides as the hit goes out, by what it knows
+    // of them then. Everyone else is taken where they stood when the bar ended, and what follows is
+    // timed from there, so they have as long as ever.
+    private void ResolveAsItShows(EnemyAction action, SimCharacter? target, SimCharacter? originator, Vector3? location, Delivery delivery,
+        float resolveAt, float releaseAt, EnemyActionCast handle, Action release)
+    {
+        var barEnd = 0f;
+        List<(SimCharacter Who, Placement At)> stood = [];
+        Schedule(resolveAt, () =>
         {
-            if (releasing == handle) releasing = null;
             if (handle.IsCancelled) return;
             if (casting == handle) casting = null;
-            Release(action, target, location, castTarget, animationVariation, delivery);
+            barEnd = world.Events.Elapsed;
+            world.SimEvents.Recorder?.Mark();
+            stood = world.Party.ActiveMembers().Concat(world.Children.OfType<SimEnemy>())
+                .Concat(new[] { caster, target, originator }.OfType<SimCharacter>())
+                .Distinct().Where(c => c.Ping is null).Select(c => (c, c.Placement())).ToList();
         }, handle);
+        Schedule(releaseAt, () =>
+        {
+            var shows = world.Events.Elapsed;
+            stood.AddRange(world.Party.ActiveMembers().Where(m => m.Ping is not null && m is not SimNetworkPuppet).Select(m => (m, m.Placement())));
+            DecideOnceHeard();
+
+            void DecideOnceHeard()
+            {
+                if (handle.IsCancelled) return;
+                var waited = world.Events.Elapsed - shows;
+                if (!world.Party.HeardFromGuests(shows))
+                {
+                    if (waited < LongestWait)
+                    {
+                        Schedule(0.001f, DecideOnceHeard, handle);
+                        return;
+                    }
+                    DiagnosticLog.Info($"[EnemyAction] {Natives.Data.ActionName(action.ActionId)} ({action.ActionId}) waited {waited:F2}s for a guest's spot and goes by the last one that came.");
+                }
+                stood.AddRange(world.Party.ActiveMembers().OfType<SimNetworkPuppet>()
+                    .Select(g => (Who: (SimCharacter)g, At: g.Ping is null ? null : g.KnownAt(shows))).Where(g => g.At is not null).Select(g => (g.Who, g.At!.Value)));
+                try
+                {
+                    world.Events.Backdated(barEnd, () => Resolve(action, target, originator, location, delivery, releaseAt - resolveAt), decide => AsTheyStood(stood, decide));
+                }
+                finally
+                {
+                    release();
+                }
+            }
+        }, handle);
+    }
+
+    private static void AsTheyStood(IReadOnlyList<(SimCharacter Who, Placement At)> stood, Action decide)
+    {
+        var before = stood.Select(s => s.Who.ReadAs).ToList();
+        foreach (var (who, at) in stood) who.ReadAs = at;
+        try
+        {
+            decide();
+        }
+        finally
+        {
+            for (var i = stood.Count - 1; i >= 0; i--) stood[i].Who.ReadAs = before[i];
+        }
     }
 
     // False when nothing was on its bar.
@@ -212,7 +286,8 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         foreach (var effect in action.Effects)
             effect.Apply(ctx, hits);
         var killed = hits.Where(ctx.IsKilled).ToList();
-        world.SimEvents.Recorder?.Resolved(action, area, caster, originator ?? target, hits, killed, ctx.NpcHits);
+        world.SimEvents.Recorder?.Resolved(action, area, caster, originator ?? target, hits, killed, ctx.NpcHits, releaseDelay,
+            ctx.Outcomes.Where(o => o.HpFloorSaves || o.Push is not null).Select(o => o.Target).ToList());
         world.SimEvents.Raise(new ActionResolved(action, caster, origin, hits, ctx.NpcHits, killed, releaseDelay));
 
         delivery.Hits = hits;
@@ -244,9 +319,16 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
                 });
             }
             if (outcome.Killed)
-                Schedule(action.Timing.ImpactDelay, () => who.Die(action.ActionId, Explain(action.DeathExplanation, outcome.Explanation)));
+                Schedule(action.Timing.ImpactDelay, () =>
+                {
+                    if (outcome.HpFloorSaves && HpFloors.Any(id => who.FindProtection(id) is not null)) return;
+                    who.Die(action.ActionId, Explain(action.DeathExplanation, outcome.Explanation));
+                });
         }
     }
+
+    // Holmgang and Living Dead, which only stop the HP at 1: up in time as the HP goes, after the hit.
+    private static readonly ushort[] HpFloors = [409, 810];
 
     private static ForcedMove? Move(EnemyActionContext.Push push, float distance, bool byRow)
     {

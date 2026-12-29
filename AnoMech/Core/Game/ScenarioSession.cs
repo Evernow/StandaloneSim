@@ -193,6 +193,7 @@ public sealed class ScenarioSession
         world.ApplyParty(roster);
         // A cast begun while waiting would play on into the run.
         world.Party.Player?.Casting.CallOff();
+        SimulatePing();
         instance.ApplyPhase(phase);
         Natives.Director.Commence();
         // zone.Run also creates the arena boundary PlacePlayer's out-of-arena check reads, so that
@@ -333,6 +334,10 @@ public sealed class ScenarioSession
         }
     }
 
+    private string PingsInWords()
+        => string.Join(", ", world.Party.FilledSlots().Where(s => s.member.Ping is not null).Select(s => $"{Voice.ShortName(s.role)} {s.member.Ping!.Value.Ms} ms")) is { Length: > 0 } pings
+            ? $", simulated ping {pings}" : "";
+
     // As the window first shows it, whenever what it says first changes, and with the players' walks once the run is over.
     private void LogReview(PullReview review, MechanicReview analysis, bool over)
     {
@@ -340,7 +345,7 @@ public sealed class ScenarioSession
         if (!over && said == lastSaid) return;
         lastSaid = said;
         var players = world.Party.Players().OfType<ISimPartyMember>().ToDictionary(m => m.Role, m => (JobId)m.ClassJob);
-        ReviewLog.Write(review, world.Party.PlayerRole, new ReviewLog.Run(runInWords, analysis.Trail, recorder!.Pull, players, over));
+        ReviewLog.Write(review, world.Party.PlayerRole, new ReviewLog.Run(runInWords + PingsInWords(), analysis.Trail, recorder!.Pull, players, over));
     }
 
     // Null for a run nothing went wrong in, one without a strat, or a mechanic nobody has written the
@@ -385,6 +390,9 @@ public sealed class ScenarioSession
         });
     }
 
+    // Not while the strat plays the seat: its walks are where the server should have it already.
+    private void SimulatePing() => world.Party.Player?.SimulatePing(Spectating ? null : Plugin.Ping?.Timing, here: Mode != SessionMode.Peer);
+
     // At any moment of the run: whoever gets the seat goes on from where the character stands.
     public void Spectate(bool on)
     {
@@ -395,6 +403,7 @@ public sealed class ScenarioSession
         Natives.PlayerInput.BotPlays = on;
         if (on) world.Party.Player?.HandToBot();
         else world.Party.Player?.HandToPlayer();
+        SimulatePing();
         DiagnosticLog.Info($"[ScenarioSession] {(on ? "The bot" : "The player")} plays {world.Party.PlayerRole} from t={elapsed:F2}.");
     }
 
@@ -405,6 +414,7 @@ public sealed class ScenarioSession
         FinishReview();
         world.Failed -= OnMechanicFailed;
         Natives.UserActions.OnScenarioEnd();
+        world.Party.Player?.SimulatePing(null);
         world.Events.Clear();
         world.Despawn();
 #if DEBUG

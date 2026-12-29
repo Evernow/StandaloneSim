@@ -6,6 +6,7 @@ using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Ping;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Core.SimObjects;
@@ -25,6 +26,71 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
     // in-flight debug-bot MoveTo; IsActing also counts auto-attacks. Forced false while KO'd.
     public bool IsMoving { get; private set; }
     public bool IsActing { get; private set; }
+
+    private PingTiming? ping;
+    private bool judgedHere;
+    private readonly SendHistory sends = new();
+    private double toldAt;
+    // A move the server makes counts from its order, while the client still flies them there.
+    private float carriedFor;
+
+    internal override PingTiming? Ping => ping;
+
+    // For the length of a run; null: judged where they stand, as they stand there. here: false on a
+    // guest's client, whose host judges them.
+    internal void SimulatePing(PingTiming? timing, bool here = true)
+    {
+        ping = timing;
+        judgedHere = here;
+        sends.Clear();
+        carriedFor = 0f;
+        ReadAsSet(null);
+    }
+
+    // Before anything is judged in a frame, by the wall clock.
+    internal void TellServer(float deltaSeconds)
+    {
+        if (ping is not { } timing || !judgedHere) return;
+        toldAt += deltaSeconds;
+        if (carriedFor > 0f && (carriedFor -= deltaSeconds) > 0f) return;
+        // The server walks a confused player: it has them where they are.
+        if (ActorControl.Confused) sends.Clear();
+        sends.Sample(Live, toldAt);
+        ReadAsSent(sends, toldAt - timing.LookBack);
+    }
+
+    internal void TellServerOfPress()
+    {
+        if (ping is null) return;
+        Presses++;
+        if (sends.Any) sends.Send(Live);
+    }
+
+    // How many actions the client has run, for a guest's next pose.
+    internal int Presses { get; private set; }
+
+    // From a press to its effect. A guest's takes the way to the host and back out of it: what the
+    // host has to know of an effect gets there as it is due.
+    internal float AnswerDelay => ping is { } timing ? MathF.Max(0f, timing.PressToEffect - LinkSeconds) : 0f;
+
+    // How much later than that the host hears of it, over a link slower than the simulated ping.
+    internal float AnswerOverdue => ping is { } timing ? MathF.Max(0f, LinkSeconds - timing.PressToEffect) : 0f;
+
+    private static float LinkSeconds => Plugin.Multiplayer?.HostLinkSeconds ?? 0f;
+
+    internal override Vector3 RecordedSpot
+        => ping is { } timing && sends.Any ? sends.At(toldAt - MathF.Max(0f, timing.LookBack - PingTiming.Recorded.LookBack)).Position : base.RecordedSpot;
+
+    internal override bool Stirred(float seconds)
+        => ping is { } timing && (sends.SentBetween(toldAt - timing.LookBack - seconds, toldAt - timing.LookBack) || Proxy.IsCasting);
+
+    private protected override void OnForced(ForcedMove move)
+    {
+        if (ping is null || move is not ForcedMove.Carry { CountsAtOnce: true } carry) return;
+        ReadAsSet(new Placement(carry.To, Rotation));
+        carriedFor = PlayerMotion.CarryHoldSeconds;
+        sends.Clear();
+    }
 
     // How many auto-attacks it has swung, for a mechanic that a swing breaks.
     public int AutoAttackSwings { get; private set; }

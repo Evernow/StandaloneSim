@@ -187,6 +187,10 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
             case MarkKind.Text:
                 CenterOnScreen(at, label, line);
                 break;
+            case MarkKind.Server:
+                draw.AddCircle(at, mark.Size * perYalm, line, 64, 2f * thick);
+                CenterOnScreen(at + new Vector2(0, (mark.Size + 0.9f) * perYalm), label, White, 0.85f);
+                break;
             case MarkKind.Cross:
                 Cross(at, mark.Size * perYalm, line, 3f * ui);
                 break;

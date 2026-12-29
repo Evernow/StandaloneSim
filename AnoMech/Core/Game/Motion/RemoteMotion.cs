@@ -65,6 +65,15 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     private (SimCharacter? Target, float Speed) lastFollow;
 
     public override Vector3 Position => countsAt ?? PosePosition;
+    public Vector3? CountsAt => countsAt;
+
+    // Where a move of the server's has put them, whatever poses are still on their way.
+    public void CountAt(Vector3 position)
+    {
+        countsAt = position;
+        countsFor = CarryCountsFor;
+    }
+
     public Vector3 PosePosition => targetPosition ?? modelPosition;
     public override float Rotation => rotation;
     public override bool IsMoving => false;

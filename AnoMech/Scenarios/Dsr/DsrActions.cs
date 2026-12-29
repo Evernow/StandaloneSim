@@ -232,7 +232,7 @@ public static class DsrActions
     public static readonly EnemyAction FaithUnmoving = new(ActionId.FaithUnmoving)
     {
         Cast = new() { AnimationLock = 2.1f },
-        Effects = [Damage(), Knockback(KnockbackId.FaithUnmoving, knockbackDelay: 0.54f)],
+        Effects = [Damage(), Knockback(KnockbackId.FaithUnmoving, knockbackDelay: 0.54f, immunityWithPing: true)],
         Timing = new() { ImpactDelay = 0.92f },
     };
 

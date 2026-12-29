@@ -123,7 +123,7 @@ public sealed partial class MultiplayerManager
         if (recorder is not { HasPending: true } r) return;
         if (!force && sincePacketSend < PacketSendInterval) return;
         sincePacketSend = 0f;
-        _ = Send(new GamePacketsMessage(r.Drain()));
+        _ = Send(new GamePacketsMessage(r.Drain(), Plugin.Game.World.Party.SimulatesPing ? Plugin.Game.Events.Elapsed : null));
     }
 
     // Zone loads take seconds on a slow client; past this the run is called off.
@@ -171,6 +171,7 @@ public sealed partial class MultiplayerManager
         if (deltaSeconds is > 0f and < MaxFrameSampleSeconds)
             averageFrameSeconds += (deltaSeconds - averageFrameSeconds) * FrameSmoothing;
         sincePacketSend += deltaSeconds;
+        shownRunTime += deltaSeconds;
         posesDue = Math.Min(posesDue + deltaSeconds * MaxPosesPerSecond, 2f);
         StampEventClock(deltaSeconds);
         SubscribeGameEventsOnce();

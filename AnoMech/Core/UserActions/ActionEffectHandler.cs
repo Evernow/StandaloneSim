@@ -91,8 +91,9 @@ internal sealed class ActionEffectHandler : IUserActionHandler
 
     public void OnAction(ActionType actionType, uint actionId, ulong targetId)
     {
-        var cast = castAction == actionId;
-        castAction = 0;
+        var press = ActionResult.Collecting is { } answered && answered.ActionId == actionId ? answered.Press : null;
+        var cast = press?.HardCast ?? castAction == actionId;
+        if (castAction == actionId || press is null) castAction = 0;
         if (actionType != ActionType.Action) return;
         var role = Reader.ActionId == actionId ? Reader.Role : PlayerCombo.RoleOf(actionId);
 
@@ -111,7 +112,7 @@ internal sealed class ActionEffectHandler : IUserActionHandler
             targets = [marker is { } step ? new ActionEffectTarget(target, [ActionEffectEntry.ActionMarker(step)]) : new ActionEffectTarget(target)];
         var sequence = player.ReceiveActionEffect(new ActionEffectData(
             actionId, ActionType.Action, AnimationLock(actionId, cast), (ushort)actionId, 0, 0, player.Rotation, player.Position,
-            AnimationTarget: target, Targets: targets, SourceSequence: Natives.PlayerActionState.LastActionSequence));
+            AnimationTarget: target, Targets: targets, SourceSequence: press?.Sequence ?? Natives.PlayerActionState.LastActionSequence));
         result?.Confirm(sequence, direct: true);
     }
 

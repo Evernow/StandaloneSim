@@ -284,6 +284,7 @@ public sealed partial class MultiplayerManager
                         continue;
                     }
                     var status = member.AddReportedStatus(applied.StatusId, duration, applied.Param);
+                    if (applied.LandsIn is { } landsIn) status.StartIn(NetGuard.Clamp(landsIn, 0f, MaxLandsIn));
                     if (Plugin.Game.World.Party.Get(reporter) is { } presser) status.ShownAsFrom(presser);
                     DiagnosticLog.Info($"[Multiplayer] Host: applied {who}'s reported status {applied.StatusId} (duration={duration:F1}) to role {role}.");
                 }
@@ -344,7 +345,8 @@ public sealed partial class MultiplayerManager
                     DiagnosticLog.Warn($"[Multiplayer] Host: {who} reported a cleanse on role {dispelled.Role}, but that slot is empty -- dropping.");
                     break;
                 }
-                DispelEffect.Dispel(member);
+                if (dispelled.LandsIn is { } landsIn) DispelEffect.Dispel(member, NetGuard.Clamp(landsIn, 0f, MaxLandsIn));
+                else DispelEffect.Dispel(member);
                 DiagnosticLog.Info($"[Multiplayer] Host: {who} (role {casterRole}) cleansed role {dispelled.Role}.");
                 break;
             }

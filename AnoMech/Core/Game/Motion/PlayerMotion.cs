@@ -14,7 +14,7 @@ namespace AnoMech.Core.Game.Motion;
 internal sealed class PlayerMotion : CharacterMotion, INavigated
 {
     // Retail's carry has settled ~0.9s after the ActorControl.
-    private const float CarryHoldSeconds = 1f;
+    internal const float CarryHoldSeconds = 1f;
 
     // Retail re-sends the forced follow this often, retargeting on each.
     private const float ForcedFollowResendSeconds = 0.1f;

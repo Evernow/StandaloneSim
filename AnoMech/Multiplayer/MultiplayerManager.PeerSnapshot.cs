@@ -9,6 +9,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Ping;
 using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
@@ -27,7 +28,7 @@ public sealed partial class MultiplayerManager
 
     private void TrackOwnVelocity(float deltaSeconds)
     {
-        var position = Plugin.Game.World.Party.Player?.Position;
+        var position = Plugin.Game.World.Party.Player?.Live.Position;
         ownVelocity = position is { } now && ownLastPosition is { } last && ownLastDelta > 0f
             ? new Vector3(now.X - last.X, 0f, now.Z - last.Z) / ownLastDelta
             : Vector3.Zero;
@@ -51,26 +52,48 @@ public sealed partial class MultiplayerManager
     private const float MaxPosesPerSecond = 100f;
     private float posesDue;
 
+    // ---- A simulated ping ---------------------------------------------------
+
+    // The host has to know what a player standing still showed it too, soon enough to judge by.
+    private const long PingedPoseRefreshMs = 30;
+    // The waits on both ends that a round trip doesn't hold: frames, and the packets' own rhythm.
+    private const float LinkFramesSeconds = 0.04f;
+    private const float MaxLandsIn = 5f;
+
+    // The host's run time this client's screen shows, once the host has said.
+    private float shownRunTime;
+    private bool shownKnown;
+    private int pressesTold;
+
+    // From this client's word to the host acting on it and back, in seconds; 0 as the host or alone.
+    internal float HostLinkSeconds => IsHost || !running ? 0f : (roundTripsMs.Count > 0 ? roundTripsMs.Min() : 0f) / 1000f + LinkFramesSeconds;
+
+    private SimulatedPing? OwnPing(SimPlayer player)
+        => player.Ping is { } ping ? new SimulatedPing(ping.Ms, shownKnown ? shownRunTime : null, player.Presses != pressesTold) : null;
+
     private void SendSelfPose()
     {
         if (pendingSelfPoseSend is not (null or { IsCompleted: true })) return;
         var player = Plugin.Game.World.Party.Player;
         if (player == null) return;
-        var pose = new SelfPoseMessage(MyPeerId, player.Position.X, player.Position.Y, player.Position.Z, player.Rotation,
+        var (at, facing) = player.Live;
+        var pose = new SelfPoseMessage(MyPeerId, at.X, at.Y, at.Z, facing,
             ownVelocity.X, ownVelocity.Z, Natives.PlayerInput.IsJumping, Natives.Weapon.OwnDrawn);
-        if (pose == lastSelfPose && NowMs - lastSelfPoseMs < PoseRefreshMs) return;
+        var ping = OwnPing(player);
+        if (pose == lastSelfPose && ping is not { Acted: true } && NowMs - lastSelfPoseMs < (ping is null ? PoseRefreshMs : PingedPoseRefreshMs)) return;
         if (posesDue < 1f) return;
         posesDue--;
         lastSelfPose = pose;
         lastSelfPoseMs = NowMs;
-        pendingSelfPoseSend = Send(pose);
+        pressesTold = player.Presses;
+        pendingSelfPoseSend = Send(ping is null ? pose : pose with { Ping = ping });
     }
 
-    public void ReportAppliedRoleStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, ushort param)
+    public void ReportAppliedRoleStatus(IReadOnlyList<PartyRole> roles, ushort statusId, float duration, ushort param, float? landsIn = null)
     {
         if (IsHost || relay is not { IsConnected: true } || roles.Count == 0) return;
         DiagnosticLog.Info($"[Multiplayer] Peer: reporting applied status {statusId} on roles [{string.Join(",", roles)}] to host.");
-        _ = Send(new PeerAppliedRoleStatusMessage(MyPeerId, roles.ToList(), statusId, duration, param));
+        _ = Send(new PeerAppliedRoleStatusMessage(MyPeerId, roles.ToList(), statusId, duration, param, landsIn));
     }
 
     public void ReportProvokedEnemies(IReadOnlyList<SimEnemy> enemies)
@@ -95,11 +118,11 @@ public sealed partial class MultiplayerManager
     }
 
     // True when the host now owns the cleanse: its copy holds the statuses.
-    public bool ReportDispelled(PartyRole role)
+    public bool ReportDispelled(PartyRole role, float? landsIn = null)
     {
         if (IsHost || relay is not { IsConnected: true } || replay is null) return false;
         DiagnosticLog.Info($"[Multiplayer] Peer: reporting a cleanse on role {role} to host.");
-        _ = Send(new PeerDispelledMessage(MyPeerId, role));
+        _ = Send(new PeerDispelledMessage(MyPeerId, role, landsIn));
         return true;
     }
 
@@ -125,6 +148,10 @@ public sealed partial class MultiplayerManager
         {
             puppet.ApplyNetworkPose(pose, NetGuard.Rotation(msg.Rotation), NetGuard.Velocity(msg.VX, msg.VZ), msg.Jumping);
             puppet.PoseWeaponDrawn = msg.WeaponDrawn;
+            if (msg.Ping is { } ping)
+                puppet.SimulatePing(PingTiming.Of(ping.Ms), ping.Shown is { } shown ? NetGuard.Clamp(shown, 0f, Plugin.Game.Events.Elapsed) : null,
+                    new Placement(pose, NetGuard.Rotation(msg.Rotation)), ping.Acted);
+            else if (puppet.Ping is not null) puppet.SimulatePing(null);
         }
         else
             DiagnosticLog.Debug($"[Multiplayer] SelfPose from {Session.NameOf(msg.PeerId)} ({role}) but that slot isn't a SimNetworkPuppet -- dropping.");
@@ -245,6 +272,8 @@ public sealed partial class MultiplayerManager
         if (!running || !peerEnteredInstance || peerRunParams is not { } p) return;
         peerRunStarted = true;
         peerRunStartPending = true;
+        // The packets behind this say it afresh.
+        shownKnown = false;
         var receivedAt = dispatchingArrivedAt;
         if (peerNatives != null) peerNatives.HostOwnsArena = true;
         // Before the run starts, so its PlacePlayer, and the Reset that ends it, bring our player
@@ -289,6 +318,7 @@ public sealed partial class MultiplayerManager
             return;
         }
         if (!Plugin.Game.World.Map.IsInInstance) return;
+        if (msg.Clock is { } clock) (shownRunTime, shownKnown) = (NetGuard.Clamp(clock, 0f, 3600f), true);
         foreach (var packet in packets) replay.Apply(packet);
     }
 

@@ -74,6 +74,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     public SimWorld(EventScheduler events)
     {
         Events = events;
+        SimEvents = new SimEvents(events);
         Coordinates = new Coordinates(() => ScenarioOrigin);
     }
 
@@ -253,7 +254,7 @@ public sealed class SimWorld : ISimObject, IDisposable
 
     public void Fail(string reason, bool freeze = false) => Failed?.Invoke(reason, freeze);
 
-    internal SimEvents SimEvents { get; } = new();
+    internal SimEvents SimEvents { get; }
 
     private readonly List<Action<LimitBreakLanding>> limitBreakRules = [];
 

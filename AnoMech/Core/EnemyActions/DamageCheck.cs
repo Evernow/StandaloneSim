@@ -19,7 +19,7 @@ internal static class DamageCheck
     // Null when the hit is survivable, otherwise why it kills ("" when it simply does).
     public static string? LethalCause(SimCharacter target, VulnSpec spec, Severity severity, DamageType type, EnemyActionContext ctx)
     {
-        if (spec.Protections.Any(id => target.FindStatus(id) != null)) return null;
+        if (spec.Protections.Any(id => target.FindProtection(id) != null)) return null;
         if (severity.Kind is SeverityKind.Lethal or SeverityKind.InstantDeath) return MissingProtection(spec) ?? "";
         var vuln = CarriedVulnerability(target, spec);
         if (vuln is { RequiredMitigation: null }) return "had vuln up debuff";
@@ -27,6 +27,7 @@ internal static class DamageCheck
         var required = MathF.Max(severity.MinMitigation, vuln?.RequiredMitigation ?? 0f);
         if (required > 0f) NeedsMitigation?.Invoke(new MitigationNeed(ctx.Action.ActionId, target, type, required, ChecksMitigation(target, ctx.Party)));
         if (Survives(target, ctx.Party, required, type)) return null;
+        if (target.Ping is not null) ctx.HpFloorSaves(target);
         return vuln != null ? "not enough mitigation for a hit with vuln up" : "not enough mitigation";
     }
 
@@ -50,7 +51,7 @@ internal static class DamageCheck
     private static bool Survives(SimCharacter target, SimParty party, float requiredMitigation, DamageType type)
     {
         if (requiredMitigation <= 0f || !ChecksMitigation(target, party)) return true;
-        var effective = Mitigation.Effective(target.ActiveStatusSnapshot.Select(s => s.StatusId), type);
+        var effective = Mitigation.Effective(target.Protections.Select(s => s.StatusId), type);
         Mitigation.SpendShields(target);
         var survives = effective >= requiredMitigation - 0.0005f;
         DiagnosticLog.Info($"[EnemyAction] Mitigation check: {(target as ISimPartyMember)?.Role} has {effective:P1} against {type}, needs {requiredMitigation:P1} -- {(survives ? "survives" : "dies")}.");

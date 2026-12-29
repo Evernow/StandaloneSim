@@ -103,6 +103,8 @@ public enum MarkKind
     Text,
     // Size: half its width.
     Cross,
+    // A circle whose label is beside it, not on it. Size: radius.
+    Server,
 }
 
 // Something drawn on the map from From until Until. Angles in the game's convention: 0 is +Z.

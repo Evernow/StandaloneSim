@@ -775,13 +775,19 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     }
 
     private bool Moving(PartyRole role, SimCharacter member)
-        => member is SimPlayer { IsMoving: true } || Shift(role, MotionWindow) >= MotionShift;
+        => member.Ping is null ? member is SimPlayer { IsMoving: true } || Shift(role, MotionWindow) >= MotionShift
+            // At least as long as someone running goes without telling the server.
+            : member.Stirred(MathF.Max(MotionWindow, 0.35f));
 
     private bool Still(PartyRole role)
         => Shift(role, StillnessWindow) < MotionShift && Turn(role, StillnessWindow) < StillnessTurn && !Acted(role, StillnessWindow);
 
     private bool Acted(PartyRole role, float window)
-        => tracks.TryGetValue(role, out var track) && track.Any(s => s.At >= world.Events.Elapsed - window && s.Acted);
+    {
+        // The spots in a track are the server's, a press is as it was made.
+        var until = world.Events.Elapsed - (party.Get(role)?.Ping?.LookBack ?? 0f);
+        return tracks.TryGetValue(role, out var track) && track.Any(s => s.At >= until - window && s.At <= until && s.Acted);
+    }
 
     private float Shift(PartyRole role, float window)
     {

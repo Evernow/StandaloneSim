@@ -36,7 +36,11 @@ public sealed class FruHolyPuddles
         snapshots.Clear();
     }
 
-    public void Snapshot(SimCharacter target) => snapshots[target] = target.Position;
+    // With a simulated ping the server's copy trails the target by itself, and is read at the hit.
+    public void Snapshot(SimCharacter target)
+    {
+        if (target.Ping is null) snapshots[target] = target.Position;
+    }
 
     public void Drop(int wave, SimCharacter target, float armedAt) =>
         puddles.Add(new Puddle(wave, snapshots.Remove(target, out var position) ? position : target.Position, armedAt));

@@ -135,6 +135,12 @@ public sealed class SimStatus : ISimObject
             this.duration = duration;
             elapsed = 0f;
             startsIn = 0f;
+            // A press of their own says right after this that it has yet to land.
+            if (!Landed && target.Ping is not null)
+            {
+                Landed = true;
+                everTicked = false;
+            }
         }
         StatusParam = statusParam;
     }

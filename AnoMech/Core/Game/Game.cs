@@ -269,6 +269,7 @@ public sealed class Game : IDisposable
         }
         instance?.Tick(deltaSeconds);
         TickZoneWaits(deltaSeconds);
+        World.Party.Player?.TellServer(deltaSeconds);
         if (instance?.CatchFall() == true && run is not null)
             World.Party.Player?.Die(SimCharacterDeathExtensions.Environment, "Fell off the arena");
         if (Paused)
@@ -276,6 +277,7 @@ public sealed class Game : IDisposable
             World.TickFrozen(deltaSeconds * EventTimeScale);
             return;
         }
+        World.Party.JudgeGuestsAt(Events.Elapsed + deltaSeconds * EventTimeScale);
         Events.Tick(deltaSeconds * EventTimeScale);
         World.Tick(deltaSeconds * EventTimeScale);
         run?.Tick(deltaSeconds * EventTimeScale);

@@ -11,6 +11,20 @@ namespace AnoMech.Core.Game.Review;
 public readonly record struct SeatFrame(Vector2 At, float Facing, bool Alive, Vector2 Spot, float SpotFacing)
 {
     public float Off => Vector2.Distance(At, Spot);
+
+    // At a hit, for a player with a simulated ping: what it was decided by. The rest is their own screen.
+    public JudgedSpot? Judged { get; init; }
+
+    internal SeatFrame AsJudged => Judged is { } j ? this with { At = j.At, Facing = j.Facing, Spot = j.Spot, SpotFacing = j.SpotFacing } : this;
+}
+
+// Where the server had a player with a simulated ping as a hit was decided, and would have had them on
+// the strat's own walk. OnScreen: where they were on their screen as it showed. Pending: what they had
+// pressed against such a hit that didn't count yet, when it mattered.
+public sealed record JudgedSpot(PartyRole Role, Vector2 At, float Facing, Vector2 Spot, float SpotFacing, float ShownAt, Vector2 OnScreen, IReadOnlyList<ushort> Pending)
+{
+    // A guest's comes after the hit was decided.
+    public Vector2 OnScreen { get; internal set; } = OnScreen;
 }
 
 public sealed record PullFrame(float Time, SeatFrame?[] Seats);
@@ -22,6 +36,9 @@ public sealed record PullNpc(uint BaseId, Vector2 At, float Hitbox);
 public sealed record PullHit(float Time, uint ActionId, AoeQuery? Area, PartyRole? Aimed, Vector2 Caster,
     IReadOnlyList<PartyRole> Hits, IReadOnlyList<PartyRole> Killed, IReadOnlyList<PullNpc> NpcHits)
 {
+    // Everyone with a simulated ping, as this was decided.
+    public IReadOnlyList<JudgedSpot> Judged { get; init; } = [];
+
     public float Radius => Natives.Data.Action(ActionId)?.EffectRange ?? 0f;
 
     public Vector2 Centre => Area is { } area ? area.Source.Position2 : Caster;
@@ -73,6 +90,8 @@ public sealed class Pull
         if (next == 0) return b;
         var from = Frames[next - 1];
         var a = from.Seats[(int)role] ?? default;
+        if (a.Judged is not null && time - from.Time < SameMoment) return a.AsJudged;
+        if (b.Judged is not null && Frames[next].Time - time < SameMoment) return b.AsJudged;
         var span = Frames[next].Time - from.Time;
         return Between(a, b, span > 0f ? Math.Clamp((time - from.Time) / span, 0f, 1f) : 1f);
     }
@@ -82,6 +101,8 @@ public sealed class Pull
             Between(a.Spot, b.Spot, k), k > 0.5f ? b.SpotFacing : a.SpotFacing);
 
     private const float Jump = 3f;
+    // A mechanic's own time for a hit comes up to a frame before the hit.
+    private const float SameMoment = 0.02f;
 
     private static Vector2 Between(Vector2 a, Vector2 b, float k)
         => Vector2.Distance(a, b) > Jump ? (k > 0.5f ? b : a) : Vector2.Lerp(a, b, k);
@@ -110,7 +131,7 @@ public sealed class Pull
         bool Within(float time) => time >= from && time < until;
         var stretch = new Pull { Seats = Seats, GodMode = GodMode, Zero = Zero + zero };
         stretch.Frames.AddRange(Frames.Where(f => Within(f.Time)).Select(f => f with { Time = f.Time - zero }));
-        stretch.Hits.AddRange(Hits.Where(h => Within(h.Time)).Select(h => h with { Time = h.Time - zero }));
+        stretch.Hits.AddRange(Hits.Where(h => Within(h.Time)).Select(h => h with { Time = h.Time - zero, Judged = h.Judged.Select(j => j with { ShownAt = j.ShownAt - zero }).ToList() }));
         stretch.Deaths.AddRange(Deaths.Where(d => Within(d.Time)).Select(d => d with { Time = d.Time - zero }));
         stretch.Failures.AddRange(Failures.Where(f => Within(f.Time)).Select(f => f with { Time = f.Time - zero }));
         stretch.Statuses.AddRange(Statuses.Where(s => Within(s.Time)).Select(s => s with { Time = s.Time - zero }));

@@ -59,7 +59,7 @@ public interface IWorldEventListener
 
 // Queued where they happen and delivered at the end of SimWorld.Tick, so a hook can spawn, cast and
 // kill without mutating a collection mid-iteration.
-public sealed class SimEvents
+public sealed class SimEvents(EventScheduler clock)
 {
     private readonly Queue<Action<IWorldEventListener>> pending = new();
 
@@ -68,6 +68,9 @@ public sealed class SimEvents
 
     // Told as things happen, not at the end of the tick, so it sees everyone where they were.
     internal PullRecorder? Recorder { get; set; }
+
+    // EventScheduler.Late.
+    internal float Late => clock.Late;
 
     internal void Raise(ActionResolved e) => Enqueue(l => l.OnActionResolved(e));
     internal void Raise(StatusAdded e)
@@ -108,6 +111,8 @@ public sealed class SimEvents
 
     private void Enqueue(Action<IWorldEventListener> deliver)
     {
-        if (Listener is not null) pending.Enqueue(deliver);
+        if (Listener is null) return;
+        // Its hook, too, happened when what raised it did.
+        pending.Enqueue(clock.AsThen is { } asThen ? listener => asThen(() => deliver(listener)) : deliver);
     }
 }

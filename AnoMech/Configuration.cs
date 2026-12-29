@@ -97,6 +97,13 @@ public class Configuration : IPluginConfiguration
     // Survivable hits kill a human player whose mitigation is below the hit's threshold; off, they always survive. Gated by EnableUserActions.
     public bool EnableTankMitigation { get; set; } = true;
 
+    // Judge the player, and let their buttons land, as late as their ping would (PingSetting).
+    // The source is a ServerRegion's key or PingSetting.Custom.
+    public bool SimulatePing { get; set; }
+    public string SimulatedPingSource { get; set; } = "";
+    public int CustomPingMs { get; set; } = 80;
+    public Dictionary<string, int> MeasuredPings { get; set; } = [];
+
     // Firewall opcode config — updated automatically by OpcodeUpdater on game version change.
     public uint[] ZoneDownOpcodes { get; set; } = [];
     public string ZoneFirewallGameVersion { get; set; } = "";

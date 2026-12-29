@@ -100,10 +100,11 @@ public static class FruActions
         Timing = new() { ImpactDelay = 0.93f },
     };
 
+    // That immunity stops it is UNVERIFIED.
     public static readonly EnemyAction HeavenlyStrike = new(ActionId.HeavenlyStrike)
     {
         Cast = new() { AnimationLock = 3.1f },
-        Effects = [Damage(), Knockback(KnockbackId.HeavenlyStrike, knockbackDelay: 0.78f)],
+        Effects = [Damage(), Knockback(KnockbackId.HeavenlyStrike, knockbackDelay: 0.78f, immunityWithPing: true)],
         Timing = new() { ImpactDelay = 0.9f },
     };
 

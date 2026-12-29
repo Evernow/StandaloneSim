@@ -75,8 +75,8 @@ public sealed partial class MultiplayerManager
             {
                 var (position, velocity, jumping, weapon) = member is SimNetworkPuppet puppet
                     ? (puppet.PosePosition, puppet.PoseVelocity, puppet.PoseJumping, puppet.PoseWeaponDrawn)
-                    : (member.Position, ownVelocity, Natives.PlayerInput.IsJumping, Natives.Weapon.OwnDrawn);
-                roles.Add(new RoleState(role, position.X, position.Y, position.Z, member.Rotation, velocity.X, velocity.Z, jumping, weapon));
+                    : (member.Live.Position, ownVelocity, Natives.PlayerInput.IsJumping, Natives.Weapon.OwnDrawn);
+                roles.Add(new RoleState(role, position.X, position.Y, position.Z, member.Live.Rotation, velocity.X, velocity.Z, jumping, weapon));
             }
         if (lastRoles != null && roles.SequenceEqual(lastRoles) && NowMs - lastRolesMs < PoseRefreshMs) return;
         lastRoles = roles;

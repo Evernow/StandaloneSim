@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Scenarios;
 
@@ -117,18 +118,33 @@ public sealed class PassableEnd : DynamicEnd
         var placement = new Placement(holderPos, MathF.Atan2(dx, dz));
         SimCharacter? best = null;
         var bestDistSq = float.MaxValue;
-        foreach (var c in ctx.Party.InsideRect(placement, halfWidth, len))
+        foreach (var c in ctx.Party.InsideRect(placement, halfWidth, len)) Consider(c, c.Position);
+        foreach (var c in ctx.Party.All)
+            if (c.WalkedFrom is { } from && Crossing(from, c.Position) is { } at) Consider(c, at);
+        return best ?? holder;
+
+        void Consider(SimCharacter c, Vector3 at)
         {
-            if (ReferenceEquals(c, holder)) continue;
-            if (c.HasTetherInSlot0(ctx.TetherId) || skipsHolders && ctx.Tethered(c, ctx.TetherId)) continue;
-            var ddx = c.Position.X - holderPos.X;
-            var ddz = c.Position.Z - holderPos.Z;
-            if (ddx * fwdX + ddz * fwdZ < MinInterceptForward) continue;  // stacked on holder → not intercepting
-            if (nearerAnchor && Square(anchorPos.X - c.Position.X) + Square(anchorPos.Z - c.Position.Z) >= len * len) continue;
+            if (ReferenceEquals(c, holder)) return;
+            if (c.HasTetherInSlot0(ctx.TetherId) || skipsHolders && ctx.Tethered(c, ctx.TetherId)) return;
+            var ddx = at.X - holderPos.X;
+            var ddz = at.Z - holderPos.Z;
+            if (ddx * fwdX + ddz * fwdZ < MinInterceptForward) return;  // stacked on holder → not intercepting
+            if (nearerAnchor && Square(anchorPos.X - at.X) + Square(anchorPos.Z - at.Z) >= len * len) return;
             var d = ddx * ddx + ddz * ddz;
             if (d < bestDistSq) { bestDistSq = d; best = c; }
         }
-        return best ?? holder;
+
+        // Where a walk goes through the beam. That the real server counts one between two sends is UNVERIFIED.
+        Vector3? Crossing(Vector3 from, Vector3 to)
+        {
+            float Side(Vector3 p) => (p.X - holderPos.X) * fwdZ - (p.Z - holderPos.Z) * fwdX;
+            var (a, b) = (Side(from), Side(to));
+            if (a * b >= 0f) return null;
+            var at = Vector3.Lerp(from, to, a / (a - b));
+            var forward = (at.X - holderPos.X) * fwdX + (at.Z - holderPos.Z) * fwdZ;
+            return forward >= 0f && forward <= len ? at : null;
+        }
     }
 
     private static float Square(float value) => value * value;

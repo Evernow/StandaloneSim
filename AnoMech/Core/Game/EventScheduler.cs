@@ -17,6 +17,29 @@ public sealed class EventScheduler
 
     public float Elapsed => elapsed;
 
+    // How long ago the thing being decided happened by the timeline; 0 outside Backdated.
+    public float Late { get; private set; }
+
+    // Inside Backdated: does something later as if inside it still.
+    internal Action<Action>? AsThen { get; private set; }
+
+    // Runs it with the clock back at `time`, so what it schedules comes when it would have come had
+    // it been decided then. around: puts the world back too.
+    internal void Backdated(float time, Action action, Action<Action>? around = null)
+    {
+        var (now, late, asThen) = (elapsed, Late, AsThen);
+        (elapsed, Late, AsThen) = (time, late + now - time, then => Backdated(time, then, around));
+        try
+        {
+            if (around is null) action();
+            else around(action);
+        }
+        finally
+        {
+            (elapsed, Late, AsThen) = (now, late, asThen);
+        }
+    }
+
     // Moves the clock without firing; whatever falls due fires on the next Tick.
     public void Advance(float seconds) => elapsed += MathF.Max(0f, seconds);
 
@@ -47,7 +70,7 @@ public sealed class EventScheduler
     {
         var time = elapsed + MathF.Max(0f, offset);
         var index = entries.FindIndex(e => e.Time > time);
-        var entry = new Entry(time, action, $"{Path.GetFileName(file)}:{line}");
+        var entry = new Entry(time, action, $"{Path.GetFileName(file)}:{line}", AsThen is not null);
         if (index < 0) entries.Add(entry);
         else entries.Insert(index, entry);
     }
@@ -58,6 +81,7 @@ public sealed class EventScheduler
 
     public void Tick(float deltaSeconds)
     {
+        var before = elapsed;
         elapsed += deltaSeconds;
         while (entries.Count > 0 && entries[0].Time <= elapsed)
         {
@@ -75,7 +99,9 @@ public sealed class EventScheduler
             Plugin.Log.Verbose($"[EventScheduler] fired {due.Source} (due {due.Time:F2})");
             try
             {
-                due.Action();
+                // Due before a late decision scheduled it: what follows from it isn't late with it.
+                if (due.Backdated && due.Time < before) Backdated(due.Time, due.Action);
+                else due.Action();
             }
             catch (Exception e)
             {
@@ -90,5 +116,5 @@ public sealed class EventScheduler
         elapsed = 0f;
     }
 
-    private readonly record struct Entry(float Time, Action Action, string Source);
+    private readonly record struct Entry(float Time, Action Action, string Source, bool Backdated);
 }

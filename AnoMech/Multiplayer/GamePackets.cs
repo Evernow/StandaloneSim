@@ -9,7 +9,9 @@ namespace AnoMech.Multiplayer;
 
 // What the host's sim sent its own game client in one frame, in order, for every peer to play on
 // its own (PacketRecorder, PacketReplay).
-public sealed record GamePacketsMessage(List<GamePacket> Packets) : MpMessage, IHostOnlyMessage;
+// Clock: the host's run time as they went, while anyone's ping is simulated.
+public sealed record GamePacketsMessage(List<GamePacket> Packets,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float? Clock = null) : MpMessage, IHostOnlyMessage;
 
 // An actor as every client can find it: a party seat, the receiving client's own player, or an
 // actor the host spawned, by its entity id on the host. Never a party member's entity id, which

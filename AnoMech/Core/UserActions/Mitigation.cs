@@ -149,7 +149,7 @@ public readonly record struct Mitigation(
     // shield or a reduction, never both, so dropping the whole status loses nothing else.
     public static void SpendShields(SimCharacter target)
     {
-        foreach (var status in target.ActiveStatusSnapshot)
+        foreach (var status in new List<SimStatus>(target.Protections))
             if (ByStatusId.TryGetValue(status.StatusId, out var m) && m.IsShield)
                 target.RemoveStatus(status.StatusId);
     }

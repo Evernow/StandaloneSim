@@ -15,7 +15,7 @@ public sealed class Twisters(SimWorld world, uint eObjId, uint eventId, float sh
 
     public void LeaveWhereEveryoneStands()
     {
-        var spots = Alive().Select(m => m.Position).ToList();
+        var spots = Alive().Select(m => m.RecordedSpot).ToList();
         world.Events.Add(showsAfterSnapshot, () =>
         {
             for (var i = 0; i < spots.Count; i++)

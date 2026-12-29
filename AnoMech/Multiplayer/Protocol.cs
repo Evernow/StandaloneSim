@@ -253,7 +253,12 @@ public sealed record StartAbortMessage(Guid PeerId, string Reason) : MpMessage, 
 // VX/VZ: the player's own velocity over the ground, so the others' copies carry on at their pace
 // between poses and know when they stopped. Jumping: their own client has them in a jump.
 // WeaponDrawn: they hold it out there.
-public sealed record SelfPoseMessage(Guid PeerId, float X, float Y, float Z, float Rotation, float VX, float VZ, bool Jumping, bool WeaponDrawn = false) : MpMessage, IPeerMessage, IUnsequencedMessage;
+public sealed record SelfPoseMessage(Guid PeerId, float X, float Y, float Z, float Rotation, float VX, float VZ, bool Jumping, bool WeaponDrawn = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SimulatedPing? Ping = null) : MpMessage, IPeerMessage, IUnsequencedMessage;
+
+// Ms: the ping this player simulates. Shown: the host's run time their screen showed as they stood
+// there, null until they know it. Acted: they pressed an action since the last one.
+public sealed record SimulatedPing(int Ms, float? Shown, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Acted = false);
 
 // The players' seats, the host's own included, where the host has them. WeaponDrawn null: a seat
 // whose player hasn't sent a pose yet.
@@ -572,10 +577,12 @@ public sealed record PeriodicNumbers(bool Heal, long Base, int Level, int Crit, 
 
 // Party counterpart, the peer's own role included: a peer's presses land only on its own
 // client, and the host decides who lives from the statuses on its own copies.
-public sealed record PeerAppliedRoleStatusMessage(Guid PeerId, List<PartyRole> Roles, ushort StatusId, float Duration, ushort Param = 0) : MpMessage, IPeerMessage;
+public sealed record PeerAppliedRoleStatusMessage(Guid PeerId, List<PartyRole> Roles, ushort StatusId, float Duration, ushort Param = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float? LandsIn = null) : MpMessage, IPeerMessage;
 
 // Peer -> host: this player's cleanse (Esuna) landed on Role; the host's copy picks what comes off.
-public sealed record PeerDispelledMessage(Guid PeerId, PartyRole Role) : MpMessage, IPeerMessage;
+public sealed record PeerDispelledMessage(Guid PeerId, PartyRole Role,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] float? LandsIn = null) : MpMessage, IPeerMessage;
 
 // Peer -> host: this player provoked these enemies, by host entity id.
 public sealed record PeerProvokedEnemyMessage(Guid PeerId, List<uint> Enemies) : MpMessage, IPeerMessage;

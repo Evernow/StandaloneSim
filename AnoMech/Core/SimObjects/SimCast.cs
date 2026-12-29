@@ -63,7 +63,7 @@ public sealed class SimCast : ISimObject
         var castRotation = rotation ?? parent.Rotation;
         parent.Proxy?.ReceiveActorCast(new ActorCastData(
             actionId, actionType, castTime, omenDelay, interruptible,
-            castRotation, coordinates.ToGlobal(position ?? parent.Position), targetId, ballistaId));
+            castRotation, coordinates.ToGlobal(position ?? parent.Live.Position), targetId, ballistaId));
 
         ActionId = actionId;
         Total = castTime;

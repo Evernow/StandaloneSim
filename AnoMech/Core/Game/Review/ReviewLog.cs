@@ -19,7 +19,7 @@ internal static class ReviewLog
     private static readonly PullSeat?[] Nameless = new PullSeat?[8];
 
     internal static string Number(float value) => value.ToString("0.00", CultureInfo.InvariantCulture);
-    private static string Place(Vector2 at) => $"({Number(at.X)},{Number(at.Y)})";
+    internal static string Place(Vector2 at) => $"({Number(at.X)},{Number(at.Y)})";
     internal static string Roles(IEnumerable<PartyRole> who) => string.Join(" ", who.Select(ShortName)) is { Length: > 0 } names ? names : "nobody";
     private static string Action(uint id) => $"{Natives.Data.ActionName(id)} [{id}]";
 
@@ -34,7 +34,7 @@ internal static class ReviewLog
     {
         yield return deaths.Count > 0 ? $"{Roles(deaths.Select(d => d.Role))} died at {When(pull, time)}: {cause}{(deaths[0].ActionId is { } action ? $" [action {action}]" : "")}{(deaths[0].StatusId is { } status ? $" [status {status}]" : "")}" : $"Failed at {When(pull, time)}: {cause}";
         foreach (var hit in pull.Hits.Where(h => h.Time > hitTime - HitsBefore && h.Time <= time + 0.05f || hits.Contains(h)))
-            yield return $"  {(hits.Contains(hit) ? "the hit" : "hit")} {When(pull, hit.Time)} {Action(hit.ActionId)} at {Place(hit.Centre)} from {Place(hit.Caster)}{(hit.Aimed is { } aimed ? $" on {ShortName(aimed)}" : "")}, hit {Roles(hit.Hits)}, killed {Roles(hit.Killed)}";
+            yield return $"  {(hits.Contains(hit) ? "the hit" : "hit")} {When(pull, hit.Time)} {Action(hit.ActionId)} at {Place(hit.Centre)} from {Place(hit.Caster)}{(hit.Aimed is { } aimed ? $" on {ShortName(aimed)}" : "")}, hit {Roles(hit.Hits)}, killed {Roles(hit.Killed)}{string.Concat(hit.Judged.Select(j => $", the server had {Standing(j.Role, j.At, j.Spot)}, on the screen {Place(j.OnScreen)}"))}";
         yield return $"  everyone at {When(pull, hitTime)}: {string.Join(", ", pull.SeatsAt(hitTime).Select((s, role) => s is { } seat ? $"{Standing((PartyRole)role, seat.At, seat.Spot)}{(seat.Alive ? "" : " dead")}" : null).Where(s => s is not null))}";
     }
 

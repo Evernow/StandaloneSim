@@ -115,7 +115,7 @@ public abstract class MechanicReview(Pull pull)
         {
             notedFrom = trail.Count;
             trail.AddRange(ReviewLog.WhatHappened(Pull, failure.Time, failure.HitTime, failure.Cause, failure.Deaths, failure.Hits));
-            var finding = Explain(failure);
+            var finding = ByPing(failure) ?? WithPing(Explain(failure), failure);
             if (finding is null) Note("  none of this mechanic's mistakes fits");
             finding ??= Aftermath(failure, mistakes);
             if (finding is Finding.Follows follows && mistakes.FindLastIndex(m => m.Deaths.Any(d => follows.Dead.Contains(d.Role))) is >= 0 and var cause)
@@ -144,6 +144,59 @@ public abstract class MechanicReview(Pull pull)
         }
         return mistakes;
     }
+
+    // -- A simulated ping --
+
+    private static bool StillIn(PullHit hit, JudgedSpot spot) => hit.Covers(spot.At) && !hit.Covers(spot.OnScreen);
+    private static bool StillOut(PullHit hit, JudgedSpot spot) => !hit.Covers(spot.At) && hit.Covers(spot.OnScreen) && hit.Covers(spot.Spot);
+
+    // Out of it on their own screen, and hit: nobody's mistake to explain, and any other reason would be wrong.
+    private Finding? ByPing(Failure failure)
+    {
+        if (failure.Hits.Count == 0) return null;
+        var late = failure.Hit.Judged.Where(j => failure.Victims.Contains(j.Role) && StillIn(failure.Hit, j)).ToList();
+        if (late.Count == 0 || late.Count < failure.Victims.Count) return null;
+        ShowServer(failure.Hit, late);
+        var who = late.Select(j => j.Role).ToList();
+        Note($"  by ping: {string.Join(", ", late.Select(j => $"{ShortName(j.Role)} on the screen {ReviewLog.Place(j.OnScreen)}, for the server {ReviewLog.Place(j.At)}"))}");
+        return Blame(failure.HitTime, [], $"On {Your(who)} own screen, {They(who)} were out of it. The server still had {Them(who)} inside.", $"{You(who)} died to {failure.Cause}.",
+            late.Select(j => Do(j.Role, failure.HitTime, "You got out, just a little too late. Go sooner: the server has you a moment behind your own screen.",
+                "An attack hits where the server has you, not where you see yourself. The higher your ping, the further behind that is.") with { Where = j.OnScreen }));
+    }
+
+    // What the server knew of the ones a mistake names, when their own screen said otherwise.
+    private Finding? WithPing(Finding? finding, Failure failure)
+    {
+        if (failure.Hits.Count == 0 || failure.Hit.Judged.Count == 0 || finding is not Finding.Blame { Mistake: var mistake }) return finding;
+        var said = new List<string>();
+        var shown = new List<JudgedSpot>();
+        foreach (var spot in failure.Hit.Judged)
+        {
+            var named = mistake.By.Contains(spot.Role) || failure.Victims.Contains(spot.Role);
+            var still = StillIn(failure.Hit, spot) && failure.Victims.Contains(spot.Role) ? "inside" : StillOut(failure.Hit, spot) && named ? "outside" : null;
+            if (still is not null)
+            {
+                shown.Add(spot);
+                said.Add($"On {Your(spot.Role)} own screen, {They(spot.Role)} were {(still == "inside" ? "out of it" : "in it")}. The server still had {Them(spot.Role)} {still}.");
+            }
+            foreach (var id in named ? spot.Pending : [])
+                said.Add($"{Your(spot.Role)} {Natives.Data.StatusName(id)} was up on {Their(spot.Role)} screen, but the server wasn't counting it yet.");
+        }
+        if (said.Count == 0) return finding;
+        ShowServer(failure.Hit, shown);
+        return new Finding.Blame(mistake with { How = $"{mistake.How} {string.Join(" ", said)}".Trim() });
+    }
+
+    private void ShowServer(PullHit hit, IEnumerable<JudgedSpot> spots)
+    {
+        foreach (var spot in spots)
+            Draw(new MapMark(MarkKind.Server, hit.Time - 0.05f, spot.ShownAt + HitShownFor, spot.At, ServerColor(spot.Role)) { Size = ServerRing, Label = $"Server: {ShortName(spot.Role)}" });
+    }
+
+    private const float ServerRing = 0.9f;
+
+    // As the map colours their dot.
+    private static uint ServerColor(PartyRole role) => role.IsTank() ? 0x3F73D8u : role is PartyRole.RegenHealer or PartyRole.ShieldHealer ? 0x3C9A50u : 0xB8433Fu;
 
     // Whatever else it hit, it's one thing they did wrong.
     private static bool Says(Mistake mistake, string what) => $"{mistake.What} {mistake.How}".Contains(what.TrimEnd('.').Split(", and ")[0]);

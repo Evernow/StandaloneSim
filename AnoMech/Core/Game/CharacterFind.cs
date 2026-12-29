@@ -19,6 +19,9 @@ public sealed class CharacterFind<T> where T : IPositioned
     internal CharacterFind(Func<IEnumerable<T>> source) => this.source = source;
 
     internal CharacterFind(List<T> source) => this.source = () => source;
+
+    // Alive only.
+    internal IEnumerable<T> All => source();
     
     // Members whose XZ position is within `radius` of `center`. Alive only.
     public IReadOnlyList<T> InsideCircle(Vector3 center, float radius)

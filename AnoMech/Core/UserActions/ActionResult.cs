@@ -59,6 +59,9 @@ public sealed class ActionResult : IDisposable
     public uint ActionId { get; }
     public ulong TargetId { get; }
 
+    // Set for an answer held back by a simulated ping, which comes after later presses.
+    internal HeldPress? Press { get; set; }
+
     // The enemies this use hits, settled as it opens; none for what isn't an attack.
     private readonly bool attack;
     private readonly IReadOnlyList<SimEnemy> hits;

@@ -280,7 +280,8 @@ public static class TopActions
             foreach (var who in hits)
             {
                 if (ctx.IsKilled(who)) continue;
-                var position = new Vector2(who.Position.X, who.Position.Z);
+                // From where the client slides them.
+                var position = new Vector2(who.Live.Position.X, who.Live.Position.Z);
                 var along = Vector2.Dot(position, forward);
                 var toWall = MathF.Sqrt(MathF.Max(0f, along * along - position.LengthSquared() + wallSq)) - along;
                 var distance = Math.Clamp(toWall, 0f, row?.Distance ?? 0f);

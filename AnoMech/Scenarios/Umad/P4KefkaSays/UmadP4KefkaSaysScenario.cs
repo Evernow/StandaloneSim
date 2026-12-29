@@ -128,14 +128,31 @@ public sealed class UmadP4KefkaSaysScenario : IMultiplayerReplayable
         // (debuffs[0]/[1]); Wave2 (35.28) re-stamps over Wave1 (20.36), so Wave2 wins. Each bomb's
         // lie is its source wave's truth (Wave1 -> Wave1True, Wave2 -> Wave2True). Times mirror
         // Run_OtherDebuffs (apply + duration).
-        int w1 = Array.IndexOf(state.Wave1.List, party.PlayerRole) % 4;
-        int w2 = Array.IndexOf(state.Wave2.List, party.PlayerRole) % 4;
-
-        if (w2 == 0)      world.Events.Add(96.28f, () => ResolveAccelerationBomb(state.Wave2True)); // 35.28+61
-        else if (w2 == 1) world.Events.Add(71.28f, () => ResolveAccelerationBomb(state.Wave2True)); // 35.28+36
-        else if (w1 == 0) world.Events.Add(71.36f, () => ResolveAccelerationBomb(state.Wave1True)); // 20.36+51
-        else if (w1 == 1) world.Events.Add(96.36f, () => ResolveAccelerationBomb(state.Wave1True)); // 20.36+76
+        ScheduleBomb(party.PlayerRole, real => ResolveAccelerationBomb(real));
+        // A guest's is judged only with a simulated ping, by what their client has told.
+        foreach (var guest in party.ActiveMembers().OfType<SimNetworkPuppet>())
+            ScheduleBomb(guest.Role, real => ResolveGuestsBomb(guest, real));
     }
+
+    private void ScheduleBomb(PartyRole role, Action<bool> resolve)
+    {
+        int w1 = Array.IndexOf(state.Wave1.List, role) % 4;
+        int w2 = Array.IndexOf(state.Wave2.List, role) % 4;
+
+        if (w2 == 0)      world.Events.Add(96.28f, () => resolve(state.Wave2True)); // 35.28+61
+        else if (w2 == 1) world.Events.Add(71.28f, () => resolve(state.Wave2True)); // 35.28+36
+        else if (w1 == 0) world.Events.Add(71.36f, () => resolve(state.Wave1True)); // 20.36+51
+        else if (w1 == 1) world.Events.Add(96.36f, () => resolve(state.Wave1True)); // 20.36+76
+    }
+
+    private void ResolveGuestsBomb(SimNetworkPuppet guest, bool real)
+    {
+        if (guest.Ping is null || !guest.IsAlive() || guest.Stirred(BombWindow) != real) return;
+        neoExdeath?.CastFromHelper(UmadActions.DeathBomb, guest);
+    }
+
+    // With a simulated ping: what the server heard of in this long before it goes off.
+    private const float BombWindow = 0.5f;
 
     private void ResolveAccelerationBomb(bool real)
     {
@@ -145,7 +162,8 @@ public sealed class UmadP4KefkaSaysScenario : IMultiplayerReplayable
         // no way to tell "the fix worked" from "this run's bomb never resolved".
         DiagnosticLog.Info($"[AccelerationBomb] real={real} IsActing={player.IsActing} IsMoving={player.IsMoving} role={player.Role} pos=({player.Position.X:F1},{player.Position.Z:F1}).");
         // real (honest) -> must be still, die if acting; fake (lie) -> must move, die if still.
-        if (real ? player.IsActing : !player.IsActing)
+        var acting = player.Ping is null ? player.IsActing : player.Stirred(BombWindow);
+        if (real ? acting : !acting)
             neoExdeath?.CastFromHelper(UmadActions.DeathBomb, player);
     }
 

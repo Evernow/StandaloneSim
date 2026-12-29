@@ -19,8 +19,8 @@ public static class KnockbackImmunity
     public static bool IsImmunityAction(uint actionId) => actionId is ArmsLengthActionId or SurecastActionId;
 
     public static bool Has(SimCharacter character)
-        => character.FindStatus(ArmsLength) is not null || character.FindStatus(Surecast) is not null
-           || character.FindStatus(InnerStrength) is not null;
+        => character.FindProtection(ArmsLength) is not null || character.FindProtection(Surecast) is not null
+           || character.FindProtection(InnerStrength) is not null;
 
     // Healers and casters have Surecast; every other job has Arm's Length.
     public static uint ActionId(byte classJob) => (JobId)classJob switch

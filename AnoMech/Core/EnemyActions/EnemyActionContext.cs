@@ -58,6 +58,8 @@ public sealed class EnemyActionContext
         outcome.Explanation = explanation;
     }
 
+    internal void HpFloorSaves(SimCharacter who) => Outcome(who).HpFloorSaves = true;
+
     public bool IsKilled(SimCharacter who) => outcomes.TryGetValue(who, out var outcome) && outcome.Killed;
 
     // Killed with no damage: the ActionEffect carries an instakill entry instead of a hit.
@@ -79,7 +81,7 @@ public sealed class EnemyActionContext
     // row. The first push wins. Unless ignoresKbi, a knockback immunity status stops it.
     public void Knockback(SimCharacter who, float distance, float speed, float? delay = null, uint? knockbackRow = null, bool ignoresKbi = true)
     {
-        if (!ignoresKbi && Array.Exists(KnockbackImmunityStatuses, who.HasStatus)) return;
+        if (!ignoresKbi && Array.Exists(KnockbackImmunityStatuses, id => who.FindProtection(id) is not null)) return;
         var row = knockbackRow is { } id ? Natives.Data.Knockback(id) : null;
         // Pushed along the caster's facing: away from a point right behind the pushed one.
         System.Numerics.Vector3? heading = row is { Direction: 3 } && !(row.AwayFromTarget && Target is not null)
@@ -104,7 +106,7 @@ public sealed class EnemyActionContext
         var revealAt = shownAtImpact ? MathF.Max(Action.Timing.ImpactDelay, releaseDelay) : releaseDelay;
         var delay = duration > 0f ? revealAt : 0f;
         var hidden = revealAt > 0f;
-        var unchanged = who.FindStatus(statusId)?.IsUnchangedBy(duration + delay, statusParam ?? 0) == true;
+        var unchanged = who.FindStatus(statusId)?.IsUnchangedBy(duration > 0f ? duration + delay - Events.Late : 0f, statusParam ?? 0) == true;
         var status = who.AddStatusFromAction(statusId, duration + delay, statusParam, hidden, announceGain: !inActionEffect,
             listed: !ShownByEffectResultAlone(who, inActionEffect), Action, Caster);
         if (status is not { Slot: >= 0 }) return status;
@@ -163,6 +165,8 @@ public sealed class EnemyActionContext
         public bool Instakilled { get; set; }
         public bool Dodged { get; set; }
         public string? Explanation { get; set; }
+        // It kills for want of mitigation, which an HP floor still in time for the HP makes good.
+        public bool HpFloorSaves { get; set; }
         public Push? Push { get; set; }
         // Unchanged: SimStatus.IsUnchangedBy, sent as ActionEffectEntry.StatusRefresh.
         public List<(ushort StatusId, ushort Param, int Amplitude, bool Unchanged)> StatusGains { get; } = [];

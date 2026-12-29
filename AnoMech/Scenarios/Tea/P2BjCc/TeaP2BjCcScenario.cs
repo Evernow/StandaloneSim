@@ -699,7 +699,7 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
     private void SnapshotHawkBlasters()
     {
         hawkSpots.Clear();
-        hawkSpots.AddRange(party.ActiveMembers().Where(m => m.IsAlive()).Select(m => m.Position));
+        hawkSpots.AddRange(party.ActiveMembers().Where(m => m.IsAlive()).Select(m => m.RecordedSpot));
     }
 
     private void HawkBlasters()

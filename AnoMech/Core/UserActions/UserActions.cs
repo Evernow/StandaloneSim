@@ -32,6 +32,8 @@ public sealed class UserActions : IUserActions
 
     private readonly TimeStop timeStop = new();
 
+    private readonly HeldPresses held = new();
+
     private readonly RotationStartHandler rotationStart;
 
     private static List<IUserActionHandler> Handlers()
@@ -189,6 +191,7 @@ public sealed class UserActions : IUserActions
     // would still land.
     private void DropPendingCast()
     {
+        held.Clear();
         if (!pendingResolve) return;
         pendingResolve = false;
         pendingMax = 0;
@@ -205,6 +208,7 @@ public sealed class UserActions : IUserActions
                 handler.OnTick(stopped && handler.StopsWithTime ? 0f : deltaSeconds);
         if (stopped) timeStop.HoldGauge();
         ResolvePendingCast();
+        held.Tick(deltaSeconds);
     }
 
     private void OnActionExecuted(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
@@ -214,13 +218,17 @@ public sealed class UserActions : IUserActions
         if (actionType == ActionType.PetAction)
         {
             // A multiplayer peer's pets are the host's: it relays the command there.
-            Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, actionType, actionId, 0xE0000000, Location: location));
-            foreach (var handler in handlers.OfType<PetHandler>()) if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, 0, location);
+            WhenAnswered(PingDelay, () =>
+            {
+                Acted?.Invoke(new PlayerAction(PlayerActionStep.Resolved, actionType, actionId, 0xE0000000, Location: location));
+                foreach (var handler in handlers.OfType<PetHandler>()) if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, 0, location);
+            });
             return;
         }
         var seq = Natives.PlayerActionState.LastActionSequence;
         if (seq == processedSeq) return; // queued press / re-entrant fire — already handled
         processedSeq = seq;
+        Plugin.Game?.Player?.TellServerOfPress();
 
         // Instant (or made instant) → now; a real cast bar this action started → deferred until the cast
         // is committed (see ResolvePendingCast). The ActionId match
@@ -241,13 +249,55 @@ public sealed class UserActions : IUserActions
         }
         else
         {
-            Resolve(actionType, actionId, targetId, location);
+            Answer(PingDelay, actionType, actionId, targetId, location, hardCast: false);
         }
     }
 
-    private void Resolve(ActionType actionType, uint actionId, ulong targetId, Vector3? location)
+    private static float PingDelay => Plugin.Game?.Player?.AnswerDelay ?? 0f;
+
+    // The server settles a cast a little before the sim takes it off the bar.
+    private const float CastSettlesEarlier = 0.03f;
+
+    // At once without a simulated ping. The dead get no answer: the server had refused the press.
+    private void WhenAnswered(float delay, Action answer)
+    {
+        if (delay <= 0f) answer();
+        else held.Hold(delay, () =>
+        {
+            if (Plugin.Game?.Player is { Dead: false }) answer();
+        });
+    }
+
+    // The effect of a press, by where the player stood at the press.
+    private void Answer(float delay, ActionType actionType, uint actionId, ulong targetId, Vector3? location, bool hardCast)
+    {
+        if (delay <= 0f)
+        {
+            Resolve(actionType, actionId, targetId, location);
+            return;
+        }
+        var pressedAt = Plugin.Game?.Player?.Live;
+        var press = new HeldPress(Natives.PlayerActionState.LastActionSequence, hardCast);
+        WhenAnswered(delay, () =>
+        {
+            if (Plugin.Game?.Player is not { } player) return;
+            var judged = player.ReadAs;
+            player.ReadAs = pressedAt;
+            try
+            {
+                Resolve(actionType, actionId, targetId, location, press);
+            }
+            finally
+            {
+                player.ReadAs = judged;
+            }
+        });
+    }
+
+    private void Resolve(ActionType actionType, uint actionId, ulong targetId, Vector3? location, HeldPress? press = null)
     {
         using var result = BeginResult(actionType, actionId, targetId);
+        if (result is not null) result.Press = press;
         foreach (var handler in handlers)
         {
             if (Runs(handler, actionType, actionId)) handler.OnAction(actionType, actionId, targetId, location);
@@ -277,7 +327,7 @@ public sealed class UserActions : IUserActions
         if (Committed())
         {
             processedSeq = Natives.PlayerActionState.LastActionSequence; // dedup any re-entrant combo fire during dispatch
-            Resolve(pendingType, pendingAction, pendingTarget, pendingLocation);
+            Answer(MathF.Max(0f, PingDelay - CastSettlesEarlier), pendingType, pendingAction, pendingTarget, pendingLocation, hardCast: true);
         }
         else
         {
@@ -337,13 +387,13 @@ public sealed class UserActions : IUserActions
     private void OnStatusOff(uint statusId, uint sourceId)
     {
         if (!SimActive || Plugin.Game?.Player is not { } player) return;
-        EndStatus(player, statusId, sourceId);
+        WhenAnswered(PingDelay, () => EndStatus(player, statusId, sourceId));
     }
 
     // As the server answers a sign put on whoever holds it.
     private void OnSignPlacedAgain(Sign sign)
     {
-        if (SimActive) Natives.Markings.SetSign(sign, 0);
+        if (SimActive) WhenAnswered(PingDelay, () => Natives.Markings.SetSign(sign, 0));
     }
 
     // The one the client named: by id, and by the applier it shows unless that is none.
