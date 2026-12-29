@@ -162,15 +162,18 @@ public class PingGuestTests
     }
 
     // The server walks a confused player: from the next frame the host has a guest where they are, however
-    // long their ping. Once it is over they fall behind again from there, not from before it.
-    [Test]
-    public void AConfusedGuestCountsWhereTheyAre()
+    // long their ping, and before they can answer (stall: seconds nothing of theirs gets through as it
+    // begins). Once it is over they fall behind again from there, not from before it.
+    [TestCase(0)]
+    [TestCase(0.3)]
+    public void AConfusedGuestCountsWhereTheyAre(double stall)
     {
         const float from = 3f, to = 4f;
+        ISessionNetwork network = null!;
         var behind = new List<(float Time, float Yalms)>();
         var run = MultiplayerRun.Play(typeof(TopP3HelloWorldScenario), 0, 1, new PlayerSeat(Host), [new PlayerSeat(Guest, BotControlled: false)],
-            peerLink: Link(0.04), stopAt: 6f, lobby: 7,
-            inputs: [(from, 0, c => c.Game.World.Party.Get(Guest)!.ActorControl.SetConfused(true)), (to, 0, c => c.Game.World.Party.Get(Guest)!.ActorControl.SetConfused(false))],
+            peerLink: Link(0.04), stopAt: 6f, lobby: 7, network: n => network = n,
+            inputs: [(from - 0.05, 0, _ => { if (stall > 0) network.Schedule(1, network.Now, new UploadsStall(stall)); }), (from, 0, c => c.Game.World.Party.Get(Guest)!.ActorControl.SetConfused(true)), (to, 0, c => c.Game.World.Party.Get(Guest)!.ActorControl.SetConfused(false))],
             beforeFrame: c =>
             {
                 if (c.Game.ActiveScenario is null || c.Game.Player is not { } player) return;
@@ -188,7 +191,7 @@ public class PingGuestTests
         Assert.Multiple(() =>
         {
             Assert.That(Most(2f, from), Is.GreaterThan(1.5f), "before");
-            Assert.That(Most(from + 2.1f / 60f, to), Is.LessThan(0.3f), "while confused");
+            Assert.That(Most(from + 1.5f / 60f, to), Is.LessThan(0.3f), "while confused");
             Assert.That(Most(to, to + 0.1f), Is.LessThan(1f), "just after");
             Assert.That(Most(to + 0.7f, 6f), Is.GreaterThan(1.5f), "well after");
         });
