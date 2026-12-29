@@ -23,7 +23,7 @@ internal static class RollsPanel
     public static void Draw(IScenario scenario, PartyRole? roleOverride = null)
     {
         if (scenario is { Rolls: { } rolls, Pins: { } pins })
-            Draw(scenario.GetType().Name, rolls, pins, roleOverride ?? JobRole());
+            Draw(scenario.GetType().Name, rolls, pins, LightParty.SeatFor(roleOverride ?? JobRole(), scenario.Phase.Zone.SeatOrder), scenario.Phase.Zone.SeatOrder);
         else
             scenario.DrawSettings();
     }
@@ -31,7 +31,7 @@ internal static class RollsPanel
     private static PartyRole JobRole()
         => Natives.BattleCharas.LocalPlayer is { Exists: true } player ? PartyPresets.SkipRoleForJob(player.ClassJob) : PartyRole.MainTank;
 
-    private static void Draw(string id, IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player)
+    private static void Draw(string id, IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player, IReadOnlyList<PartyRole> seats)
     {
         if (ImGui.Button($"Auto##{id}")) pins.Clear();
         if (!SettingsGrid.Begin($"##{id}")) return;
@@ -39,9 +39,9 @@ internal static class RollsPanel
         var fight = shown.Where(r => r.Roll is not IPerPlayer).ToList();
         var mine = shown.Where(r => r.Roll is IPerPlayer).ToList();
 
-        foreach (var (roll, rowId) in fight) DrawRow(rowId, roll, rolls, pins, player);
+        foreach (var (roll, rowId) in fight) DrawRow(rowId, roll, rolls, pins, player, seats);
         if (fight.Count > 0 && mine.Count > 0) Divider();
-        foreach (var (roll, rowId) in mine) DrawRow(rowId, roll, rolls, pins, player);
+        foreach (var (roll, rowId) in mine) DrawRow(rowId, roll, rolls, pins, player, seats);
         SettingsGrid.End();
     }
 
@@ -55,7 +55,7 @@ internal static class RollsPanel
         ImGui.Separator();
     }
 
-    private static void DrawRow(string id, Roll roll, IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player)
+    private static void DrawRow(string id, Roll roll, IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player, IReadOnlyList<PartyRole> seats)
     {
         SettingsGrid.Row($"{roll.Label}:");
         var options = roll.Options;
@@ -69,7 +69,7 @@ internal static class RollsPanel
             var label = roll.OptionLabels[i];
             if (ImGui.GetItemRectMax().X + ImGui.GetStyle().ItemSpacing.X + RadioWidth(label) <= right)
                 ImGui.SameLine();
-            ImGui.BeginDisabled(!Possible(rolls, pins, player, roll, i));
+            ImGui.BeginDisabled(!Possible(rolls, pins, player, seats, roll, i));
             if (ImGui.RadioButton($"{label}##{id}{i}", selected == i)) pins.SetUiPin(roll, options[i]);
             ImGui.EndDisabled();
         }
@@ -84,7 +84,7 @@ internal static class RollsPanel
     private static PartyRole checkedPlayer;
     private static readonly Dictionary<(Roll Roll, int Option), bool> possible = new();
 
-    private static bool Possible(IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player, Roll roll, int option)
+    private static bool Possible(IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player, IReadOnlyList<PartyRole> seats, Roll roll, int option)
     {
         if (roll is not IAssignment) return true;
         if (!ReferenceEquals(checkedPins, pins) || checkedVersion != pins.Version || checkedPlayer != player)
@@ -95,7 +95,7 @@ internal static class RollsPanel
             checkedPlayer = player;
         }
         if (!possible.TryGetValue((roll, option), out var answer))
-            possible[(roll, option)] = answer = Roll.CanDraw(rolls, pins.WithUiPin(roll, roll.Options[option]), player);
+            possible[(roll, option)] = answer = Roll.CanDraw(rolls, pins.WithUiPin(roll, roll.Options[option]), player, seats);
         return answer;
     }
 }

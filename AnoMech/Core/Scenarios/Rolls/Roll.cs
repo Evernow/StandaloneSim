@@ -35,13 +35,13 @@ public abstract class Roll
 
     // Whether the pins leave any deal. Dealing is random and a pinned seat can still corner a later
     // card by chance, so a few deals are tried before calling it impossible.
-    internal static bool CanDraw(IReadOnlyList<Roll> all, RollPins pins, PartyRole player)
+    internal static bool CanDraw(IReadOnlyList<Roll> all, RollPins pins, PartyRole player, IReadOnlyCollection<PartyRole> seats)
     {
         for (var seed = 0; seed < 20; seed++)
         {
             try
             {
-                DrawAll(all, new Rng(seed), pins, player);
+                DrawAll(all, new Rng(seed), pins, player, seats);
                 return true;
             }
             catch (InvalidOperationException) { }
