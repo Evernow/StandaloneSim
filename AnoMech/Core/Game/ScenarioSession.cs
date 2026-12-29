@@ -80,7 +80,7 @@ public sealed class ScenarioSession
     public IScenario Scenario => run.Scenario;
     // With the start it was picked to play from, which can change while it runs.
     public string Name { get; }
-    public IScenarioAi? Strat => run.SelectedAi is { } picked ? run.Scenario.AiStrats[picked] : null;
+    public IScenarioAi? Strat => run.SelectedAi is { } picked ? run.Scenario.AiStrats.ElementAtOrDefault(picked) : null;
     public SessionMode Mode { get; }
 
     // Set once the post-first-death freeze timer fires; Game stops ticking the sim while true.
