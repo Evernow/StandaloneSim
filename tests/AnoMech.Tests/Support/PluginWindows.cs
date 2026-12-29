@@ -4,6 +4,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.PingSimulation;
+using AnoMech.Tests.PingSimulation;
 using AnoMech.Windows;
 using AnoMech.Windows.ScenarioSettings;
 using Dalamud.Bindings.ImGui;
@@ -58,6 +60,7 @@ internal sealed unsafe class PluginWindows : IDisposable
         DalamudStandIns.Install();
         DalamudServices.Install(nameof(Plugin.Practice), practice = new PracticeLoop(Plugin.Game));
         DalamudServices.Install(nameof(Plugin.LogManager), new LogManager());
+        DalamudServices.Install(nameof(Plugin.Ping), new PingSetting(Plugin.Config, new FakeProbe()));
         Plugin = (Plugin)RuntimeHelpers.GetUninitializedObject(typeof(Plugin));
         Main = offlineApp ? new Menu(Plugin) { CanClose = false } : new Menu(Plugin);
         // The scenario list docks to its left; the party panel goes to the corner.

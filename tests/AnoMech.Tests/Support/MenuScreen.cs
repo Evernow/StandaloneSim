@@ -238,6 +238,7 @@ internal sealed unsafe class MenuScreen : IDisposable
     public IReadOnlyList<ShownText> Replay => ShownText.In(Find("###AnoMechPullReview").DrawList);
     // What the dropdown that was clicked offers.
     public IReadOnlyList<ShownText> Dropdown => Shown("##Combo_00") ? ShownText.In(Find("##Combo_00").DrawList) : [];
+    public IReadOnlyList<ShownText> Settings => ShownText.In(Find("###AnoMechConfig").DrawList);
     public bool MenuSmall => menu.Compact;
 
     // Two controls ImGui takes for one: a click on the later one does nothing. Found by where the mouse

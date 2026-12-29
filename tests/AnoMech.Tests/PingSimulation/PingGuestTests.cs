@@ -161,22 +161,23 @@ public class PingGuestTests
         Assert.That(pull.Counted + oneWay - pull.Pressed, Is.EqualTo(PingTiming.Of(ping).PressToEffect + Landing.Delay(Rampart, RampartStatus)).Within(0.06));
     }
 
-    // The server walks a confused player: the host has a guest where the last pose of theirs says, however
-    // long their ping, and as ever again after it.
+    // The server walks a confused player: from the next frame the host has a guest where they are, however
+    // long their ping. Once it is over they fall behind again from there, not from before it.
     [Test]
     public void AConfusedGuestCountsWhereTheyAre()
     {
-        var behind = new Dictionary<bool, float>();
+        const float from = 3f, to = 4f;
+        var behind = new List<(float Time, float Yalms)>();
         var run = MultiplayerRun.Play(typeof(TopP3HelloWorldScenario), 0, 1, new PlayerSeat(Host), [new PlayerSeat(Guest, BotControlled: false)],
             peerLink: Link(0.04), stopAt: 6f, lobby: 7,
-            inputs: [(3, 0, c => c.Game.World.Party.Get(Guest)!.ActorControl.SetConfused(true))],
+            inputs: [(from, 0, c => c.Game.World.Party.Get(Guest)!.ActorControl.SetConfused(true)), (to, 0, c => c.Game.World.Party.Get(Guest)!.ActorControl.SetConfused(false))],
             beforeFrame: c =>
             {
                 if (c.Game.ActiveScenario is null || c.Game.Player is not { } player) return;
                 if (c.IsHost)
                 {
-                    if (c.Game.World.Party.Get(Guest) is { Ping: not null } guest && c.Game.World.Events.Elapsed is > 2f and < 5f)
-                        behind[guest.ActorControl.Confused] = MathF.Max(behind.GetValueOrDefault(guest.ActorControl.Confused), Vector3.Distance(guest.Position, guest.Live.Position));
+                    if (c.Game.World.Party.Get(Guest) is { Ping: not null } guest)
+                        behind.Add((c.Game.World.Events.Elapsed, Vector3.Distance(guest.Position, guest.Live.Position)));
                     return;
                 }
                 if (player.Ping is null) player.SimulatePing(PingTiming.Of(300), here: false);
@@ -186,9 +187,13 @@ public class PingGuestTests
         Assert.That(run.Failure, Is.Null);
         Assert.Multiple(() =>
         {
-            Assert.That(behind[false], Is.GreaterThan(1.5f), "before");
-            Assert.That(behind[true], Is.LessThan(0.3f), "while confused");
+            Assert.That(Most(2f, from), Is.GreaterThan(1.5f), "before");
+            Assert.That(Most(from + 2.1f / 60f, to), Is.LessThan(0.3f), "while confused");
+            Assert.That(Most(to, to + 0.1f), Is.LessThan(1f), "just after");
+            Assert.That(Most(to + 0.7f, 6f), Is.GreaterThan(1.5f), "well after");
         });
+
+        float Most(float since, float until) => behind.Where(b => b.Time > since && b.Time < until).Max(b => b.Yalms);
     }
 
     // The debuff they cleanse off somebody else goes as late as their ping says too.

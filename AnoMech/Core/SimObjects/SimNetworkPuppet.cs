@@ -80,7 +80,9 @@ public sealed class SimNetworkPuppet : SimNpc, ISimPartyMember
     {
         if (ping is not { } timing) return;
         judgedAt = runTime;
-        if (motion.CountsAt is null && sends.Any) ReadAsSent(sends, runTime - timing.LookBack);
+        // The server walks a confused player: it has them where they are.
+        if (motion.CountsAt is null && ActorControl.Confused) ReadAsSet(null);
+        else if (motion.CountsAt is null && sends.Any) ReadAsSent(sends, runTime - timing.LookBack);
         else ReadAsSet(KnownAt(runTime));
     }
 
