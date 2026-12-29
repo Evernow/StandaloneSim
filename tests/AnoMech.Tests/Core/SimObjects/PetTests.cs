@@ -1163,18 +1163,25 @@ public class PetTests
         }
     }
 
-    // A pet has no stats: twice its owner's main stat, about twice its hits.
+    // A pet has no stats: twice its owner's main stat, about twice its hits. Critical hits left out: one alone
+    // hides most of the difference.
     [Test]
     public void APetHitsWithItsOwnersStats()
     {
         long AkhMorns(int intelligence)
         {
-            using var rig = Rig(JobId.Summoner, 100);
-            SteadyStats(rig, Intelligence, intelligence);
-            rig.Press(SummonBahamut, after: 1f);
-            var demi = Entity(LastSpawn(rig, DemiBahamutBase)!);
-            for (var i = 0; i < 5; i++) rig.Press(EnkindleBahamut, after: 1f);
-            return Median(Effects(rig, demi, AkhMorn).Select(b => DamageOn(b, rig.Dummy)));
+            var hits = new List<long>();
+            for (var summon = 0; summon < 10; summon++)
+            {
+                using var rig = Rig(JobId.Summoner, 100);
+                SteadyStats(rig, Intelligence, intelligence);
+                rig.Press(SummonBahamut, after: 1f);
+                var demi = Entity(LastSpawn(rig, DemiBahamutBase)!);
+                for (var i = 0; i < 5; i++) rig.Press(EnkindleBahamut, after: 1f);
+                hits.AddRange(Effects(rig, demi, AkhMorn)
+                    .Where(b => EntriesOf(b, rig.Dummy).First(e => e.Type == DamageEntry).Param0 == 0).Select(b => DamageOn(b, rig.Dummy)));
+            }
+            return Median(hits);
         }
         var plain = AkhMorns(5084);
         var geared = AkhMorns(2 * 5084);
