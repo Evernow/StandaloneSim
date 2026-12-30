@@ -13,14 +13,29 @@ namespace AnoMech.Tests;
 // a packet, and what UserActions does with the action as it starts and as it ends, which needs the
 // module on for anything but a limit break. The job gauge cost (JobActions.ApplyCost) writes the
 // game's own memory and isn't taken.
-internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions userActions) : ILocalPlayerInput
+internal sealed class FakeLocalPlayerInput(FakeBattleCharas charas, FakeUserActions userActions) : ILocalPlayerInput
 {
+    private readonly FakeCharacter player = charas.Player;
+
     // What the real UserActions module hears, for a test that installs one: the client's execution of
     // an instant press, with the sequence it starts.
     public event Action<ActionType, uint, ulong, Vector3?>? ActionExecuted;
 
+    // With nobody targeted, an attack makes the client target the nearest enemy itself; the press it
+    // tells of still names nobody.
+    private void TargetTheNearest(uint actionId, ulong targetId)
+    {
+        if (targetId != NoTarget || Natives.Data.Action(actionId) is not { CanTargetHostile: true, CanTargetSelf: false, TargetArea: false }) return;
+        if (charas.LiveNpcs.Where(n => n.SubKind == Combatant && (n.TargetableStatus & Targetable) == Targetable)
+                .MinBy(n => Vector2.Distance(new(n.Position.X, n.Position.Z), new(player.Position.X, player.Position.Z))) is { } nearest)
+            player.TargetId = nearest.GameObjectId;
+    }
+
+    private const byte Combatant = 5, Targetable = 3;
+
     public void Execute(uint actionId, ulong targetId)
     {
+        TargetTheNearest(actionId, targetId);
         if (Natives.PlayerActionState is FakePlayerActionState client) client.LastActionSequence++;
         ActionExecuted?.Invoke(ActionType.Action, actionId, targetId, null);
     }
@@ -30,6 +45,7 @@ internal sealed class FakeLocalPlayerInput(FakeCharacter player, FakeUserActions
     public bool ExecuteCast(uint actionId, ulong targetId, Vector3? location = null)
     {
         if (player.IsCasting) return false;
+        TargetTheNearest(actionId, targetId);
         if (Natives.PlayerActionState is FakePlayerActionState client) client.LastActionSequence++;
         player.IsCasting = true;
         player.CastActionId = actionId;

@@ -55,7 +55,7 @@ internal sealed class FakeGame
         MapEffects = new FakeMapEffects(Timeline, Arena, () => Zone!.HasLoaded);
         Zone = new FakeZoneControl(BattleCharas.Player, Arena, Timeline);
         InactivityTimer = new FakeInactivityTimer(Zone);
-        PlayerInput = new FakeLocalPlayerInput(BattleCharas.Player, UserActions) { Pressed = Zone.NoteBusy, TookOff = Emotes.EndLoop };
+        PlayerInput = new FakeLocalPlayerInput(BattleCharas, UserActions) { Pressed = Zone.NoteBusy, TookOff = Emotes.EndLoop };
         Zone.Airborne = () => PlayerInput.IsJumping;
         Markings.PlacedAgain = PlayerInput.PlaceSignAgain;
         Zone.Posing = () => Emotes.InLoop;

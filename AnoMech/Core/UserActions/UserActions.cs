@@ -228,6 +228,7 @@ public sealed class UserActions : IUserActions
         var seq = Natives.PlayerActionState.LastActionSequence;
         if (seq == processedSeq) return; // queued press / re-entrant fire — already handled
         processedSeq = seq;
+        if (location is null) targetId = Aimed(actionType, actionId, targetId);
         Plugin.Game?.Player?.TellServerOfPress();
 
         // Instant (or made instant) → now; a real cast bar this action started → deferred until the cast
@@ -252,6 +253,13 @@ public sealed class UserActions : IUserActions
             Answer(PingDelay, actionType, actionId, targetId, location, hardCast: false);
         }
     }
+
+    // Pressed with nobody targeted, the client targets the nearest enemy itself as it runs the action, and
+    // the press still names nobody.
+    private static ulong Aimed(ActionType actionType, uint actionId, ulong targetId)
+        => targetId == InvalidEntityId && actionType == ActionType.Action && Natives.Data.Action(actionId) is { CanTargetHostile: true, CanTargetSelf: false }
+            ? Natives.BattleCharas.LocalPlayer.TargetId
+            : targetId;
 
     private static float PingDelay => Plugin.Game?.Player?.AnswerDelay ?? 0f;
 
