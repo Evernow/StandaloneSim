@@ -12,10 +12,10 @@ namespace AnoMech.Scenarios.Ass;
 public sealed class AssZone : IZone
 {
     public static readonly AssZone Instance = new();
-    public static readonly FightOpening Opening = new(AssConstants.BNpcBaseId.Zeless, ArenaChanges: new ArenaChange(MapEffectSlot.FireWall, MapEffectSlot.FireWallUp));
-    public static readonly Phase Zeless = new(Instance, "B3", null, BgmId.Zeless,
-        arenaMapEffectOverrides: new Dictionary<byte, ushort> { [MapEffectSlot.FireWall] = unchecked((ushort)MapEffectSlot.FireWallUp) },
-        title: "Boss 3 · Zeless Gah");
+    public static readonly FightOpening Pull = new(AssConstants.BNpcBaseId.Zeless);
+    public static readonly FightOpening Sealed = new(AssConstants.BNpcBaseId.Zeless, ArenaChanges: new ArenaChange(MapEffectSlot.FireWall, MapEffectSlot.FireWallUp));
+    public static readonly IReadOnlyDictionary<byte, ushort> SealedArena = new Dictionary<byte, ushort> { [MapEffectSlot.FireWall] = unchecked((ushort)MapEffectSlot.FireWallUp) };
+    public static readonly Phase Zeless = new(Instance, "Boss 3", null, BgmId.Zeless);
 
     public string Name => "Another Sil'dihn Subterrane";
     public DutyKind Kind => DutyKind.Criterion;

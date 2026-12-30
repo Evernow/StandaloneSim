@@ -5,6 +5,7 @@ using AnoMech.Scenarios.Ass.CrypticFlames;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Ass.CrypticFlames.AssCrypticFlamesRolls;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.ZelessRuns;
 using ActionId = AnoMech.Scenarios.Ass.AssConstants.ActionId;
 
 namespace AnoMech.Tests;
@@ -30,8 +31,37 @@ public class AssCrypticFlamesScenarioTests
         o.Pin(Brands, PhysRangedDps, BrandNumber.Fourth);
     }
 
-    private static NegativeRun<AssCrypticFlamesScenario> CrypticFlames(PartyRole player)
-        => Negative<AssCrypticFlamesScenario>(player).Overrides<RollPins>(Pin);
+    private static NegativeRun<AssZelessScenario> CrypticFlames(PartyRole player)
+        => Negative<AssZelessScenario>(player).From(Only(ZelessPractice.CrypticFlames)).Overrides<RollPins>(Pin);
+
+    // The last beam is the farthest off, and the boss walks after its tank.
+    [Test]
+    public void ATankOnTheFourthBrandGetsEveryoneToTheEnd([ValueSource(typeof(LaserOrder), nameof(LaserOrder.All))] LaserOrder order)
+    {
+        var seed = 0;
+        foreach (var west in WestMirrors.All)
+        foreach (var north in NorthMirrors.All)
+        foreach (var first in new[] { FirstMirrors.WestWall, FirstMirrors.NorthWall })
+        foreach (var fans in new[] { CastShadowFans.Clockwise, CastShadowFans.CounterClockwise })
+        {
+            var run = ScenarioRun.Execute(typeof(AssZelessScenario), 0, ++seed, new ScenarioRunOptions
+            {
+                Start = Only(ZelessPractice.CrypticFlames),
+                WriteArtifactsOnFailure = false,
+                Overrides = o =>
+                {
+                    var pins = (RollPins)o;
+                    pins.Pin(Order, order);
+                    pins.Pin(West, west);
+                    pins.Pin(North, north);
+                    pins.Pin(First, first);
+                    pins.Pin(Fans, fans);
+                    pins.Pin(Brands, MainTank, BrandNumber.Fourth);
+                },
+            });
+            Assert.That(run.Passed, () => $"{west.Label}, {north.Label}, {first.Label}, {fans.Label}: {run}");
+        }
+    }
 
     [Test]
     public void BreakingSomeoneElsesWireKills()

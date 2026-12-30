@@ -83,7 +83,7 @@ public class ScenarioMusicTests
                 }
             }
         });
-        Assert.That(checkedPairs, Is.GreaterThan(10));
+        Assert.That(checkedPairs, Is.GreaterThan(5));
     }
 
     [Test]

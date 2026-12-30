@@ -11,44 +11,45 @@ using Actions = AnoMech.Scenarios.Ass.AssActions;
 
 namespace AnoMech.Scenarios.Ass;
 
-// The boss and the props every Zeless scenario shares, spawned as retail parks them before the pull.
+// The boss and the props its Infern Brands share, spawned as retail parks them before the pull.
 public sealed class ZelessFight
 {
+    public const float CastShadowSeconds = 4.8f;
     private const float LeapPositionDelay = 1.2f;
+    // The jump's effect to where it stands, then to when it has turned north.
+    private const float CentreJumpSeconds = 0.94f, FacesNorthAfter = 1.2f;
 
     // Where retail parks the lasers between uses, outside the room.
     private static readonly Vector3 LaserParking = Local(269f, -127f);
 
     private readonly SimWorld world;
 
-    public SimEnemy? Boss { get; }
-    public IReadOnlyList<SimEnemy> Lasers { get; }
-    public IReadOnlyList<SimEnemy> Beacons { get; }
+    public SimEnemy? Boss { get; private set; }
+    public IReadOnlyList<SimEnemy> Lasers { get; private set; } = [];
+    public IReadOnlyList<SimEnemy> Beacons { get; private set; } = [];
+    public ZelessAggro Aggro { get; }
 
-    private ZelessFight(SimWorld world, SimEnemy? boss, IReadOnlyList<SimEnemy> lasers, IReadOnlyList<SimEnemy> beacons)
+    public ZelessFight(SimWorld world)
     {
         this.world = world;
-        Boss = boss;
-        Lasers = lasers;
-        Beacons = beacons;
+        Aggro = new ZelessAggro(world, () => Boss);
     }
 
-    public static ZelessFight Spawn(SimWorld world, Placement bossAt, int lasers = 0, int beacons = 0)
+    public void Spawn(Placement bossAt, int lasers, int beacons)
     {
-        var boss = world.SpawnEnemy(new EnemySpawnConfig(
+        Boss = world.SpawnEnemy(new EnemySpawnConfig(
             BNpcBaseId: BNpcBaseId.Zeless,
             NameId: BNpcNameId.Zeless,
             Level: Level,
             Targetable: true,
             Placement: bossAt,
             LayoutId: LayoutId.Zeless));
-        var laserActors = Enumerable.Range(0, lasers)
+        Lasers = Enumerable.Range(0, lasers)
             .Select(_ => world.SpawnEnemy(Prop(BNpcBaseId.Laser, BNpcNameId.InfernBrand, LayoutId.Laser, new Placement(LaserParking, 0f))))
             .OfType<SimEnemy>().ToList();
-        var beaconActors = Enumerable.Range(0, beacons)
+        Beacons = Enumerable.Range(0, beacons)
             .Select(_ => world.SpawnEnemy(Prop(BNpcBaseId.Beacon, BNpcNameId.Beacon, LayoutId.Beacon, new Placement(Vector3.Zero, MathF.PI))))
             .OfType<SimEnemy>().ToList();
-        return new ZelessFight(world, boss, laserActors, beaconActors);
     }
 
     private static EnemySpawnConfig Prop(uint baseId, uint nameId, uint layoutId, Placement at) => new(
@@ -89,6 +90,18 @@ public sealed class ZelessFight
     public SimCharacter? Tank => world.Party.Get(PartyRole.MainTank) is { } tank && tank.IsAlive() ? tank : null;
 
     public void ShowOfStrength() => Boss?.Cast(Actions.ShowOfStrength);
+
+    // Before the casts it makes from there; it leaves the tank alone until Aggro.LetGo.
+    public void JumpToTheCentre()
+    {
+        Aggro.HoldStill();
+        Boss?.Cast(ActionId.JumpToTheCentre, Vector3.Zero, animationLock: 1.1f);
+        world.Events.Add(CentreJumpSeconds, () =>
+        {
+            if (Boss is { } boss) boss.SetPosition(new Placement(Vector3.Zero, boss.Rotation));
+        });
+        world.Events.Add(FacesNorthAfter, () => Boss?.TurnTo(MathF.PI));
+    }
 
     public void FiresteelFracture()
     {

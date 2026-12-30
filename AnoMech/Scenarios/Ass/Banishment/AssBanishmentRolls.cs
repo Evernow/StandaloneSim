@@ -67,10 +67,10 @@ public static class AssBanishmentRollsExtensions
         public BeaconPair FirstBeacons => rolls.Get(AssBanishmentRolls.FirstBeacons);
         public Assigned<OwnPortal> OwnPortals => rolls.Get(AssBanishmentRolls.OwnPortals);
 
-        public IReadOnlyList<PortalSpot> Portals => [.. rolls.NorthPortals.In(AssBanishmentScenario.NorthStripZ), .. rolls.SouthPortals.In(AssBanishmentScenario.SouthStripZ)];
+        public IReadOnlyList<PortalSpot> Portals => [.. rolls.NorthPortals.In(AssBanishment.NorthStripZ), .. rolls.SouthPortals.In(AssBanishment.SouthStripZ)];
 
         // The portal in each strip whose arrow points into the arena; the other throws outside it.
-        public PortalSpot NorthLink => rolls.NorthPortals.In(AssBanishmentScenario.NorthStripZ).Single(p => ZelessGeometry.InArena(p.Destination));
-        public PortalSpot SouthLink => rolls.SouthPortals.In(AssBanishmentScenario.SouthStripZ).Single(p => ZelessGeometry.InArena(p.Destination));
+        public PortalSpot NorthLink => rolls.NorthPortals.In(AssBanishment.NorthStripZ).Single(p => ZelessGeometry.InArena(p.Destination));
+        public PortalSpot SouthLink => rolls.SouthPortals.In(AssBanishment.SouthStripZ).Single(p => ZelessGeometry.InArena(p.Destination));
     }
 }

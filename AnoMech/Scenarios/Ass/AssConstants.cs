@@ -37,10 +37,11 @@ public static class AssConstants
     // MapEffect slots of the director's snapshot.
     public static class MapEffectSlot
     {
-        // The fire around the arena: retail raises it as the room seals, 7.4 s before the first
-        // Infern Brand, so every scenario starts with it up.
+        // The fire around the arena goes up as the room seals, 7.4 s before the first Infern Brand, and
+        // out once the boss is dead.
         public const byte FireWall = 2;
         public const uint FireWallUp = 0x00080004;
+        public const uint FireWallOut = 0x00020001;
     }
 
     public static class BNpcBaseId
@@ -79,6 +80,8 @@ public static class AssConstants
 
     public static class ActionId
     {
+        public const uint AutoAttack = 0x368;
+        public const uint JumpToTheCentre = 0x74BE;
         public const uint ShowOfStrength = 0x74AF;
         public const uint FiresteelFracture = 0x74AD;
         public const uint InfernBrand = 0x7491;

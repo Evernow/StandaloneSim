@@ -6,6 +6,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Scenarios.Ass;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
 using AnoMech.Scenarios.Tea.P4PerfectAlexander;
 using AnoMech.Scenarios.Fru.P1Fatebreaker;
@@ -102,11 +103,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(DsrP5DeathOfTheHeavensAiReplayStateMessage), "dsrP5DeathOfTheHeavensAiReplayState")]
 [JsonDerivedType(typeof(DsrP6WrothFlamesAiReplayStateMessage), "dsrP6WrothFlamesAiReplayState")]
 [JsonDerivedType(typeof(DsrP7ExaflaresEdgeAiReplayStateMessage), "dsrP7ExaflaresEdgeAiReplayState")]
-[JsonDerivedType(typeof(AssCrypticPortalAiReplayStateMessage), "assCrypticPortalAiReplayState")]
-[JsonDerivedType(typeof(AssCrypticFlamesAiReplayStateMessage), "assCrypticFlamesAiReplayState")]
-[JsonDerivedType(typeof(AssFinalBrandAiReplayStateMessage), "assFinalBrandAiReplayState")]
-[JsonDerivedType(typeof(AssBanishmentAiReplayStateMessage), "assBanishmentAiReplayState")]
-[JsonDerivedType(typeof(AssMirrorPortalsAiReplayStateMessage), "assMirrorPortalsAiReplayState")]
+[JsonDerivedType(typeof(AssZelessAiReplayStateMessage), "assZelessAiReplayState")]
 [JsonDerivedType(typeof(UwuP3TitanGaolsAiReplayStateMessage), "uwuP3TitanGaolsAiReplayState")]
 [JsonDerivedType(typeof(UltimateAnnihilationAiReplayStateMessage), "ultimateAnnihilationAiReplayState")]
 [JsonDerivedType(typeof(UltimateAnnihilationHazardsUpdateMessage), "ultimateAnnihilationHazardsUpdate")]
@@ -643,23 +640,25 @@ public sealed record DsrP6WrothFlamesAiReplayStateMessage(WrothFlame[] Flames, i
 
 public sealed record DsrP7ExaflaresEdgeAiReplayStateMessage(bool FlamesOfAscalon, int Layout) : MpMessage, IScenarioReplayStateMessage;
 
+// The rolls of each Infern Brand the run comes to; null for the others.
+public sealed record AssZelessAiReplayStateMessage(ZelessPractice Practice, bool KeepsGoing, AssCrypticPortalRound? CrypticPortal, AssCrypticFlamesRound? CrypticFlames,
+    AssBanishmentRound? Banishment, AssMirrorPortalsRound? MirrorPortals, AssFinalBrandRound? FinalBrand) : MpMessage, IScenarioReplayStateMessage;
+
 // An index into FireballPortals.All, and who each leap lands on.
-public sealed record AssCrypticPortalAiReplayStateMessage(int Portals, PartyRole FirstLeap, PartyRole SecondLeap) : MpMessage, IScenarioReplayStateMessage;
+public sealed record AssCrypticPortalRound(int Portals, PartyRole FirstLeap, PartyRole SecondLeap);
 
 // Indexes into each roll's All list, which mirrors fire first, and each role's Brand number (0: none).
-public sealed record AssCrypticFlamesAiReplayStateMessage(int Order, int West, int North, bool FirstWest, int Fans, int[] Brands)
-    : MpMessage, IScenarioReplayStateMessage;
-
-// The first beacon's index into BeaconSide.All, which way the third turns from it, the fans, and each role's Brand number (0: none).
-public sealed record AssFinalBrandAiReplayStateMessage(int First, bool ThirdClockwise, int Fans, int[] Brands)
-    : MpMessage, IScenarioReplayStateMessage;
+public sealed record AssCrypticFlamesRound(int Order, int West, int North, bool FirstWest, int Fans, int[] Brands);
 
 // Indexes into BanishmentPortals.All per strip, and each role's OwnPortal.All index (-1: no portal).
-public sealed record AssBanishmentAiReplayStateMessage(int NorthPortals, int SouthPortals, bool OuterFirst, int[] OwnPortals) : MpMessage, IScenarioReplayStateMessage;
+public sealed record AssBanishmentRound(int NorthPortals, int SouthPortals, bool OuterFirst, int[] OwnPortals);
 
 // Indexes into SidePortals.All and CentreFacing.All, each portal's arrow, and who each leap lands on.
-public sealed record AssMirrorPortalsAiReplayStateMessage(int Sides, int Centre, bool WestClockwise, bool CentreClockwise, bool EastClockwise,
-    PartyRole FirstLeap, PartyRole SecondLeap) : MpMessage, IScenarioReplayStateMessage;
+public sealed record AssMirrorPortalsRound(int Sides, int Centre, bool WestClockwise, bool CentreClockwise, bool EastClockwise,
+    PartyRole FirstLeap, PartyRole SecondLeap);
+
+// The first beacon's index into BeaconSide.All, which way the third turns from it, the fans, and each role's Brand number (0: none).
+public sealed record AssFinalBrandRound(int First, bool ThirdClockwise, int Fans, int[] Brands);
 
 // The subset UwuP3TitanGaolsAi reads; the jump in eighths clockwise from north.
 public sealed record UwuP3TitanGaolsAiReplayStateMessage(int FirstJumpEighths, int SafeSide, PartyRole[] GaolTargets)

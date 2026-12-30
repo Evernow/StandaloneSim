@@ -52,6 +52,35 @@ public class RotationPicksTests
         });
     }
 
+    // What was saved for Zeless Gah's mechanics while each was a scenario of its own.
+    [Test]
+    public void SettingsSavedForAMechanicStayWithItOnceItIsAStartOfTheWholeFight()
+    {
+        const string zone = "Another Sil'dihn Subterrane";
+        var config = new Configuration { LastSelectedScenario = $"{zone} — B3 Banishment" };
+        config.RotationPicks[$"{zone}|Final Brand|Machinist"] = new RotationPick { Card = RotationCard.Usual, Usual = 1 };
+        config.RotationPicks[$"{zone}|Cryptic Portal|Machinist"] = new RotationPick { Card = RotationCard.Usual, Usual = 1 };
+        config.SavedRotationStarts[$"{zone}|Mirror Portals|Ninja"] = [new NamedStart { Name = "Mine", Code = "x" }];
+        config = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(config))!;
+        RenamedScenarios.Update(config);
+        Use(config);
+
+        var zeless = Mechanic("Zeless Gah");
+        IScenario From(string part)
+        {
+            zeless.StartPoints!.Picked = zeless.StartPoints.All.ToList().FindIndex(s => s.Label == part);
+            return zeless;
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(config.LastSelectedScenario, Is.EqualTo(zeless.FullName()));
+            Assert.That(RotationPicks.Of(From("Final Brand"), JobId.Machinist).Usual, Is.EqualTo(1));
+            Assert.That(RotationPicks.Of(From("Cryptic Portal"), JobId.Machinist).Usual, Is.Zero, "it starts at the pull now");
+            Assert.That(RotationPicks.Saved(From("Mirror Portals"), JobId.Ninja).Select(s => s.Name), Is.EqualTo(new[] { "Mine" }));
+        });
+        zeless.StartPoints!.Picked = 0;
+    }
+
     // TEA and Dancing Mad both have a Limit Cut.
     [Test]
     public void TwoMechanicsOfTheSameNameKeepTheirOwnPicks()

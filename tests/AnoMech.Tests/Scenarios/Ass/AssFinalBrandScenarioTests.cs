@@ -5,6 +5,7 @@ using AnoMech.Scenarios.Ass.FinalBrand;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Ass.FinalBrand.AssFinalBrandRolls;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.ZelessRuns;
 using ActionId = AnoMech.Scenarios.Ass.AssConstants.ActionId;
 
 namespace AnoMech.Tests;
@@ -30,8 +31,8 @@ public class AssFinalBrandScenarioTests
         o.Pin(Brands, PhysRangedDps, BrandNumber.Fourth);
     }
 
-    private static NegativeRun<AssFinalBrandScenario> FinalBrand(PartyRole player)
-        => Negative<AssFinalBrandScenario>(player).Overrides<RollPins>(Pin);
+    private static NegativeRun<AssZelessScenario> FinalBrand(PartyRole player)
+        => Negative<AssZelessScenario>(player).From(Only(ZelessPractice.FinalBrand)).Overrides<RollPins>(Pin);
 
     [Test]
     public void BreakingSomeoneElsesWireKills()

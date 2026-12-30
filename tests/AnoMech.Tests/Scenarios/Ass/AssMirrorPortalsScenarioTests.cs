@@ -5,6 +5,7 @@ using AnoMech.Scenarios.Ass.MirrorPortals;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Ass.MirrorPortals.AssMirrorPortalsRolls;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.ZelessRuns;
 using ActionId = AnoMech.Scenarios.Ass.AssConstants.ActionId;
 
 namespace AnoMech.Tests;
@@ -28,8 +29,8 @@ public class AssMirrorPortalsScenarioTests
         o.Pin(Jumps, RegenHealer, JumpTarget.Second);
     }
 
-    private static NegativeRun<AssMirrorPortalsScenario> MirrorPortals(PartyRole player)
-        => Negative<AssMirrorPortalsScenario>(player).Overrides<RollPins>(Pin);
+    private static NegativeRun<AssZelessScenario> MirrorPortals(PartyRole player)
+        => Negative<AssZelessScenario>(player).From(Only(ZelessPractice.MirrorPortals)).Overrides<RollPins>(Pin);
 
     [Test]
     public void TheCentreFontsLineKills()

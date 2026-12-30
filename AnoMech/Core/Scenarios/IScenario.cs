@@ -36,6 +36,9 @@ public interface IScenario : IWorldEventListener
     // take the run for a fresh pull.
     FightMoment? Moment => null;
 
+    // Where the picked start finds the arena other than its phase does: slot -> resting state.
+    IReadOnlyDictionary<byte, ushort>? ArenaAtStart => null;
+
     // Null: it always plays from its beginning to its end.
     IStartPoints? StartPoints => null;
 
@@ -60,6 +63,8 @@ public interface IScenario : IWorldEventListener
 
     // Whether the run comes to it, for one that can start later or stop sooner.
     bool ShowsRoll(Roll roll) => true;
+    // The part of the fight it belongs to, for a scenario that plays several: the settings group them by it.
+    string? PartOf(Roll roll) => null;
 
     // Mechanic roles a single player carries -- a Limit Cut number, an Accretion, a tether. Not
     // part of DrawSettings: these are per seat, and mixing them into the fight-wide panel is

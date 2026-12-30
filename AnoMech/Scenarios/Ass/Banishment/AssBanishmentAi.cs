@@ -7,15 +7,12 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Ass.AssConstants;
-using static AnoMech.Scenarios.Ass.Banishment.AssBanishmentScenario;
+using static AnoMech.Scenarios.Ass.Banishment.AssBanishment;
 
 namespace AnoMech.Scenarios.Ass.Banishment;
 
-public sealed class AssBanishmentAi : IScenarioAi<Rolls<AssBanishmentRolls>>
+public sealed class AssBanishmentAi
 {
-    public string Name => "NA PF";
-    public string Group => "NA";
-
     private static readonly Vector3 WaymarkA = ZelessWaymarks.Single(w => w.Slot == WaymarkSlot.A).Offset;
     private static readonly Vector3 WaymarkC = ZelessWaymarks.Single(w => w.Slot == WaymarkSlot.C).Offset;
     private static readonly Vector3 WaymarkOne = ZelessWaymarks.Single(w => w.Slot == WaymarkSlot.One).Offset;
@@ -23,16 +20,18 @@ public sealed class AssBanishmentAi : IScenarioAi<Rolls<AssBanishmentRolls>>
 
     private Rolls<AssBanishmentRolls> rolls = null!;
     private SimWorld world = null!;
+    private ZelessClock clock = null!;
 
-    public void Run(Rolls<AssBanishmentRolls> rollsParam, SimWorld worldParam)
+    public void Run(Rolls<AssBanishmentRolls> rollsParam, SimWorld worldParam, ZelessClock clockParam)
     {
         rolls = rollsParam;
         world = worldParam;
+        clock = clockParam;
         var ai = new AiManager(world);
-        ai.Move(26.9f, () => ByRole(LinkEndSpot), jitter: 0f);
-        ai.MoveOnceShown(RideAt + 0.45f, EveryoneShowsTheirPassage, () => ByRole(FirstWaveSpot), jitter: 0f, maxWait: 2f);
-        ai.MoveOnceShown(RiteAt + 0.4f, EveryoneShowsTheirPassage, () => ByRole(SecondWaveSpot), jitter: 0f, maxWait: 2f);
-        ai.Move(SecondWaveAt + 0.5f, () => ByRole(FractureSpot));
+        ai.Move(clock.OnTheRunClock(26.9f), () => ByRole(LinkEndSpot), jitter: 0f);
+        ai.MoveOnceShown(clock.OnTheRunClock(RideAt + 0.45f), EveryoneShowsTheirPassage, () => ByRole(FirstWaveSpot), jitter: 0f, maxWait: 2f);
+        ai.MoveOnceShown(clock.OnTheRunClock(RiteAt + 0.4f), EveryoneShowsTheirPassage, () => ByRole(SecondWaveSpot), jitter: 0f, maxWait: 2f);
+        ai.Move(clock.OnTheRunClock(SecondWaveAt + 0.5f), () => ByRole(FractureSpot));
     }
 
     private bool EveryoneShowsTheirPassage()
@@ -69,7 +68,7 @@ public sealed class AssBanishmentAi : IScenarioAi<Rolls<AssBanishmentRolls>>
 
     private static Vector3? FractureSpot(PartyRole role) => role switch
     {
-        PartyRole.MainTank => new Vector3(0f, 0f, -5f),
+        PartyRole.MainTank => new Vector3(0f, 0f, -8.5f),
         PartyRole.RegenHealer => new Vector3(-2.5f, 0f, 5f),
         PartyRole.MeleeDpsA => new Vector3(0f, 0f, 4f),
         _ => new Vector3(2.5f, 0f, 5f),

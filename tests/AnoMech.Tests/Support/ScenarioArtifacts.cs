@@ -1,3 +1,4 @@
+using AnoMech.Scenarios.Ass;
 using System.Collections;
 using System.Globalization;
 using System.Reflection;
@@ -63,10 +64,13 @@ internal static class ScenarioArtifacts
     {
         if (scenario is null) return "No scenario.";
         var text = new StringBuilder();
-        foreach (var field in scenario.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+        const BindingFlags any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var drawnRolls = scenario.GetType().GetFields(any).Select(field => field.GetValue(scenario)).OfType<IDrawnRolls>()
+            .Concat(((scenario as AssZelessScenario)?.Parts?.InOrder ?? []).SelectMany(part => part.GetType().GetProperties(any).Where(p => p.PropertyType.IsAssignableTo(typeof(IDrawnRolls)))
+                .Select(p => p.GetValue(part)).OfType<IDrawnRolls>()));
+        foreach (var drawn in drawnRolls)
         {
-            if (field.GetValue(scenario) is not IDrawnRolls drawn) continue;
-            var definition = field.FieldType.GetGenericArguments()[0];
+            var definition = drawn.GetType().GetGenericArguments()[0];
             text.AppendLine($"{definition.Name}:");
             foreach (var roll in definition.GetFields(BindingFlags.Public | BindingFlags.Static).Where(f => typeof(Roll).IsAssignableFrom(f.FieldType)))
                 text.AppendLine($"  {roll.Name} = {RollValue(Read(() => drawn.Value((Roll)roll.GetValue(null)!)))}");

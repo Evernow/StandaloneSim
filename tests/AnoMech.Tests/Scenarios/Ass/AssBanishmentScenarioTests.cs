@@ -1,9 +1,11 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios.Rolls;
+using AnoMech.Scenarios.Ass;
 using AnoMech.Scenarios.Ass.Banishment;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Ass.Banishment.AssBanishmentRolls;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.ZelessRuns;
 using ActionId = AnoMech.Scenarios.Ass.AssConstants.ActionId;
 
 namespace AnoMech.Tests;
@@ -26,14 +28,14 @@ public class AssBanishmentScenarioTests
         o.Pin(OwnPortals, PhysRangedDps, OwnPortal.SouthCcw);
     }
 
-    private static NegativeRun<AssBanishmentScenario> Banishment(PartyRole player)
-        => Negative<AssBanishmentScenario>(player).Overrides<RollPins>(Pin);
+    private static NegativeRun<AssZelessScenario> Banishment(PartyRole player)
+        => Negative<AssZelessScenario>(player).From(Only(ZelessPractice.Banishment)).Overrides<RollPins>(Pin);
 
     [Test]
     public void StandingOffEveryLinkEndWhenTheyCarryKills()
     {
         Banishment(MainTank)
-            .TeleportAt(33f, to: new(-6f, -15f))
+            .TeleportAt(At(ZelessPractice.Banishment, 33f), to: new(-6f, -15f))
             .ShouldKill(ActionId.Brandfire, MainTank);
     }
 
@@ -41,7 +43,7 @@ public class AssBanishmentScenarioTests
     public void CrossingAWardedWallKills()
     {
         Banishment(MeleeDpsA)
-            .TeleportAt(40.5f, to: new(-4f, 5f))
+            .TeleportAt(At(ZelessPractice.Banishment, 40.5f), to: new(-4f, 5f))
             .ShouldKill(ActionId.TrespassersPyre, MeleeDpsA);
     }
 }

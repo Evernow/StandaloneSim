@@ -2,12 +2,13 @@ using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Ass;
 using AnoMech.Scenarios.Ass.CrypticPortal;
 using static AnoMech.Scenarios.Ass.CrypticPortal.AssCrypticPortalRolls;
 
 namespace AnoMech.Tests;
 
-// Hector's spots for the first portals, where the party stood for each pattern in real pulls: tank and
+// Where the party stands for each pattern of the first portals: tank and
 // healer at the side walls of their own half, melee and ranged at the north and south walls or, when
 // both of theirs burn, the middle of a side wall.
 public class AssCrypticPortalAiTests
@@ -50,12 +51,13 @@ public class AssCrypticPortalAiTests
     public void EachRoleTakesItsSpotForTheFirstLeaps(FireballPortals portals, Dictionary<PartyRole, Vector2> expected)
     {
         var at = new Dictionary<PartyRole, Vector3>();
-        var run = ScenarioRun.Execute(typeof(AssCrypticPortalScenario), strat: 0, seed: 1, new ScenarioRunOptions
+        var run = ScenarioRun.Execute(typeof(AssZelessScenario), strat: 0, seed: 1, new ScenarioRunOptions
         {
+            Start = ZelessRuns.Only(ZelessPractice.CrypticPortal),
             Overrides = o => ((RollPins)o).Pin(Portals, portals),
             Probe = p =>
             {
-                if (p.Time >= AssCrypticPortalScenario.FirstLeapAt - 0.05f) return;
+                if (p.Time >= ZelessRuns.At(ZelessPractice.CrypticPortal, AssCrypticPortal.FirstLeapAt) - 0.05f) return;
                 foreach (var role in PerRole.All)
                     if (p.Member(role) is { } member) at[role] = member.Position;
             },

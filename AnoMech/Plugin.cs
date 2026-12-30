@@ -8,6 +8,7 @@ using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Implementations.Interop;
 using AnoMech.Core.Native.Implementations.Pointers;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Multiplayer;
 using AnoMech.PingSimulation;
 using AnoMech.Windows;
@@ -83,6 +84,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         try
         {
             Config = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+            RenamedScenarios.Update(Config);
 
             LogManager = new LogManager();
             if (Config.EnableEventLogging) LogManager.Open();

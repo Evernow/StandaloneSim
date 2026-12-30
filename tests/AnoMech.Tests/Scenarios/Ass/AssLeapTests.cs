@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Numerics;
-using AnoMech.Scenarios.Ass.CrypticPortal;
-using AnoMech.Scenarios.Ass.MirrorPortals;
+using AnoMech.Scenarios.Ass;
 using ActionId = AnoMech.Scenarios.Ass.AssConstants.ActionId;
 
 namespace AnoMech.Tests;
@@ -12,14 +11,14 @@ namespace AnoMech.Tests;
 public class AssLeapTests
 {
     private static IEnumerable<TestCaseData> Runs()
-        => from scenario in new[] { typeof(AssCrypticPortalScenario), typeof(AssMirrorPortalsScenario) }
+        => from part in new[] { ZelessPractice.CrypticPortal, ZelessPractice.MirrorPortals }
            from seed in new[] { 1, 2, 3 }
-           select new TestCaseData(scenario, seed);
+           select new TestCaseData(part, seed);
 
     [TestCaseSource(nameof(Runs))]
-    public void EachLeapFacesItsLandingAndLandsAfterTheJump(Type scenario, int seed)
+    public void EachLeapFacesItsLandingAndLandsAfterTheJump(ZelessPractice part, int seed)
     {
-        var shown = ShownRun.Execute(scenario, strat: 0, seed: seed, new ScenarioRunOptions { StopAt = 33f });
+        var shown = ShownRun.Execute(typeof(AssZelessScenario), strat: 0, seed: seed, new ScenarioRunOptions { Start = ZelessRuns.Only(part), StopAt = ZelessRuns.At(part, 33f) });
         var boss = shown.Of("spawn").First(row => row["actor_name"].Contains("Zeless"))["actor"];
         var leaps = shown.Of("ability").Where(row => row["actor"] == boss
             && row["id"] is var id && (id == ActionId.FiresteelStrikeFirst.ToString() || id == ActionId.FiresteelStrikeSecond.ToString())).ToList();

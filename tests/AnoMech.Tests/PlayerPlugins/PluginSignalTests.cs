@@ -68,10 +68,16 @@ public class PluginSignalTests
         Assert.Multiple(() =>
         {
             foreach (var scenario in ScenarioCatalog.Create().Scenarios)
-                foreach (var change in scenario.Moment?.Opening.ArenaChanges ?? [])
+                for (var start = 0; start < (scenario.StartPoints?.All.Count ?? 1); start++)
                 {
-                    Assert.That(scenario.Phase.ArenaMapEffectOverrides.GetValueOrDefault(change.Slot), Is.EqualTo((ushort)change.State), $"{scenario.FullName()}: slot {change.Slot}");
-                    Assert.That(change.State >> 16, Is.Not.Zero, $"{scenario.FullName()}: slot {change.Slot} as retail sent it, with what it played");
+                    if (scenario.StartPoints is { } starts) starts.Picked = start;
+                    var name = scenario.NameWithStart(scenario.FullName());
+                    foreach (var change in scenario.Moment?.Opening.ArenaChanges ?? [])
+                    {
+                        var arena = scenario.ArenaAtStart?.ContainsKey(change.Slot) == true ? scenario.ArenaAtStart : scenario.Phase.ArenaMapEffectOverrides;
+                        Assert.That(arena.GetValueOrDefault(change.Slot), Is.EqualTo((ushort)change.State), $"{name}: slot {change.Slot}");
+                        Assert.That(change.State >> 16, Is.Not.Zero, $"{name}: slot {change.Slot} as retail sent it, with what it played");
+                    }
                 }
         });
     }

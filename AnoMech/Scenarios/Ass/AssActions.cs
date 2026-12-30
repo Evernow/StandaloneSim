@@ -15,6 +15,13 @@ public static class AssActions
     private static IEnemyActionEffect ApplyMagicVuln(float duration)
         => ApplyStatus(StatusId.MagicVulnerabilityUp, duration, amplitude: 3000);
 
+    public static readonly EnemyAction AutoAttack = new(ActionId.AutoAttack)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Effects = [Damage()],
+        Timing = new() { ImpactDelay = 0.6f },
+    };
+
     public static readonly EnemyAction ShowOfStrength = new(ActionId.ShowOfStrength)
     {
         Cast = new() { AnimationLock = 2.1f },

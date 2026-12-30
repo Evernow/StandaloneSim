@@ -6,33 +6,33 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
-using static AnoMech.Scenarios.Ass.MirrorPortals.AssMirrorPortalsScenario;
+using static AnoMech.Scenarios.Ass.MirrorPortals.AssMirrorPortals;
 
 namespace AnoMech.Scenarios.Ass.MirrorPortals;
 
-public sealed class AssMirrorPortalsAi : IScenarioAi<Rolls<AssMirrorPortalsRolls>>
+public sealed class AssMirrorPortalsAi
 {
-    public string Name => "NA PF";
-    public string Group => "NA";
-
     private const float TileHalf = 5f;
+    private const float SeesTheLandingAfter = 1.2f;
     private const float TileInset = 0.9f;
     private static readonly float[] RowCentres = [-15f, -5f, 5f, 15f];
     private static readonly float[] ColumnCentres = [-10f, 0f, 10f];
 
     private Rolls<AssMirrorPortalsRolls> rolls = null!;
     private SimWorld world = null!;
+    private AiManager ai = null!;
     private Vector3 bossLanding;
 
-    public void Run(Rolls<AssMirrorPortalsRolls> rollsParam, SimWorld worldParam)
+    public void Run(Rolls<AssMirrorPortalsRolls> rollsParam, SimWorld worldParam, ZelessClock clock, bool goesOn)
     {
         rolls = rollsParam;
         world = worldParam;
-        var ai = new AiManager(world);
-        ai.Move(18.5f, () => ByRole(OuterCornersOfSafeTiles()), jitter: 0f);
-        world.Events.Add(SecondLeapAt + 0.05f, RememberWhereTheBossLanded);
-        ai.Move(SecondLeapAt + 0.85f, () => ByRole(CleaveSpots()), jitter: 0f);
-        ai.Move(SecondCleaveAt + 0.6f, () => ByRole(GatherOnTheBoss()));
+        ai = new AiManager(world);
+        ai.Move(clock.OnTheRunClock(StrikeAt + 0.3f), () => ByRole(OuterCornersOfSafeTiles()), jitter: 0f);
+        clock.At(SecondLeapAt + 0.05f, RememberWhereTheBossLanded);
+        clock.At(SecondLeapAt + SeesTheLandingAfter, LineUpForTheCleaves);
+        ai.Move(clock.OnTheRunClock(SecondCleaveAt + 0.6f), () => ByRole(GatherOnTheBoss()));
+        if (goesOn) ai.Move(clock.OnTheRunClock(ShowOfStrengthAt + 5.6f), () => ByRole(ZelessIdleSpots.AcrossFrom(bossLanding)));
     }
 
     private Dictionary<PartyRole, Vector3> OuterCornersOfSafeTiles()
@@ -60,10 +60,11 @@ public sealed class AssMirrorPortalsAi : IScenarioAi<Rolls<AssMirrorPortalsRolls
         if (Leapt(JumpTarget.Second) is { } second && world.Party.Get(second) is { } member) bossLanding = member.Position;
     }
 
-    private Dictionary<PartyRole, Vector3> CleaveSpots()
-        => Leapt(JumpTarget.First) is { } first && Leapt(JumpTarget.Second) is { } second
-            ? BlessedBeaconLineup.Spots(world, AssZone.Instance.SeatOrder, first, second, bossLanding)
-            : [];
+    private void LineUpForTheCleaves()
+    {
+        if (Leapt(JumpTarget.First) is { } first && Leapt(JumpTarget.Second) is { } second)
+            new BlessedBeaconAi(world, ai, first, second).LineUp(bossLanding, SecondCleaveAt - SecondLeapAt - SeesTheLandingAfter);
+    }
 
     private Dictionary<PartyRole, Vector3> GatherOnTheBoss()
     {

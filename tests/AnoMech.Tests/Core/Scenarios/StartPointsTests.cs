@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Ass;
 using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
 using AnoMech.Scenarios.Tea.P4PerfectAlexander;
@@ -103,6 +104,7 @@ public class StartPointsTests
     [TestCase(typeof(TeaP3AlexanderPrimeScenario), 2, AfterStart.Stop, "Start: Wormhole (1:31), then stop")]
     [TestCase(typeof(TeaP4PerfectAlexanderScenario), 2, AfterStart.KeepGoing, "Start: Optical Sight (0:36), then keep going")]
     [TestCase(typeof(TopP6AlphaOmegaScenario), 8, AfterStart.KeepGoing, "Start: Cosmo Meteor (2:50), then keep going")]
+    [TestCase(typeof(AssZelessScenario), 3, AfterStart.Stop, "Start: Banishment (2:03), then stop")]
     // Each repeat is a run that stops.
     [TestCase(typeof(TopP6AlphaOmegaScenario), 8, AfterStart.Repeat, "Start: Cosmo Meteor (2:50), then stop")]
     [TestCase(typeof(TopP6AlphaOmegaScenario), 0, AfterStart.KeepGoing, "Start: Whole phase")]

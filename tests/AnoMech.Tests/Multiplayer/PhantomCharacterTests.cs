@@ -50,10 +50,11 @@ public class PhantomCharacterTests
         {
             var after = census.HostSeats.FindIndex(s => s.At > t);
             if (after < 0) continue;
-            var (_, seats, pets) = census.HostSeats[after];
+            var (_, seats, pets, bosses) = census.HostSeats[after];
             var seat = seats.Where(s => Flat(s.Value, at) <= BaitMatch).OrderBy(s => Flat(s.Value, at)).Select(s => (PartyRole?)s.Key).FirstOrDefault();
             if (seat is { } baited) baits.Add((action, at, t, baited));
-            else if (pets.FirstOrDefault(p => Flat(p.Position, at) <= BaitMatch) is { Name: { } pet })
+            // A boss may walk over a pet and cast where it stands.
+            else if (!bosses.Any(b => Flat(b, at) <= BaitMatch) && pets.FirstOrDefault(p => Flat(p.Position, at) <= BaitMatch) is { Name: { } pet })
                 yield return $"Host cast {action} at {pet}, a pet, at {t:F2}s";
         }
         foreach (var client in run.Peers.Prepend(run.Host))
@@ -103,7 +104,7 @@ public class PhantomCharacterTests
         public Dictionary<string, List<double>> Frames { get; } = new();
         public Dictionary<string, List<(double At, Vector3 Position)>> OwnPlayer { get; } = new();
         // As each host frame starts: where the last one left everyone, in world space.
-        public List<(double At, Dictionary<PartyRole, Vector3> Seats, List<(string Name, Vector3 Position)> Pets)> HostSeats { get; } = [];
+        public List<(double At, Dictionary<PartyRole, Vector3> Seats, List<(string Name, Vector3 Position)> Pets, List<Vector3> Bosses)> HostSeats { get; } = [];
 
         public void Configure(TestClient client)
         {
@@ -130,7 +131,8 @@ public class PhantomCharacterTests
                 HostSeats.Add((at,
                     Enum.GetValues<PartyRole>().Where(r => game.World.Party.Get(r) is { } m && m.IsAlive())
                         .ToDictionary(r => r, r => game.World.Coordinates.ToGlobal(game.World.Party.Get(r)!.Position)),
-                    fake.LiveNpcs.Where(n => n.SubKind == 2).Select(n => (n.Name, n.Position)).ToList()));
+                    fake.LiveNpcs.Where(n => n.SubKind == 2).Select(n => (n.Name, n.Position)).ToList(),
+                    game.World.Children.OfType<SimEnemy>().Where(e => e is { IsActive: true, Targetable: true }).Select(e => game.World.Coordinates.ToGlobal(e.Position)).ToList()));
             if (client == darkKnight) PressLivingShadow(client);
         }
 

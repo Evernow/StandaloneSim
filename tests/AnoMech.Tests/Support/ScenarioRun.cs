@@ -84,8 +84,9 @@ internal sealed record ScenarioRunOptions
     public (int Min, int Max) PacketSpawnFrames { get; init; }
 }
 
-// Of the scenario itself unless another one of its fight is named, stopped CutAt seconds in.
-internal sealed record EarlierRun(int Seed, float CutAt, Type? Scenario = null);
+// Of the scenario itself unless another one of its fight is named, stopped CutAt seconds in. Start: another
+// start than the run's own.
+internal sealed record EarlierRun(int Seed, float CutAt, Type? Scenario = null, StartPick? Start = null);
 
 // The local party with some bots on another job than their preset's.
 internal sealed record PartyOnJobs(IPartyProvider Party, IReadOnlyDictionary<PartyRole, JobId> Jobs) : IPartyProvider
@@ -329,8 +330,9 @@ internal sealed partial record ScenarioRun(
                 options.PlayerAlone ? null : played == scenario ? strat : 0, 0, runSeed, Rotation: (_, _) => options.Rotation));
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
             List<(PartyRole Role, Placement At)>? stood = null;
-            foreach (var (earlier, cutAt, other) in options.Before)
+            foreach (var (earlier, cutAt, other, from) in options.Before)
             {
+                if ((from ?? options.Start) is { } its) scenario.StartPoints!.Pick = its;
                 Start(earlier, other is null ? scenario : game.Catalog.Scenarios.Single(s => s.GetType() == other));
                 fake.Frame(FrameSeconds, game.Tick);
                 stood ??= PerRole.All.Where(r => game.World.Party.Get(r) is not null).Select(r => (r, new Placement(game.World.Party.Get(r)!.Position, game.World.Party.Get(r)!.Rotation))).ToList();
@@ -338,6 +340,7 @@ internal sealed partial record ScenarioRun(
                 game.Reset();
                 for (var rested = 0f; rested < BetweenRuns; rested += FrameSeconds) fake.Frame(FrameSeconds, game.Tick);
                 foreach (var (standing, at) in stood) game.World.Party.Get(standing)?.SetPosition(at);
+                if (options.Start is { } own) scenario.StartPoints!.Pick = own;
             }
             deaths.Clear();
             mechanicFailures.Clear();

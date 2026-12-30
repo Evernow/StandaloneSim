@@ -4,7 +4,7 @@ Everything that's in the sim right now. New stuff gets added here as soon as it'
 
 The strat names are pretty much what you'll see in the menu. "Same as NA" means that region does it the same way, so there's no separate one to pick. A dash means there's no strat for that region yet.
 
-These play the whole phase, or start partway in: Dancing Mad P5 Kefka, FRU P1 Fatebreaker, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander.
+These play the whole phase, or start partway in: Dancing Mad P5 Kefka, FRU P1 Fatebreaker, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander. The final boss of Another Sil'dihn Subterrane does the same with the whole fight, from the pull to the kill.
 
 In FRU P1 you can also pick what the bot tanks do for each Powder Mark Trail: who uses their invuln, who provokes and who keeps the boss. It starts on whatever most groups in that region do. With LPDU you can also have the tanks stand together for the second mark.
 
@@ -85,12 +85,8 @@ In FRU P1 you can also pick what the bot tanks do for each Powder Mark Trail: wh
 
 ## Another Sil'dihn Subterrane
 
-These are all from the final boss, and it's 4 people instead of 8.
+This is the final boss, and it's 4 people instead of 8.
 
 | Mechanic | NA | EU | JP | Multiplayer | Wipe analyzer |
 |---|---|---|---|---|---|
-| Cryptic Portal | NA PF | - | - | Yes | |
-| Cryptic Flames | NA PF | - | - | Yes | |
-| Banishment | NA PF | - | - | Yes | |
-| Mirror Portals | NA PF | - | - | Yes | |
-| Final Brand | NA PF | - | - | Yes | |
+| Boss 3 Zeless Gah (Cryptic Portal, Cryptic Flames, Banishment, Mirror Portals, Final Brand) | NA PF | - | - | Yes | |

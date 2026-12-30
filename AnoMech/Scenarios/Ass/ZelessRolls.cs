@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios.Rolls;
 
 namespace AnoMech.Scenarios.Ass;
@@ -21,6 +22,19 @@ public sealed record BrandNumber(string Label, int Number) : IRollValue
     public static readonly BrandNumber Fourth = new("Fourth Brand", 4);
 
     public static readonly IReadOnlyList<BrandNumber> All = [First, Second, Third, Fourth];
+
+    // Each role's number, 0 for none.
+    public static int[] ForNetworkReplay(Assigned<BrandNumber> brands)
+        => Enum.GetValues<PartyRole>().Select(role => brands.TryGet(role, out var brand) ? brand.Number : 0).ToArray();
+
+    public static Assigned<BrandNumber>? FromNetworkReplay(int[]? numbers)
+    {
+        var roles = Enum.GetValues<PartyRole>();
+        if (numbers is null || numbers.Length != roles.Length || numbers.Any(n => n is < 0 or > 4)) return null;
+        var held = roles.Zip(numbers).Where(pair => pair.Second > 0).ToList();
+        if (held.Select(pair => pair.Second).Distinct().Count() != held.Count) return null;
+        return new Assigned<BrandNumber>(held.Select(pair => pair.First).ToList(), held.ToDictionary(pair => pair.First, pair => All[pair.Second - 1]));
+    }
 }
 
 // Cast Shadow's twelve fans from the boss, 30 degrees each: the fast six sit this far off every 60

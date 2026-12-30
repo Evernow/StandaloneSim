@@ -2,8 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
-using AnoMech.Scenarios.Ass.Banishment;
-using AnoMech.Scenarios.Ass.FinalBrand;
+using AnoMech.Scenarios.Ass;
 using ActionId = AnoMech.Scenarios.Ass.AssConstants.ActionId;
 using BNpcBaseId = AnoMech.Scenarios.Ass.AssConstants.BNpcBaseId;
 
@@ -23,16 +22,16 @@ public class AssInfernWaveTests
     private const int Cones = 8;
 
     private static IEnumerable<TestCaseData> Runs()
-        => from scenario in new[] { typeof(AssBanishmentScenario), typeof(AssFinalBrandScenario) }
+        => from part in new[] { ZelessPractice.Banishment, ZelessPractice.FinalBrand }
            from seed in new[] { 1, 2 }
-           select new TestCaseData(scenario, seed);
+           select new TestCaseData(part, seed);
 
     [TestCaseSource(nameof(Runs))]
-    public void EachPoleFiresAtItsTwoNearestPlayersOnEveryClient(Type scenario, int seed)
+    public void EachPoleFiresAtItsTwoNearestPlayersOnEveryClient(ZelessPractice part, int seed)
     {
         var shown = new Dictionary<string, List<Cone>>();
         var read = new Dictionary<string, int>();
-        var run = MultiplayerRun.Play(scenario, 0, seed, new PlayerSeat(PartyRole.MainTank), [new PlayerSeat(PartyRole.PhysRangedDps)],
+        var run = MultiplayerRun.Play(typeof(AssZelessScenario), 0, seed, new PlayerSeat(PartyRole.MainTank), [new PlayerSeat(PartyRole.PhysRangedDps)], start: ZelessRuns.Only(part),
             beforeFrame: client =>
             {
                 var rows = client.Fake.Timeline.Rows;

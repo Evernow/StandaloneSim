@@ -37,12 +37,17 @@ internal static class RollsPanel
         if (ImGui.Button($"Auto##{id}")) pins.Clear();
         if (!SettingsGrid.Begin($"##{id}")) return;
         var shown = rolls.Select((roll, index) => (Roll: roll, Id: $"{id}{index}")).Where(r => r.Roll.Label != null && scenario.ShowsRoll(r.Roll)).ToList();
-        var fight = shown.Where(r => r.Roll is not IPerPlayer).ToList();
-        var mine = shown.Where(r => r.Roll is IPerPlayer).ToList();
+        var parts = shown.GroupBy(r => scenario.PartOf(r.Roll)).ToList();
+        foreach (var part in parts)
+        {
+            if (parts.Count > 1 && part.Key is { } name) SettingsGrid.Section(name);
+            var fight = part.Where(r => r.Roll is not IPerPlayer).ToList();
+            var mine = part.Where(r => r.Roll is IPerPlayer).ToList();
 
-        foreach (var (roll, rowId) in fight) DrawRow(rowId, roll, rolls, pins, player, seats);
-        if (fight.Count > 0 && mine.Count > 0) Divider();
-        foreach (var (roll, rowId) in mine) DrawRow(rowId, roll, rolls, pins, player, seats);
+            foreach (var (roll, rowId) in fight) DrawRow(rowId, roll, rolls, pins, player, seats);
+            if (fight.Count > 0 && mine.Count > 0) Divider();
+            foreach (var (roll, rowId) in mine) DrawRow(rowId, roll, rolls, pins, player, seats);
+        }
         SettingsGrid.End();
     }
 

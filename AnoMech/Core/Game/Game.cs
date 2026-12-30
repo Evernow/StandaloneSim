@@ -133,7 +133,7 @@ public sealed class Game : IDisposable
 
     private void PrepareRunNow(RunScenarioParams p)
     {
-        instance?.ApplyPhase(p.Scenario.Phase);
+        instance?.ApplyPhase(p.Scenario);
         var player = Natives.BattleCharas.LocalPlayer;
         if (!player.Exists) return;
         World.SeatParty(LightParty.Fit(p.Party.Roster(player.ClassJob), p.Scenario.Phase.Zone.SeatOrder));

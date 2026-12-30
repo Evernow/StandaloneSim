@@ -6,20 +6,15 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
-using static AnoMech.Scenarios.Ass.CrypticPortal.AssCrypticPortalScenario;
+using static AnoMech.Scenarios.Ass.CrypticPortal.AssCrypticPortal;
 
 namespace AnoMech.Scenarios.Ass.CrypticPortal;
 
-public sealed class AssCrypticPortalAi : IScenarioAi<Rolls<AssCrypticPortalRolls>>
+public sealed class AssCrypticPortalAi
 {
-    public string Name => "NA PF";
-    public string Group => "NA";
-
     private const float BurnClearance = 12.6f;
+    private const float SeesTheLandingAfter = 1.2f;
 
-    // Hector's spots: tank and healer at the side walls of their own half, melee and ranged at the north
-    // and south walls, stepping in to the middle of a side wall when both of theirs burn. Medians of where
-    // the party stood in 64 pulls.
     private static readonly Vector3[] TankSpots = [new(-14f, 0f, -10.4f), new(14f, 0f, -10.4f)];
     private static readonly Vector3[] HealerSpots = [new(-13.9f, 0f, 9.5f), new(13.9f, 0f, 9.5f)];
     private static readonly Vector3[] MeleeSpots = [new(-5f, 0f, -19.2f), new(5f, 0f, -19.2f), new(-9.4f, 0f, 0f), new(9.4f, 0f, 0f)];
@@ -27,17 +22,19 @@ public sealed class AssCrypticPortalAi : IScenarioAi<Rolls<AssCrypticPortalRolls
 
     private Rolls<AssCrypticPortalRolls> rolls = null!;
     private SimWorld world = null!;
+    private AiManager ai = null!;
     private Vector3 bossLanding;
 
-    public void Run(Rolls<AssCrypticPortalRolls> rollsParam, SimWorld worldParam)
+    public void Run(Rolls<AssCrypticPortalRolls> rollsParam, SimWorld worldParam, ZelessClock clock, bool goesOn)
     {
         rolls = rollsParam;
         world = worldParam;
-        var ai = new AiManager(world);
-        ai.Move(18.5f, () => ByRole(SpreadSpots()), jitter: 0f);
-        world.Events.Add(SecondLeapAt + 0.05f, RememberWhereTheBossLanded);
-        ai.Move(SecondLeapAt + 0.85f, () => ByRole(CleaveSpots()), jitter: 0f);
-        ai.Move(SecondCleaveAt + 0.6f, () => ByRole(FractureSpots()));
+        ai = new AiManager(world);
+        ai.Move(clock.OnTheRunClock(18.5f), () => ByRole(SpreadSpots()), jitter: 0f);
+        clock.At(SecondLeapAt + 0.05f, RememberWhereTheBossLanded);
+        clock.At(SecondLeapAt + SeesTheLandingAfter, LineUpForTheCleaves);
+        ai.Move(clock.OnTheRunClock(SecondCleaveAt + 0.6f), () => ByRole(FractureSpots()));
+        if (goesOn) ai.Move(clock.OnTheRunClock(FractureAt + 5.6f), () => ByRole(ZelessIdleSpots.AcrossFrom(bossLanding)));
     }
 
     private static Vector3[] Spots(PartyRole role) => role switch
@@ -66,10 +63,11 @@ public sealed class AssCrypticPortalAi : IScenarioAi<Rolls<AssCrypticPortalRolls
         if (Leapt(JumpTarget.Second) is { } second && world.Party.Get(second) is { } member) bossLanding = member.Position;
     }
 
-    private Dictionary<PartyRole, Vector3> CleaveSpots()
-        => Leapt(JumpTarget.First) is { } first && Leapt(JumpTarget.Second) is { } second
-            ? BlessedBeaconLineup.Spots(world, AssZone.Instance.SeatOrder, first, second, bossLanding)
-            : [];
+    private void LineUpForTheCleaves()
+    {
+        if (Leapt(JumpTarget.First) is { } first && Leapt(JumpTarget.Second) is { } second)
+            new BlessedBeaconAi(world, ai, first, second).LineUp(bossLanding, SecondCleaveAt - SecondLeapAt - SeesTheLandingAfter);
+    }
 
     private Dictionary<PartyRole, Vector3> FractureSpots()
     {

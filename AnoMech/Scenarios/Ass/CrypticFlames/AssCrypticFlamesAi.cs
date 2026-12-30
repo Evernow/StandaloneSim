@@ -7,15 +7,12 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Ass.AssConstants;
-using static AnoMech.Scenarios.Ass.CrypticFlames.AssCrypticFlamesScenario;
+using static AnoMech.Scenarios.Ass.CrypticFlames.AssCrypticFlames;
 
 namespace AnoMech.Scenarios.Ass.CrypticFlames;
 
-public sealed class AssCrypticFlamesAi : IScenarioAi<Rolls<AssCrypticFlamesRolls>>
+public sealed class AssCrypticFlamesAi
 {
-    public string Name => "NA PF";
-    public string Group => "NA";
-
     private const float BeamClearance = InfernLaser.BeamHalfWidth + 0.5f;
     private const float MirrorLineClearance = 5.6f;
     private const float RoomMargin = 1f;
@@ -26,20 +23,25 @@ public sealed class AssCrypticFlamesAi : IScenarioAi<Rolls<AssCrypticFlamesRolls
     private const float LeaveForTheLaneFrom = 28.2f;
     private const float LastBreakerStepsBackFirst = 0.3f;
     private const float FastFanSpotAt = 35.6f;
+    private const float LastBreakersWalkToALane = 14f;
 
     private Rolls<AssCrypticFlamesRolls> rolls = null!;
     private SimWorld world = null!;
+    private ZelessClock clock = null!;
     private AiManager ai = null!;
+    private LastStep lastStep = null!;
 
-    public void Run(Rolls<AssCrypticFlamesRolls> rollsParam, SimWorld worldParam)
+    public void Run(Rolls<AssCrypticFlamesRolls> rollsParam, SimWorld worldParam, ZelessClock clockParam)
     {
         rolls = rollsParam;
         world = worldParam;
+        clock = clockParam;
         ai = new AiManager(world);
+        lastStep = new LastStep(world, Walk);
         var southWest = FanSpots(southWest: true);
         var northEast = FanSpots(southWest: false);
         (Vector3 Slow, Vector3 Fast) Side(PartyRole role) => IsSouthWest(role) ? southWest : northEast;
-        ai.MoveOnceShown(BrandsAt + 0.6f, EveryoneShowsTheirBrand, () => ByRole(IdleSpots()), jitter: 0f);
+        ai.MoveOnceShown(clock.OnTheRunClock(BrandsAt + 0.6f), EveryoneShowsTheirBrand, () => ByRole(IdleSpots()), jitter: 0f);
         foreach (var role in AssZone.Instance.SeatOrder)
         {
             if (!rolls.Brands.TryGet(role, out var brand)) continue;
@@ -49,8 +51,9 @@ public sealed class AssCrypticFlamesAi : IScenarioAi<Rolls<AssCrypticFlamesRolls
         }
         Once(LeaveForTheLaneFrom, () => HolderShowsVulnerability(4), 5f,
             () => world.Events.Add(LastBreakerStepsBackFirst, () => MoveEach(role => Side(role).Slow)));
-        ai.Move(FastFanSpotAt, () => ByRole(AssZone.Instance.SeatOrder.ToDictionary(role => role, role => Side(role).Fast)), jitter: 0f);
-        ai.Move(SecondMirrorsAt + 0.6f, () => ByRole(FractureSpots()));
+        Once(FastFanSpotAt, () => true, 0f, () => MoveEach(role => Side(role).Fast));
+        clock.At(SecondMirrorsAt + 0.6f, lastStep.Forget);
+        ai.Move(clock.OnTheRunClock(SecondMirrorsAt + 0.6f), () => ByRole(FractureSpots()));
     }
 
     private bool EveryoneShowsTheirBrand()
@@ -70,11 +73,12 @@ public sealed class AssCrypticFlamesAi : IScenarioAi<Rolls<AssCrypticFlamesRolls
     {
         Once(turn, () => number == 1 || HolderShowsVulnerability(number - 1), 6f, () =>
         {
-            MoveOne(role, beamSpot());
-            Once(world.Events.Elapsed + Poll, () => world.Party.Get(role) is not { } me || me.ShowsStatus(StatusId.MagicVulnerabilityUp), 4f, () =>
+            var inTheBeam = beamSpot();
+            MoveOne(role, inTheBeam);
+            Once(clock.Now + Poll, () => world.Party.Get(role) is not { } me || me.ShowsStatus(StatusId.MagicVulnerabilityUp), 4f, () =>
             {
                 if (backTo is { } idle) MoveOne(role, idle);
-                else Once(world.Events.Elapsed + Poll, () => !ShowsFlame(role), 2f, () => MoveOne(role, SecondLaneSpot(role)));
+                else Once(clock.Now + Poll, () => !ShowsFlame(role), 2f, () => MoveOne(role, SecondLaneSpot(role, inTheBeam, number == 4 ? LastBreakersWalkToALane : float.MaxValue)));
             });
         });
     }
@@ -92,13 +96,17 @@ public sealed class AssCrypticFlamesAi : IScenarioAi<Rolls<AssCrypticFlamesRolls
             }
             then();
         }
-        world.Events.Add(Math.Max(0f, at - world.Events.Elapsed), Try);
+        world.Events.Add(Math.Max(0f, at - clock.Now), Try);
     }
 
-    private void MoveOne(PartyRole role, Vector3 spot) => ai.Move(0f, () => ByRole(new Dictionary<PartyRole, Vector3> { [role] = spot }), jitter: 0f);
+    private void MoveOne(PartyRole role, Vector3 spot) => lastStep.WalkTo(role, spot);
+
+    private void Walk(PartyRole role, Vector3 spot) => ai.Move(0f, () => ByRole(new Dictionary<PartyRole, Vector3> { [role] = spot }), jitter: 0f);
 
     private void MoveEach(Func<PartyRole, Vector3> spot)
-        => ai.Move(0f, () => ByRole(AssZone.Instance.SeatOrder.ToDictionary(role => role, spot)), jitter: 0f);
+    {
+        foreach (var role in AssZone.Instance.SeatOrder) MoveOne(role, spot(role));
+    }
 
     private int WestToEastIndex(PartyRole role)
         => rolls.Brands.TryGet(role, out var brand) ? Array.IndexOf(rolls.Order.WestToEast, brand.Number) : 0;
@@ -164,17 +172,28 @@ public sealed class AssCrypticFlamesAi : IScenarioAi<Rolls<AssCrypticFlamesRolls
 
     private static Vector3 FractureSpot(PartyRole role) => role switch
     {
-        PartyRole.MainTank => new Vector3(0f, 0f, -5f),
+        PartyRole.MainTank => new Vector3(0f, 0f, -8.5f),
         PartyRole.RegenHealer => new Vector3(-2.5f, 0f, 5f),
         PartyRole.MeleeDpsA => new Vector3(0f, 0f, 4f),
         _ => new Vector3(2.5f, 0f, 5f),
     };
 
-    private Dictionary<PartyRole, Vector3> FractureSpots() => AssZone.Instance.SeatOrder.ToDictionary(role => role, FractureSpot);
+    private Vector3 Boss => world.Children.OfType<SimEnemy>().FirstOrDefault(enemy => enemy is { IsActive: true, Targetable: true })?.Position ?? Vector3.Zero;
 
-    private Vector3 SecondLaneSpot(PartyRole role)
-        => ZelessGeometry.Grid(RoomMargin).Where(p => ClearOfMirrorLines(p, rolls.SecondSet))
+    private Dictionary<PartyRole, Vector3> FractureSpots()
+    {
+        var tank = FractureSpot(PartyRole.MainTank);
+        var turned = ZelessGeometry.Heading(Boss, tank) - MathF.PI;
+        return AssZone.Instance.SeatOrder.ToDictionary(role => role,
+            role => role == PartyRole.MainTank ? tank : ZelessGeometry.Clamp(Boss + ZelessGeometry.Rotate(FractureSpot(role), turned), RoomMargin));
+    }
+
+    private Vector3 SecondLaneSpot(PartyRole role, Vector3 from, float farthestWalk)
+    {
+        var clear = ZelessGeometry.Grid(RoomMargin).Where(p => ClearOfMirrorLines(p, rolls.SecondSet)).ToList();
+        return clear.Where(p => Vector3.Distance(p, from) <= farthestWalk).DefaultIfEmpty(clear.MinBy(p => Vector3.DistanceSquared(p, from)))
             .MinBy(p => Vector3.DistanceSquared(p, FractureSpot(role)));
+    }
 
     private static IAiMove ByRole(IReadOnlyDictionary<PartyRole, Vector3> spots)
         => AiMove.Create(Enum.GetValues<PartyRole>().Select(role => spots.TryGetValue(role, out var p) ? new Vector2(p.X, p.Z) : (Vector2?)null).ToArray()).NaturalOrder();

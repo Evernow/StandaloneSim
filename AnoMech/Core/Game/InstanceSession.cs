@@ -87,14 +87,15 @@ public sealed class InstanceSession
 
     // Each run's phase. The first one gets retail's zone-in treatment (settled weather, zone-in
     // snapshot header), every later one the wipe-reset one.
-    public void ApplyPhase(IPhase phase)
+    public void ApplyPhase(IScenario scenario)
     {
+        var phase = scenario.Phase;
         var zoneIn = !phaseApplied;
         phaseApplied = true;
         safeGround = phase.SafeGround;
         world.Map.SetPhaseWeather(phase.Weather, zoneIn);
         if (Zone.DutyInitData.MapEffectSnapshot.Count > 0)
-            world.Map.SetEffectSnapshot(ArenaMapEffects(phase), zoneIn);
+            world.Map.SetEffectSnapshot(ArenaMapEffects(scenario), zoneIn);
         if (Zone.DutyInitData.RestingDirectorValue is { } resting)
             world.Map.ResetDirectorValue(resting);
     }
@@ -226,11 +227,14 @@ public sealed class InstanceSession
         entranceBarrierOpenIn = EntranceBarrierOpenTime;
     }
 
-    private ushort[] ArenaMapEffects(IPhase phase)
+    private ushort[] ArenaMapEffects(IScenario scenario)
     {
         var states = Zone.DutyInitData.MapEffectSnapshot.ToArray();
-        foreach (var (slot, state) in phase.ArenaMapEffectOverrides)
+        foreach (var (slot, state) in scenario.Phase.ArenaMapEffectOverrides)
             states[slot] = state;
+        if (scenario.ArenaAtStart is { } atStart)
+            foreach (var (slot, state) in atStart)
+                states[slot] = state;
         return states;
     }
 }

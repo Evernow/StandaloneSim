@@ -8,15 +8,12 @@ using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
 using static AnoMech.Scenarios.Ass.AssConstants;
 using static AnoMech.Scenarios.Ass.FinalBrand.AssFinalBrandRollsExtensions;
-using static AnoMech.Scenarios.Ass.FinalBrand.AssFinalBrandScenario;
+using static AnoMech.Scenarios.Ass.FinalBrand.AssFinalBrand;
 
 namespace AnoMech.Scenarios.Ass.FinalBrand;
 
-public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
+public sealed class AssFinalBrandAi
 {
-    public string Name => "NA PF";
-    public string Group => "NA";
-
     private const float Poll = 0.05f;
     private const float BaitAside = 1.2f;
     private const float WireClearance = InfernLaser.BeamHalfWidth + 0.5f;
@@ -35,7 +32,9 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
 
     private Rolls<AssFinalBrandRolls> rolls = null!;
     private SimWorld world = null!;
+    private ZelessClock clock = null!;
     private AiManager ai = null!;
+    private LastStep lastStep = null!;
     private Vector3 firstOut;
     private Vector3 thirdOut;
     private readonly int[] breaksSeen = new int[5];
@@ -43,20 +42,22 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
     private readonly float[] secondsLeftShown = new float[5];
     private readonly float[] breakCountedAt = new float[5];
 
-    public void Run(Rolls<AssFinalBrandRolls> rollsParam, SimWorld worldParam)
+    public void Run(Rolls<AssFinalBrandRolls> rollsParam, SimWorld worldParam, ZelessClock clockParam)
     {
         rolls = rollsParam;
         world = worldParam;
+        clock = clockParam;
         ai = new AiManager(world);
+        lastStep = new LastStep(world, Walk);
         firstOut = rolls.FirstBeacon.Outward;
         thirdOut = rolls.ThirdBeaconSide.Outward;
         Array.Clear(breaksSeen);
         Array.Clear(vulnerabilityShown);
         Array.Clear(secondsLeftShown);
         Array.Fill(breakCountedAt, float.NegativeInfinity);
-        world.Events.Add(FlamesAt, WatchBreaks);
+        clock.At(FlamesAt, WatchBreaks);
 
-        ai.MoveOnceShown(BrandsAt + 0.6f, EveryoneShowsTheirBrand, () => ByRole(StartSpots()), jitter: 0f);
+        ai.MoveOnceShown(clock.OnTheRunClock(BrandsAt + 0.6f), EveryoneShowsTheirBrand, () => ByRole(StartSpots()), jitter: 0f);
 
         Holder1(role =>
         {
@@ -67,7 +68,7 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
             Once(PuddlesAt + 0.1f, () => !Vulnerable(role) && BreaksSeen(4) >= 1, 5f, () =>
             {
                 MoveOne(role, P(0f, WireOffset(1)));
-                Once(world.Events.Elapsed, () => BreaksSeen(1) >= 2, 4f, () => MoveOne(role, P(0f, BaitAside)));
+                Once(clock.Now, () => BreaksSeen(1) >= 2, 4f, () => MoveOne(role, P(0f, BaitAside)));
             });
         });
         Holder2(role =>
@@ -79,14 +80,15 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
             Once(PuddlesAt + 0.1f, () => !Vulnerable(role) && BreaksSeen(1) >= 2, 8f, () =>
             {
                 MoveOne(role, P(-1f, WireOffset(2)));
-                Once(world.Events.Elapsed, () => BreaksSeen(2) >= 2, 4f, () => MoveOne(role, P(-1f, 0.8f)));
+                Once(clock.Now, () => BreaksSeen(2) >= 2, 4f, () => MoveOne(role, P(-1f, 0.8f)));
             });
         });
         Holder3(role => BaitThenBreakFarSide(role, 3, BaitAside));
         Holder4(role => BaitThenBreakFarSide(role, 4, -BaitAside));
 
         CastShadowAndLastRod();
-        ai.Move(WaveAt[3] + 0.6f, () => ByRole(AssZone.Instance.SeatOrder.ToDictionary(role => role, FractureSpot)));
+        clock.At(WaveAt[3] + 0.6f, lastStep.Forget);
+        ai.Move(clock.OnTheRunClock(WaveAt[3] + 0.6f), () => ByRole(AssZone.Instance.SeatOrder.ToDictionary(role => role, FractureSpot)));
     }
 
     private void BaitThenBreakFarSide(PartyRole role, int number, float side)
@@ -94,10 +96,10 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
         Once(WaveAt[0], () => Vulnerable(role) && BreaksSeen(2) >= 1, 8f, () =>
         {
             MoveOne(role, P(-1.4f, side));
-            Once(world.Events.Elapsed, () => !Vulnerable(role) && (number == 3 || BreaksSeen(3) >= 1), 6f, () =>
+            Once(clock.Now, () => !Vulnerable(role) && (number == 3 || BreaksSeen(3) >= 1), 6f, () =>
             {
                 MoveOne(role, P(WireOffset(number), side));
-                Once(world.Events.Elapsed, () => BreaksSeen(number) >= 1, 4f, () => MoveOne(role, P(OuterPuddleSpot, side)));
+                Once(clock.Now, () => BreaksSeen(number) >= 1, 4f, () => MoveOne(role, P(OuterPuddleSpot, side)));
             });
         });
         Once(PuddlesAt + 0.05f, () => true, 0f, () => MoveOne(role, P(InnerPuddleEscape, side)));
@@ -124,7 +126,7 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
             Once(WaveAt[2], () => Vulnerable(role), 3f, () =>
             {
                 MoveOne(role, P(A(thirdBreak), -1.6f));
-                Once(world.Events.Elapsed, () => !Vulnerable(role) && BreaksSeen(2) >= 2, 5f, () => MoveOne(role, thirdBreak));
+                Once(clock.Now, () => !Vulnerable(role) && BreaksSeen(2) >= 2, 5f, () => MoveOne(role, thirdBreak));
             });
             Once(FastFansLand + 0.1f, () => true, 0f, () => MoveOne(role, thirdFast));
             Once(SlowFansLand + 0.1f, () => true, 0f, () => MoveOne(role, P(BaitAside + 0.3f, 2f)));
@@ -140,7 +142,7 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
                     MoveOne(role, fourthFastWait);
                     Once(SlowFansLand + 0.1f, () => BreaksSeen(3) >= 2 && !Vulnerable(role), 2f, () => MoveOne(role, P(A(fourthFastWait), WireOffset(4))));
                 }
-                Once(world.Events.Elapsed, () => BreaksSeen(4) >= 2, 4f,
+                Once(clock.Now, () => BreaksSeen(4) >= 2, 4f,
                     () => Once(SlowFansLand + 0.1f, () => true, 0f, () => MoveOne(role, P(-BaitAside - 0.3f, 2f))));
             });
         });
@@ -205,7 +207,7 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
 
     private void WatchBreaks()
     {
-        var now = world.Events.Elapsed;
+        var now = clock.Now;
         for (var number = 1; number <= 4; number++)
         {
             var member = Holder(number);
@@ -265,7 +267,7 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
             }
             then();
         }
-        world.Events.Add(Math.Max(0f, at - world.Events.Elapsed), Try);
+        world.Events.Add(Math.Max(0f, at - clock.Now), Try);
     }
 
     private static Vector3 FractureSpot(PartyRole role) => role switch
@@ -276,7 +278,9 @@ public sealed class AssFinalBrandAi : IScenarioAi<Rolls<AssFinalBrandRolls>>
         _ => new Vector3(2.5f, 0f, 5f),
     };
 
-    private void MoveOne(PartyRole role, Vector3 spot) => ai.Move(0f, () => ByRole(new Dictionary<PartyRole, Vector3> { [role] = spot }), jitter: 0f);
+    private void MoveOne(PartyRole role, Vector3 spot) => lastStep.WalkTo(role, spot);
+
+    private void Walk(PartyRole role, Vector3 spot) => ai.Move(0f, () => ByRole(new Dictionary<PartyRole, Vector3> { [role] = spot }), jitter: 0f);
 
     private static IAiMove ByRole(IReadOnlyDictionary<PartyRole, Vector3> spots)
         => AiMove.Create(Enum.GetValues<PartyRole>().Select(role => spots.TryGetValue(role, out var p) ? new Vector2(p.X, p.Z) : (Vector2?)null).ToArray()).NaturalOrder();

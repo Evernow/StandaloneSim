@@ -188,13 +188,13 @@ public sealed class ScenarioSession
         world.Failed += OnMechanicFailed;
         Plugin.Log.Info($"Game: {Scenario.Name} seed {Seed}");
         runInWords = $"seed {Seed}, strat {run.SelectedAi}, waymarks {run.SelectedWaymark}, tanks {(Mitigation.Required ? "need mitigation" : "need none")}, "
-            + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords() ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}"
+            + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords(Scenario.PartOf) ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}"
             + (run.Spectate ? ", spectated" : "");
         world.ApplyParty(roster);
         // A cast begun while waiting would play on into the run.
         world.Party.Player?.Casting.CallOff();
         SimulatePing();
-        instance.ApplyPhase(phase);
+        instance.ApplyPhase(Scenario);
         Natives.Director.Commence();
         // zone.Run also creates the arena boundary PlacePlayer's out-of-arena check reads, so that
         // check no-ops for a peer.

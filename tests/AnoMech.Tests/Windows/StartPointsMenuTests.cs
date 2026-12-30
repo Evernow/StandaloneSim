@@ -165,8 +165,9 @@ public class StartPointsMenuTests
     public void EveryLabelLeavesRoomForItsTime()
     {
         Open();
-        foreach (var (fight, phase) in screen.Game.Catalog.Scenarios.Where(s => s.StartPoints != null).Select(s => (s.Phase.Zone.Name, s.DisplayName())))
+        foreach (var (tab, fight, phase) in screen.Game.Catalog.Scenarios.Where(s => s.StartPoints != null).Select(s => (s.Phase.Zone.Kind, s.Phase.Zone.Name, s.DisplayName())))
         {
+            if (!Listed(fight)) screen.Click(InList(tab.ToString()));
             if (!Listed(phase)) screen.Click(InList(fight));
             screen.Click(InList(phase));
             var rows = screen.ScenarioList.GroupBy(text => MathF.Round((text.Min.Y + text.Max.Y) / 2f / 8f)).Where(row => row.Count() > 1).ToList();

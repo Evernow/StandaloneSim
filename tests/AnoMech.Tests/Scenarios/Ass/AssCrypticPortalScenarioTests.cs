@@ -5,6 +5,7 @@ using AnoMech.Scenarios.Ass.CrypticPortal;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Scenarios.Ass.CrypticPortal.AssCrypticPortalRolls;
 using static AnoMech.Tests.NegativeRun;
+using static AnoMech.Tests.ZelessRuns;
 using ActionId = AnoMech.Scenarios.Ass.AssConstants.ActionId;
 
 namespace AnoMech.Tests;
@@ -15,7 +16,7 @@ namespace AnoMech.Tests;
 //   27.54 the first leap on MT (-14,-10.4); M1 waits at (-5,-19.2), 12.6y off.
 //   28.57 Burn (12y) around the four exits.
 //   28.83 the second leap on RH (13.9,9.5).
-//   37.30 the first Blessed Beacon from (13.9,9.5) at MT, R (11,7.6) in front of them.
+//   39.50 the second Blessed Beacon from (13.9,9.5) at RH, R in front of them.
 public class AssCrypticPortalScenarioTests
 {
     private static void Pin(RollPins o)
@@ -25,14 +26,14 @@ public class AssCrypticPortalScenarioTests
         o.Pin(Jumps, RegenHealer, JumpTarget.Second);
     }
 
-    private static NegativeRun<AssCrypticPortalScenario> CrypticPortal(PartyRole player)
-        => Negative<AssCrypticPortalScenario>(player).Overrides<RollPins>(Pin);
+    private static NegativeRun<AssZelessScenario> CrypticPortal(PartyRole player)
+        => Negative<AssZelessScenario>(player).From(Only(ZelessPractice.CrypticPortal)).Overrides<RollPins>(Pin);
 
     [Test]
     public void StandingNearTheLeapTargetKills()
     {
         CrypticPortal(MeleeDpsA)
-            .TeleportAt(27.3f, to: new(-9f, -15f))
+            .TeleportAt(At(ZelessPractice.CrypticPortal, 27.3f), to: new(-9f, -15f))
             .ShouldKill(ActionId.FiresteelStrikeFirst, MeleeDpsA);
     }
 
@@ -40,7 +41,7 @@ public class AssCrypticPortalScenarioTests
     public void StandingNearABallsExitKills()
     {
         CrypticPortal(MeleeDpsA)
-            .TeleportAt(28f, to: new(-2f, -10f))
+            .TeleportAt(At(ZelessPractice.CrypticPortal, 28f), to: new(-2f, -10f))
             .ShouldKill(ActionId.Burn, MeleeDpsA);
     }
 
@@ -48,7 +49,7 @@ public class AssCrypticPortalScenarioTests
     public void LeavingTheLeapTargetUncoveredKillsThem()
     {
         CrypticPortal(PhysRangedDps)
-            .TeleportAt(36.8f, to: new(4f, 16f))
-            .ShouldKill(ActionId.BlessedBeaconFirst, MainTank);
+            .TeleportAt(At(ZelessPractice.CrypticPortal, 39f), to: new(14f, -12f))
+            .ShouldKill(ActionId.BlessedBeaconSecond, RegenHealer);
     }
 }
