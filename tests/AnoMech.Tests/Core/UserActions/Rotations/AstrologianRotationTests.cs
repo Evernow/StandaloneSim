@@ -128,9 +128,9 @@ public class AstrologianRotationTests
         rig.Press(TheSpire, target: (ulong)other.GameObjectId, after: 0.1f);
         Assert.Multiple(() =>
         {
-            Assert.That(HealerView.Shown(other, 3887)?.RemainingTime, Is.EqualTo(15f).Within(1f));
+            Assert.That(rig.Shown(other, 3887)?.RemainingTime, Is.EqualTo(15f).Within(1f));
             Assert.That(HealerView.ShowsFrom(rig, other, 3887), Is.True);
-            Assert.That(HealerView.Shown(other, 3892)?.RemainingTime, Is.EqualTo(30f).Within(0.2f));
+            Assert.That(rig.Shown(other, 3892)?.RemainingTime, Is.EqualTo(30f).Within(0.2f));
             Assert.That(rig.Gauge.Astrologian.Cards & 0xF0F, Is.EqualTo(0));
         });
     }

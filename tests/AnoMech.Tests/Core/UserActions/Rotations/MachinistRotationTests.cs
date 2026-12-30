@@ -396,7 +396,7 @@ public class MachinistRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Remaining(TacticianStatus), Is.EqualTo(15f).Within(0.2f));
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(TacticianStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, TacticianStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
         });
     }
 

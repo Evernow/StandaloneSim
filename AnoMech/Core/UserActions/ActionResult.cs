@@ -430,10 +430,9 @@ public sealed class ActionResult : IDisposable
 
     // Retail's EffectResults after the ActionEffect: the first target's at +0.55 s (a self-only status
     // action's at +0.3 s, an auto-attack's at +0.5 s), the rest in pairs every 0.25 s; the caster's own
-    // with the first. Each carries the HP the sim holds then. No status slots: the sim's status list went
-    // out the frame the action applied them, and a slot sent again later only restates it with less time
-    // left. direct: the player's own press, whose answers go to the client outside what multiplayer
-    // records (IPlayerActionState.Direct).
+    // with the first. Each carries the HP the sim holds then. No status slots: the sim's status list says
+    // when each lands (Landing). direct: the player's own press, whose answers go to the client outside
+    // what multiplayer records (IPlayerActionState.Direct).
     public void Confirm(uint sequence, bool direct)
     {
         if (sequence == 0) return;

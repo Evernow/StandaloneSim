@@ -309,8 +309,9 @@ public class FrozenRunTests
                 ? c.StatusSlots.Select((s, slot) => (e.Who, s.StatusId, Left: s.RemainingTime > 0f ? s.RemainingTime - c.StatusAges[slot] : 0f)).Where(s => s.StatusId != 0)
                 : []).ToList();
 
+        // On anyone but the player, one that has yet to land may show only then.
         public IEnumerable<(string Who, ushort StatusId)> Held()
-            => Everyone().SelectMany(e => e.Character.ActiveStatuses.Where(s => s.Slot >= 0 && !s.Hidden).Select(s => (e.Who, s.StatusId)));
+            => Everyone().SelectMany(e => e.Character.ActiveStatuses.Where(s => s.Slot >= 0 && !s.Hidden && (s.StartsIn <= 0f || e.Character is SimPlayer)).Select(s => (e.Who, s.StatusId)));
 
         public void Play(float seconds, Action? each = null)
         {

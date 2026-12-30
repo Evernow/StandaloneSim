@@ -503,8 +503,8 @@ public abstract class SimCharacter : ISimObject, IPositioned
         if (Proxy is not { } chara) return;
         var slots = new StatusSlot[StatusSlots];
         foreach (var status in statusList)
-            if (status.IsActive && status.Slot >= 0 && !status.Hidden)
-                slots[status.Slot] = new StatusSlot(status.StatusId, status.StatusParam, status.RemainingTime, (status.ShownSource ?? status.SourceObject).ObjectId) { Strength = status.Strength };
+            if (status.IsActive && status.Slot >= 0 && status.Listed is { } listed)
+                slots[status.Slot] = listed;
         var shield = Mitigation.ShieldFraction(statusList.Where(s => s.IsActive).Select(s => s.StatusId));
         chara.ReceiveStatusList(slots, health, mana, (byte)Math.Clamp(shield * 100f, 0f, 100f));
     }

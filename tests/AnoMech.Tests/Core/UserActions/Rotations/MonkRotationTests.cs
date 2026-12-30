@@ -245,8 +245,8 @@ public class MonkRotationTests
             Assert.That(others, Has.Count.EqualTo(7));
             foreach (var member in others)
             {
-                Assert.That(member.Proxy?.FindStatus(BrotherhoodStatus)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
-                Assert.That(member.Proxy?.FindStatus(MeditativeBrotherhood)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
+                Assert.That(rig.Shown(member, BrotherhoodStatus)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
+                Assert.That(rig.Shown(member, MeditativeBrotherhood)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
             }
         });
         // ~42 party GCDs in 15s, a fifth of them opening one: none at all is a 1-in-10,000 run.
@@ -278,7 +278,7 @@ public class MonkRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Remaining(MantraStatus), Is.EqualTo(15f).Within(0.2f));
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(MantraStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, MantraStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
         });
     }
 

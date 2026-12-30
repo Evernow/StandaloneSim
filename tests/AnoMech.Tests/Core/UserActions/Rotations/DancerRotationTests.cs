@@ -106,7 +106,7 @@ public class DancerRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Status(ClosedPositionStatus)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
-            Assert.That(Partner(rig).Proxy?.FindStatus(DancePartner)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Shown(Partner(rig), DancePartner)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
             Assert.That(rig.Others.Count(m => m.HasStatus(DancePartner)), Is.EqualTo(1));
         });
         rig.Press(Ending, after: 0.1f);
@@ -168,7 +168,7 @@ public class DancerRotationTests
         {
             Assert.That(rig.Remaining(StandardFinishStatus), Is.EqualTo(60f).Within(0.2f));
             Assert.That(rig.Has(StandardStepStatus), Is.False);
-            Assert.That(partner.Proxy?.FindStatus(PartnerStandardFinish)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Shown(partner, PartnerStandardFinish)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
             Assert.That(rig.Others.Count(m => m.HasStatus(PartnerStandardFinish)), Is.EqualTo(1));
             Assert.That(rig.Has(StandardEsprit), Is.EqualTo(esprit));
             Assert.That(partner.HasStatus(StandardEsprit), Is.EqualTo(esprit));
@@ -187,7 +187,7 @@ public class DancerRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Remaining(TechnicalFinishStatus), Is.EqualTo(20f).Within(0.2f));
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(TechnicalFinishStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, TechnicalFinishStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
             Assert.That(rig.Game.World.Party.ActiveMembers().All(m => m.HasStatus(TechnicalEsprit)), Is.EqualTo(esprit));
             Assert.That(rig.Has(FlourishingFinish), Is.EqualTo(flourishingFinish));
             Assert.That(rig.Has(DanceOfTheDawnReady), Is.EqualTo(dawn));
@@ -266,7 +266,7 @@ public class DancerRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Remaining(DevilmentStatus), Is.EqualTo(20f).Within(0.2f));
-            Assert.That(Partner(rig).Proxy?.FindStatus(DevilmentStatus)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Shown(Partner(rig), DevilmentStatus)?.SourceEntityId, Is.EqualTo(rig.PlayerEntityId));
             Assert.That(rig.Others.Count(m => m.HasStatus(DevilmentStatus)), Is.EqualTo(1));
             Assert.That(rig.Has(FlourishingStarfall), Is.EqualTo(starfall));
         });
@@ -295,7 +295,7 @@ public class DancerRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Remaining(ShieldSambaStatus), Is.EqualTo(15f).Within(0.2f));
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(ShieldSambaStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, ShieldSambaStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
         });
     }
 

@@ -16,7 +16,7 @@ public sealed partial class MultiplayerManager
     // The host holds the one copy of its enemies every client shows, and of the seats: a status our
     // press put on one goes to it, again whenever it changes, with the numbers its ticks take. Our own
     // copies of them show nothing, but for our own seat's (PeerProxy), and tick for nobody.
-    private readonly Dictionary<SimStatus, (uint Target, float Remaining, ushort Param, PeriodicTicks.Snapshot? Snapshot)> reportedStatuses = new();
+    private readonly Dictionary<SimStatus, (uint Target, float Ends, ushort Param, PeriodicTicks.Snapshot? Snapshot)> reportedStatuses = new();
 
     // Past a frame's countdown: the status was applied again.
     private const float RefreshSlack = 0.001f;
@@ -28,7 +28,7 @@ public sealed partial class MultiplayerManager
         foreach (var gone in reportedStatuses.Keys.Where(s => !s.IsActive).ToList())
         {
             reportedStatuses.Remove(gone, out var seen);
-            ReportEndedStatus(gone, seen.Target, permanent: seen.Remaining <= 0f);
+            ReportEndedStatus(gone, seen.Target, permanent: seen.Ends <= 0f);
         }
         foreach (var (actor, enemy) in r.Enemies)
             foreach (var status in enemy.ActiveStatuses)
@@ -47,16 +47,18 @@ public sealed partial class MultiplayerManager
     {
         var onSeat = PacketActor.IsSeat(target, out var role);
         if (status.Slot < 0 || status.Hidden || !onSeat && status.RemainingTime <= 0f) return;
-        var remaining = status.RemainingTime > 0f && onSeat ? status.RemainingTime + status.StartsIn : status.RemainingTime;
-        var fresh = !reportedStatuses.TryGetValue(status, out var seen) || remaining > seen.Remaining + RefreshSlack
+        var remaining = status.RemainingTime;
+        var ends = remaining > 0f ? remaining + status.StartsIn : 0f;
+        var fresh = !reportedStatuses.TryGetValue(status, out var seen) || ends > seen.Ends + RefreshSlack
                     || status.StatusParam != seen.Param || !ReferenceEquals(snapshot, seen.Snapshot);
-        reportedStatuses[status] = (target, remaining, status.StatusParam, snapshot);
+        reportedStatuses[status] = (target, ends, status.StatusParam, snapshot);
         if (!fresh) return;
         if (role == MyClaimedRole && onSeat && GoesByState(status)) peerNatives?.LocalPlayer.ShowOwn(status.StatusId);
         var numbers = snapshot is null ? null
             : new PeriodicNumbers(snapshot.Heal, snapshot.Base, snapshot.Level, snapshot.Stats.Crit, snapshot.CritRate, snapshot.DirectHitRate, snapshot.Multiplier);
         DiagnosticLog.Info($"[Multiplayer] Peer: reporting status {status.StatusId} ({remaining:F1}s{(numbers is null ? "" : ", ticking")}) on the host's actor 0x{target:X}.");
-        _ = Send(new PeerAppliedStatusMessage(MyPeerId, target, status.StatusId, remaining, status.StatusParam, numbers, status.Strength));
+        _ = Send(new PeerAppliedStatusMessage(MyPeerId, target, status.StatusId, remaining, status.StatusParam, numbers, status.Strength,
+            LandsIn: status.StartsIn > 0f ? status.StartsIn : null));
     }
 
     // Used up or taken off a seat; one that runs out does so on the host's copy too, as one on an enemy
@@ -121,6 +123,7 @@ public sealed partial class MultiplayerManager
         var param = SimStatus.IsStacking(statusId) ? (ushort)Math.Max(applied.Param - (target.FindStatus(statusId)?.Stacks ?? 0), 0) : applied.Param;
         var status = target.AddReportedStatus(statusId, duration, param).ShownAsFrom(member);
         target.ChangeStatusParam(status, applied.Param);
+        if (applied.LandsIn is { } landsIn) status.StartIn(NetGuard.Clamp(landsIn, 0f, MaxLandsIn));
         status.Strength = applied.Strength;
         if (applied.Periodic is { } numbers && member is ISimPartyMember seat)
             PeriodicTicks.Add(ReportedSnapshot(who, target, status, member, seat.ClassJob, numbers));

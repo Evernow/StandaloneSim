@@ -193,7 +193,7 @@ public class DragoonRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Remaining(BattleLitanyStatus), Is.EqualTo(20f).Within(0.2f));
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(BattleLitanyStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, BattleLitanyStatus)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
         });
     }
 

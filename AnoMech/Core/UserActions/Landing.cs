@@ -2,8 +2,8 @@ using System.Collections.Generic;
 
 namespace AnoMech.Core.UserActions;
 
-// When a status of the player's own press starts to run. The client shows it at the press; the server applies
-// it as the action lands and its clock starts there, so it ends that much later than the press says.
+// When a status of the player's own press starts to run. The server applies it as the action lands and its
+// clock starts there, so it ends that much later than the press says.
 internal static class Landing
 {
     private const float Usual = 0.6f;
@@ -299,6 +299,17 @@ internal static class Landing
     // the landing that gives it.
     private static readonly HashSet<ushort> KeepsItsClock = [496, 1186, Dualcast, ArmysMuse, RainbowBright];
     private const ushort Dualcast = 1249, ArmysMuse = 1932, RainbowBright = 3679;
+
+    // On whoever pressed, every one shows at once. On anyone else the client learns of it as it lands, but for these.
+    private static readonly HashSet<ushort> ListedAtThePress =
+    [
+        1822, 1826, 1848,        // Technical Finish, Shield Samba, Esprit
+        1890, 1891, 2718,        // Horoscope, Horoscope Helios, Macrocosmos
+        2707, 2711, 2712, 3685,  // Magick Barrier, Desperate Measures, Expedience, Starry Muse
+        3849, 3906,              // Dokumori, Kunai's Bane
+    ];
+
+    public static bool IsListedAtThePress(ushort statusId, bool onPresser) => onPresser || ListedAtThePress.Contains(statusId);
 
     public static float Delay(uint actionId, ushort statusId)
         => Seconds.TryGetValue((actionId, statusId), out var seconds) ? seconds : KeepsItsClock.Contains(statusId) ? 0f : Usual;

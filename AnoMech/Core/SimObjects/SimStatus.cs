@@ -2,6 +2,7 @@ using System;
 using AnoMech.Core.Game;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects.Pets;
+using AnoMech.Core.UserActions;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace AnoMech.Core.SimObjects;
@@ -49,7 +50,22 @@ public sealed class SimStatus : ISimObject
     // Seconds until its time runs.
     internal float StartsIn => startsIn;
 
-    // Its time runs only `seconds` from now, when the client is told it afresh.
+    // What its slot held before a press gave it (again).
+    private StatusSlot? before;
+
+    // What the server's list has in its slot; null for nothing. One still to land has its whole time, negative,
+    // which the client shows standing still, where the press is listed at once, else what was there before.
+    internal StatusSlot? Listed
+        => Hidden ? null
+            : startsIn <= 0f ? InSlot(RemainingTime)
+            : Landing.IsListedAtThePress(StatusId, onPresser: target is ISimPartyMember && AppliedBy == target.GameObjectId.ObjectId) ? InSlot(-RemainingTime)
+            : before;
+
+    private uint AppliedBy => (ShownSource ?? SourceObject).ObjectId is var id and not 0 ? id : target.GameObjectId.ObjectId;
+
+    private StatusSlot InSlot(float remaining) => new(StatusId, StatusParam, remaining, (ShownSource ?? SourceObject).ObjectId) { Strength = Strength };
+
+    // Just given: its time runs only `seconds` from now, when the client is told so.
     internal void StartIn(float seconds)
     {
         if (!IsActive || seconds <= 0f) return;
@@ -90,6 +106,7 @@ public sealed class SimStatus : ISimObject
 
     private void Replace()
     {
+        before = replaces?.Listed;
         replaces?.End(StatusLossReason.Replaced, announceLoss: false, listed);
         replaces = null;
     }
@@ -132,6 +149,7 @@ public sealed class SimStatus : ISimObject
     {
         if (duration > 0f)
         {
+            if (startsIn <= 0f) before = Listed;
             this.duration = duration;
             elapsed = 0f;
             startsIn = 0f;
@@ -152,11 +170,15 @@ public sealed class SimStatus : ISimObject
         if (startsIn > 0f)
         {
             startsIn -= deltaSeconds;
-            if (startsIn > 0f) return;
+            if (startsIn > 0f)
+            {
+                AgeBefore(deltaSeconds);
+                return;
+            }
             deltaSeconds = -startsIn;
             startsIn = 0f;
             Landed = true;
-            if (duration > 0f && Slot >= 0 && !Hidden) target.StatusListChanged();
+            if (Slot >= 0 && !Hidden) target.StatusListChanged();
         }
         if (duration <= 0f) return;
         elapsed += deltaSeconds;
@@ -165,10 +187,17 @@ public sealed class SimStatus : ISimObject
         if (RanOut is not null) target.QueueRanOut(this);
     }
 
+    private void AgeBefore(float deltaSeconds)
+    {
+        if (before is not { RemainingTime: > 0f and var left } held) return;
+        before = left > deltaSeconds ? held with { RemainingTime = left - deltaSeconds } : null;
+        if (before is null && Slot >= 0) target.StatusListChanged();
+    }
+
     // The run is frozen: a player's own runs on. The fight's stays, its time counting down as the client shows it.
     internal void TickFrozen(float deltaSeconds)
     {
-        if (FromParty) Tick(deltaSeconds);
+        if (FromParty || startsIn > 0f) Tick(deltaSeconds);
         else if (IsActive && duration > 0f && !target.StatusTimersHeld) elapsed += deltaSeconds;
     }
 
@@ -182,8 +211,9 @@ public sealed class SimStatus : ISimObject
     internal void End(StatusLossReason? reason, bool announceLoss = true, bool listed = true)
     {
         if (!IsActive) return;
+        var shown = Listed is not null;
         IsActive = false;
-        if (Slot >= 0 && !Hidden)
+        if (Slot >= 0 && shown)
         {
             if (listed) target.StatusListChanged();
             if (announceLoss) target.ActorControl.LoseEffect(StatusId, StatusParam, SourceObject);

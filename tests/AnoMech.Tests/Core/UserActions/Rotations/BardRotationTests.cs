@@ -269,7 +269,7 @@ public class BardRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Has(Minuet), Is.True);
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(Minuet)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, Minuet)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
             Assert.That(Song(rig) & (SongFlags)3, Is.EqualTo(SongFlags.WanderersMinuet));
         });
         rig.Wait(44.2f);
@@ -349,7 +349,7 @@ public class BardRotationTests
             Assert.That(rig.Gauge.Bard.RadiantFinaleCoda, Is.EqualTo(2));
             Assert.That(rig.Remaining(RadiantFinaleSelf), Is.EqualTo(20f).Within(0.2f));
             Assert.That(rig.Remaining(RadiantFinaleParty), Is.EqualTo(20f).Within(0.2f));
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(RadiantFinaleParty)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, RadiantFinaleParty)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
             Assert.That(rig.Has(RadiantEncoreReady), Is.EqualTo(encore));
         });
     }
@@ -398,7 +398,7 @@ public class BardRotationTests
         Assert.Multiple(() =>
         {
             Assert.That(rig.Remaining(statusId), Is.EqualTo(seconds).Within(0.2f));
-            Assert.That(rig.Others.Select(m => m.Proxy?.FindStatus(statusId)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
+            Assert.That(rig.Others.Select(m => rig.Shown(m, statusId)?.SourceEntityId), Has.All.EqualTo(rig.PlayerEntityId));
         });
     }
 

@@ -388,7 +388,7 @@ public class ScholarRotationTests
     }
 
     private static bool FromTheFairy(RotationRig rig, SimCharacter member, ushort statusId)
-        => rig.PetBuddy is { } fairy && HealerView.Shown(member, statusId)?.SourceEntityId == fairy.EntityId;
+        => rig.PetBuddy is { } fairy && rig.Shown(member, statusId)?.SourceEntityId == fairy.EntityId;
 
     [Test]
     public void DeploymentTacticsSpreadsTheTargetsGalvanize()
@@ -428,7 +428,7 @@ public class ScholarRotationTests
         var other = rig.Others.First();
         rig.Press(Aetherflow, after: 0.7f);
         rig.Press(Excogitation, target: (ulong)other.GameObjectId, after: 0.1f);
-        Assert.That(HealerView.Shown(other, 1220)?.RemainingTime, Is.EqualTo(45f).Within(0.2f));
+        Assert.That(rig.Shown(other, 1220)?.RemainingTime, Is.EqualTo(45f).Within(0.2f));
     }
 
     // Manifestation can crit too, and then leaves Catalyze.

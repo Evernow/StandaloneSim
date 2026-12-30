@@ -16,7 +16,7 @@ internal static class HealerView
     public static StatusSlot? Shown(SimCharacter member, ushort statusId) => member.Proxy?.FindStatus(statusId);
 
     public static bool ShowsFrom(RotationRig rig, SimCharacter member, ushort statusId)
-        => Shown(member, statusId)?.SourceEntityId == rig.PlayerEntityId;
+        => rig.Shown(member, statusId)?.SourceEntityId == rig.PlayerEntityId;
 
     private const uint RequirementNotMet = 572;
 
@@ -344,7 +344,7 @@ public class WhiteMageRotationTests
         rig.Press(action, target: (ulong)other.GameObjectId, after: 0.1f);
         Assert.Multiple(() =>
         {
-            Assert.That(HealerView.Shown(other, status)?.RemainingTime, Is.EqualTo(seconds).Within(0.2f));
+            Assert.That(rig.Shown(other, status)?.RemainingTime, Is.EqualTo(seconds).Within(0.2f));
             Assert.That(HealerView.ShowsFrom(rig, other, status), Is.True);
             Assert.That(rig.Has(status), Is.False);
         });

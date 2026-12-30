@@ -101,6 +101,7 @@ public class GuestBuffTests
         var bars = new List<(PartyRole Client, double At, ushort Status, int Seats, int Slots)>();
         var told = new Dictionary<(PartyRole Client, ushort Status), int>();
         var listening = new HashSet<PartyRole>();
+        var lands = new Dictionary<ushort, double> { [BattleLitany] = Landing.Delay(3557, BattleLitany), [TechnicalFinish] = 0 };
         ushort[] buffs = [BattleLitany, TechnicalFinish];
         void Look(TestClient client)
         {
@@ -136,7 +137,7 @@ public class GuestBuffTests
         {
             foreach (var bar in bars)
             {
-                if (bar.At > ArrivesWithin && bar.At < seconds - ArrivesWithin) Assert.That((bar.Seats, bar.Slots), Is.EqualTo((8, 8)), $"{bar.Client}'s screen, {Natives.Data.StatusName(bar.Status)} at {bar.At:F2} s");
+                if (bar.At > lands[bar.Status] + ArrivesWithin && bar.At < seconds - ArrivesWithin) Assert.That((bar.Seats, bar.Slots), Is.EqualTo((8, 8)), $"{bar.Client}'s screen, {Natives.Data.StatusName(bar.Status)} at {bar.At:F2} s");
                 if (bar.At > seconds + 2 * ArrivesWithin) Assert.That(bar.Slots, Is.Zero, $"{bar.Client}'s screen, {Natives.Data.StatusName(bar.Status)} at {bar.At:F2} s");
             }
             foreach (var client in new[] { Host, dragoon, dancer })
@@ -240,7 +241,7 @@ public class GuestBuffTests
     // The presser's own sim against what every client shows, frame by frame.
     private sealed class Screens(PartyRole presser)
     {
-        // Left: to its end, its timer starting only as the press lands (StartsIn).
+        // Starting: its time runs only as the press lands (StartsIn). Mitigation is told with that wait added.
         private Dictionary<Held, (ushort Param, float Left, bool Starting)> held = [];
         private readonly Dictionary<(PartyRole Client, string Problem), double> wrongFor = [];
         public readonly SortedSet<string> Problems = [];
@@ -291,19 +292,19 @@ public class GuestBuffTests
             if (client.Seat == presser)
             {
                 held = client.Game.World.Party.FilledSlots().SelectMany(s => s.member.ActiveStatuses.Where(status => status.Slot >= 0 && !status.Hidden)
-                    .Select(status => (new Held(s.role, status.StatusId), (status.StatusParam, status.RemainingTime > 0f ? status.RemainingTime + status.StartsIn : 0f, status.StartsIn > 0f)))).ToDictionary(s => s.Item1, s => s.Item2);
+                    .Select(status => (new Held(s.role, status.StatusId), (status.StatusParam, HostReport.IsReported(status.StatusId) ? status.RemainingTime + status.StartsIn : status.RemainingTime, status.StartsIn > 0f)))).ToDictionary(s => s.Item1, s => s.Item2);
                 foreach (var (what, _) in held) Given.Add(what.ToString());
             }
 
             var shown = ShownOn(client, presser);
             var wrong = new List<(Held What, string Problem)>();
-            // The presser's own client counts from the press, until it's told the timer started.
+            // Its time stands still until it lands, and on anyone but the presser it may show only then.
             foreach (var (what, (param, left, starting)) in held)
             {
-                if (left is > 0f and < (float)ArrivesWithin) continue;
+                if (left is > 0f and < (float)ArrivesWithin || starting && what.On != presser) continue;
                 if (!shown.TryGetValue(what, out var there)) wrong.Add((what, $"{what} doesn't show"));
                 else if (there.Param != param) wrong.Add((what, $"{what} shows its count or kind as {there.Param}, not {param}"));
-                else if (MathF.Abs(there.Left - left) > TimeTolerance && !(starting && Own(client, what))) wrong.Add((what, $"{what} shows the wrong time left"));
+                else if (MathF.Abs(there.Left - left) > TimeTolerance) wrong.Add((what, $"{what} shows the wrong time left"));
                 if (there.Times > 1) wrong.Add((what, $"{what} shows twice"));
             }
             foreach (var (what, there) in shown)
@@ -327,7 +328,7 @@ public class GuestBuffTests
                 : [])
             .GroupBy(e => new Held(e.On, e.status.StatusId))
             .ToDictionary(g => g.Key, g => new Shown(g.First().status.Param,
-                g.First().status.RemainingTime > 0f ? MathF.Max(g.First().status.RemainingTime - g.First().Age, 0f) : 0f,
+                g.First().status.RemainingTime > 0f ? MathF.Max(g.First().status.RemainingTime - g.First().Age, 0f) : -g.First().status.RemainingTime,
                 g.Any(e => e.status.SourceEntityId == from), g.Count()));
     }
 

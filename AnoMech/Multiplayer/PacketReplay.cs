@@ -562,7 +562,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             if (s.Slot < StatusSlots)
             {
                 listed.Add((p.Actor, s.StatusId, s.Source));
-                slots[s.Slot] = new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, 0f, 86_400f), StatusSource(p.Actor, s.StatusId, s.Source)) { Strength = s.Strength };
+                slots[s.Slot] = new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, -86_400f, 86_400f), StatusSource(p.Actor, s.StatusId, s.Source)) { Strength = s.Strength };
             }
         ForgetStatusSources(p.Actor, listed);
         var health = Scale(p.Health, p.MaxHealth, chara.MaxHealth);
@@ -588,9 +588,9 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             var key = (actor, slot.StatusId, source);
             if (!keys.Add(key)) continue;
             if (shownStatuses.TryGetValue(key, out var shown) && shown.IsActive)
-                shown.Refresh(slot.RemainingTime, slot.Param);
+                shown.Refresh(MathF.Abs(slot.RemainingTime), slot.Param);
             else
-                shownStatuses[key] = shown = mirror.ShowStatus(slot.StatusId, slot.Param, slot.RemainingTime,
+                shownStatuses[key] = shown = mirror.ShowStatus(slot.StatusId, slot.Param, MathF.Abs(slot.RemainingTime),
                     source == 0 ? default : new GameObjectId { ObjectId = source, Type = 0 });
             shown.Strength = slot.Strength;
         }

@@ -86,11 +86,21 @@ internal sealed class RotationRig : IDisposable
     public StatusSlot? Status(ushort statusId) => Fake.BattleCharas.LocalPlayer.FindStatus(statusId);
     public bool Has(ushort statusId) => Status(statusId) is not null;
     public int Stacks(ushort statusId) => Status(statusId)?.Param ?? 0;
-    // As the status was last granted, not counted down since.
-    public float Remaining(ushort statusId) => Array.Find(Fake.BattleCharas.Player.StatusSlots, s => s.StatusId == statusId).RemainingTime;
+    // As the status was last granted, not counted down since: the client shows a negative time, of one still to
+    // land, as that time too.
+    public float Remaining(ushort statusId) => MathF.Abs(Array.Find(Fake.BattleCharas.Player.StatusSlots, s => s.StatusId == statusId).RemainingTime);
 
     // What the client shows on the dummy, with who it is told applied each status.
-    public StatusSlot? DummyStatus(ushort statusId) => Dummy.Proxy?.FindStatus(statusId);
+    public StatusSlot? DummyStatus(ushort statusId) => Shown(Dummy, statusId);
+
+    // What the client shows on anyone, once a press that gave it has landed.
+    public StatusSlot? Shown(SimCharacter on, ushort statusId)
+    {
+        for (var waited = 0f; waited < LandsWithin && on.FindStatus(statusId) is { StartsIn: > 0f }; waited += frameSeconds) Frame();
+        return on.Proxy?.FindStatus(statusId);
+    }
+
+    private const float LandsWithin = 3f;
 
     public uint PlayerEntityId => Fake.BattleCharas.LocalPlayer.EntityId;
 
