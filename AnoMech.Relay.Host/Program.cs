@@ -104,10 +104,26 @@ internal static class Program
             options.Tls = certificate;
         }
 
+        if (GetArg(args, "--feedback") is { } feedbackFile)
+        {
+            if (LoadFeedback(feedbackFile) is not { } feedback)
+            {
+                Environment.ExitCode = 1;
+                return;
+            }
+            options.Feedback = feedback;
+        }
+
         if (options.Validate() is { } invalid)
         {
             Console.Error.WriteLine(invalid);
             Environment.ExitCode = 1;
+            return;
+        }
+
+        if (args.Contains("--check-feedback"))
+        {
+            Environment.ExitCode = await CheckFeedbackAsync(options.Feedback) ? 0 : 1;
             return;
         }
 
@@ -165,6 +181,72 @@ internal static class Program
             })
             : null;
         await stopRequested.Task;
+    }
+
+    // Null after saying why it can't, in words the hoster can act on.
+    private static RelayFeedbackOptions? LoadFeedback(string file)
+    {
+        try
+        {
+            var options = RelayFeedbackOptions.Parse(File.ReadAllText(file));
+            if (options.Mail is { } mail && NullIfEmpty(Environment.GetEnvironmentVariable(RelayMailOptions.PasswordVariable)) is { } password)
+                options = options with { Mail = mail with { Password = password } };
+            if (!OperatingSystem.IsWindows() && !string.IsNullOrEmpty(options.Mail?.Password)
+                && (File.GetUnixFileMode(file) & (UnixFileMode.GroupRead | UnixFileMode.OtherRead)) != 0)
+                Console.Error.WriteLine($"--feedback: other users of this machine can read {file} and the mail password in it. Close it with `chmod 600 {file}`.");
+            return options;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Console.Error.WriteLine($"--feedback: couldn't read '{file}': {e.Message}");
+            return null;
+        }
+    }
+
+    // --check-feedback: whether reports can be stored and mailed, by mailing everyone on the list.
+    private static async Task<bool> CheckFeedbackAsync(RelayFeedbackOptions? options)
+    {
+        if (options is null)
+        {
+            Console.Error.WriteLine("--check-feedback needs --feedback <file> as well.");
+            return false;
+        }
+        var ready = true;
+        Console.WriteLine("Feedback check");
+        try
+        {
+            var probe = Path.Combine(Directory.CreateDirectory(options.Folder).FullName, ".check");
+            File.WriteAllText(probe, "");
+            File.Delete(probe);
+            Console.WriteLine($"  Folder   {Path.GetFullPath(options.Folder)}, up to {options.MaxStoredGB:0.##} GB, "
+                              + $"{new DriveInfo(Path.GetFullPath(options.Folder)).AvailableFreeSpace / (1024.0 * 1024 * 1024):F1} GB free on its disk");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"  ! The folder can't be written to: {e.Message}");
+            ready = false;
+        }
+        if (options.Mail is not { } mail) Console.WriteLine("  Mail     off: reports are only stored");
+        else
+        {
+            Console.WriteLine($"  Mail     through {mail.Server}:{mail.Port}");
+            foreach (var (plugin, addresses) in mail.To)
+            {
+                try
+                {
+                    await FeedbackMailer.SendTestAsync(mail, plugin, CancellationToken.None);
+                    Console.WriteLine($"  Sent     a test to {string.Join(", ", addresses)} ({(plugin == RelayMailOptions.AnyOtherPlugin ? "every other plugin" : plugin)})");
+                }
+                catch (Exception e)
+                {
+                    Console.WriteLine($"  ! The test for {plugin} couldn't be sent: {FeedbackMailer.Reason(e)}");
+                    ready = false;
+                }
+            }
+        }
+        Console.WriteLine(ready ? "Ready: start the relay with the same --feedback file. If a test mail doesn't arrive, look in the spam folder."
+            : "Not ready: fix the above, then run --check-feedback again.");
+        return ready;
     }
 
     // Null after saying why it can't, in words the hoster can act on.

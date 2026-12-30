@@ -103,6 +103,9 @@ public sealed record RelayOptions
     public int? GroupNumber { get; set; }
     public List<RelayGroupMember> Group { get; set; } = new();
 
+    // Null takes none, and says so in /info.
+    public RelayFeedbackOptions? Feedback { get; set; }
+
     public const int MinTokenLength = 16;
 
     // Null when the options are usable. The relay refuses to start rather than just warn:
@@ -131,6 +134,7 @@ public sealed record RelayOptions
         if ((GroupNumber is null) != (Group.Count == 0) || (GroupNumber is { } number && Group.All(m => m.Number != number)))
             return "--relay-number and --relays go together, and the number has to be one listed in the --relays file.";
 
+        if (Feedback?.Validate() is { } invalidFeedback) return $"--feedback: {invalidFeedback}";
         return null;
     }
 

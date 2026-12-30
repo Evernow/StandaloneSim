@@ -234,7 +234,9 @@ internal sealed class MultiplayerUi
     internal const string RelayReadmeUrl = "https://github.com/anomek/AnoMech/blob/master/AnoMech.Relay.Host/README.md";
     private static readonly Vector4 LinkColor = new(0.45f, 0.7f, 1f, 1f);
 
-    internal static void DrawLink(string label, string url)
+    internal static void DrawLink(string label, string url) => DrawLink(label, url, () => Util.OpenLink(url));
+
+    internal static void DrawLink(string label, string tooltip, Action open)
     {
         ImGui.TextColored(LinkColor, label);
         if (!ImGui.IsItemHovered()) return;
@@ -242,8 +244,8 @@ internal sealed class MultiplayerUi
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         ImGui.GetWindowDrawList().AddLine(new Vector2(min.X, max.Y), max, ImGui.GetColorU32(LinkColor));
-        ImGui.SetTooltip(url);
-        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) Util.OpenLink(url);
+        ImGui.SetTooltip(tooltip);
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) open();
     }
 
     // The server Host and Join use, as picked in Settings, and why it can't be used yet.

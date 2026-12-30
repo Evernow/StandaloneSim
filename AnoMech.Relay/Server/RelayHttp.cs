@@ -116,6 +116,9 @@ internal static class RelayHttp
         return Encoding.UTF8.GetString(body);
     }
 
+    public static Task WriteContinueAsync(Stream stream, CancellationToken token)
+        => WriteAsync(stream, "HTTP/1.1 100 Continue\r\n\r\n", [], token);
+
     public static Task WriteStatusAsync(Stream stream, int status, CancellationToken token)
         => WriteAsync(stream, $"HTTP/1.1 {status} {Reason(status)}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", [], token);
 
@@ -154,9 +157,12 @@ internal static class RelayHttp
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        408 => "Request Timeout",
+        413 => "Content Too Large",
         426 => "Upgrade Required",
         429 => "Too Many Requests",
         503 => "Service Unavailable",
+        507 => "Insufficient Storage",
         _ => "Error",
     };
 }

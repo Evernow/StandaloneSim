@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Feedback;
 using AnoMech.PingSimulation;
 using AnoMech.Tests.PingSimulation;
 using AnoMech.Windows;
@@ -32,16 +33,19 @@ internal sealed unsafe class PluginWindows : IDisposable
     private readonly object parameters;
     private readonly PracticeLoop practice;
     private readonly FailureBanner failure;
+    private readonly FeedbackWindow feedback;
     private readonly BroughtPlugins brought = new();
 
     public Plugin Plugin { get; }
     public Menu Main { get; }
     public IReadOnlyList<Window> All { get; }
+    // The file a click last asked the PC's file manager for.
+    public string? ShownFile { get; private set; }
 
     public static bool EscapeHeld { set => keysHeld[1] = value ? 1 : 0; }
 
     // Of the client whose Game and session Plugin has right now.
-    public PluginWindows(bool offlineApp, float height = 1080f)
+    public PluginWindows(bool offlineApp, float height = 1080f, string feedbackRelay = "")
     {
         ProvideServices();
         context = ImGui.CreateContext();
@@ -69,6 +73,7 @@ internal sealed unsafe class PluginWindows : IDisposable
         practice.Picks = () => Main.Picks;
         var config = new ConfigWindow(Plugin);
         var replay = new PullReviewWindow(Plugin.Pulls, Main);
+        feedback = new FeedbackWindow(new FeedbackSender(feedbackRelay), () => PlayerFeedback.Gather(Main.Selection)) { InOfflineApp = offlineApp, ShowFile = file => ShownFile = file };
         failure = new FailureBanner();
         var playerPlugins = new PlayerPluginsWindow(brought.Loader);
         config.Offer(playerPlugins);
@@ -76,9 +81,10 @@ internal sealed unsafe class PluginWindows : IDisposable
         Set(nameof(MainWindow), Main);
         Set(nameof(ConfigWindow), config);
         Set(nameof(PullReviewWindow), replay);
+        Set(nameof(FeedbackWindow), feedback);
         All =
         [
-            config, Main, Main.ScenarioPanel, Main.PartyPanel, Main.RotationWindow, replay, failure,
+            config, Main, Main.ScenarioPanel, Main.PartyPanel, Main.RotationWindow, replay, feedback, failure,
             new StartHoldNotice(Plugin.Multiplayer), new InnReadyCheckWindow(Plugin.Multiplayer), new SelfMarkCard(), playerPlugins,
         ];
         hosts = All.Select(w => Activator.CreateInstance(HostType, BindingFlags.Instance | BindingFlags.NonPublic, null, [w], null)!).ToArray();
@@ -90,6 +96,7 @@ internal sealed unsafe class PluginWindows : IDisposable
 
     public void Dispose()
     {
+        feedback.Dispose();
         failure.Dispose();
         brought.Dispose();
         // What the menu last showed names the seats for everyone.

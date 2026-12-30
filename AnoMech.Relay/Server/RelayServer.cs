@@ -91,6 +91,7 @@ public sealed class RelayServer : IAsyncDisposable
     private readonly TimeSpan keepAlive;
 
     private readonly RelayRooms rooms;
+    private readonly RelayFeedback? feedback;
     private int nextConnectionId;
 
     // Per-IP abuse tracking, separate lock since it's touched on a different cadence
@@ -113,6 +114,7 @@ public sealed class RelayServer : IAsyncDisposable
     private Task acceptLoop = Task.CompletedTask;
     private Task reapLoop = Task.CompletedTask;
     private Task tlsLoop = Task.CompletedTask;
+    private Task feedbackLoop = Task.CompletedTask;
     private readonly object tlsGate = new();
     private DateTime expiryWarnedAt = DateTime.MinValue, openSslWarnedAt = DateTime.MinValue;
     // Every open TCP connection, so StopAsync can close ones still mid-handshake too.
@@ -138,13 +140,14 @@ public sealed class RelayServer : IAsyncDisposable
 
     // keepAlive: Zero where whoever carries the connections delivers every byte itself, since a
     // WebSocket keeps its keep-alive on a timer of its own.
-    internal RelayServer(RelayOptions options, IRelayLog log, TimeProvider time, TimeSpan keepAlive)
+    internal RelayServer(RelayOptions options, IRelayLog log, TimeProvider time, TimeSpan keepAlive, RelayFeedback? feedback = null)
     {
         this.options = options with { TrustedProxies = [.. options.TrustedProxies], Group = [.. options.Group] };
         this.log = log;
         this.time = time;
         this.keepAlive = keepAlive;
         rooms = new RelayRooms(this.options, time);
+        this.feedback = feedback ?? (options.Feedback is { } wanted ? new RelayFeedback(wanted, log, time) : null);
         startedAtUtc = UtcNow;
     }
 
@@ -186,6 +189,7 @@ public sealed class RelayServer : IAsyncDisposable
         acceptLoop = AcceptLoopAsync(listener);
         reapLoop = ReapLoop();
         if (options.Tls is { } served) tlsLoop = TlsLoop(served);
+        if (feedback != null) feedbackLoop = feedback.RunAsync(shutdown.Token);
     }
 
     // A relay handed its connections (ServeAsync) instead of listening for them.
@@ -225,7 +229,7 @@ public sealed class RelayServer : IAsyncDisposable
 
         try
         {
-            await Task.WhenAll([acceptLoop, reapLoop, tlsLoop, .. handlers.Keys]).WaitAsync(StopTimeout);
+            await Task.WhenAll([acceptLoop, reapLoop, tlsLoop, feedbackLoop, .. handlers.Keys]).WaitAsync(StopTimeout);
         }
         catch (Exception e)
         {
@@ -579,6 +583,7 @@ public sealed class RelayServer : IAsyncDisposable
             switch (path)
             {
                 case "info": await ServeInfoAsync(stream, request, handshake.Token); return;
+                case FeedbackWire.Path when feedback != null: await ServeFeedbackAsync(stream, request, handshake.Token); return;
                 case "admin/stats":
                     await ServeAdminAsync(stream, request, handshake.Token, () => Task.FromResult(JsonSerializer.Serialize(GetStats(), RelayAdmin.Json)));
                     return;
@@ -1059,8 +1064,39 @@ public sealed class RelayServer : IAsyncDisposable
         {
             relayVersion = RelayVersion, capabilities = RelayCapabilities, requiresToken = options.AccessToken != null,
             server = options.GroupNumber, group = options.Group.Count > 0 ? options.Group : null,
+            feedback = options.Feedback is { } taken ? new { maxLogBytes = taken.MaxReportBytes } : null,
         }, InfoJson);
         await RelayHttp.WriteJsonAsync(stream, json, token);
+    }
+
+    // Let in on the terms a player is, but for the time limit: an upload has its own.
+    private async Task ServeFeedbackAsync(Stream stream, RelayHttpRequest request, CancellationToken handshake)
+    {
+        var ip = ResolveClientIp(request);
+        var key = AbuseKey(ip);
+        const string tag = "feedback";
+        Task Refuse(ref long counter, string reason, int status)
+        {
+            CountRejection(ref counter, reason, ip, tag);
+            return RelayHttp.WriteStatusAsync(stream, status, handshake);
+        }
+
+        if (!acceptingConnections) await Refuse(ref rejectedPaused, "relay paused by admin", 503);
+        else if (IsBanned(key)) await Refuse(ref rejectedBanned, "banned", 403);
+        else if ((options.RequireTls || options.AccessToken != null) && !IsRequestEncrypted(request)) await Refuse(ref rejectedUnencrypted, "unencrypted", 426);
+        else if (!string.IsNullOrEmpty(request.Header("Origin"))) await Refuse(ref rejectedOrigin, "origin header present", 403);
+        else if (IsLockedOut(JoinLockoutUntilByIp, key)) await Refuse(ref rejectedJoinLockout, "auth locked out", 429);
+        else if (options.AccessToken != null && !IsValidToken(request.Header("X-AnoMech-Relay-Token"), options.AccessToken))
+        {
+            RecordFailedAuth(FailedJoinsByIp, JoinLockoutUntilByIp, key, "join");
+            await Refuse(ref rejectedBadToken, "bad token", 401);
+        }
+        else if (!TryReserveConnectionSlot(key)) await Refuse(ref rejectedIpCap, "ip connection cap", 429);
+        else
+        {
+            try { await feedback!.ServeAsync(stream, request, key, shutdown.Token); }
+            finally { ReleaseConnectionSlot(key); }
+        }
     }
 
     // The handler runs only once the request is authorized, so an action body is never read

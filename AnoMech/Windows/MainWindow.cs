@@ -48,6 +48,7 @@ public unsafe class MainWindow : Window, IDisposable
 
     private readonly Plugin plugin;
     private readonly TitleBarButton compactButton;
+    private readonly TitleBarButton feedbackIcon;
     private IZone? _openZone;
     private DutyKind? _openKind;
     // Set when a scenario is selected from outside its tab, so that tab opens on the next frame.
@@ -165,6 +166,15 @@ public unsafe class MainWindow : Window, IDisposable
             Click = _ => plugin.ToggleConfigUi(),
             ShowTooltip = () => ImGui.SetTooltip("Settings"),
         });
+
+        feedbackIcon = new TitleBarButton
+        {
+            Icon = FontAwesomeIcon.CommentDots,
+            IconOffset = new Vector2(1f, 1f) * uiScale,
+            Priority = 1,
+            Click = _ => plugin.FeedbackWindow.Open(),
+            ShowTooltip = ShowFeedbackTooltip,
+        };
 #if DEBUG
         debugMenu = new DebugMenu(plugin);
 #endif
@@ -343,13 +353,17 @@ public unsafe class MainWindow : Window, IDisposable
             ? StyleColor(ImGuiCol.Text)
             : StyleColor(ImGuiCol.TextDisabled);
 
+        _feedbackInWords = !Compact && !IsActuallyCollapsed;
+        if (_feedbackInWords) TitleBarButtons.Remove(feedbackIcon);
+        else if (!TitleBarButtons.Contains(feedbackIcon)) TitleBarButtons.Add(feedbackIcon);
+
         var uiScale = ImGuiHelpers.GlobalScale;
         var minimumHeight = 80f;
         if (ScenarioPanel.RequestedOpen && ScenarioPanel.NaturalHeight > 0f && !ShowingOfflineSetup && !Compact)
             minimumHeight = Math.Max(minimumHeight, (_windowChromeHeight + ScenarioPanel.NaturalHeight) / uiScale);
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(220f, minimumHeight),
+            MinimumSize = new Vector2(_feedbackInWords ? Math.Max(220f, TitleBarWidth / uiScale) : 220f, minimumHeight),
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue)
         };
     }
@@ -362,8 +376,62 @@ public unsafe class MainWindow : Window, IDisposable
         if (!CanClose) IsOpen = true;
     }
 
+    private const string FeedbackLabel = "Send feedback";
+    // While the small window or the minimized bar has no room for the words, an icon stands in.
+    private bool _feedbackInWords;
+
+    private static void ShowFeedbackTooltip() => ImGui.SetTooltip("Tell us about a problem or an idea");
+
+    // The icons at the title bar's right end as Dalamud places them: ours, its menu, the arrow and the X.
+    private float TitleBarIconsWidth
+    {
+        get
+        {
+            var style = ImGui.GetStyle();
+            var arrow = !Flags.HasFlag(ImGuiWindowFlags.NoCollapse) && style.WindowMenuButtonPosition == ImGuiDir.Right;
+            var icons = TitleBarButtons.Count + 1 + (arrow ? 1 : 0) + (ShowCloseButton ? 1 : 0);
+            return icons * (ImGui.GetFontSize() + style.ItemInnerSpacing.X);
+        }
+    }
+
+    private static float FeedbackButtonWidth => ImGui.CalcTextSize(FeedbackLabel).X + 2f * ImGui.GetStyle().FramePadding.X;
+
+    private float TitleBarWidth
+    {
+        get
+        {
+            var style = ImGui.GetStyle();
+            var title = ImGui.CalcTextSize(WindowName[..WindowName.IndexOf("###", StringComparison.Ordinal)]).X;
+            return style.FramePadding.X + title + 2f * style.ItemSpacing.X + FeedbackButtonWidth + TitleBarIconsWidth;
+        }
+    }
+
+    // In words, as Dalamud's title bar buttons can't be: whoever needs it may never have looked for it before.
+    private void DrawFeedbackInTitleBar()
+    {
+        if (!_feedbackInWords) return;
+        var style = ImGui.GetStyle();
+        var window = ImGuiP.GetCurrentWindow();
+        var bar = window.TitleBarRect();
+        // Standing at the right end, it would otherwise hold the window at its width.
+        var content = (Cursor: ImGui.GetCursorScreenPos(), End: window.DC.CursorMaxPos);
+        ImGui.PushClipRect(bar.Min, bar.Max, false);
+        // Where ImGui has its own title bar buttons. As the window's first, a controller would start on it.
+        window.DC.NavLayerCurrent = ImGuiNavLayer.Menu;
+        ImGuiP.PushItemFlag(ImGuiItemFlags.NoNavDefaultFocus, true);
+        ImGui.SetCursorScreenPos(new Vector2(bar.Max.X - TitleBarIconsWidth - style.ItemSpacing.X - FeedbackButtonWidth, bar.Min.Y + style.FramePadding.Y));
+        if (ImGui.SmallButton(FeedbackLabel)) plugin.FeedbackWindow.Open();
+        if (ImGui.IsItemHovered()) ShowFeedbackTooltip();
+        ImGuiP.PopItemFlag();
+        window.DC.NavLayerCurrent = ImGuiNavLayer.Main;
+        ImGui.PopClipRect();
+        ImGui.SetCursorScreenPos(content.Cursor);
+        window.DC.CursorMaxPos = content.End;
+    }
+
     public override void Draw()
     {
+        DrawFeedbackInTitleBar();
         var windowPos = ImGui.GetWindowPos();
         var contentTop = windowPos.Y + ImGui.GetFrameHeight();
         ScenarioPanelAnchor = new Vector2(windowPos.X, contentTop);

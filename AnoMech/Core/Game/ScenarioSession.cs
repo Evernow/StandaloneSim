@@ -72,6 +72,7 @@ public sealed class ScenarioSession
     private string? lastSaid;
     // What it takes to roll it again, as it was when the run started.
     private string runInWords = "";
+    internal string InWords => runInWords;
     private readonly Func<bool> godMode;
 
     // The run as it was asked for, with the seed it rolled and the start it plays from.

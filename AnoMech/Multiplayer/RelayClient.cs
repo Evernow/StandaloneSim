@@ -26,11 +26,14 @@ internal sealed class RelaySessionRejectedException(string reason, string? moved
 }
 
 // A server's /info. Server and Group are set on a relay run as one of a group (RelayGroups).
-internal sealed record RelayInfo(int RelayVersion, bool RequiresToken, int? Server, RelayGroupMember[]? Group)
+internal sealed record RelayInfo(int RelayVersion, bool RequiresToken, int? Server, RelayGroupMember[]? Group, RelayFeedbackInfo? Feedback = null)
 {
     // Came over https, which the server itself can't vouch for.
     [JsonIgnore] public bool Encrypted { get; init; }
 }
+
+// On a relay that takes feedback (FeedbackWire).
+internal sealed record RelayFeedbackInfo(long MaxLogBytes);
 
 // ClientWebSocket wrapper for AnoMech.Relay (AnoMech.Relay.Host/README.md). The relay forwards bodies
 // unread, prefixed with who sent them (RelayWire.Envelope): the identity it derived from that
@@ -156,7 +159,7 @@ public sealed class RelayClient(string peerSecret) : IRelayConnection
 
     // Same host/port resolution mapped to https/http; /info lives on the same host:port as the
     // WS endpoint.
-    private static IReadOnlyList<Uri> ResolveInfoCandidateUris(string relayUrl)
+    internal static IReadOnlyList<Uri> ResolveHttpUris(string relayUrl, string path)
     {
         var trimmed = relayUrl.Trim();
         var explicitScheme = trimmed.IndexOf("://", StringComparison.Ordinal) is var idx && idx > 0
@@ -165,13 +168,13 @@ public sealed class RelayClient(string peerSecret) : IRelayConnection
         if (explicitScheme is not null)
         {
             var mapped = explicitScheme switch { "wss" => "https", "ws" => "http", _ => explicitScheme };
-            return [BuildUri($"{mapped}://{trimmed[(idx + 3)..]}", "info")];
+            return [BuildUri($"{mapped}://{trimmed[(idx + 3)..]}", path)];
         }
         var (host, explicitPort) = SplitHostPort(trimmed);
         return
         [
-            BuildUri($"https://{host}:{explicitPort ?? 443}", "info"),
-            BuildUri($"http://{host}:{explicitPort ?? 7890}", "info"),
+            BuildUri($"https://{host}:{explicitPort ?? 443}", path),
+            BuildUri($"http://{host}:{explicitPort ?? 7890}", path),
         ];
     }
 
@@ -181,7 +184,7 @@ public sealed class RelayClient(string peerSecret) : IRelayConnection
     // Null = unreachable or an old relay without /info; callers assume no token needed.
     internal static async Task<RelayInfo?> FetchInfoAsync(string relayUrl, CancellationToken ct = default)
     {
-        foreach (var uri in ResolveInfoCandidateUris(relayUrl))
+        foreach (var uri in ResolveHttpUris(relayUrl, "info"))
         {
             try
             {

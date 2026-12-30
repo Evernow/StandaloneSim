@@ -9,6 +9,7 @@ using AnoMech.Core.UserActions;
 using AnoMech.Multiplayer;
 using AnoMech.Windows;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Windowing;
 using ZoneControl = AnoMech.Core.Native.Implementations.ZoneControl;
 
@@ -37,7 +38,7 @@ internal sealed unsafe class MenuScreen : IDisposable
     // As the offline cover does over the title screen.
     public bool Covered { set => menu.Covered = value; }
 
-    public MenuScreen(bool offlineApp, Configuration? settings = null, float height = 1080f)
+    public MenuScreen(bool offlineApp, Configuration? settings = null, float height = 1080f, string feedbackRelay = "")
     {
         fake = FakeGame.Install();
         DalamudServices.Install(nameof(Plugin.Config), settings ?? new Configuration());
@@ -45,7 +46,7 @@ internal sealed unsafe class MenuScreen : IDisposable
         DalamudServices.Install(nameof(Plugin.Pulls), new PullHistory(Game));
         DalamudServices.Install(nameof(Plugin.Multiplayer), new MultiplayerManager());
         Stay = null;
-        windows = new PluginWindows(offlineApp, height);
+        windows = new PluginWindows(offlineApp, height, feedbackRelay);
         menu = windows.Main;
         Frames();
     }
@@ -236,10 +237,34 @@ internal sealed unsafe class MenuScreen : IDisposable
     public IReadOnlyList<ShownText> Contents => ShownText.In(OnScreen().DrawList);
     // What stands in the replay window.
     public IReadOnlyList<ShownText> Replay => ShownText.In(Find("###AnoMechPullReview").DrawList);
+    // What stands in the feedback window, without the box to write in; nothing when it's closed.
+    public IReadOnlyList<ShownText> Feedback => Shown("###AnoMechFeedback") ? ShownText.In(Find("###AnoMechFeedback").DrawList) : [];
+
+    // The file a click last asked the PC's file manager for.
+    public string? ShownFile => windows.ShownFile;
+    // What a click last put on the clipboard.
+    public string Copied => ImGui.GetClipboardText();
+
+    // Into the box, as typed.
+    public void WriteFeedback(string words)
+    {
+        var above = Feedback.Single(t => t.Text.EndsWith('?'));
+        Click(new Vector2(above.Min.X + 40f, above.Max.Y + 40f));
+        foreach (var letter in words)
+        {
+            ImGui.GetIO().AddInputCharacter(letter);
+            Frames(1);
+        }
+        Frames();
+    }
+
     // What the dropdown that was clicked offers.
     public IReadOnlyList<ShownText> Dropdown => Shown("##Combo_00") ? ShownText.In(Find("##Combo_00").DrawList) : [];
     public IReadOnlyList<ShownText> Settings => ShownText.In(Find("###AnoMechConfig").DrawList);
     public bool MenuSmall => menu.Compact;
+    // The title bar's icon for the feedback form, there while the word isn't.
+    public bool FeedbackIcon => menu.TitleBarButtons.Any(button => button.Icon == FontAwesomeIcon.CommentDots);
+    public bool InTitleBar(ShownText text) => OnScreen().TitleBarRect() is var bar && text.Min.Y >= bar.Min.Y - 1f && text.Max.Y <= bar.Max.Y + 1f;
 
     // Two controls ImGui takes for one: a click on the later one does nothing. Found by where the mouse
     // finds each of them, as text on a place that isn't in one piece.
@@ -344,7 +369,7 @@ internal sealed unsafe class MenuScreen : IDisposable
                 foreach (var at in PlacesIn(window, step))
                 {
                     // They could lie over it.
-                    foreach (var over in windows.All.Where(w => w is ConfigWindow or PlayerPluginsWindow)) over.IsOpen = false;
+                    foreach (var over in windows.All.Where(w => w is ConfigWindow or PlayerPluginsWindow or FeedbackWindow)) over.IsOpen = false;
                     ImGui.GetIO().AddMousePosEvent(at.X, at.Y);
                     Frames(1);
                     if (!Under(window) || ImGui.GetCurrentContext().HoveredId is not (var id and not 0) || !clicked.Add(id)) continue;

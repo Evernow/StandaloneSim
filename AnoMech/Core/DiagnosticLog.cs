@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -83,9 +84,14 @@ internal static class DiagnosticLog
         return notePath;
     }
 
+    // The PC's own clock, but in tests.
+    internal static Func<DateTime> Clock { get; set; } = () => DateTime.Now;
+
+    private static string Now() => Clock().ToString($"{TimeFormat}.fff", CultureInfo.InvariantCulture);
+
     private static void Add(string message)
     {
-        var line = $"{DateTime.Now:HH:mm:ss.fff} {message}";
+        var line = $"{Now()} {message}";
         lock (gate)
         {
             currentRunLines.Enqueue(line);
@@ -115,7 +121,7 @@ internal static class DiagnosticLog
     // has no notion of runs.
     public static void Clear()
     {
-        var marker = $"{DateTime.Now:HH:mm:ss.fff} === New run ===";
+        var marker = $"{Now()} === New run ===";
         lock (gate)
         {
             currentRunLines.Clear();
@@ -139,6 +145,12 @@ internal static class DiagnosticLog
     private const string OfflineArchivePrefix = "AnoMech-Offline-";
     private const string ArchiveSuffix = ".log.gz";
     private const string ArchiveHeaderField = "archive=";
+    private const string HeaderStart = "# AnoMech build=";
+    private const string StartedField = "started=";
+    // A line's own time has no date, so the log says when a new day began.
+    internal const string DateMark = "# ";
+    internal const string DateFormat = "yyyy-MM-dd";
+    private const string TimeFormat = "HH:mm:ss";
     private static readonly TimeSpan FlushTimeout = TimeSpan.FromMilliseconds(500);
 
     // Prefix, with Rotate, names the segments after it; Flushed is set once everything before it
@@ -233,6 +245,23 @@ internal static class DiagnosticLog
         initialized = false;
     }
 
+    internal static string DateLine(DateTime date) => $"{DateMark}{date.ToString(DateFormat, CultureInfo.InvariantCulture)}";
+
+    // When the segment under this header was begun; null if it isn't one.
+    internal static DateTime? StartOf(string header)
+        => header.StartsWith(HeaderStart, StringComparison.Ordinal) && header.IndexOf(StartedField, StringComparison.Ordinal) is var at and > 0
+           && header.Length >= at + StartedField.Length + DateFormat.Length + 1 + TimeFormat.Length
+           && DateTime.TryParseExact(header.AsSpan(at + StartedField.Length, DateFormat.Length + 1 + TimeFormat.Length), $"{DateFormat} {TimeFormat}",
+               CultureInfo.InvariantCulture, DateTimeStyles.None, out var started) ? started : null;
+
+    // Every segment that can hold something from then on, wherever it is on its way to its archive.
+    internal static IEnumerable<string> SegmentsSince(string folder, DateTime since)
+        => new DirectoryInfo(folder).GetFiles($"{Path.GetFileNameWithoutExtension(ActiveFileName)}*.log")
+            .Concat(new[] { ArchivePrefix, OfflineArchivePrefix }.SelectMany(prefix => new DirectoryInfo(folder).GetFiles($"{prefix}*{ArchiveSuffix}")
+                // Named by when it was closed.
+                .Where(file => (ParseArchiveTimestamp(file.Name, prefix) ?? file.LastWriteTime) >= since.AddSeconds(-1))))
+            .Select(file => file.FullName);
+
     private static async Task RunWriterLoopAsync()
     {
         string activePath;
@@ -253,6 +282,7 @@ internal static class DiagnosticLog
             return;
         }
 
+        var today = Clock().Date;
         var reader = channel!.Reader;
         await foreach (var cmd in reader.ReadAllAsync())
         {
@@ -261,6 +291,11 @@ internal static class DiagnosticLog
             {
                 if (cmd.Line is { } line)
                 {
+                    if (Clock().Date is var day && day != today)
+                    {
+                        today = day;
+                        line = DateLine(day) + Environment.NewLine + line;
+                    }
                     await activeWriter.WriteLineAsync(line);
                     activeBytes += Encoding.UTF8.GetByteCount(line) + Environment.NewLine.Length;
                 }
@@ -321,7 +356,7 @@ internal static class DiagnosticLog
             // Flushing every line would make each log call synchronous.
             var writer = new StreamWriter(stream, Encoding.UTF8) { AutoFlush = false };
             // Stamped so a later rotation knows which build wrote the segment, and its archive name.
-            var header = $"# AnoMech build={PluginBuildInfo.Checksum} started={DateTime.Now:yyyy-MM-dd HH:mm:ss}"
+            var header = $"{HeaderStart}{PluginBuildInfo.Checksum} {StartedField}{Clock().ToString($"{DateFormat} {TimeFormat}", CultureInfo.InvariantCulture)}"
                          + (prefix == ArchivePrefix ? "" : $" {ArchiveHeaderField}{prefix}");
             writer.WriteLine(header);
             writer.Flush();
@@ -417,10 +452,9 @@ internal static class DiagnosticLog
         try
         {
             using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
-            const string start = "# AnoMech build=";
-            if (reader.ReadLine() is { } first && first.StartsWith(start))
+            if (reader.ReadLine() is { } first && first.StartsWith(HeaderStart))
             {
-                var fields = first[start.Length..].Split(' ');
+                var fields = first[HeaderStart.Length..].Split(' ');
                 var offlineSegment = fields.Contains($"{ArchiveHeaderField}{OfflineArchivePrefix}");
                 return (fields[0], offlineSegment ? OfflineArchivePrefix : ArchivePrefix);
             }

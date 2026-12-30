@@ -9,6 +9,7 @@ using AnoMech.Core.Native.Implementations.Interop;
 using AnoMech.Core.Native.Implementations.Pointers;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
+using AnoMech.Feedback;
 using AnoMech.Multiplayer;
 using AnoMech.PingSimulation;
 using AnoMech.Windows;
@@ -67,6 +68,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; }
     private MainWindow MainWindow { get; init; }
     internal PullReviewWindow PullReviewWindow { get; private set; } = null!;
+    internal FeedbackWindow FeedbackWindow { get; private set; } = null!;
     private FailureBanner? FailureBanner { get; init; }
     internal Offline.OfflineSession? Offline { get; private set; }
     private Dalamud.Interface.IReadOnlyTitleScreenMenuEntry? offlineTitleEntry;
@@ -110,6 +112,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(MainWindow.RotationWindow);
             PullReviewWindow = new PullReviewWindow(Pulls, MainWindow);
             windowSystem.AddWindow(PullReviewWindow);
+            FeedbackWindow = new FeedbackWindow(new FeedbackSender(DefaultRelay.FeedbackUrl), () => PlayerFeedback.Gather(MainWindow.Selection));
+            windowSystem.AddWindow(FeedbackWindow);
             FailureBanner = new FailureBanner();
             windowSystem.AddWindow(FailureBanner);
             windowSystem.AddWindow(new StartHoldNotice(Multiplayer));
@@ -127,7 +131,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
             CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
             {
-                HelpMessage = "Open AnoMech. Subcommands: config, mp, start, reset, leave, offline"
+                HelpMessage = "Open AnoMech. Subcommands: config, mp, start, reset, leave, offline, feedback"
             });
             CommandManager.AddHandler(CommandAlias, new CommandInfo(OnCommand)
             {
@@ -264,6 +268,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         LogManager?.Dispose();
         ConfigWindow?.Dispose();
         MainWindow?.Dispose();
+        FeedbackWindow?.Dispose();
         FailureBanner?.Dispose();
 #if DEBUG
         DamageDebugWindow?.Dispose();
@@ -397,6 +402,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 break;
             case "offline":
                 MainWindow.Show();
+                break;
+            case "feedback":
+                FeedbackWindow.Open();
                 break;
             default:
                 MainWindow.ShowOrPutAway();
