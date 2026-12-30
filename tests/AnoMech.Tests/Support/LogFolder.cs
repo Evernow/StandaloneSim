@@ -47,6 +47,10 @@ internal sealed class LogFolder : IDisposable
         return files;
     }
 
+    // Every session in it, oldest first.
+    public static string Sessions(Dictionary<string, string> packed)
+        => string.Concat(packed.Where(file => file.Key.StartsWith(RecentLogs.SessionsFolder)).Select(file => file.Value));
+
     public static Dictionary<string, string> Unzip(string file)
     {
         using var zip = ZipFile.OpenRead(file);

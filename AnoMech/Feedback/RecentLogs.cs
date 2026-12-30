@@ -21,6 +21,7 @@ internal static class RecentLogs
 {
     private const string OwnTag = "] [AnoMech] ";
     private const int TailBytes = 512 * 1024;
+    public const string SessionsFolder = "anomech-logs/";
 
     // As a .tar.br, a third of a ZIP's size.
     public static void Pack(Stream packed, LogSources from, DateTime since, string report, CancellationToken token)
@@ -59,7 +60,7 @@ internal static class RecentLogs
         if (from is null) return;
         if (from.DiagnosticFolder is { } folder)
         {
-            add("AnoMech.log", to => CopyDiagnostics(folder, since, from.Mask, to, token));
+            AddSessions(add, folder, since, from.Mask, token);
             foreach (var note in Written(folder, "AnoMech-FATAL-*.txt", since)) add(note.Name, to => CopyTail(note, from.Mask, to));
         }
         add("dalamud.log", to =>
@@ -87,22 +88,34 @@ internal static class RecentLogs
 
     // One piece of the log, up to its first line. The log is cut into these by size and by stay
     // (DiagnosticLog), and each says when it was begun.
-    private sealed record Segment(StreamReader Reader, string Header, DateTime Started, string? FirstLine);
+    private sealed record Segment(string File, StreamReader Reader, string Header, DateTime Started, string? FirstLine);
 
-    // Every line since then in the order written, whichever segments it takes.
-    private static void CopyDiagnostics(string folder, DateTime since, LogMask mask, TextWriter to, CancellationToken token)
+    // Each segment with a line since then, oldest first, under its own name in the log folder.
+    private static void AddSessions(Action<string, Action<TextWriter>> add, string folder, DateTime since, LogMask mask, CancellationToken token)
     {
         var segments = OpenSegments(folder, since);
         try
         {
             // Within one second by their first lines, which begin with a finer time.
-            foreach (var segment in segments.OrderBy(segment => segment.Started).ThenBy(segment => segment.FirstLine, StringComparer.Ordinal)) CopySegment(segment, since, mask, to, token);
+            foreach (var segment in segments.OrderBy(segment => segment.Started).ThenBy(segment => segment.FirstLine, StringComparer.Ordinal))
+            {
+                using var lines = LinesSince(segment, since, mask, token).GetEnumerator();
+                if (!lines.MoveNext()) continue;
+                add(SessionsFolder + NameOf(segment.File), to =>
+                {
+                    do to.WriteLine(lines.Current);
+                    while (lines.MoveNext());
+                });
+            }
         }
         finally
         {
             foreach (var segment in segments) segment.Reader.Dispose();
         }
     }
+
+    private static string NameOf(string file)
+        => file.EndsWith(".gz", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(file) : Path.GetFileName(file);
 
     private static List<Segment> OpenSegments(string folder, DateTime since)
     {
@@ -146,7 +159,7 @@ internal static class RecentLogs
         var reader = new StreamReader(stream);
         try
         {
-            if (reader.ReadLine() is { } header && DiagnosticLog.StartOf(header) is { } started) return new Segment(reader, header, started, reader.ReadLine());
+            if (reader.ReadLine() is { } header && DiagnosticLog.StartOf(header) is { } started) return new Segment(file, reader, header, started, reader.ReadLine());
         }
         catch
         {
@@ -157,32 +170,37 @@ internal static class RecentLogs
         return null;
     }
 
-    private static void CopySegment(Segment segment, DateTime since, LogMask mask, TextWriter to, CancellationToken token)
+    private static IEnumerable<string> LinesSince(Segment segment, DateTime since, LogMask mask, CancellationToken token)
     {
         var date = segment.Started.Date;
         // What has no time of its own belongs to the line above it.
         var wanted = false;
         var begun = false;
-        try
+        string? unreadable = null;
+        for (var line = segment.FirstLine; line != null; line = Next())
         {
-            for (var line = segment.FirstLine; line != null; line = segment.Reader.ReadLine())
+            token.ThrowIfCancellationRequested();
+            if (DateOf(line) is { } day) date = day;
+            else if (TimeOf(line) is { } time) wanted = date + time >= since;
+            if (!wanted) continue;
+            if (!begun)
             {
-                token.ThrowIfCancellationRequested();
-                if (DateOf(line) is { } day) date = day;
-                else if (TimeOf(line) is { } time) wanted = date + time >= since;
-                if (!wanted) continue;
-                if (!begun)
-                {
-                    begun = true;
-                    to.WriteLine(segment.Header);
-                    if (DateOf(line) is null) to.WriteLine(DiagnosticLog.DateLine(date));
-                }
-                to.WriteLine(mask.Of(line));
+                begun = true;
+                yield return segment.Header;
+                if (DateOf(line) is null) yield return DiagnosticLog.DateLine(date);
             }
+            yield return mask.Of(line);
         }
-        catch (Exception e) when (e is InvalidDataException || Unreadable(e))
+        if (unreadable != null) yield return $"(the rest of this part couldn't be read: {unreadable})";
+
+        string? Next()
         {
-            to.WriteLine($"(the rest of this part couldn't be read: {e.GetType().Name})");
+            try { return segment.Reader.ReadLine(); }
+            catch (Exception e) when (e is InvalidDataException || Unreadable(e))
+            {
+                unreadable = e.GetType().Name;
+                return null;
+            }
         }
     }
 

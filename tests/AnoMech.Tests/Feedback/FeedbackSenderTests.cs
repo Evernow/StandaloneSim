@@ -77,7 +77,7 @@ public class FeedbackSenderTests
         Assert.That(StoredReport().GetProperty("plugin").GetString(), Is.EqualTo("StandaloneSim"));
         Assert.That(StoredReport().GetProperty("details").GetProperty("Job").GetString(), Is.EqualTo("Dragoon"));
         Assert.That(StoredReport().GetProperty("details").GetProperty("Logs").GetString(), Does.Match(@"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d to \d{4}-\d\d-\d\d \d\d:\d\d:\d\d, UTC[+-]\d\d:\d\d$"));
-        Assert.That(StoredLogs()["AnoMech.log"], Does.Contain("something happened").And.Contain("just now"));
+        Assert.That(LogFolder.Sessions(StoredLogs()), Does.Contain("something happened").And.Contain("just now"));
         Assert.That(StoredLogs()["report.txt"], Does.Contain("It broke.").And.Contain("Job: Dragoon"));
         Assert.That(Directory.GetFiles(Path.GetTempPath(), "anomech-feedback-*"), Is.Empty, "no copy of the logs stays behind");
         Assert.That(UnsentFiles, Is.Empty);
@@ -134,7 +134,7 @@ public class FeedbackSenderTests
             Assert.That(Path.GetFileName(sender.SavedCopy), Does.Match(@"^StandaloneSim-feedback-\d{4}-\d\d-\d\d-\d\d-\d\d-\d\d\.zip$"));
             var saved = LogFolder.Unzip(sender.SavedCopy!);
             Assert.That(saved["report.txt"], Does.Contain("It broke.").And.Contain($"Job: Dragoon{i}").And.Contain("Logs: "));
-            Assert.That(saved["AnoMech.log"], Does.Contain("something happened"));
+            Assert.That(LogFolder.Sessions(saved), Does.Contain("something happened"));
             await Task.Delay(1100);
         }
         await using var relay = StartRelay(Taking(), port);
@@ -179,7 +179,7 @@ public class FeedbackSenderTests
         await using var relay = StartRelay(Taking(maxReportMB: 0.25));
         using var sender = await Send(UrlOf(relay), folder.Sources);
         Assert.That(sender.State, Is.EqualTo(FeedbackState.Sent), sender.Failure);
-        var log = StoredLogs()["AnoMech.log"];
+        var log = LogFolder.Sessions(StoredLogs());
         Assert.That(log, Does.Contain("noise5 ").And.Not.Contain("noise45 ").And.Not.Contain("noise20 "));
     }
 

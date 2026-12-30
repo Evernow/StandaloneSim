@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using AnoMech.Core;
@@ -41,10 +42,40 @@ public class RecentLogsTests
         Next();
         folder.LogAt(midnight.AddMinutes(20), "just now\nwith a second line");
 
-        var log = PackedSince(midnight.AddMinutes(25).AddHours(-1))["AnoMech.log"];
+        var log = LogFolder.Sessions(PackedSince(midnight.AddMinutes(25).AddHours(-1)));
         Assert.That(Said(log), Is.EqualTo(new[] { "before midnight", "just before midnight", "after midnight", "just now" }));
         Assert.That(log, Does.Contain("just now\nwith a second line"));
         Assert.That(log.IndexOf("# 2026-03-02", StringComparison.Ordinal), Is.InRange(log.IndexOf("just before", StringComparison.Ordinal), log.IndexOf("after midnight", StringComparison.Ordinal)), "it says where the day changed");
+    }
+
+    [Test]
+    public void EachSessionIsAFileNamedAsInTheLogFolder()
+    {
+        var noon = new DateTime(2026, 3, 1, 12, 0, 0);
+        void EndAt(DateTime time)
+        {
+            folder.Now = time;
+            DiagnosticLog.RotateNow();
+            DiagnosticLog.Flush();
+        }
+        folder.LogAt(noon.AddHours(-2), "before the hour, in a session that ended within it");
+        EndAt(noon.AddMinutes(5));
+        folder.LogAt(noon.AddMinutes(10), "the first session");
+        EndAt(noon.AddMinutes(15));
+        folder.LogAt(noon.AddMinutes(20), "the second session");
+        EndAt(noon.AddMinutes(25));
+        folder.LogAt(noon.AddMinutes(30), "still going");
+
+        var sessions = PackedSince(noon).Where(file => file.Key.StartsWith("anomech-logs/")).ToList();
+        Assert.That(sessions.Select(file => Said(file.Value).Single()), Is.EqualTo(new[] { "the first session", "the second session", "still going" }));
+        Assert.That(sessions.Select(file => file.Value), Has.All.StartsWith("# AnoMech build="));
+        var names = sessions.Select(file => file.Key["anomech-logs/".Length..]).ToList();
+        Assert.That(names[2], Is.EqualTo("AnoMech-active.log"));
+        foreach (var (name, line) in names.Zip(new[] { "the first session", "the second session" }))
+        {
+            using var kept = new StreamReader(new GZipStream(File.OpenRead(Path.Combine(DiagnosticLog.LogDirectory!, name + ".gz")), CompressionMode.Decompress));
+            Assert.That(kept.ReadToEnd(), Does.Contain(line));
+        }
     }
 
     // The log is cut into a new file, moved and compressed all the while somebody is packing it.
@@ -70,7 +101,7 @@ public class RecentLogsTests
             {
                 var before = Volatile.Read(ref written);
                 DiagnosticLog.Flush();
-                var numbers = Said(PackedSince(DateTime.Now.AddHours(-1))["AnoMech.log"]).Where(line => line.StartsWith("line ")).Select(line => int.Parse(line[5..])).ToList();
+                var numbers = Said(LogFolder.Sessions(PackedSince(DateTime.Now.AddHours(-1)))).Where(line => line.StartsWith("line ")).Select(line => int.Parse(line[5..])).ToList();
                 Assert.That(numbers, Has.Count.GreaterThanOrEqualTo(before), "everything written before the click");
                 // The last one can be half written.
                 Assert.That(numbers.SkipLast(1), Is.EqualTo(Enumerable.Range(0, numbers.Count - 1)), "each line once, in order");
@@ -122,7 +153,7 @@ public class RecentLogsTests
         DiagnosticLog.Fatal("the guard ended the game");
 
         var packed = PackedSince(DateTime.Now.AddHours(-1), folder.Sources with { DiagnosticFolder = Path.Combine(folder.Root, "plugin", "anomech-logs"), AppFolder = folder.Logs });
-        Assert.That(packed.Keys, Is.SupersetOf(new[] { "report.txt", "AnoMech.log", "launcher.log", "dalamud.crashhandler.log", "dalamud_appcrash_20260301_120000_1.log" }));
+        Assert.That(packed.Keys, Is.SupersetOf(new[] { "report.txt", "anomech-logs/AnoMech-active.log", "launcher.log", "dalamud.crashhandler.log", "dalamud_appcrash_20260301_120000_1.log" }));
         Assert.That(packed.Keys, Has.None.EqualTo("launcher.old.log").And.None.EqualTo("dalamud_appcrash_20250301_120000_1.log").And.None.EqualTo("dalamud.injector.log"));
         Assert.That(packed["report.txt"], Is.EqualTo("the report"));
         Assert.That(packed["dalamud.crashhandler.log"], Is.EqualTo("the end of it\n"), "only the end of a long one");
