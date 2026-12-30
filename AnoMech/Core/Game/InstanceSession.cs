@@ -157,7 +157,7 @@ public sealed class InstanceSession
         SecondsIn += deltaSeconds;
         if (HasLoaded)
         {
-            if (SecondsLoaded == 0f) Plugin.Log.Information($"Game: {Zone.Name} finished loading after {SecondsIn:F1}s.");
+            if (SecondsLoaded == 0f) DiagnosticLog.Info($"Game: {Zone.Name} finished loading after {SecondsIn:F1}s.");
             SecondsLoaded += deltaSeconds;
         }
         if (fallCloseIn >= 0f && (fallCloseIn -= deltaSeconds) < 0f) CloseFall();

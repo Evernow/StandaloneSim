@@ -162,6 +162,7 @@ public sealed partial class MultiplayerManager
     {
         ShareOwnSocial();
         ShareOwnChat();
+        TickLinkLog(deltaSeconds);
         TickSession(deltaSeconds);
         AfterSocialTick();
     }

@@ -69,6 +69,8 @@ public class SimNpc : SimCharacter
         if (Position != packetSpawnPlacement.Position || Rotation != packetSpawnPlacement.Rotation) Motion.ResendTransform();
         // A status list flushed while the actor was on its way reached nothing.
         StatusListChanged();
+        if (ActorControl.TakeLost() is { } lost)
+            DiagnosticLog.Info($"[SimNpc.PacketSpawn] 0x{packetEntityId:X} arrived after {PacketSpawnFrames} frames; lost on the way: actor control {lost}.");
         OnPacketSpawned(chara);
     }
 

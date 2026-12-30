@@ -27,6 +27,7 @@ public sealed partial class MultiplayerManager
         {
             var text = ChatText(typed, "your");
             if (text.Length == 0) continue;
+            LogChatLine(MyPeerId, text);
             Natives.Chat.Print(Session.NameOf(MyPeerId), text);
             if (IsHost) _ = Send(new PartyChatLineMessage(MyPeerId, text));
             else _ = Send(new PartyChatMessage(MyPeerId, text));
@@ -46,8 +47,13 @@ public sealed partial class MultiplayerManager
     {
         if (peerId == MyPeerId) return;
         text = ChatText(text, $"{Session.NameOf(peerId)}'s");
-        if (text.Length > 0) Natives.Chat.Print(Session.NameOf(peerId), text);
+        if (text.Length == 0) return;
+        LogChatLine(peerId, text);
+        Natives.Chat.Print(Session.NameOf(peerId), text);
     }
+
+    // The feedback form tells players their report holds these.
+    private void LogChatLine(Guid peerId, string text) => DiagnosticLog.Info($"[Multiplayer] Party chat, {Session.NameOf(peerId)}: {text}");
 
     // Control characters break the log line; past the limit it's cut, and the log says so.
     private static string ChatText(string? text, string whose)

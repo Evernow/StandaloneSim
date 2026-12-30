@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Review;
 using Dalamud.Bindings.ImGui;
@@ -340,7 +341,11 @@ internal sealed class PullReviewWindow : Window
     {
         var refusal = main.StartRefusal(selection, solo);
         ImGui.BeginDisabled(refusal is not null);
-        if (ImGui.Button(label)) main.Start(selection, solo);
+        if (ImGui.Button(label))
+        {
+            DiagnosticLog.Info($"[Player] \"What happened\": {label}.");
+            main.Start(selection, solo);
+        }
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(refusal ?? Plugin.Multiplayer.StartCheckFailureReason ?? tooltip);
         ImGui.SameLine();

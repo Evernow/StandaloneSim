@@ -98,7 +98,7 @@ internal static unsafe class InstanceContentDirectorHelper
 
         if (director == null)
         {
-            Plugin.Log.Debug("[EventFrameworkHelper.SetDirectorData] no InstanceContentDirector");
+            DiagnosticLog.Warn("[EventFrameworkHelper.SetDirectorData] no InstanceContentDirector");
             return;
         }
 

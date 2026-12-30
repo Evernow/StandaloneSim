@@ -168,12 +168,12 @@ public sealed class Game : IDisposable
     {
         if (instance is not null)
         {
-            Plugin.Log.Warning($"Game: refusing to enter {zone.Name} -- already in {instance.Zone.Name}.");
+            DiagnosticLog.Warn($"Game: refusing to enter {zone.Name} -- already in {instance.Zone.Name}.");
             return $"already in {instance.Zone.Name}";
         }
         InstanceEntering?.Invoke();
         instance = InstanceSession.Enter(World, zone, mode, out var refusal);
-        if (refusal is not null) Plugin.Log.Warning($"InstanceSession: not entering {zone.Name} -- {refusal}.");
+        if (refusal is not null) DiagnosticLog.Warn($"InstanceSession: not entering {zone.Name} -- {refusal}.");
         return refusal;
     }
 
@@ -182,7 +182,7 @@ public sealed class Game : IDisposable
     {
         if (instance is null)
         {
-            Plugin.Log.Warning($"Game: refusing to start {p.Scenario.Name} -- not in a zone.");
+            DiagnosticLog.Warn($"Game: refusing to start {p.Scenario.Name} -- not in a zone.");
             return "not in a zone";
         }
         if (!instance.HasLoaded) return $"{instance.Zone.Name} is still loading";
@@ -252,7 +252,7 @@ public sealed class Game : IDisposable
             }
             else if ((wait.Waited += deltaSeconds) >= ZoneLoadTimeoutSeconds)
             {
-                Plugin.Log.Warning($"Game: {instance.Zone.Name} didn't finish loading within {ZoneLoadTimeoutSeconds:F0}s; leaving.");
+                DiagnosticLog.Warn($"Game: {instance.Zone.Name} didn't finish loading within {ZoneLoadTimeoutSeconds:F0}s; leaving.");
                 EndZoneWaits("the zone didn't finish loading", leave: true);
             }
         }
@@ -263,7 +263,7 @@ public sealed class Game : IDisposable
         // The native zone can go away under a live stay.
         if (instance is { IsLoaded: false })
         {
-            Plugin.Log.Warning($"Game: {instance.Zone.Name} is no longer loaded; ending the stay.");
+            DiagnosticLog.Warn($"Game: {instance.Zone.Name} is no longer loaded; ending the stay.");
             EndRun();
             ExitInstance();
         }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Native.Interfaces;
 using FFXIVClientStructs.FFXIV.Client.Game.Character;
@@ -89,7 +91,22 @@ public sealed class ActorControl
     internal ActorControl(Func<IBattleCharaProxy?> proxy) => this.proxy = proxy;
 
     public void Send(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0, uint arg7 = 0, uint arg8 = 0)
-        => proxy()?.ActorControl(category, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+    {
+        if (proxy() is not { } chara) return;
+        if (!chara.Exists) lost.Add(category);
+        chara.ActorControl(category, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
+    }
+
+    // The categories sent while the client had no such character yet, which reach nothing. For the log.
+    private readonly SortedSet<uint> lost = [];
+
+    internal string? TakeLost()
+    {
+        if (lost.Count == 0) return null;
+        var categories = string.Join(", ", lost.Select(c => $"0x{c:X}"));
+        lost.Clear();
+        return categories;
+    }
 
     public void SetMode(CharacterModes mode, byte param = 0) => Send(SetModeCategory, (uint)mode, param);
 

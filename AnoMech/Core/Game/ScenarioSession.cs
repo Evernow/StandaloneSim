@@ -131,7 +131,7 @@ public sealed class ScenarioSession
     {
         refusal = Refusal(instance, run, out var roster);
         if (refusal is null) return new ScenarioSession(world, instance, run, roster!, godMode);
-        Plugin.Log.Warning($"ScenarioSession: refusing to start {run.Scenario.Name} -- {refusal}.");
+        DiagnosticLog.Warn($"ScenarioSession: refusing to start {run.Scenario.Name} -- {refusal}.");
         return null;
     }
 
@@ -149,7 +149,7 @@ public sealed class ScenarioSession
         if (scenario.SettingsConflicts is { Count: > 0 } conflicts)
         {
             foreach (var conflict in conflicts)
-                Plugin.Log.Warning($"ScenarioSession: {scenario.Name} settings conflict -- {conflict}");
+                DiagnosticLog.Warn($"ScenarioSession: {scenario.Name} settings conflict -- {conflict}");
             return "impossible scenario settings";
         }
 
@@ -187,7 +187,7 @@ public sealed class ScenarioSession
         Seed = run.Seed ?? Random.Shared.Next();
         world.Reseed(Seed);
         world.Failed += OnMechanicFailed;
-        Plugin.Log.Info($"Game: {Scenario.Name} seed {Seed}");
+        DiagnosticLog.Info($"Game: {Scenario.Name} seed {Seed}");
         runInWords = $"seed {Seed}, strat {run.SelectedAi}, waymarks {run.SelectedWaymark}, tanks {(Mitigation.Required ? "need mitigation" : "need none")}, "
             + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords(Scenario.PartOf) ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}"
             + (run.Spectate ? ", spectated" : "");

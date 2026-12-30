@@ -100,13 +100,13 @@ internal static class DiagnosticLog
             while (currentRunBytes > RunBufferCapBytes && currentRunLines.Count > 0)
                 currentRunBytes -= currentRunLines.Dequeue().Length + 1;
         }
-        if (ShouldPersistToDisk()) EnqueueForDisk(line);
+        if (Persists) EnqueueForDisk(line);
     }
 
     // Disk logging only where the plugin can be doing something; idle time in the overworld would
     // generate I/O for nothing. Null-checked since this can run before Plugin's constructor has
     // assigned these statics.
-    private static bool ShouldPersistToDisk()
+    internal static bool Persists
         => ForcePersist
            || offline
            || (Natives.Zone?.IsInInn() ?? false)
@@ -128,7 +128,7 @@ internal static class DiagnosticLog
             currentRunLines.Enqueue(marker);
             currentRunBytes = marker.Length + 1;
         }
-        if (ShouldPersistToDisk()) EnqueueForDisk(marker);
+        if (Persists) EnqueueForDisk(marker);
     }
 
     public static IReadOnlyList<string> Snapshot()

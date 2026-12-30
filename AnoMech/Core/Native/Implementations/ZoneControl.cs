@@ -242,7 +242,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         }
         IsActive = true;
         ArmGuard(territoryId);
-        Plugin.Log.Information($"[ZoneControl] Entered territory {territoryId}.");
+        DiagnosticLog.Info($"[ZoneControl] Entered territory {territoryId}.");
         return true;
     }
 
@@ -438,13 +438,13 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         }
         catch (Exception e)
         {
-            Plugin.Log.Error($"[ZoneControl] Revert: the inn reload threw -- releasing the firewall anyway. {e}");
+            DiagnosticLog.Warn($"[ZoneControl] Revert: the inn reload threw -- releasing the firewall anyway. {e}");
         }
 
         sessionSave.TerritoryId = 0;
 
         IsActive = false;
-        Plugin.Log.Information("[ZoneControl] Reverted to inn.");
+        DiagnosticLog.Info("[ZoneControl] Reverted to inn.");
         LogStaySummary();
         if (guardArmed) AnoMech.Core.DiagnosticLog.Info(StateSnapshot("inn reload done"));
 
@@ -512,7 +512,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         if (social == null) return;
         autoCloseSocial = true;
         social->Show();
-        Plugin.Log.Information("[ZoneControl] Opened Social for party resync.");
+        DiagnosticLog.Info("[ZoneControl] Opened Social for party resync.");
     }
 
     // Closes the Social window again as soon as it finishes opening — but only when
@@ -525,7 +525,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         var am = AgentModule.Instance();
         var s = am != null ? am->GetAgentByInternalId(AgentId.Social) : null;
         if (s != null) s->Hide();
-        Plugin.Log.Information("[ZoneControl] Auto-closed Social after party resync.");
+        DiagnosticLog.Info("[ZoneControl] Auto-closed Social after party resync.");
     }
 
     // Dalamud's SafetyHook backend throws when it cannot patch the function; callers read
@@ -609,22 +609,22 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         completedLoad = 0;
         var eventFramework = EventFramework.Instance();
         var gm = GameMain.Instance();
-        Plugin.Log.Information($"[ZoneControl] LoadZone territory={territory} ef={((nint)eventFramework):X} gm={((nint)gm):X}");
+        DiagnosticLog.Info($"[ZoneControl] LoadZone territory={territory} ef={((nint)eventFramework):X} gm={((nint)gm):X}");
         if (eventFramework == null || gm == null)
         {
-            Plugin.Log.Error("[ZoneControl] Null singleton — aborting zone load");
+            DiagnosticLog.Warn("[ZoneControl] Null singleton — aborting zone load");
             return;
         }
 
         var player = (Character*)Plugin.ObjectTable.LocalPlayer!.Address;
         if (player == null)
         {
-            Plugin.Log.Error("[ZoneControl] Plugin.ObjectTable.LocalPlayer was null.");
+            DiagnosticLog.Warn("[ZoneControl] Plugin.ObjectTable.LocalPlayer was null.");
         }
 
         var classJobId = (byte)Plugin.PlayerState.ClassJob.RowId;
 
-        Plugin.Log.Information("[ZoneControl] Step 1: FinalizeInstanceContent");
+        DiagnosticLog.Info("[ZoneControl] Step 1: FinalizeInstanceContent");
         if (loadedInstanceContent != null)
         {
             var uiState = UIState.Instance();
@@ -640,7 +640,7 @@ public sealed unsafe partial class ZoneControl : IZoneControl
             levelSync.Reset(player, classJobId);
         }
 
-        Plugin.Log.Information("[ZoneControl] Step 2: DisableDraw all objects");
+        DiagnosticLog.Info("[ZoneControl] Step 2: DisableDraw all objects");
         foreach (var obj in Plugin.ObjectTable)
         {
             if (obj.Address == IntPtr.Zero) continue;
@@ -649,12 +649,12 @@ public sealed unsafe partial class ZoneControl : IZoneControl
 
         if (!unloading)
         {
-            Plugin.Log.Information("[ZoneControl] Step 3: InitDirector");
+            DiagnosticLog.Info("[ZoneControl] Step 3: InitDirector");
 
             var cfc = GetContentFinderCondition(territory)!.Value;
 
             var contentId = cfc.Content.RowId;
-            Plugin.Log.Information($"[ZoneControl] ContentId={contentId}");
+            DiagnosticLog.Info($"[ZoneControl] ContentId={contentId}");
 
             SendDirectorControl(DirectorInitCategory, InstanceContentDirectorBase + contentId, contentId);
 
@@ -665,27 +665,27 @@ public sealed unsafe partial class ZoneControl : IZoneControl
         }
         else
         {
-            Plugin.Log.Information("[ZoneControl] Step 3: InitDirector (Skipped)");
+            DiagnosticLog.Info("[ZoneControl] Step 3: InitDirector (Skipped)");
         }
 
         // Retail's StartTerritoryTransition makes this call right before LoadZone, which the sim calls
         // directly. The inn has no Resident row, so the call on the way back unloads the zone's.
-        Plugin.Log.Information("[ZoneControl] Step 4: Resident preload");
+        DiagnosticLog.Info("[ZoneControl] Step 4: Resident preload");
         TerritoryResidentPointers.RequestTerritory(TerritoryResidentPointers.Preloader, territory);
 
-        Plugin.Log.Information("[ZoneControl] Step 5: LoadZone (native)");
+        DiagnosticLog.Info("[ZoneControl] Step 5: LoadZone (native)");
         GameMainPointers.LoadZone(gm, territory, 0, 0, 1);
 
-        Plugin.Log.Information("[ZoneControl] Step 6: SetupTerritoryType");
+        DiagnosticLog.Info("[ZoneControl] Step 6: SetupTerritoryType");
         eventFramework->SetTerritoryTypeId((ushort)territory);
 
-        Plugin.Log.Information("[ZoneControl] Step 7: Tell plugins the zone");
+        DiagnosticLog.Info("[ZoneControl] Step 7: Tell plugins the zone");
         PluginTerritory.Follow(territory, backToInn: unloading);
 
-        Plugin.Log.Information("[ZoneControl] Step 8: SetPosition");
+        DiagnosticLog.Info("[ZoneControl] Step 8: SetPosition");
         SetLocalPlayerPosition(playerPos, rotation);
 
-        Plugin.Log.Information("[ZoneControl] LoadZone complete");
+        DiagnosticLog.Info("[ZoneControl] LoadZone complete");
         completedLoad = territory;
     }
 

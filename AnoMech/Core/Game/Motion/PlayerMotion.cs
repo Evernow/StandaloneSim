@@ -114,7 +114,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
         forcedFollowTarget = target;
         forcedFollowResend = 0f;
         forcedFollowArrived = false;
-        Plugin.Log.Info(released
+        DiagnosticLog.Info(released
             ? "[ForcedFollow] sent: release"
             : $"[ForcedFollow] sent: follow {target!.GameObjectId.ObjectId:X8} at {Vector3.Distance(Position, target.Position):F1}y");
         if (released) Proxy.ForcedFollow(null);
@@ -185,6 +185,8 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
 
     public override void Force(ForcedMove move)
     {
+        // The chase logs itself, as its target changes.
+        if (move is not ForcedMove.Follow) DiagnosticLog.Info($"[ForcedMove] The player, from ({Position.X:F1},{Position.Z:F1}): {move}.");
         switch (move)
         {
             case ForcedMove.Knockback kb:
@@ -271,6 +273,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
     private void EndMarch()
     {
         if (march is null) return;
+        DiagnosticLog.Info($"[ForcedMove] The player's march is cut short at ({Position.X:F1},{Position.Z:F1}).");
         march = null;
         actorControl.ForcedMarchEnd(coordinates.ToGlobal(Position), marchHeading);
     }

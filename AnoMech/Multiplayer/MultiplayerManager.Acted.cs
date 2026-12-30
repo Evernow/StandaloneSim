@@ -85,12 +85,25 @@ public sealed partial class MultiplayerManager
         var location = Natives.Data.Action(acted.ActionId)?.TargetArea == true
             ? NetGuard.TryPosition(acted.LocationX, acted.LocationY, acted.LocationZ)
             : null;
+        LogActed(seat, acted);
         ShowAction(seat, acted.Step, acted.ActionId, HostObjectOf(acted.Target), NetGuard.Clamp(acted.CastSeconds, 0f, NetGuard.MaxPlayerCastSeconds), location, GivenBy(acted));
         if (acted.Step != PlayerActionStep.Interrupted && LimitBreakHandler.IsLimitBreak(acted.ActionId))
             OnPeerLimitBreak(seat, acted.Step, acted.ActionId, acted.Target, location);
         // The host spawns every pet: the seat's press is its pet's cue here.
         if (acted.Step == PlayerActionStep.Resolved && Plugin.Game.World.Party.Get(seat) is { } member)
             Plugin.Game.World.Party.Pets.OwnerAction(member, acted.ActionId, (ulong)(HostObjectOf(acted.Target) ?? member.GameObjectId));
+    }
+
+    private static void LogActed(PartyRole seat, ActedMessage acted)
+    {
+        if (AutoAttackHandler.IsAutoAttack(acted.ActionId)) return;
+        var target = HostCharacterOf(acted.Target) switch
+        {
+            ISimPartyMember member => $" on {member.Role}",
+            SimEnemy enemy => $" on {enemy.DisplayName}",
+            _ => "",
+        };
+        DiagnosticLog.Info($"[Multiplayer] Host: {seat}'s {Natives.Data.ActionName(acted.ActionId)} ({acted.ActionId}) {acted.Step}{target}.");
     }
 
     // Statuses only, on characters here.

@@ -51,6 +51,7 @@ public sealed partial class MultiplayerManager
         while (budget-- > 0 && !peerRunStartPending && pendingMessages.TryDequeue(out var entry))
         {
             Interlocked.Decrement(ref pendingMessageCount);
+            NoteTaken(entry.SenderPeerId, entry.ArrivedAt);
             if (entry.Message is RolesSnapshotMessage && pendingMessages.TryPeek(out var next) && next.Message is RolesSnapshotMessage)
                 continue;
             if (!TakeFromStream(entry.Message, entry.SenderPeerId)) continue;
@@ -236,14 +237,19 @@ public sealed partial class MultiplayerManager
                 if (stream?.Pong(pong.PeerId, pong.SentAtMs, pong.StreamEpoch, pong.StreamSent, pong.StreamReceived) is { } askPeer) Transmit(askPeer);
                 break;
             case StreamGapMessage gap when IsHost:
-                if (stream?.Resend(gap.PeerId, gap.From) is not { Count: > 0 } again) break;
+                if (stream?.Resend(gap.PeerId, gap.From) is not { } again) break;
+                NoteResend(gap.PeerId, gap.From, again);
+                if (again.Count == 0) break;
                 Transmit(again);
                 // A resent Start carries the clock it first left with; a ping behind it brings the
                 // peer's run up to ours now rather than at the next one.
                 pingTimer = PingIntervalSeconds;
                 break;
             case StreamGapMessage gap when gap.PeerId == MyPeerId:
-                if (stream != null) Transmit(stream.Resend(senderPeerId, gap.From));
+                if (stream == null) break;
+                var missed = stream.Resend(senderPeerId, gap.From);
+                NoteResend(senderPeerId, gap.From, missed);
+                Transmit(missed);
                 break;
             case StreamLostMessage lost when IsHost:
                 DiagnosticLog.Warn($"[Multiplayer] {Session.NameOf(lost.PeerId)} no longer has the messages this host missed -- going on from #{lost.Next}.");
@@ -253,7 +259,9 @@ public sealed partial class MultiplayerManager
                 OnHostStreamLost(senderPeerId, lost.Next);
                 break;
             case StreamStateMessage state when !IsHost && state.PeerId == MyPeerId:
-                if (stream != null) Transmit(stream.State(senderPeerId, state.StreamEpoch, state.Sent, state.Received));
+                if (stream?.State(senderPeerId, state.StreamEpoch, state.Sent, state.Received) is not { Count: > 0 } unheard) break;
+                NoteResend(senderPeerId, state.Received + 1, unheard);
+                Transmit(unheard);
                 break;
             case ActedMessage acted when IsHost:
                 OnPeerActed(acted);

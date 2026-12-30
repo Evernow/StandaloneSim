@@ -34,10 +34,10 @@ internal sealed unsafe class OpcodeUpdater : IDisposable
     {
         if (CurrentVersion == Plugin.Config.ZoneFirewallGameVersion)
         {
-            Plugin.Log.Information("[OpcodeUpdater] Opcodes are current.");
+            DiagnosticLog.Info("[OpcodeUpdater] Opcodes are current.");
             return;
         }
-        Plugin.Log.Information("[OpcodeUpdater] Game version changed — fetching new opcodes.");
+        DiagnosticLog.Info("[OpcodeUpdater] Game version changed — fetching new opcodes.");
         var version = new string(Framework.Instance()->GameVersionString);
         ThreadingTask.Run(() => DownloadOpcodes(version));
     }
@@ -65,15 +65,15 @@ internal sealed unsafe class OpcodeUpdater : IDisposable
                     Plugin.Config.ZoneDownOpcodes = opcodes;
                     Plugin.Config.ZoneFirewallGameVersion = CurrentVersion;
                     Plugin.Config.Save();
-                    Plugin.Log.Information($"[OpcodeUpdater] ZoneDown opcodes updated: {string.Join(", ", opcodes)}");
+                    DiagnosticLog.Info($"[OpcodeUpdater] ZoneDown opcodes updated: {string.Join(", ", opcodes)}");
                 });
                 return;
             }
-            Plugin.Log.Warning("[OpcodeUpdater] ZoneDown= line not found in opcode file.");
+            DiagnosticLog.Warn("[OpcodeUpdater] ZoneDown= line not found in opcode file.");
         }
         catch (Exception e)
         {
-            Plugin.Log.Warning($"[OpcodeUpdater] Failed to fetch opcodes: {e.Message}");
+            DiagnosticLog.Warn($"[OpcodeUpdater] Failed to fetch opcodes: {e.Message}");
         }
     }
 

@@ -43,6 +43,7 @@ internal sealed unsafe class RotationStartHandler : IUserActionHandler
     {
         if (JobSheets.Of(PlayerJob.Current, Natives.PlayerActionState.Level) is not { } sheet) return;
         start = picked;
+        DiagnosticLog.Info($"[RotationStart] {PlayerJob.Current} starts mid-rotation, with {picked.Own.Count} statuses, {picked.OnBoss.Count} on the boss and {picked.Recasts.Count} recasts: {StartCode.Write(picked, PlayerJob.Current)}");
         using (var edit = JobGaugeEdit.Begin()) edit.Write(picked.Gauge);
         if (sheet.UsesMana && player.Proxy is { Exists: true } chara) ManaHandler.Add(player, picked.Mp - (int)chara.Mana);
 

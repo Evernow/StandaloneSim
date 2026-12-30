@@ -23,7 +23,12 @@ public sealed partial class MultiplayerManager
 
     public void StopAndStart(ScenarioSelection selection)
     {
-        if (!IsHost || !IsConnected || IsStarting) return;
+        if (!IsHost) return;
+        if (!IsConnected || IsStarting)
+        {
+            DiagnosticLog.Info($"[Multiplayer] Restart ignored: {(IsConnected ? "a start is under way" : "not connected to the relay")}.");
+            return;
+        }
         if (StartRefusal(selection) is { } refusal)
         {
             DiagnosticLog.Info($"[Multiplayer] Cannot start: {refusal}");

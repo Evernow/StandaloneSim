@@ -31,6 +31,10 @@ internal sealed class SoloStay : IDisposable
         game.ZoneIn(Scenario(anyScenario).Phase.Zone, SessionMode.Local);
     }
 
+    public FakeGame Fake => fake;
+    public Game Game => game;
+    public Action? AfterFrame { get; set; }
+
     // The arena as the client shows it now.
     public IReadOnlyDictionary<string, string> Arena => fake.Arena.Look;
 
@@ -62,7 +66,11 @@ internal sealed class SoloStay : IDisposable
         Frame();
     }
 
-    private void Frame() => fake.Frame(ScenarioRun.FrameSeconds, game.Tick);
+    public void Frame()
+    {
+        fake.Frame(ScenarioRun.FrameSeconds, game.Tick);
+        AfterFrame?.Invoke();
+    }
 
     private IScenario Scenario(Type type) => game.Catalog.Scenarios.Single(s => s.GetType() == type);
 

@@ -633,8 +633,9 @@ public sealed partial class MultiplayerManager : IDisposable
         reconnecting = false;
         replacingQuietLink = false;
         ReconnectAttempt = 0;
+        var away = disconnectedSinceMs is { } since ? $" after {(NowMs - since) / 1000f:F1} s" : "";
         disconnectedSinceMs = null;
-        DiagnosticLog.Info($"[Multiplayer] Reconnected to session {SessionCode}.");
+        DiagnosticLog.Info($"[Multiplayer] Reconnected to session {SessionCode}{away}{(replacedAtMs != null ? $", replacement {linksReplaced} of this run" : "")}.");
         lastHostMessageMs = NowMs;
         hostHeardOnLink = false;
         ConnectionError = null;
@@ -648,7 +649,12 @@ public sealed partial class MultiplayerManager : IDisposable
             foreach (var peerId in pendingRelayUnbans) _ = relay.ModerateAsync("unban", peerId);
             // Ahead of anything newer: a peer seconds behind would only find the gap once it got
             // there, and everything since would have to go again.
-            if (replacedAtMs is { } at && stream != null) Transmit(stream.SentSince(at));
+            if (replacedAtMs is { } at && stream != null)
+            {
+                var missed = stream.SentSince(at);
+                DiagnosticLog.Info($"[Multiplayer] Sending the {missed.Count} messages of that time again.");
+                Transmit(missed);
+            }
             // The drop lost the pings in flight; nobody fell behind on those.
             if (!stillBehind)
                 foreach (var peerId in answeredPingMs.Keys.ToList()) answeredPingMs[peerId] = PingClockMs();

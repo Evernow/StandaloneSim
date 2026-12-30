@@ -38,6 +38,8 @@ public sealed class SimTether : ISimObject
     private float elapsed;
     private float age;
     private float heldFor;
+    private float quietUntil;
+    private int unsaidHandOvers;
     private bool active;
     private SimCharacter? currentSource;
     private SimCharacter? currentTarget;
@@ -96,6 +98,7 @@ public sealed class SimTether : ISimObject
         if (!active) return;
         age += deltaSeconds;
         heldFor += deltaSeconds;
+        LogUnsaidHandOvers();
         if (duration > 0f)
         {
             elapsed += deltaSeconds;
@@ -108,6 +111,7 @@ public sealed class SimTether : ISimObject
                 }
                 ClearTetherVfxIfOwned();
                 active = false;
+                LogUnsaidHandOvers();
                 events?.Raise(new TetherEnded(this, TetherEndReason.Expired));
                 return;
             }
@@ -119,6 +123,7 @@ public sealed class SimTether : ISimObject
             // The source keeps the slot, so the new tether just overwrites it, as the server does.
             if (nextTarget == null) ClearTetherVfxIfOwned();
             statusB?.Despawn();
+            LogHandOver(currentTarget, nextTarget);
             currentTarget = nextTarget;
             heldFor = 0f;
             CreateVfx();
@@ -134,6 +139,7 @@ public sealed class SimTether : ISimObject
         {
             ClearTetherVfxIfOwned();
             statusA?.Despawn();
+            LogHandOver(currentSource, nextSource);
             currentSource = nextSource;
             CreateVfx();
             if (debuffStatusId != 0 && duration > 0f)
@@ -180,6 +186,7 @@ public sealed class SimTether : ISimObject
         {
             ClearTetherVfxIfOwned();
             active = false;
+            LogUnsaidHandOvers();
         }
         // SimStatus.Despawn is idempotent — safe even if already auto-expired.
         statusA?.Despawn();
@@ -190,6 +197,34 @@ public sealed class SimTether : ISimObject
             currentTarget?.RemoveStatus(conditionalStatus.StatusId);
         }
     }
+
+    // Two people in each other's beam can swap it every frame: the first swap is said, the rest counted.
+    private void LogHandOver(SimCharacter? before, SimCharacter? now)
+    {
+        if (age < quietUntil)
+        {
+            unsaidHandOvers++;
+            return;
+        }
+        quietUntil = age + 1f;
+        DiagnosticLog.Info($"[SimTether] Tether {TetherId} goes from {Named(before)} to {Named(now)}, held {heldFor:F1} s.");
+    }
+
+    private void LogUnsaidHandOvers()
+    {
+        if (unsaidHandOvers == 0 || active && age < quietUntil) return;
+        DiagnosticLog.Info($"[SimTether] Tether {TetherId} changed hands {unsaidHandOvers} more times, now from {Named(currentSource)} to {Named(currentTarget)}.");
+        unsaidHandOvers = 0;
+        quietUntil = age + 1f;
+    }
+
+    private static string Named(SimCharacter? end) => end switch
+    {
+        ISimPartyMember member => $"{member.Role}",
+        SimEnemy enemy => enemy.DisplayName,
+        null => "nobody",
+        _ => end.GetType().Name,
+    };
 
     private void End(TetherEndReason reason)
     {

@@ -37,7 +37,7 @@ internal static class PartyCreator
     {
         if (Natives.BattleCharas.SpawnDoppel(preset, Level(world), world.Coordinates.ToGlobal(placement), out var entityId) is not { } chara) return null;
 
-        Plugin.Log.Info($"PartyCreator: spawned {preset.Name} ({role}, job {preset.ClassJob}) at index {chara.Slot}");
+        DiagnosticLog.Info($"PartyCreator: spawned {preset.Name} ({role}, job {preset.ClassJob}) at index {chara.Slot}");
         // Bots steer around the scenario's geometry; bosses walk straight lines.
         var member = new SimPartyNpc(chara, world.Coordinates, role, preset.ClassJob, preset.Name, world.Obstacles);
         member.BeginPacketSpawn(entityId, placement);
@@ -49,7 +49,7 @@ internal static class PartyCreator
     {
         if (Natives.BattleCharas.SpawnDoppel(preset, Level(world), world.Coordinates.ToGlobal(placement), out var entityId) is not { } chara) return null;
 
-        Plugin.Log.Info($"PartyCreator: spawned network puppet {preset.Name} ({role}, job {preset.ClassJob}) at index {chara.Slot}");
+        DiagnosticLog.Info($"PartyCreator: spawned network puppet {preset.Name} ({role}, job {preset.ClassJob}) at index {chara.Slot}");
         var puppet = new SimNetworkPuppet(chara, world.Coordinates, role, preset.ClassJob, preset.Name);
         puppet.BeginPacketSpawn(entityId, placement);
         return puppet;

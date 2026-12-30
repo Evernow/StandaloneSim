@@ -150,7 +150,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     internal void CastFromHelper(SimEnemy parent, EnemyAction action, CastTarget target, Placement at, byte animationVariation)
     {
         if (children.Singleton<SimHelperPool>()?.Cast(parent, action, target, at, animationVariation) == true) return;
-        Plugin.Log.Warning($"Helper pool exhausted: {Natives.Data.ActionName(action.ActionId)} ({action.ActionId}) for {parent.DisplayName} dropped.");
+        DiagnosticLog.Warn($"Helper pool exhausted: {Natives.Data.ActionName(action.ActionId)} ({action.ActionId}) for {parent.DisplayName} dropped.");
         HelperPoolExhausted?.Invoke(action.ActionId);
     }
 

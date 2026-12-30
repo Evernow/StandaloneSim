@@ -265,6 +265,7 @@ public sealed class MapController
     public void SetDirectorValue(byte value)
     {
         if (!InSim(nameof(SetDirectorValue))) return;
+        DiagnosticLog.Info($"[MapController] The arena's look: 0x{value:X2}.");
         Natives.Director.SetDirectorData(1, 0, [value]);
         directorValueSet = true;
     }

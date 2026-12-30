@@ -58,9 +58,9 @@ internal sealed class FightFollower : IDisposable
             if (Try(link, () => seated = link.Seat(Party())) && !seated)
             {
                 if (elapsed < GiveUpAt) continue;
-                Plugin.Log.Warning($"[PlayerPlugins] {link.Name} doesn't find everyone's role");
+                DiagnosticLog.Warn($"[PlayerPlugins] {link.Name} doesn't find everyone's role");
             }
-            else if (seated) Plugin.Log.Info($"[PlayerPlugins] {link.Name}: everyone's role is set");
+            else if (seated) DiagnosticLog.Info($"[PlayerPlugins] {link.Name}: everyone's role is set");
             unseated.Remove(link);
         }
         // The plugins look around once a frame, after this, and a phase whose boss they haven't seen is over to BossMod.
@@ -75,7 +75,7 @@ internal sealed class FightFollower : IDisposable
             if (Try(link, () => joined = link.Join(moment!, elapsed, center, out outcome)))
             {
                 if (!joined && elapsed < GiveUpAt) continue;
-                Plugin.Log.Info($"[PlayerPlugins] {link.Name}: {outcome}");
+                DiagnosticLog.Info($"[PlayerPlugins] {link.Name}: {outcome}");
             }
             waiting.Remove(link);
         }

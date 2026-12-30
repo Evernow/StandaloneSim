@@ -49,7 +49,7 @@ internal sealed class RunController
         else if (System.Environment.TickCount64 > pending.GiveUpAt)
         {
             pendingSwitch = null;
-            Plugin.Log.Warning($"Switch to {pending.Selection.Scenario.Name} dropped: {ZoneControl.StartBlockedReason() ?? "still in the instance"}.");
+            DiagnosticLog.Warn($"Switch to {pending.Selection.Scenario.Name} dropped: {ZoneControl.StartBlockedReason() ?? "still in the instance"}.");
         }
     }
 
@@ -71,9 +71,10 @@ internal sealed class RunController
 
     public void Start(ScenarioSelection? selection, bool solo)
     {
+        DiagnosticLog.Info($"[RunController] Start: {selection?.Scenario.FullName() ?? "no scenario"}, {(solo ? "alone" : "with bots")}.");
         if (StartRefusal(selection, solo) is { } refusal)
         {
-            Plugin.Log.Warning(refusal);
+            DiagnosticLog.Warn(refusal);
             return;
         }
         // A start can't enter another zone from inside one.
@@ -111,6 +112,7 @@ internal sealed class RunController
 
     public void Reset()
     {
+        DiagnosticLog.Info("[RunController] Reset.");
         pendingSwitch = null;
         startWait.Cancel();
         multiplayer.DropNextPull();
@@ -120,6 +122,7 @@ internal sealed class RunController
 
     public void Leave()
     {
+        DiagnosticLog.Info("[RunController] Leave.");
         pendingSwitch = null;
         startWait.Cancel();
         if (!game.World.Map.IsInInstance) return;

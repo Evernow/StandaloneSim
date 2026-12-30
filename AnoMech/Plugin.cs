@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AnoMech.Core;
@@ -21,6 +22,7 @@ using Dalamud.Plugin;
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using CSFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
+using OfflineApp = AnoMech.Offline.OfflineApp;
 
 namespace AnoMech;
 
@@ -78,6 +80,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     private OpcodeUpdater? opcodeUpdater;
     private PlayerPlugins.FightFollower? fightFollower;
+    private PlayLog? playLog;
+    private bool systemLogged;
 
     public Plugin()
     {
@@ -100,6 +104,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
             Multiplayer = new MultiplayerManager();
             Ping = new PingSetting(Config, new NetworkPingProbe());
             Runs = new RunController(Game, Multiplayer);
+            playLog = new PlayLog(Game);
+            playLog.WentWrong += Multiplayer.LogLink;
+            playLog.WatchForHangs();
             if (Config.EnableUserActions) Natives.UserActions.Enable();
             ConfigWindow = new ConfigWindow(this);
             MainWindow = new MainWindow(this);
@@ -257,6 +264,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         windowSystem.RemoveAllWindows();
 
         TimelineDebug.Shutdown();
+        playLog?.Dispose();
         Multiplayer?.Dispose();
         Ping?.Dispose();
         Game?.Dispose();
@@ -322,6 +330,25 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 foreach (var key in KeyState.GetValidVirtualKeys()) KeyState[key] = false;
         }
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] Offline.Tick threw: {e}"); }
+        try { FollowPlay(); }
+        catch (Exception e) { DiagnosticLog.Warn($"[Plugin] The play log threw: {e}"); }
+    }
+
+    private void FollowPlay()
+    {
+        if (!systemLogged && DiagnosticLog.Persists)
+        {
+            systemLogged = true;
+            DiagnosticLog.Info($"[Plugin] Runs on {HostSystem.Describe()}.");
+            // In the normal game, which plugins they use is nobody's business.
+            if (OfflineApp.Active)
+                DiagnosticLog.Info($"[Plugin] With plugins {string.Join(", ", PluginInterface.InstalledPlugins.Where(p => p.IsLoaded).Select(p => $"{p.Name} {p.Version}"))}.");
+        }
+        playLog?.Tick();
+        playLog?.Follow("The menu", MainWindow.IsOpen, "open", "closed");
+        playLog?.Follow("\"What happened\"", PullReviewWindow.IsOpen, "open", "closed");
+        playLog?.Follow("The feedback form", FeedbackWindow.IsOpen, "open", "closed");
+        playLog?.Follow("Auto-restart", Practice.AutoRestart);
     }
 
     private void DrawOfflineCover() => Offline?.Panel.DrawCover();

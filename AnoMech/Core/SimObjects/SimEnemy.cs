@@ -278,6 +278,7 @@ public sealed class SimEnemy : SimNpc
     /// <param name="speed">If <paramref name="target"/> is valid and <paramref name="follow"/> is <see langword="true"/>, this will be the speed that the <see cref="SimEnemy"/> will follow the <paramref name="target"/></param>
     public void SetTarget(SimCharacter? target, bool follow = true, float speed = 6f)
     {
+        if (target != Target) DiagnosticLog.Info($"[SimEnemy] {DisplayName} (0x{EntityId:X}) targets {Named(target)}, {Named(Target)} before.");
         Target = target;
         followsTarget = follow;
         followSpeed = speed;
@@ -295,6 +296,14 @@ public sealed class SimEnemy : SimNpc
             }
         }
     }
+
+    private static string Named(SimCharacter? character) => character switch
+    {
+        null => "nobody",
+        ISimPartyMember member => $"{member.Role}",
+        SimEnemy enemy => enemy.DisplayName,
+        _ => character.GetType().Name,
+    };
 
     // Follow, stopping `reach` past touching hitboxes: the distance an enemy closes to.
     public void Follow(SimCharacter? target, float speed, float reach)
@@ -337,6 +346,8 @@ public sealed class SimEnemy : SimNpc
     // The provoker takes the target, followed as the last SetTarget asked.
     public void Provoke(SimCharacter by)
     {
+        DiagnosticLog.Info($"[SimEnemy] {Named(by)} provokes {DisplayName} (0x{EntityId:X}): "
+            + (!provokable ? "the fight decides who it goes to" : Dead ? "it's dead" : by == Target ? "they have it already" : "they get it") + ".");
         if (provokable && !Dead && by != Target) SetTarget(by, followsTarget, followSpeed);
         Provoked?.Invoke(by);
     }

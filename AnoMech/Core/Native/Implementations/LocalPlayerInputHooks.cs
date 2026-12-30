@@ -62,32 +62,21 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         Core.DiagnosticLog.Info($"[LocalPlayerInputHooks] Action pressed: {actionId} ({type}) -- {Natives.Data.ActionName(actionId)} (job={jobId}).");
     }
 
-    // Edge-triggered gain/loss logging; reads the local player directly so it works with no
-    // scenario running.
-    // Counted, not just present: the same id can be held twice.
-    private readonly Dictionary<ushort, int> lastLoggedStatusCounts = new();
+    // A press that comes to nothing, or waits in the queue. The code is the LogMessage row the game shows for it.
+    private uint refusedWith;
 
-    private void ScanAndLogActiveStatuses()
+    private void LogPressResult(uint ran, bool result, bool queued, bool picksASpot)
     {
-        var localPlayer = Plugin.ObjectTable.LocalPlayer;
-        if (localPlayer == null) return;
-        var bc = (BattleChara*)localPlayer.Address;
-        if (bc == null) return;
-        var jobId = localPlayer.ClassJob.RowId;
-        var current = new Dictionary<ushort, (int Count, float Remaining)>();
-        foreach (var status in bc->StatusManager.Status)
+        if (result && !queued) return;
+        try
         {
-            if (status.StatusId == 0) continue;
-            var seen = current.GetValueOrDefault(status.StatusId);
-            current[status.StatusId] = (seen.Count + 1, status.RemainingTime);
+            var why = refusedWith == 0 ? "" : $": {refusedWith}, \"{Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.LogMessage>().GetRowOrDefault(refusedWith)?.Text.ExtractText()}\"";
+            Core.DiagnosticLog.Info($"[LocalPlayerInputHooks] {Natives.Data.ActionName(ran)} ({ran}) {(queued ? "queued" : picksASpot ? "waits for its spot on the ground" : $"didn't go off{why}")}.");
         }
-        foreach (var (gained, (count, remaining)) in current)
-            if (count > lastLoggedStatusCounts.GetValueOrDefault(gained))
-                Core.DiagnosticLog.Info($"[LocalPlayerInputHooks] Status gained: {gained} -- {Natives.Data.StatusName(gained)} (job={jobId}, duration={remaining:F1}, x{count}).");
-        foreach (var lost in lastLoggedStatusCounts.Keys.Except(current.Keys))
-            Core.DiagnosticLog.Info($"[LocalPlayerInputHooks] Status lost: {lost} -- {Natives.Data.StatusName(lost)} (job={jobId}).");
-        lastLoggedStatusCounts.Clear();
-        foreach (var (id, (count, _)) in current) lastLoggedStatusCounts[id] = count;
+        catch (Exception e)
+        {
+            Plugin.Log.Error($"[LocalPlayerInputHooks] LogPressResult: {e.Message}");
+        }
     }
 
     // Latched whenever the game calls Hotbar.CancelCast — i.e. the player requested a
@@ -113,7 +102,6 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     private const string ReadMoveButtonsSignature = "48 89 5C 24 18 55 48 83 EC 20 48 89 7C 24 38 48 8B D9 40 32 FF BD 00 00 00 E0 40 38 B9 ?? ?? ?? ?? 74";
     private readonly Hook<ReadMoveButtonsDelegate>? moveButtonsHook;
 
-    private readonly Hook<ActionManager.Delegates.Update> updateHook;
     private readonly Hook<ActionManager.Delegates.UseAction> useActionHook;
     private readonly Hook<ActionManager.Delegates.UseActionLocation> useActionLocationHook;
     private readonly Hook<Hotbar.Delegates.CancelCast> cancelCastHook;
@@ -139,8 +127,6 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     {
         hook.InitializeFromAttributes(this);
 
-        updateHook = hook.HookFromAddress<ActionManager.Delegates.Update>(
-            ActionManager.Addresses.Update.Value, UpdateDetour);
         useActionHook = hook.HookFromAddress<ActionManager.Delegates.UseAction>(
             ActionManager.Addresses.UseAction.Value, UseActionDetour);
         useActionLocationHook = hook.HookFromAddress<ActionManager.Delegates.UseActionLocation>(
@@ -175,7 +161,6 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 
         rmiWalkHook.Enable();
         moveButtonsHook?.Enable();
-        updateHook.Enable();
         useActionHook.Enable();
         useActionLocationHook.Enable();
         cancelCastHook.Enable();
@@ -190,7 +175,6 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     {
         rmiWalkHook?.Dispose();
         moveButtonsHook?.Dispose();
-        updateHook?.Dispose();
         useActionHook?.Dispose();
         useActionLocationHook?.Dispose();
         cancelCastHook?.Dispose();
@@ -239,7 +223,9 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         var native = actionStatusHook.Original(self, actionType, actionId, targetId, checkRecastActive, checkCastingActive, outOptExtraInfo);
         try
         {
-            return AdjustActionStatus?.Invoke(actionType, actionId, checkRecastActive, native) ?? native;
+            var status = AdjustActionStatus?.Invoke(actionType, actionId, checkRecastActive, native) ?? native;
+            if (status != 0) refusedWith = status;
+            return status;
         }
         catch (Exception e)
         {
@@ -368,12 +354,6 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         return MathF.Atan2(view.M13, view.M33) + MathF.PI;
     }
 
-    private void UpdateDetour(ActionManager* self)
-    {
-        updateHook.Original(self);
-        ScanAndLogActiveStatuses();
-    }
-
     private bool UseActionDetour(ActionManager* self, ActionType actionType, uint actionId, ulong targetId, uint extraParam, ActionManager.UseActionMode mode, uint comboRouteId, bool* outOptAreaTargeted)
     {
         if (Refuses(mode)) return false;
@@ -381,15 +361,22 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         // The hotbar presses the button's own id; what runs is what the button is adjusted to, which
         // the action itself can change (enchanted melee spending the mana its swap depends on).
         var ran = actionType == ActionType.Action ? self->GetAdjustedActionId(actionId) : actionId;
-        if (RefusesToMove(actionType, ran)) return false;
+        if (RefusesToMove(actionType, ran))
+        {
+            if (actionType == ActionType.Action) Core.DiagnosticLog.Info($"[LocalPlayerInputHooks] {Natives.Data.ActionName(ran)} ({ran}) didn't go off: held in place.");
+            return false;
+        }
         var sequence = self->LastUsedActionSequence;
+        refusedWith = 0;
         var result = useActionHook.Original(self, actionType, actionId, targetId, extraParam, mode, comboRouteId, outOptAreaTargeted);
+        var queued = result && Queued(self, actionId, ran, sequence);
+        if (actionType == ActionType.Action) LogPressResult(ran, result, queued, outOptAreaTargeted != null && *outOptAreaTargeted);
         if (result)
         {
             actionUsedSincePoll = true;
             // A press during the GCD succeeds by queueing; it runs later, through here again. Reporting
             // it now would apply its effects before it runs and can leave it unusable when it does.
-            if (!Queued(self, actionId, ran, sequence)) ActionExecuted?.Invoke(actionType, ran, targetId, null);
+            if (!queued) ActionExecuted?.Invoke(actionType, ran, targetId, null);
         }
         return result;
     }
