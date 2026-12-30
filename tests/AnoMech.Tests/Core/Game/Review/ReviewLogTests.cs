@@ -47,7 +47,10 @@ public partial class ReviewLogTests
                 me.SetRotation(b[3]);
             },
         });
-        Assert.That(Told(again.Review, role), Is.EqualTo(Told(run.Review, role)));
+        var (first, second) = (Told(run.Review, role), Told(again.Review, role));
+        Assert.That(Numbers().Replace(second, "#"), Is.EqualTo(Numbers().Replace(first, "#")));
+        // The log rounds where everyone stood, so a distance can come out one tenth off.
+        Assert.That(NumbersIn(second).Zip(NumbersIn(first), (a, b) => MathF.Abs(a - b)).DefaultIfEmpty().Max(), Is.LessThan(0.15f), $"{first}{Environment.NewLine}{second}");
     }
 
     [TestCaseSource(nameof(Fights))]
@@ -116,6 +119,11 @@ public partial class ReviewLogTests
     private static string Told(PullReview? review, PartyRole viewer)
         => review is not { Mistakes: [var mistake, ..] } ? "nothing" : string.Join(Environment.NewLine,
             new[] { mistake.What, mistake.How }.Concat(mistake.Fixes.SelectMany(f => new[] { f.Instead, f.Why }.Concat(f.Pictures.Select(p => p.Caption)))).Select(t => Voice.Render(t, viewer, review.Seats)));
+
+    private static IEnumerable<float> NumbersIn(string text) => Numbers().Matches(text).Select(m => float.Parse(m.Value, CultureInfo.InvariantCulture));
+
+    [GeneratedRegex(@"\d+(\.\d+)?")]
+    private static partial Regex Numbers();
 
     [GeneratedRegex(@"^Run: .*, as (?<role>\w\w), .*seed (?<seed>\d+), strat (?<strat>\d+)", RegexOptions.Multiline)]
     private static partial Regex Settings();
