@@ -129,7 +129,7 @@ public sealed record BattleTalkPacket(uint SpeakerNameId, uint TextId, uint Dura
 public sealed record HatersPacket(List<HaterPacket> Haters) : GamePacket;
 
 // HeldBy: who has it, when each client has to work out its own share.
-public sealed record HaterPacket(uint Actor, byte Enmity, uint HeldBy = PacketActor.None);
+public sealed record HaterPacket(uint Actor, byte Enmity, uint HeldBy = PacketActor.None, int Letter = -1);
 
 // AfterLoad: IZoneControl.ApplyWeather, which waits for a fresh load to settle.
 public sealed record WeatherPacket(byte WeatherId, float Transition, bool AfterLoad) : GamePacket;

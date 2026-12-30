@@ -373,7 +373,7 @@ internal sealed class PacketRecorder
         var sent = new List<HaterPacket>();
         foreach (var hater in haters)
             if (ActorOf(hater.EntityId) is var actor and not PacketActor.None)
-                sent.Add(new HaterPacket(actor, hater.Enmity, ActorOf(hater.HeldBy)));
+                sent.Add(new HaterPacket(actor, hater.Enmity, ActorOf(hater.HeldBy), hater.Letter));
         Add(new HatersPacket(sent));
     }
 

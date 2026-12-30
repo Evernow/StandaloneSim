@@ -663,7 +663,8 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             {
                 var showsWhoHasIt = hater.HeldBy != PacketActor.None;
                 if (showsWhoHasIt && world.Children.OfType<SimEnemy>().FirstOrDefault(e => e.EntityId == entityId) is { } copy) copy.ShowsWhoHasIt = true;
-                haters.Add(new Hater(entityId, showsWhoHasIt && world.Party.Player is { } self ? PartyEnmity.Share(IsOurSeat(hater.HeldBy), self.Role) : Math.Min(hater.Enmity, (byte)100)));
+                haters.Add(new Hater(entityId, showsWhoHasIt && world.Party.Player is { } self ? PartyEnmity.Share(IsOurSeat(hater.HeldBy), self.Role) : Math.Min(hater.Enmity, (byte)100),
+                    Letter: hater.Letter));
             }
         natives.RealHaters.Receive(haters);
     }

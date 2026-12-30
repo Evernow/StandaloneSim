@@ -16,6 +16,10 @@ public sealed class EnemyList
     private const byte PlayerEnmity = 100;
 
     private readonly List<Hater> haters = new();
+
+    // Each enemy gets the next letter when it's first listed, A again after Z, and keeps it.
+    private readonly Dictionary<SimEnemy, int> letters = [];
+
     private float untilNextSend;
     private bool sentAny;
 
@@ -30,7 +34,8 @@ public sealed class EnemyList
             if (enemy.IsActive && enemy.InEnemyList && enemy.EntityId != 0)
             {
                 var on = enemy.ShowsWhoHasIt ? enemy.Target : null;
-                haters.Add(new Hater(enemy.EntityId, player is null || on is null ? PlayerEnmity : PartyEnmity.Share(on == player, player.Role), on?.EntityId ?? 0));
+                if (!letters.TryGetValue(enemy, out var letter)) letters[enemy] = letter = letters.Count % Hater.Letters;
+                haters.Add(new Hater(enemy.EntityId, player is null || on is null ? PlayerEnmity : PartyEnmity.Share(on == player, player.Role), on?.EntityId ?? 0, letter));
             }
 
         // Nobody else sends one in the inn, so an empty list only needs sending once.
@@ -43,6 +48,7 @@ public sealed class EnemyList
     {
         if (sentAny) Natives.HaterList.Receive([]);
         haters.Clear();
+        letters.Clear();
         untilNextSend = 0f;
         sentAny = false;
     }
