@@ -103,6 +103,15 @@ communicate that with user and try to verify first.
   for every strat, and never branch on which strat is selected. The one allowed exception is a
   simplification that depends on the strat, e.g. skipping something the selected strat makes
   irrelevant.
+- **Tankbusters.** Groups take the same tankbuster in different ways: who goes invulnerable, who
+  provokes, whether the tanks stand together. Where that happens, each tankbuster gets its own
+  drop-down for what the bot tanks do (`SettingsGrid.BotPlan`, drawn from
+  `DrawMultiplayerSettings`; see `FruP1FatebreakerSettingsWindow`), instead of a strat for each way.
+  The default is what most groups of the picked strat's region do, counted in real clears, and it
+  can depend on the pick before it. Grey out what the other picks rule out, such as an
+  invulnerability that isn't back up yet, and give the reason. A way that only one region uses shows
+  with that region's strat alone. The picks are the host's, and the lobby lists them for the guests.
+  The bots and the wipe analyzer both go by them, and every way must clear the fight.
 - **Timeline.** Prefer `world.Events.Add` with an absolute time literal from scenario start, kept in
   ascending order, so the scenario reads as the fight's timeline. Avoid offset arithmetic and
   scheduling from inside handlers by default; exceptions are fine where they make the scenario
@@ -145,6 +154,88 @@ communicate that with user and try to verify first.
 - **Randomness** comes only from `world.Rng`, through the scenario's rolls, so a seed reproduces a
   run. Every strat in `AiStrats` must clear the fight with no deaths: `ScenarioCatalogTests` checks
   this for every catalog entry.
+
+### Start points
+
+A scenario that plays a whole phase can also start partway in (`IStartPoints`).
+
+1. **Order.** "Whole phase" first, then the mechanic it opens with, at the same second, then the rest
+   in the order of the fight.
+2. **What gets one.** Each mechanic people practice on its own, never a point in the middle of one.
+   Show the user the list with its times before building it.
+3. **Names.** What the game calls it, numbered only if the mechanic comes back.
+4. **Where it starts.** After the last hit of the mechanic before, and at least 5 seconds before the
+   first new one, 8 if a tank has to place the boss.
+5. **How it starts.** Everything is as the phase would have left it: who has the boss, debuffs, HP,
+   limit break, music and where everyone stands.
+6. **Where it ends.** A mechanic played alone ends after its last hit. Repeating it and carrying on
+   from it are shared code.
+7. **Hover text.** One sentence: what is played, and where it ends.
+8. **Settings.** Only those of what is played show, in the menu and in the lobby (`ShowsRoll`).
+9. **What it works with.** Every start works with every strat, in multiplayer and with the wipe
+   analyzer, and is listed in `MECHANICS.md`.
+
+### The "What happened" window
+
+After a wipe, or a clear with a mistake in it, the wipe analyzer (`*Review`, `Core/Game/Review/`)
+tells whoever slipped what went wrong and what to do instead. The rules for its tips, in every fight:
+
+1. One tip per wrong decision, about the moment it went wrong, not the moment someone died.
+2. Four short parts: what went wrong, how it killed you, what to do instead, how to work it out next
+   time.
+3. Say exactly where: a direction or something on the floor, and what decides that spot. Never "move
+   one over" or "your usual spot". It's "cardinal" and "intercardinal", not "that kind of direction".
+4. What tells the player to move is decided mechanic by mechanic: a cast bar, a debuff running out, a
+   marker disappearing, anything else. There is no default.
+5. No times off a stopwatch. Count from something visible; exact timing is a last resort.
+6. Cover the whole movement the mistake was in, and nothing beyond it.
+7. Don't guess. If a spot is simply assigned, say so. If it isn't clear what a player can see, ask
+   the user. A different spot that works is never a mistake.
+8. The fight's own names are orange and underlined, and hovering over one explains it (`ReviewName`).
+   Words every player knows aren't: stack, spread, donut, AoE, tank buster, waymark. The tip makes
+   sense without hovering.
+9. Walk through the movement: where to start, what is too close or too far, what tells you to go,
+   where you end up. Every leg has its own signal, the way back too.
+10. The same death from different mistakes gets separate tips.
+11. The fix first, then the mechanic. "What to do instead" opens with the one thing to change,
+    starting from what they already did right. "How to work it out next time" goes through the
+    mechanic in order, as far as that helps see why the fix works. Write it the way you'd say it to a
+    friend, with no word limit. Several small moves, or shapes on the floor, get small pictures from
+    their own pull with the wrong spot marked (`Picture`).
+
+Before writing a fight's tips, show the user a page with all its movements to approve. Show them a
+changed tip old next to new before it's committed. When a tip and the bots disagree, suspect the tip
+first.
+
+### Check against a recording
+
+Go through this list when building a scenario and when auditing one, against a recording of the real
+fight and over the scenario's whole length. Don't leave any of it for whoever tests it to find.
+
+- **The boss's moves.** Where it appears, whom it walks after, how fast and how close it stops. When
+  it turns with its target and when it stands still: most casts hold it until their animation is
+  over, some turn with their target. Where it leaps or charges to, and which way it faces afterwards,
+  since tanks place it by that. It never walks or turns where the real one doesn't. The same goes for
+  its images and adds.
+- **What a status does to its holder.** Some lift them off the ground, hold them, slow them or
+  change how they look. The status's param often says how much: without it, someone who should hang
+  in the air stays on the floor. Compare it for everyone the status lands on, on every client.
+- **What a player can do at each moment.** When they are held in place and let go again, and how far
+  a run or a jump begun just before still carries them.
+- **What the game's own windows show.** The enemy list with its letters and who has enmity, the party
+  list, cast bars, debuff timers and the limit break gauge.
+- **Time to get ready.** From every start, whoever has the most to do first, often the main tank
+  placing the boss, has the time a player needs for it.
+- **Start points.** They follow the rules above, the mechanic the phase opens with included.
+- **Bots beside a person.** They stand where players of the strat's region do, set off with a
+  person's delay, keep far enough apart to show who has what, and make room when the player stands a
+  little off or moves late.
+- **Tankbusters.** See above: every way groups take them, with the region's own as the default.
+- **The ending.** It ends where it was fought, in that phase's arena, weather and music, never on the
+  way into the next one.
+
+What holds for every fight gets a test over the whole catalog (`HangingInTheAirTests`,
+`EnemyLetterTests`, `StartPointsTests`, `WholePhaseEndTests`).
 
 ### Rolls
 
