@@ -62,7 +62,7 @@ internal sealed class LogFolder : IDisposable
         Directory.Delete(Root, true);
     }
 
-    public class InstalledPlugin : DalamudServices.NullService
+    public class InstalledPlugin : DalamudStandIns.Interface
     {
         public FileInfo Dll { get; set; } = null!;
 

@@ -19,7 +19,9 @@ internal static class DalamudStandIns
     public static void Install()
     {
         DalamudServices.Install(nameof(Plugin.TextureProvider), DispatchProxy.Create<ITextureProvider, Anything>());
-        DalamudServices.Install(nameof(Plugin.PluginInterface), DispatchProxy.Create<Dalamud.Plugin.IDalamudPluginInterface, Interface>());
+        // A test's own, with folders to write to, stays.
+        if (Plugin.PluginInterface is not Interface)
+            DalamudServices.Install(nameof(Plugin.PluginInterface), DispatchProxy.Create<Dalamud.Plugin.IDalamudPluginInterface, Interface>());
         DalamudServices.Install(nameof(Plugin.ObjectTable), DispatchProxy.Create<IObjectTable, DalamudServices.NullService>());
         DalamudServices.Install(nameof(Plugin.Condition), DispatchProxy.Create<ICondition, DalamudServices.NullService>());
         DalamudServices.Install(nameof(Plugin.ClientState), DispatchProxy.Create<IClientState, DalamudServices.NullService>());

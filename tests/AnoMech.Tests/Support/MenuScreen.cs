@@ -125,8 +125,9 @@ internal sealed unsafe class MenuScreen : IDisposable
     // Dalamud's gamepad close waits for that.
     public void DoubleClickTitle()
     {
+        // On the name: farther right stands a button.
         var bar = OnScreen().TitleBarRect();
-        Click((bar.Min + bar.Max) / 2f, times: 2);
+        Click(new Vector2(bar.Min.X + 2f * (ImGui.GetStyle().FramePadding.X + ImGui.GetFontSize()), (bar.Min.Y + bar.Max.Y) / 2f), times: 2);
     }
 
     private void Click(Vector2 at, int times = 1)
