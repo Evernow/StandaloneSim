@@ -156,6 +156,14 @@ public class FruP4CrystallizeTimeHumanBotsTests
                     Assert.That(Vector3.Distance(walked.At(role, 44.4f), walked.At(role, 44.8f)), Is.LessThan(0.05f), $"{pattern}: {role}");
         });
 
+    // In this pull Dark Aero throws whoever has Unholy Darkness off course, and at a run it goes off next to the Fragment of Fate.
+    [Test]
+    public void ABotThrownOffCourseTakesUnholyDarknessClearOfTheFragment()
+    {
+        var run = ScenarioRun.Execute(typeof(FruP4CrystallizeTimeScenario), 2, 799817371);
+        Assert.That(run.Passed, run.ToString);
+    }
+
     // Until a roll shows on screen, the bots do the same whatever it is.
     [TestCase("Debuffs", 11.8f)]
     [TestCase("Slow hourglasses", 15.1f)]

@@ -24,6 +24,8 @@ public abstract class FruP4CrystallizeTimeMovementAi : IScenarioAi<FruP4Crystall
     private const float DarkBlizzardHits = 25.92f;
     private const float TheHeadIsLate = 26.1f;
     private const float AeroThrowEnds = 27.46f;
+    // Unholy Darkness goes off at 28.8: somebody a step short of their spot is still in the stack.
+    private const float InTheStackBy = 29f;
     private const float TheHeadIsNotComing = 31f;
     private const float StepAsideForAStrip = 0.6f;
     private const float CloseToAStrip = 0.3f;
@@ -164,7 +166,7 @@ public abstract class FruP4CrystallizeTimeMovementAi : IScenarioAi<FruP4Crystall
         walk.Leave(15.6f, 17.4f, () => TowardTheNorthSlowHourglass(-12.4f, 14.2f), 0.6f);
         walk.Leave(23.1f, 24.3f, () => BetweenTheThrowerAndTheNorthSlowHourglass(inFront), 0.18f);
         walk.Rest(AeroHits);
-        walk.Leave(AeroThrowEnds, AeroThrowEnds + 0.35f, UnholyDarknessStack, 1.2f);
+        walk.Leave(AeroThrowEnds, AeroThrowEnds + 0.35f, UnholyDarknessStack, 1.2f, inPlaceBy: InTheStackBy, sprints: true);
         walk.Leave(29.85f, 30.8f, NorthWall, 1.2f);
     }
 
