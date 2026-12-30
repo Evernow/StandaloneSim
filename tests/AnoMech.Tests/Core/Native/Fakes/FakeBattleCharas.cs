@@ -36,6 +36,8 @@ internal sealed class FakeBattleCharas : IBattleCharas
     // How many frames a spawn packet's actor takes to arrive, as the engine's handler takes; none
     // by default.
     public (int Min, int Max) PacketSpawnFrames { get; set; }
+    // A despawn doesn't stop a character still on its way. UNVERIFIED which of the two the client does.
+    public bool DespawnMissesArrivals { get; set; }
 
     // The client's own MarkingController, which 0x1F6 on the player writes.
     public FakeMarkings? Markings { get; init; }
@@ -138,7 +140,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
     {
         slots[slot] = null;
         reserved.Remove(slot);
-        arriving.RemoveAll(a => a.Slot == slot);
+        if (!DespawnMissesArrivals) arriving.RemoveAll(a => a.Slot == slot);
     }
 
     // In its slot now, or once its frames have passed; until then the slot is held.
@@ -240,6 +242,8 @@ internal sealed class FakeBattleCharas : IBattleCharas
             MaxHealth = DoppelMaxHealth,
             Health = DoppelMaxHealth,
             TargetableStatus = IsTargetable,
+            // Spawned hidden, as the real one's DisplayFlags say, until its zone-in.
+            HasDrawObject = true,
         });
         return new FakeBattleChara(this, slot);
     }

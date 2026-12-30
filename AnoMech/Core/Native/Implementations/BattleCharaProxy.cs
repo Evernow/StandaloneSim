@@ -171,6 +171,48 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
         }
     }
 
+    public BodyState Body
+    {
+        get
+        {
+            var obj = Ptr;
+            if (obj == null) return default;
+            var draw = obj->DrawObject;
+            var switches = (uint)((GameObject*)obj)->RenderFlags;
+            if (draw == null) return new BodyState(false, false, false, switches, 0f, obj->Position, IsWarping(obj));
+            var parts = draw->GetObjectType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase || ((CharacterBase*)draw)->HasModelInSlotLoaded != 0;
+            return new BodyState(true, parts, draw->IsVisible, switches, 1f - draw->GetTransparency(), draw->Position, IsWarping(obj));
+        }
+    }
+
+    // Unnamed parts of Character, from the nearest named field. For the log alone: a game update can move them.
+    private const int WarpFlagsFromMoveController = 0x439;
+    private const byte WarpingBit = 0x20;
+    private const int StatusFadeFromAlpha = 0x44;
+    private const int FadeFlagsFromAlpha = 0x84;
+    private const byte ForcedGoneBit = 0x80;
+
+    private static bool IsWarping(BattleChara* obj) => (*((byte*)&obj->MoveController + WarpFlagsFromMoveController) & WarpingBit) != 0;
+
+    // The client multiplies these into the opacity it draws the body at, every frame. When they don't
+    // make up what is drawn, something else fades it, or a game update moved them.
+    private static string DescribeFades(BattleChara* obj)
+    {
+        var alpha = &obj->Alpha;
+        var (engine, animation, third, fourth) = (alpha[0], alpha[1], alpha[2], alpha[3]);
+        var status = *(float*)((byte*)alpha + StatusFadeFromAlpha);
+        var forcedGone = (*((byte*)alpha + FadeFlagsFromAlpha) & ForcedGoneBit) != 0;
+        return $"engine {engine:F2} x animation {animation:F2} x {third:F2} x {fourth:F2} x status {status:F2}{(forcedGone ? ", forced to 0" : "")}";
+    }
+
+    // First person, or a camera right at the player's head, hides them for good reason.
+    private static string DescribeCamera()
+    {
+        var cameras = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.Instance();
+        if (cameras == null || cameras->Camera == null) return "none";
+        return $"{cameras->Camera->ZoomMode}, {cameras->Camera->Distance:F1} y away, number {cameras->ActiveCameraIndex}";
+    }
+
     public byte ModelState
     {
         get
@@ -368,6 +410,7 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
     {
         var obj = Ptr;
         if (obj == null) return;
+        ControlTrail.Note(obj->EntityId, category, arg1, arg2);
         PacketDispatcher.HandleActorControlPacket(obj->EntityId, category, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, NoTarget, false);
     }
 
@@ -570,7 +613,9 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
             + $"RenderFlags={go->RenderFlags} ModelCharaId={obj->ModelContainer.ModelCharaId} "
             + $"VfxScale={go->VfxScale:F2} Height={go->Height:F2} Scale={go->Scale:F2} "
             + $"ObjectKind={obj->ObjectKind} SubKind={obj->BattleNpcSubKind} Mode={obj->Mode}/{obj->ModeParam} "
-            + $"ModelSkeletonId={obj->ModelContainer.ModelSkeletonId} Race={obj->DrawData.CustomizeData.Race}";
+            + $"ModelSkeletonId={obj->ModelContainer.ModelSkeletonId} Race={obj->DrawData.CustomizeData.Race} "
+            + (draw == null ? "" : $"Opacity={1f - draw->GetTransparency():F2} ModelAt={draw->Position} ModelScale={draw->Scale} ")
+            + $"Fades=[{DescribeFades(obj)}] Warping={IsWarping(obj)} DrawOffset={go->DrawOffset}{(Slot < 0 ? $" Camera=[{DescribeCamera()}]" : "")}";
     }
 
     // Which ActionTimeline id each sequencer slot holds, with its playback position, so a

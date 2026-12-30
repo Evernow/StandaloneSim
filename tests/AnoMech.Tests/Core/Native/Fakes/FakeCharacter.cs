@@ -48,6 +48,11 @@ internal sealed class FakeCharacter(uint entityId, string name)
     public byte ModelState { get; set; }
     public bool HasDrawObject { get; set; }
     public bool IsDrawObjectVisible { get; set; }
+    // What fades and loading leave of it: both whole but in a test.
+    public float Opacity { get; set; } = 1f;
+    public bool PartsLoaded { get; set; } = true;
+    // How far beside the character its model stands.
+    public float ModelStandsOff { get; set; }
     public Dictionary<byte, ushort> Tethers { get; } = new();
     // By id and source: one id applied by two sources is two entries, as in the status list. The spawn
     // packet names no source as 0xE0000000, the status list as 0.

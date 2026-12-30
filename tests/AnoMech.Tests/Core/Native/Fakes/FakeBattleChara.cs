@@ -55,6 +55,8 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
 
     public bool IsDrawObjectVisible => Actor is { HasDrawObject: true, IsDrawObjectVisible: true };
 
+    public BodyState Body => Actor is not { } drawn ? default
+        : new BodyState(drawn.HasDrawObject, drawn.PartsLoaded, IsDrawObjectVisible, drawn.IsDrawObjectVisible ? 0u : 2u, drawn.Opacity, drawn.Position + drawn.ModelStandsOff * Vector3.UnitX, false);
 
     public byte ModelState => Actor?.ModelState ?? 0;
 
@@ -214,6 +216,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     public void ActorControl(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0, uint arg7 = 0, uint arg8 = 0)
     {
         Record(slot < 0 ? "ac_self" : "ac", $"0x{category:X}", p: SimTimeline.Params(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8));
+        if (Actor is { } told) AnoMech.Core.ControlTrail.Note(told.EntityId, category, arg1, arg2);
         switch (category)
         {
             case 0x14: // gain effect
@@ -250,7 +253,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
                         ? (byte)(t.TargetableStatus | TargetableBits)
                         : (byte)(t.TargetableStatus & ~TargetableBits);
                 break;
-            case 0x24 or 0x10B: // PopIn, FadeIn: show an actor spawned hidden
+            case 0x24 or 0x10B or 0xC8: // PopIn, FadeIn, zone-in: show an actor spawned hidden
                 if (Actor is { } shown) shown.IsDrawObjectVisible = true;
                 break;
             case 0x10A or 0x5F3: // FadeOut, a Bunshin shadow's fade-out

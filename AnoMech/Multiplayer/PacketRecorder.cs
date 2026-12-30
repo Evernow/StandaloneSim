@@ -418,6 +418,7 @@ internal sealed class PacketRecorder
         public byte ModelState => inner.ModelState;
         public GameObjectId TargetId => inner.TargetId;
         public NpcAppearance? Appearance => inner.Appearance;
+        public BodyState Body => inner.Body;
         public bool IsCasting => inner.IsCasting;
         public uint CastActionId => inner.CastActionId;
         public float CurrentCastTime => inner.CurrentCastTime;

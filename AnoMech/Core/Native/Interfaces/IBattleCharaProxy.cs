@@ -46,6 +46,9 @@ public interface IBattleCharaProxy
     bool HasDrawObject { get; }
     bool IsDrawObjectVisible { get; }
 
+    // For the log: what the client draws of it, and doesn't.
+    BodyState Body { get; }
+
     byte ModelState { get; }
 
     // The look a spawn packet would carry to copy this character: customize, gear and weapons as

@@ -345,7 +345,7 @@ internal sealed unsafe class OfflineSession : IDisposable
 
         // From here, so turning the blacklisted plugins off is in the offline log too.
         OfflineTrace.Begin();
-        DiagnosticLog.Info($"[Offline] Starting: character {Loadout.Character.Key}, {Loadout.Summary}, inn territory {Loadout.Inn.TerritoryId}, configuration {(UseConfig ? "on" : "off")}.");
+        DiagnosticLog.Info($"[Offline] Starting: character {Loadout.Character.Key}, {Loadout.Summary}, look {Convert.ToHexString(Loadout.Customize)}, inn territory {Loadout.Inn.TerritoryId}, configuration {(UseConfig ? "on" : "off")}.");
         lastRefusal = null;
         notice = null;
         closedLastTime = null;
@@ -445,6 +445,7 @@ internal sealed unsafe class OfflineSession : IDisposable
     public void RequestSwitch()
     {
         if (ReturnBlockedReason() != null) return;
+        DiagnosticLog.Info("[Offline] Switch pressed.");
         switching = true;
         RequestReturn(exitAfterwards: false);
     }

@@ -27,6 +27,8 @@ public class SimNpc : SimCharacter
     private const int PacketSpawnTimeoutFrames = 20;
     protected int PacketSpawnFrames { get; private set; }
     private uint packetEntityId;
+    // The entity id it was asked for under, whether it arrived or not.
+    internal uint SpawnedAs => packetEntityId;
     private Placement packetSpawnPlacement;
 
     // Pending counts as alive, or SimWorld's reaper would drop the wrapper before its actor

@@ -81,6 +81,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private OpcodeUpdater? opcodeUpdater;
     private PlayerPlugins.FightFollower? fightFollower;
     private PlayLog? playLog;
+    private BodyLog? bodyLog;
     private bool systemLogged;
 
     public Plugin()
@@ -107,6 +108,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             playLog = new PlayLog(Game);
             playLog.WentWrong += Multiplayer.LogLink;
             playLog.WatchForHangs();
+            bodyLog = new BodyLog(Game);
             if (Config.EnableUserActions) Natives.UserActions.Enable();
             ConfigWindow = new ConfigWindow(this);
             MainWindow = new MainWindow(this);
@@ -119,7 +121,11 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(MainWindow.RotationWindow);
             PullReviewWindow = new PullReviewWindow(Pulls, MainWindow);
             windowSystem.AddWindow(PullReviewWindow);
-            FeedbackWindow = new FeedbackWindow(new FeedbackSender(DefaultRelay.FeedbackUrl), () => PlayerFeedback.Gather(MainWindow.Selection));
+            FeedbackWindow = new FeedbackWindow(new FeedbackSender(DefaultRelay.FeedbackUrl), () =>
+            {
+                bodyLog?.LogEveryone("Feedback sent", inDetail: true);
+                return PlayerFeedback.Gather(MainWindow.Selection);
+            });
             windowSystem.AddWindow(FeedbackWindow);
             FailureBanner = new FailureBanner();
             windowSystem.AddWindow(FailureBanner);
@@ -265,6 +271,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         TimelineDebug.Shutdown();
         playLog?.Dispose();
+        bodyLog?.Dispose();
         Multiplayer?.Dispose();
         Ping?.Dispose();
         Game?.Dispose();
@@ -345,6 +352,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 DiagnosticLog.Info($"[Plugin] With plugins {string.Join(", ", PluginInterface.InstalledPlugins.Where(p => p.IsLoaded).Select(p => $"{p.Name} {p.Version}"))}.");
         }
         playLog?.Tick();
+        bodyLog?.Tick();
         playLog?.Follow("The menu", MainWindow.IsOpen, "open", "closed");
         playLog?.Follow("\"What happened\"", PullReviewWindow.IsOpen, "open", "closed");
         playLog?.Follow("The feedback form", FeedbackWindow.IsOpen, "open", "closed");

@@ -291,6 +291,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<G
     public byte ModelState => inner.ModelState;
     public GameObjectId TargetId => inner.TargetId;
     public NpcAppearance? Appearance => inner.Appearance;
+    public BodyState Body => inner.Body;
     public bool IsCasting => inner.IsCasting;
     public uint CastActionId => inner.CastActionId;
     public float CurrentCastTime => inner.CurrentCastTime;
