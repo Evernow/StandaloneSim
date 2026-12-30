@@ -153,10 +153,25 @@ public class FeedbackWindowTests
             var number = Path.GetFileName(Directory.GetDirectories(folder).Except(before).Single()).Split('-')[^1];
             ClickCopyBeside($"Your report number is {number}");
             Assert.That(screen.Copied, Is.EqualTo(number));
-            ClickCopyBeside(Email);
-            Assert.That(screen.Copied, Is.EqualTo(Email));
             screen.Click(Text("Write another"));
         }
+    }
+
+    [Test]
+    public void AfterSendingItSaysWhereToAddMore()
+    {
+        Open();
+        screen.WriteFeedback("The boss fell over.");
+        screen.Click(Text("Send"));
+        WaitFor("Sent. Thank you!");
+        Assert.That(string.Join(" ", screen.Feedback.Select(t => t.Text)), Does.Contain("share additional info"));
+        foreach (var contact in (string[])[Email, "Evernow"])
+        {
+            ClickCopyBeside(contact);
+            Assert.That(screen.Copied, Is.EqualTo(contact));
+        }
+        Assert.That(Text("Open an issue").Min.Y, Is.EqualTo(Text("GitHub").Min.Y).Within(4f));
+        Assert.That(screen.Feedback.Select(t => t.Text), Has.Some.Contains("everyone can read"));
     }
 
     [Test]

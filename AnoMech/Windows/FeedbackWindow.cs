@@ -27,6 +27,8 @@ internal sealed class FeedbackWindow : Window, IDisposable
 
     private const string IssuesUrl = "https://github.com/Evernow/StandaloneSim/issues";
     private const string Email = "danielsuarez369@protonmail.com";
+    private const string DiscordName = "Evernow";
+    private const string ReadByEveryone = "(everyone can read what you post there)";
 
     private readonly FeedbackSender sender;
     private readonly Func<PlayerFeedback> gather;
@@ -99,11 +101,11 @@ internal sealed class FeedbackWindow : Window, IDisposable
             case FeedbackState.Sent:
                 ImGui.TextColored(MultiplayerUi.GoodColor, "Sent. Thank you!");
                 if (sender.ReportNumber is { } number) DrawNumber(number);
+                DrawMoreInfo();
                 ImGui.Spacing();
                 if (ImGui.Button("Close")) IsOpen = false;
                 ImGui.SameLine();
                 if (ImGui.Button("Write another")) StartOver();
-                DrawContact();
                 break;
             default:
                 DrawForm();
@@ -116,7 +118,36 @@ internal sealed class FeedbackWindow : Window, IDisposable
         ImGui.TextUnformatted($"Your report number is {number}");
         ImGui.SameLine();
         if (ImGui.SmallButton("Copy##number")) ImGui.SetClipboardText(number);
-        MultiplayerUi.Wrapped(MultiplayerUi.MutedColor, "Mention it if you contact Evernow about this.");
+    }
+
+    private static void DrawMoreInfo()
+    {
+        ImGui.Spacing();
+        ImGui.Spacing();
+        ImGui.TextWrapped("If you wanna share additional info, feel free to email me, open an issue on GitHub or Discord me.");
+        ImGui.Spacing();
+        var column = ImGui.GetCursorPosX() + ImGui.CalcTextSize("Discord").X + 2f * ImGui.GetStyle().ItemSpacing.X;
+        Row("Email");
+        DrawCopyable(Email);
+        Row("GitHub");
+        MultiplayerUi.DrawLink("Open an issue", IssuesUrl + "/new");
+        ImGui.SameLine();
+        ImGui.TextColored(MultiplayerUi.MutedColor, ReadByEveryone);
+        Row("Discord");
+        DrawCopyable(DiscordName);
+
+        void Row(string label)
+        {
+            ImGui.TextColored(MultiplayerUi.MutedColor, label);
+            ImGui.SameLine(column);
+        }
+    }
+
+    private static void DrawCopyable(string text)
+    {
+        ImGui.TextUnformatted(text);
+        ImGui.SameLine();
+        if (ImGui.SmallButton($"Copy##{text}")) ImGui.SetClipboardText(text);
     }
 
     private void DrawNotSent()
@@ -133,16 +164,14 @@ internal sealed class FeedbackWindow : Window, IDisposable
         ImGui.Spacing();
         MultiplayerUi.DrawLink("Report it on GitHub instead", IssuesUrl);
         ImGui.SameLine();
-        ImGui.TextColored(MultiplayerUi.MutedColor, "(everyone can read what you post there)");
+        ImGui.TextColored(MultiplayerUi.MutedColor, ReadByEveryone);
     }
 
     private static void DrawContact()
     {
         ImGui.Spacing();
         ImGui.TextColored(MultiplayerUi.MutedColor, "You can also contact Evernow on Discord, or by email:");
-        ImGui.TextUnformatted(Email);
-        ImGui.SameLine();
-        if (ImGui.SmallButton("Copy##email")) ImGui.SetClipboardText(Email);
+        DrawCopyable(Email);
     }
 
     private void DrawBusy(string doing, float progress)
