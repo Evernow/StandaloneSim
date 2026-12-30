@@ -87,6 +87,24 @@ public class FeedbackWindowTests
         Assert.That(Directory.GetDirectories(folder).Count(report => File.Exists(Path.Combine(report, "logs.tar.br"))), Is.EqualTo(1));
     }
 
+    [Test]
+    public void ReportNamesTheReleaseThePlayerHas()
+    {
+        Environment.SetEnvironmentVariable("ANOMECH_OFFLINE_APP_VERSION", "12.3.4");
+        try
+        {
+            Open();
+            screen.WriteFeedback("The boss fell over.");
+            screen.Click(Text("Send"));
+            WaitFor("Sent. Thank you!");
+            Assert.That(Reports().Single().GetProperty("version").GetString(), Is.EqualTo("12.3.4"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ANOMECH_OFFLINE_APP_VERSION", null);
+        }
+    }
+
     private static TimeSpan TimeCovered(JsonElement report)
     {
         var times = report.GetProperty("details").GetProperty("Logs").GetString()!.Split(", ")[0].Split(" to ").Select(at => DateTime.Parse(at, CultureInfo.InvariantCulture)).ToArray();

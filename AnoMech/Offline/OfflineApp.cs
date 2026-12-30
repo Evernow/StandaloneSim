@@ -12,6 +12,9 @@ internal static class OfflineApp
 
     public static bool Active => !string.IsNullOrEmpty(ownUserFolder);
 
+    // The release the player has, which the plugin's own version doesn't follow; 0.0.0 for a test build.
+    public static string? Version => Environment.GetEnvironmentVariable("ANOMECH_OFFLINE_APP_VERSION") is { Length: > 0 } version ? version : null;
+
     // The plugins and plugin settings of the player's normal game, which the app only copies from.
     public static string[] PlayerFiles => !Active ? [] :
         [.. (Environment.GetEnvironmentVariable("ANOMECH_OFFLINE_KEEP") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries), SharedPluginFolder.Real];

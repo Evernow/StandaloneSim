@@ -12,6 +12,7 @@ internal static class Program
 {
     private const string Title = AppFolder.Name;
     private const string AppModeVariable = "ANOMECH_OFFLINE_APP";
+    private const string VersionVariable = "ANOMECH_OFFLINE_APP_VERSION";
     // What nothing in the game may change, besides the game's own settings (OfflineFileGuard).
     private const string KeepVariable = "ANOMECH_OFFLINE_KEEP";
     private const string OfflineChoicesFile = "offline.json";
@@ -171,6 +172,7 @@ internal static class Program
             ["DALAMUD_RUNTIME"] = install.ForGame(install.Runtime),
             ["DOTNET_ROOT"] = install.ForGame(install.Runtime),
             [AppModeVariable] = install.ForGame(userFolder),
+            [VersionVariable] = ReleaseFeed.Show(Updater.Current),
             [LoadingProgress.Variable] = install.ForGame(progressFile),
             [KeepVariable] = string.Join('|', install.PlayerFiles.Select(install.ForGame)),
         };

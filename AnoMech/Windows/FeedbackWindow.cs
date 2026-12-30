@@ -221,7 +221,7 @@ internal sealed class FeedbackWindow : Window, IDisposable
     private void Send()
     {
         var (details, logs, keepIn) = gather();
-        sender.Send(new FeedbackReport(PlayerFeedback.PluginName, PluginBuildInfo.Version, issue ? "issue" : "feedback", words.Trim(), details), withLogs ? logs : null, LogSpans[logSpan].Span, keepIn);
+        sender.Send(new FeedbackReport(PlayerFeedback.PluginName, OfflineApp.Version ?? PluginBuildInfo.Version, issue ? "issue" : "feedback", words.Trim(), details), withLogs ? logs : null, LogSpans[logSpan].Span, keepIn);
     }
 
     // The box doesn't wrap by itself. Turning a space into a line break keeps the text's length, so
