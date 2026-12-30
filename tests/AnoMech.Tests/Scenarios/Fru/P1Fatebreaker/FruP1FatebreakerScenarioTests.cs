@@ -167,9 +167,10 @@ public class FruP1FatebreakerScenarioTests
     public void KnowingBetterYourselfDoesNotHelpTheOthers()
         => Fatebreaker(MeleeDpsB).FreezeAt(On(33f)).TeleportAt(On(41f), ToTheSouthEnd).BlamedOn(MeleeDpsB).ShouldKill(ActionId.BlastingZone, AllBut(MeleeDpsB));
 
+    // Any sooner, and in some pulls everybody still gets off the line.
     [Test]
     public void SteppingInMuchTooLateCostsTheParty()
-        => Fatebreaker(MeleeDpsB).FreezeAt(On(33f)).TeleportAt(On(40f), JustInFromTheSouthEast).TeleportAt(On(41.3f), ToTheSouthEnd).BlamedOn(MeleeDpsB).ShouldKillSomeone(ActionId.BlastingZone).WindowSays("stepped in too late");
+        => Fatebreaker(MeleeDpsB).FreezeAt(On(33f)).TeleportAt(On(40.8f), JustInFromTheSouthEast).TeleportAt(On(41.3f), ToTheSouthEnd).BlamedOn(MeleeDpsB).ShouldKillSomeone(ActionId.BlastingZone).WindowSays("stepped in too late");
 
     [Test]
     public void SteppingInFromTheFreeLineCostsTheParty()
