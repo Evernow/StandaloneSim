@@ -41,6 +41,12 @@ internal sealed record ScenarioRunOptions
     // settings go in their seats, not in Mine.
     public Action<object>? Overrides { get; init; }
 
+    // The same for a scenario whose Overrides are its pins.
+    public Action<object>? Settings { get; init; }
+
+    // Where a whole phase is played from, and what follows.
+    public StartPick? Start { get; init; }
+
     // Plays solo instead of as a host: per-role settings come from Mine, for the player's seat.
     public bool Solo { get; init; }
 
@@ -317,6 +323,8 @@ internal sealed partial record ScenarioRun(
             if (options.Overrides is { } setOverrides)
                 setOverrides(scenario.Pins ?? scenario.SettingsOverrides
                              ?? throw new InvalidOperationException($"{scenarioType.Name} has no settings overrides."));
+            options.Settings?.Invoke(scenario.SettingsOverrides!);
+            if (options.Start is { } pick) scenario.StartPoints!.Pick = pick;
             void Start(int runSeed, IScenario played) => game.StartScenario(new RunScenarioParams(played, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone }, options.Jobs),
                 options.PlayerAlone ? null : played == scenario ? strat : 0, 0, runSeed, Rotation: (_, _) => options.Rotation));
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);

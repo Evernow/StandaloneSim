@@ -72,9 +72,10 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     public SeatWalk Then(Func<Vector3> spot, float scatter = 0f) => Add(new Stop(Around(spot, scatter)));
 
     // Leaves once it has seen something, a reaction later, or gives up on seeing it at the latest. Seen later than it
-    // should have been, it's gone at once.
-    public SeatWalk Once(Func<bool> seen, float reactsFrom, float reactsTo, Func<Vector3> spot, float scatter = 0f, float notBefore = 0f, float hurriesFrom = float.MaxValue, float atTheLatest = float.MaxValue)
-        => Add(new Stop(Around(spot, scatter), NoSooner: notBefore, Seen: seen, Reaction: noise.NextSingle(reactsFrom, reactsTo), HurriesFrom: hurriesFrom, AtTheLatest: atTheLatest));
+    // should have been, it's gone at once. With inPlaceBy it goes sooner than notBefore if it wouldn't make it, and
+    // sprints when a run is too slow by then.
+    public SeatWalk Once(Func<bool> seen, float reactsFrom, float reactsTo, Func<Vector3> spot, float scatter = 0f, float notBefore = 0f, float hurriesFrom = float.MaxValue, float atTheLatest = float.MaxValue, float? inPlaceBy = null)
+        => Add(new Stop(Around(spot, scatter), NoSooner: notBefore, InPlaceBy: inPlaceBy, Seen: seen, Reaction: noise.NextSingle(reactsFrom, reactsTo), HurriesFrom: hurriesFrom, AtTheLatest: atTheLatest, Sprints: inPlaceBy is not null));
 
     // Walks nowhere from then on: something else is about to move it.
     public SeatWalk Rest(float at) => Add(new Stop(null, at, at));
@@ -135,6 +136,9 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     private static float Earliest(Stop stop, float leaves, Vector3 at)
         => stop.InPlaceBy is { } by ? MathF.Min(leaves, by - Apart(at, stop.Spot!()) / (stop.Sprints ? AiManager.SprintSpeed : RunSpeed)) : leaves;
 
+    private static float SoonEnough(Stop next, Vector3 at)
+        => next.InPlaceBy is { } by ? MathF.Min(next.NoSooner, by - Apart(at, next.Spot!()) / RunSpeed) : next.NoSooner;
+
     private static float SpeedFor(Stop stop, float away, float elapsed)
         => stop is { Sprints: true, InPlaceBy: { } by } && away > (by - elapsed) * RunSpeed ? AiManager.SprintSpeed : RunSpeed;
 
@@ -142,7 +146,7 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     {
         var way = current < 0 ? null : stops[current].Way;
         if (next.Seen is not { } seen) return current < 0 || stops[current].Spot is not { } spot || Apart(at, spot()) <= Arrived || (way is not null && Apart(at, way(at, spot())) <= Arrived);
-        if (seenAt is null && elapsed >= next.NoSooner && seen()) seenAt = elapsed;
+        if (seenAt is null && (elapsed >= next.NoSooner || next.InPlaceBy is not null) && seen() && elapsed >= SoonEnough(next, at)) seenAt = elapsed;
         return elapsed >= (seenAt is { } saw ? saw + (saw >= next.HurriesFrom ? 0f : next.Reaction) : next.AtTheLatest);
     }
 

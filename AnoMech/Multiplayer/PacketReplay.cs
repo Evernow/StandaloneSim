@@ -435,7 +435,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             case ControlTargetPacket p: ControlTarget(p); break;
             case StatusListPacket p: StatusList(p); break;
             case AfflictionsPacket p:
-                if (IsOurSeat(p.Actor)) natives.RealConditions.SetAfflictions(p.Status, p.Control, p.Walk);
+                if (IsOurSeat(p.Actor)) natives.RealConditions.SetAfflictions(p.Status, p.Control, p.Walk, p.Movement);
                 break;
         }
     }

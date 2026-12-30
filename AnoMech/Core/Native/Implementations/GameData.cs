@@ -41,6 +41,7 @@ internal sealed class GameData : IGameData
             row.ClassJobCategory.RowId,
             row.ActionCombo.RowId,
             row.PreservesCombo,
+            row.AffectsPosition,
             row.PrimaryCostType,
             row.PrimaryCostValue,
             row.SecondaryCostType,

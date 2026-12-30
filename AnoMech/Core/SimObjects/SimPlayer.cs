@@ -158,10 +158,10 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
     // clears it is undone on the next one.
     private void SyncStatusAffliction()
     {
-        var (status, control, walk) = PlayerAfflictions;
+        var (status, control, walk, movement) = PlayerAfflictions;
         var conditions = Natives.PlayerConditions;
-        if (conditions.StatusAffliction != status || conditions.ControlAffliction != control || conditions.WalkAffliction != walk)
-            conditions.SetAfflictions(status, control, walk);
+        if (conditions.StatusAffliction != status || conditions.ControlAffliction != control || conditions.WalkAffliction != walk || conditions.MovementAffliction != movement)
+            conditions.SetAfflictions(status, control, walk, movement);
     }
 
     private void SampleActivity()
@@ -202,7 +202,7 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
         base.Despawn();
         limitBreakRoot = 0f;
         Revive();
-        if (Natives.PlayerConditions is { StatusAffliction: true } or { ControlAffliction: true } or { WalkAffliction: true })
-            Natives.PlayerConditions.SetAfflictions(false, false, false);
+        if (Natives.PlayerConditions is { StatusAffliction: true } or { ControlAffliction: true } or { WalkAffliction: true } or { MovementAffliction: true })
+            Natives.PlayerConditions.SetAfflictions(false, false, false, false);
     }
 }

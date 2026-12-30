@@ -27,6 +27,10 @@ internal sealed class ModelSync(Func<IBattleCharaProxy?> proxy, Coordinates coor
     // Where the model is being walked to, LeadSeconds ahead of the sim on its path.
     private Vector3 glideTarget;
 
+    // What a packet that only turns the model carries for a speed. Retail sends the walking speed on those too.
+    // UNVERIFIED that the client shows any difference.
+    public float TurnSendsSpeed { get; set; }
+
     // Skips the SendInterval wait: the step that stops a walk must reach the model at once.
     private bool sendNow;
     private float sinceSend = SendInterval;
@@ -130,7 +134,7 @@ internal sealed class ModelSync(Func<IBattleCharaProxy?> proxy, Coordinates coor
         sendNow = false;
         sinceSend = 0f;
         var changed = glideTarget != lastSentTarget || modelRotation != lastSentRotation || moveFlags != lastSentFlags;
-        if (changed) proxy()?.Move(coordinates.ToGlobal(glideTarget), modelRotation, moveFlags, moveSpeed);
+        if (changed) proxy()?.Move(coordinates.ToGlobal(glideTarget), modelRotation, moveFlags, moveSpeed > 0f ? moveSpeed : TurnSendsSpeed);
         lastSentTarget = glideTarget;
         lastSentRotation = modelRotation;
         lastSentFlags = moveFlags;

@@ -85,6 +85,7 @@ internal sealed class FakeLocalPlayerInput(FakeBattleCharas charas, FakeUserActi
     // A held key or a steer still says where it's going; the client walks none of it (FakeGame), and
     // a press doesn't go through.
     public bool InputHeld { get; set; }
+    public bool MovementHeld { get; set; }
     public bool BotPlays { get; set; }
 
     public void Steer(Vector2? direction, float speed)
@@ -109,10 +110,16 @@ internal sealed class FakeLocalPlayerInput(FakeBattleCharas charas, FakeUserActi
 
     public bool Jump()
     {
-        if (IsJumping || takeOff != null || InputHeld) return false;
+        if (IsJumping || takeOff != null || InputHeld || MovementHeld) return false;
         jumpPressed = true;
         return true;
     }
+
+    // Where the client walks the player. Held, they go on only in a jump that has left the ground, the way it left.
+    public const float LeavesTheGroundAfter = 0.1f;
+    private (Vector2 Towards, float Speed)? leftWith;
+    public (Vector2 Towards, float Speed)? Walk
+        => InputHeld ? null : MovementHeld ? takeOff != null && airborne >= LeavesTheGroundAfter ? leftWith : null : SteerDirection is { } towards ? (towards, SteerSpeed) : null;
 
     // FakeGame's part of the frame, after the plugin's update.
     public void Fly(float deltaSeconds)
@@ -126,6 +133,7 @@ internal sealed class FakeLocalPlayerInput(FakeBattleCharas charas, FakeUserActi
         }
         if (takeOff is not { } ground) return;
         if (airborne >= CountedAfter) IsJumping = true;
+        if (!MovementHeld || airborne < LeavesTheGroundAfter) leftWith = Walk;
         airborne = MathF.Min(airborne + deltaSeconds, JumpSeconds);
         var s = airborne / JumpSeconds;
         player.Position = player.Position with { Y = ground + JumpHeight * 4f * s * (1f - s) };

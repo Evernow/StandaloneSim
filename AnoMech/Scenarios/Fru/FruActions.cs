@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
+using AnoMech.Core.SimObjects;
 using static AnoMech.Core.EnemyActions.Distribution;
 using static AnoMech.Core.EnemyActions.EnemyActionEffects;
 using static AnoMech.Core.EnemyActions.Targets;
@@ -39,6 +41,241 @@ public static class FruActions
     // amplitude UNVERIFIED: retail's byte; resistance downs don't decode like vulns.
     private static IEnemyActionEffect ApplyFireResistanceDown(float duration, bool atImpact = false)
         => ApplyStatus(StatusId.FireResistanceDownII, duration, atImpact, amplitude: 72);
+
+    // -- P1 --
+
+    // What a tank needs up for Powder Mark Trail, and for both of its explosions at once.
+    public const float PowderMarkTrailMitigation = 0.47f;
+    private const float BothBurnMarksMitigation = 0.25f;
+
+    // The boss's swings before and after it: a tank still carrying its vulnerability needs an invuln.
+    public static readonly EnemyAction FatebreakerAutoAttack = new(ActionId.FatebreakerAutoAttack)
+    {
+        Cast = new() { AnimationLock = 0.1f, FaceTarget = false },
+        Effects = [Damage(VulnerableTo(StatusId.PhysicalVulnerabilityUp, requiredMitigation: 1f))],
+        Timing = new() { ImpactDelay = 0.8f },
+    };
+
+    private const float CyclonicBreakHalfAngle = MathF.PI / 16f;
+
+    public static readonly EnemyAction CyclonicBreakFirst = new(ActionId.CyclonicBreakFirst)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Area = new() { Size = CyclonicBreakHalfAngle },
+        Effects = [Damage(VulnerableTo(StatusId.PhysicalVulnerabilityUp)), ApplyPhysicalVuln(1.96f)],
+        Timing = new() { ImpactDelay = 0.62f },
+    };
+
+    public static readonly EnemyAction CyclonicBreakRest = new(ActionId.CyclonicBreakRest)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Area = new() { Size = CyclonicBreakHalfAngle },
+        Effects = [Damage(Lethal)],
+        Timing = new() { ImpactDelay = 0.62f },
+    };
+
+    public static readonly EnemyAction CyclonicBreakSinsmoke = new(ActionId.CyclonicBreakSinsmoke)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Effects = [Damage(VulnToMagic, split: Stack(2)), ApplyMagicVuln(1.96f)],
+        Timing = new() { ImpactDelay = 0.67f },
+    };
+
+    public static readonly EnemyAction CyclonicBreakSinsmite = new(ActionId.CyclonicBreakSinsmite)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Effects = [Damage(VulnToMagic), ApplyMagicVuln(1.96f)],
+        Timing = new() { ImpactDelay = 0.62f },
+    };
+
+    public static readonly EnemyAction PowderMarkTrail = new(ActionId.PowderMarkTrail)
+    {
+        Cast = new() { AnimationLock = 2.44f },
+        Effects =
+        [
+            Damage(TankBuster.MinMit(PowderMarkTrailMitigation)),
+            ApplyStatus(StatusId.PowderMarkTrail, 16f),
+            ApplyPhysicalVuln(14f, atImpact: true),
+        ],
+        Timing = new() { ImpactDelay = 1.1f },
+    };
+
+    public static readonly EnemyAction BurnMark = new(ActionId.BurnMark)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Effects =
+        [
+            Damage(VulnerableTo(StatusId.BurnMarkTaken, requiredMitigation: BothBurnMarksMitigation), TankBuster),
+            ApplyStatus(StatusId.BurnMarkTaken, 0.5f),
+        ],
+        Timing = new() { ImpactDelay = 0.62f },
+    };
+
+    public static readonly EnemyAction BlastingZone = new(ActionId.BlastingZone)
+    {
+        Cast = new() { AnimationLock = 2.44f },
+        Effects = [Damage(Lethal)],
+        // ImpactDelay UNVERIFIED.
+    };
+
+    public static readonly EnemyAction SinboundFire = new(ActionId.SinboundFire)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Effects = [Damage(VulnToMagic, split: Stack(4)), ApplyMagicVuln(1.96f)],
+        Timing = new() { ImpactDelay = 0.71f },
+    };
+
+    public static readonly EnemyAction SinboundThunder = new(ActionId.SinboundThunder)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Effects = [Damage(VulnToMagic), ApplyMagicVuln(1.96f)],
+        Timing = new() { ImpactDelay = 0.62f },
+    };
+
+    // Each line crosses the whole arena through its caster, so it's aimed from that far behind them.
+    public const float FatebreakerLineStartsBehind = 40f;
+
+    private static EnemyAction FatebreakerLine(uint actionId, float animationLock) => new(actionId)
+    {
+        Cast = new() { AnimationLock = animationLock },
+        Area = new() { Size = FatebreakerLineStartsBehind },
+        Effects = [Damage(Lethal)],
+        Timing = new() { ImpactDelay = 1.1f },
+    };
+
+    public static readonly EnemyAction BurntStrikeFire = FatebreakerLine(ActionId.BurntStrikeFire, 4.1f);
+    public static readonly EnemyAction BurntStrikeLightning = FatebreakerLine(ActionId.BurntStrikeLightning, 4.1f);
+    public static readonly EnemyAction BurntStrikeFireTowers = FatebreakerLine(ActionId.BurntStrikeFireTowers, 4.1f);
+    public static readonly EnemyAction BurntStrikeLightningTowers = FatebreakerLine(ActionId.BurntStrikeLightningTowers, 4.1f);
+    public static readonly EnemyAction Burnout = FatebreakerLine(ActionId.Burnout, 0.6f) with { Timing = new() { ImpactDelay = 0.84f } };
+    public static readonly EnemyAction BurnoutTowers = Burnout with { ActionId = ActionId.BurnoutTowers };
+
+    // Off the line to whichever side of it each stands on.
+    public static readonly EnemyAction Blastburn = new(ActionId.Blastburn)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Area = new() { Size = FatebreakerLineStartsBehind },
+        Effects =
+        [
+            Knockback(KnockbackId.BlastburnRight, pushes: RightOfCaster),
+            Knockback(KnockbackId.BlastburnLeft, pushes: (ctx, who) => !RightOfCaster(ctx, who)),
+        ],
+        Timing = new() { ImpactDelay = 0.8f },
+    };
+
+    public static readonly EnemyAction BlastburnTowers = Blastburn with { ActionId = ActionId.BlastburnTowers };
+
+    private static bool RightOfCaster(EnemyActionContext ctx, SimCharacter who)
+    {
+        var off = who.Position - ctx.Caster.Position;
+        return off.Z * MathF.Sin(ctx.Caster.Rotation) - off.X * MathF.Cos(ctx.Caster.Rotation) > 0f;
+    }
+
+    public static readonly EnemyAction BrightfireSmall = new(ActionId.BrightfireSmall)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Effects = [Damage(Lethal)],
+        // ImpactDelay UNVERIFIED.
+    };
+
+    public static readonly EnemyAction BrightfireLarge = BrightfireSmall with { ActionId = ActionId.BrightfireLarge };
+
+    private const byte ImageFloats = 0x1C;
+    // How far off the ground they hang, in hundredths of a yalm; without it they stay on the floor.
+    private const ushort FettersHeight = 200;
+
+    public static readonly EnemyAction FloatingFetters = new(ActionId.FloatingFetters)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Effects = [ApplyStatus(StatusId.FloatingFetters, 3.5f, statusParam: FettersHeight, atImpact: true), SetCasterModelState(ImageFloats)],
+        Timing = new() { ImpactDelay = 0.5f },
+    };
+
+    private static EnemyAction SolemnCharge(uint actionId) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 3.1f },
+        Effects = [SetCasterModelState(0)],
+        Timing = new() { ImpactDelay = 1.47f },
+    };
+
+    public static readonly EnemyAction BoundOfFaithCharge = SolemnCharge(ActionId.BoundOfFaithCharge);
+    public static readonly EnemyAction FallOfFaithChargeFire = SolemnCharge(ActionId.FallOfFaithChargeFire);
+    public static readonly EnemyAction FallOfFaithChargeLightning = SolemnCharge(ActionId.FallOfFaithChargeLightning);
+
+    public static readonly EnemyAction BoundOfFaithSinsmoke = new(ActionId.BoundOfFaithSinsmoke)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Effects = [Damage(VulnToMagic, split: Stack(4)), ApplyMagicVuln(1.96f)],
+        Timing = new() { ImpactDelay = 0.61f },
+    };
+
+    public static readonly EnemyAction FatedBurnMark = new(ActionId.FatedBurnMark)
+    {
+        Effects = [Damage(Lethal)],
+        // AnimationLock and ImpactDelay UNVERIFIED.
+    };
+
+    public static readonly EnemyAction BurnishedGlory = new(ActionId.BurnishedGlory)
+    {
+        Cast = new() { AnimationLock = 2.44f },
+        Effects = [Damage(), ApplyStatus(StatusId.BurnishedGloryBleeding, 15f, atImpact: true, amplitude: DamageOverTimeAmplitude)],
+        Timing = new() { ImpactDelay = 1.27f },
+    };
+
+    // For a run that starts while its bar is up.
+    public static readonly EnemyAction BurnishedGloryUnderWay = BurnishedGlory with { Cast = BurnishedGlory.Cast with { CastSecondsOverride = 1.1f } };
+
+    public static readonly EnemyAction Sinblaze = new(ActionId.Sinblaze)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Area = new() { Size = MathF.PI / 4f },
+        Effects = [Damage(VulnToMagic, split: Stack(4)), ApplyMagicVuln(3.96f)],
+        Timing = new() { ImpactDelay = 0.71f },
+    };
+
+    public static readonly EnemyAction FallOfFaithSinsmite = new(ActionId.FallOfFaithSinsmite)
+    {
+        Cast = new() { AnimationLock = 3.1f },
+        Effects = [Damage(VulnToMagic), ApplyMagicVuln(3.96f)],
+        Timing = new() { ImpactDelay = 0.53f },
+    };
+
+    public static readonly EnemyAction BowShock = new(ActionId.BowShock)
+    {
+        Cast = new() { AnimationLock = 0.6f },
+        Area = new() { Size = MathF.PI / 3f, AdjustTargets = Targets.ExceptOriginator },
+        Effects = [Damage(VulnToMagic), ApplyMagicVuln(3.96f)],
+        Timing = new() { ImpactDelay = 0.62f },
+    };
+
+    private static EnemyAction FatebreakerTower(uint actionId, float impactDelay) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 2.1f },
+        Effects = [Damage()],
+        Timing = new() { ImpactDelay = impactDelay },
+    };
+
+    // By how many it takes, one first.
+    public static readonly IReadOnlyList<EnemyAction> FireTowers =
+    [
+        FatebreakerTower(ActionId.FireTowerOne, 0.92f), FatebreakerTower(ActionId.FireTowerTwo, 0.97f),
+        FatebreakerTower(ActionId.FireTowerThree, 0.97f), FatebreakerTower(ActionId.FireTowerFour, 1.01f),
+    ];
+
+    public static readonly IReadOnlyList<EnemyAction> LightningTowers =
+    [
+        FatebreakerTower(ActionId.LightningTowerOne, 0.92f), FatebreakerTower(ActionId.LightningTowerTwo, 0.97f),
+        FatebreakerTower(ActionId.LightningTowerThree, 0.97f), FatebreakerTower(ActionId.LightningTowerFour, 1.01f),
+    ];
+
+    public static readonly EnemyAction FireTowerFailure = new(ActionId.FireTowerFailure)
+    {
+        Effects = [Damage(Lethal)],
+        DeathExplanation = "tower short of players",
+        // AnimationLock and ImpactDelay UNVERIFIED.
+    };
+
+    public static readonly EnemyAction LightningTowerFailure = FireTowerFailure with { ActionId = ActionId.LightningTowerFailure };
 
     // -- P2 Diamond Dust --
 

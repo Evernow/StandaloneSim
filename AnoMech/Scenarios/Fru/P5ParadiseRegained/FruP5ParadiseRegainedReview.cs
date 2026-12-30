@@ -30,7 +30,7 @@ public interface IParadiseStrat
     bool GoesRoundHer(PartyRole role);
 }
 
-public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegainedState state, IParadiseStrat strat, FruP5PandoraTargets targets, bool linesOnly = false) : FruReview(pull)
+public sealed class FruP5ParadiseRegainedReview(Pull pull, FruP5ParadiseRegainedState state, IParadiseStrat strat, FruTargets targets, bool linesOnly = false) : FruReview(pull)
 {
     private const int Rounds = 4, LineNeeds = 4;
     private const float LinesHitAfter = 0.23f;

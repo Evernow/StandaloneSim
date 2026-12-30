@@ -67,10 +67,11 @@ public class RotationPicksTests
     [Test]
     public void AMechanicAtThePullStartsFreshWithThePartysOpener()
     {
-        var pulls = EveryUsualStart.Mechanics().Where(s => s.Moment!.IsPull).ToList();
-        Assert.That(pulls, Is.Not.Empty);
-        foreach (var pull in pulls)
+        var pulls = 0;
+        // One at a time: a phase with several starts is handed out once for each, on the same scenario.
+        foreach (var pull in EveryUsualStart.Mechanics().Where(s => s.Moment!.IsPull))
         {
+            pulls++;
             Use(new Configuration());
             var run = RotationPicks.For(pull, (byte)JobId.Samurai);
             Assert.That(run?.Start, Is.Null);
@@ -78,6 +79,7 @@ public class RotationPicksTests
             Plugin.Config.BotsUsePartyBuffs = false;
             Assert.That(RotationPicks.For(pull, (byte)JobId.Samurai), Is.Null);
         }
+        Assert.That(pulls, Is.GreaterThan(0));
     }
 
     [Test]

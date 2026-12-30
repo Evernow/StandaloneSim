@@ -60,6 +60,7 @@ internal sealed class SimulatedMotion : CharacterMotion, INavigated
     public override Vector3 Position => position;
     public override float Rotation => rotation;
     public ObstacleField Obstacles { get; }
+    public float TurnSendsSpeed { set => model.TurnSendsSpeed = value; }
     public float HitboxRadius => proxy()?.HitboxRadius ?? 0f;
     public bool TurnsAlongPath => true;
 

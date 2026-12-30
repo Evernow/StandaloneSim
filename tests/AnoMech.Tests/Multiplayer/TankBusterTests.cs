@@ -172,7 +172,8 @@ public class TankBusterTests
         if (busters.Count == 0 || !firstOfItsSeats || @case.Humans.Count == 0) return;
         var idle = TankBusterRun.Humans(scenarioType, strat, Seed, @case.Layout, @case.Humans, @case.Bystanders, reference, []);
         before = problems.Count;
-        CheckIdle(@case, busters, idle, problems);
+        // What the strat has the tank press anyway isn't theirs to forget.
+        CheckIdle(@case, busters.Where(b => !CoveredByTheStrat(reference, b, level)).ToList(), idle, problems);
         TestContext.Out.WriteLine($"  {@case}: pressing nothing -> " + (problems.Count == before ? $"dies as it should ({Describe(idle.Run.Deaths.Take(1))})" : "FAILED"));
     }
 
@@ -232,6 +233,11 @@ public class TankBusterTests
             problems.Add($"{@case}, pressing nothing: the run failed: {failure}");
             return;
         }
+        if (busters.Count == 0)
+        {
+            if (run.Deaths.Count > 0) problems.Add($"{@case}, pressing nothing: the strat's own presses cover every hit, but {Describe(run.Deaths)}");
+            return;
+        }
         var first = busters[0];
         var expected = busters.Where(b => MathF.Abs(b.Time - first.Time) < SameFrame).Select(b => b.Seat).ToList();
         if (run.Deaths.FirstOrDefault() is not { } death)
@@ -242,6 +248,11 @@ public class TankBusterTests
         else if (!idle.Checks.Any(c => c.Seat == death.Role && MathF.Abs(c.Time - first.Time) < SameFrame && c.Judged && c.Effective < c.Required - 0.0005f))
             problems.Add($"{@case}, pressing nothing: {Describe([death])}, but no judged check found it short");
     }
+
+    private static bool CoveredByTheStrat(TankBusterRun reference, PressPlan.Buster buster, byte level)
+        => reference.Walks[buster.Seat].Presses.Any(press => TankKit.Jobs.SelectMany(job => TankKit.Of(job, level)).Where(b => b.ActionId == press.ActionId)
+            .SelectMany(b => b.Grants).Any(g => press.Clock < buster.Time && buster.Time < press.Clock + g.Duration
+                                                && buster.Hits.All(h => Mitigation.Effective([g.StatusId], h.Kind) >= h.Required)));
 
     private const float SameFrame = ScenarioRun.FrameSeconds / 2;
 

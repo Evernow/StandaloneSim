@@ -8,6 +8,7 @@ using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
 using AnoMech.Scenarios.Tea.P4PerfectAlexander;
+using AnoMech.Scenarios.Fru.P1Fatebreaker;
 using AnoMech.Scenarios.Fru.P3UltimateRelativity;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
@@ -84,6 +85,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(TeaI2TemporalStasisAiReplayStateMessage), "teaI2TemporalStasisAiReplayState")]
 [JsonDerivedType(typeof(TeaP3AlexanderPrimeAiReplayStateMessage), "teaP3AlexanderPrimeAiReplayState")]
 [JsonDerivedType(typeof(TeaP4PerfectAlexanderAiReplayStateMessage), "teaP4PerfectAlexanderAiReplayState")]
+[JsonDerivedType(typeof(FruP1FatebreakerAiReplayStateMessage), "fruP1FatebreakerAiReplayState")]
 [JsonDerivedType(typeof(FruP2DiamondDustAiReplayStateMessage), "fruP2DiamondDustAiReplayState")]
 [JsonDerivedType(typeof(FruP2LightRampantAiReplayStateMessage), "fruP2LightRampantAiReplayState")]
 [JsonDerivedType(typeof(FruP3ApocalypseAiReplayStateMessage), "fruP3ApocalypseAiReplayState")]
@@ -525,6 +527,12 @@ public sealed record UltimatePredationAiReplayStateMessage(
     float SafeCardinalX, float SafeCardinalY, float SafeCardinalZ, float SafeCardinalRotation,
     float SafeFirstSetX, float SafeFirstSetY, float SafeFirstSetZ, float SafeFirstSetRotation,
     float SafeSecondSetX, float SafeSecondSetY, float SafeSecondSetZ, float SafeSecondSetRotation) : MpMessage, IScenarioReplayStateMessage;
+
+// Every roll of FruP1FatebreakerRolls. BoundOfFaith, FallOfFaith and FallOfFaithFires go by the order of the tethers.
+public sealed record FruP1FatebreakerAiReplayStateMessage(
+    P1Practice Practice, bool KeepsGoing, bool FirstPairs, bool SkyStacks, int SafeLine, bool[] FirstEndSwings, bool FiresOnTanks,
+    bool SecondPairs, bool TurnIsFire, bool SmallOrbsWest, PartyRole[] BoundOfFaith, PartyRole[] FallOfFaith, bool[] FallOfFaithFires,
+    bool LastLineIsFire, bool TowersWest, int TowerSizes, int BotPacing, P1Trail FirstTrail, P1Trail SecondTrail, bool TogetherForTheSecondMark) : MpMessage, IScenarioReplayStateMessage;
 
 // The whole FruP2DiamondDustState roll.
 public sealed record FruP2DiamondDustAiReplayStateMessage(

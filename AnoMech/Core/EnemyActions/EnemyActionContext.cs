@@ -83,12 +83,13 @@ public sealed class EnemyActionContext
     {
         if (!ignoresKbi && Array.Exists(KnockbackImmunityStatuses, id => who.FindProtection(id) is not null)) return;
         var row = knockbackRow is { } id ? Natives.Data.Knockback(id) : null;
-        // Pushed along the caster's facing: away from a point right behind the pushed one.
-        System.Numerics.Vector3? heading = row is { Direction: 3 } && !(row.AwayFromTarget && Target is not null)
-            ? new System.Numerics.Vector3(System.MathF.Sin(Caster.Rotation), 0f, System.MathF.Cos(Caster.Rotation))
+        // Pushed along the caster's facing or to one side of it: away from a point right behind the pushed one.
+        float? turn = row?.Direction switch { 3 => 0f, 4 => -MathF.PI / 2f, 5 => MathF.PI / 2f, _ => null };
+        System.Numerics.Vector3? heading = turn is { } t
+            ? new System.Numerics.Vector3(MathF.Sin(Caster.Rotation + t), 0f, MathF.Cos(Caster.Rotation + t))
             : null;
         var from = row is { AwayFromTarget: true } && Target is not null ? Target.Position : heading is { } h ? who.Position - h : Caster.Position;
-        Outcome(who).Push ??= new Push(from, distance, speed, delay, knockbackRow, heading, ignoresKbi);
+        Outcome(who).Push ??= new Push(from, distance, speed, delay, knockbackRow, heading, ignoresKbi) { FromWhereTheyAre = row?.Direction is 4 or 5 };
     }
 
     // Shown as a dodge, for one who escaped the action, e.g. by facing a gaze correctly.
@@ -176,5 +177,9 @@ public sealed class EnemyActionContext
     }
 
     // Heading: set when everyone is pushed the same way, whatever From is.
-    internal sealed record Push(System.Numerics.Vector3 From, float Distance, float Speed, float? Delay, uint? KnockbackRow, System.Numerics.Vector3? Heading, bool IgnoresKbi);
+    internal sealed record Push(System.Numerics.Vector3 From, float Distance, float Speed, float? Delay, uint? KnockbackRow, System.Numerics.Vector3? Heading, bool IgnoresKbi)
+    {
+        // Set for a push to one side of the caster, which counts from where they are by then.
+        public bool FromWhereTheyAre { get; init; }
+    }
 }

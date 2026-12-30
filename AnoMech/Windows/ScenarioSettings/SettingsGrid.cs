@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
@@ -138,6 +139,26 @@ internal static class SettingsGrid
     // capital; with seats it reads after the seat picker.
     public static void PlayerRow(string label) =>
         Row(PerRole.SeatsActive ? label : char.ToUpperInvariant(label[0]) + label[1..]);
+
+    // How the bots play something that groups do in more than one way: the picked strat's own way is
+    // the default, and null stands for it. An option the other picks rule out is greyed out with the
+    // reason. Returns the pick.
+    public static T? BotPlan<T>(string label, IReadOnlyList<(T Way, string Label, string? RuledOut)> options, T usual, T? picked) where T : struct, Enum
+    {
+        Row(label);
+        string Named((T Way, string Label, string? RuledOut) option) => option.Way.Equals(usual) ? $"{option.Label} (default)" : option.Label;
+        var shown = options.FirstOrDefault(o => o.Way.Equals(picked ?? usual) && o.RuledOut is null, options.First(o => o.Way.Equals(usual)));
+        ItemWidth(280);
+        if (!ImGui.BeginCombo($"##{label}", Named(shown))) return picked;
+        foreach (var option in options)
+        {
+            if (ImGui.Selectable(Named(option), option.Way.Equals(shown.Way), option.RuledOut is null ? ImGuiSelectableFlags.None : ImGuiSelectableFlags.Disabled))
+                picked = option.Way.Equals(usual) ? null : option.Way;
+            if (option.RuledOut is { } reason && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled)) ImGui.SetTooltip(reason);
+        }
+        ImGui.EndCombo();
+        return picked;
+    }
 
     public static void End() => ImGui.EndTable();
 }

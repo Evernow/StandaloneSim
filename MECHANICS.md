@@ -4,7 +4,9 @@ Everything that's in the sim right now. New stuff gets added here as soon as it'
 
 The strat names are pretty much what you'll see in the menu. "Same as NA" means that region does it the same way, so there's no separate one to pick. A dash means there's no strat for that region yet.
 
-These play the whole phase, or start at any mechanic in it: Dancing Mad P5 Kefka, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander.
+These play the whole phase, or start partway in: Dancing Mad P5 Kefka, FRU P1 Fatebreaker, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander.
+
+In FRU P1 you can also pick what the bot tanks do for each Powder Mark Trail: who uses their invuln, who provokes and who keeps the boss. It starts on whatever most groups in that region do. With LPDU you can also have the tanks stand together for the second mark.
 
 ## Dancing Mad
 
@@ -21,6 +23,7 @@ These play the whole phase, or start at any mechanic in it: Dancing Mad P5 Kefka
 
 | Mechanic | NA | EU | JP | Multiplayer | Wipe analyzer |
 |---|---|---|---|---|---|
+| P1 Fatebreaker (Cyclonic Break, Powder Mark Trail, Utopian Sky, Turn of the Heavens, Fall of Faith, towers) | NAUR | LPDU | JP | Yes | Yes |
 | P2 Diamond Dust | Partner Swap | LPDU | Mana | Yes | Yes |
 | P2 Light Rampant | Conga | LPDU | Mana | Yes | Yes |
 | P3 Ultimate Relativity | NA | LPDU | Mana | Yes | Yes |

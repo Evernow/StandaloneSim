@@ -35,6 +35,10 @@ public interface ILocalPlayerInput : IDisposable
     // taking input. Steering is held too.
     bool InputHeld { get; set; }
 
+    // While set, the player goes nowhere by themselves: their movement input reads as none, and a jump or
+    // an action that moves its user is refused. The rest of their actions, and a jump under way, go on.
+    bool MovementHeld { get; set; }
+
     // While set, a bot plays the character: the player's own input is refused as under InputHeld, but
     // Steer, Jump and PressLimitBreakThree still go through. The camera stays theirs.
     bool BotPlays { get; set; }

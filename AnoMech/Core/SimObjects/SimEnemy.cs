@@ -154,6 +154,9 @@ public sealed class SimEnemy : SimNpc
     // The enemy list and the party list show who has it. Without this the enemy list always says the player does and
     // the party list says nothing: few scenarios keep their boss's target right.
     public bool ShowsWhoHasIt { get; set; }
+
+    // Its walking speed, for the packets that only turn it.
+    public float TurnSendsSpeed { set => motion.TurnSendsSpeed = value; }
     private bool manualInEnemyList;
 
     // OnlyWhenVisible reads the live DrawObject.IsVisible flag, so any draw-lifecycle

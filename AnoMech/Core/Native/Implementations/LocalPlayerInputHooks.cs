@@ -293,6 +293,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         => steerDirection = direction is { } d && d.LengthSquared() > 0f ? Vector2.Normalize(d) : null;
 
     public bool InputHeld { get; set; }
+    public bool MovementHeld { get; set; }
     public bool BotPlays { get; set; }
 
     // A press of ours, which BotPlays lets through. One queued behind a GCD runs later, by itself.
@@ -303,6 +304,14 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 
     private const uint JumpGeneralAction = 2;
 
+    // UNVERIFIED for actions: no recording has anyone trying one while held.
+    private bool RefusesToMove(ActionType type, uint actionId) => MovementHeld && type switch
+    {
+        ActionType.GeneralAction => actionId == JumpGeneralAction,
+        ActionType.Action => Natives.Data.Action(actionId) is { AffectsPosition: true },
+        _ => false,
+    };
+
     public bool Jump()
     {
         ownPress = true;
@@ -312,14 +321,14 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
 
     private void ReadMoveButtonsDetour(void* self)
     {
-        if (!InputHeld && !BotPlays) moveButtonsHook!.Original(self);
+        if (!InputHeld && !MovementHeld && !BotPlays) moveButtonsHook!.Original(self);
     }
 
     private void RMIWalkDetour(void* self, float* sumLeft, float* sumForward, float* sumTurnLeft, byte* haveBackwardOrStrafe, byte* a6, byte bAdditiveUnk)
     {
         rmiWalkHook.Original(self, sumLeft, sumForward, sumTurnLeft, haveBackwardOrStrafe, a6, bAdditiveUnk);
         // self is a MoveControllerSubMemberForMine*; the sums are its move vector.
-        if (InputHeld)
+        if (InputHeld || MovementHeld)
         {
             *sumLeft = 0;
             *sumForward = 0;
@@ -372,6 +381,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
         // The hotbar presses the button's own id; what runs is what the button is adjusted to, which
         // the action itself can change (enchanted melee spending the mana its swap depends on).
         var ran = actionType == ActionType.Action ? self->GetAdjustedActionId(actionId) : actionId;
+        if (RefusesToMove(actionType, ran)) return false;
         var sequence = self->LastUsedActionSequence;
         var result = useActionHook.Original(self, actionType, actionId, targetId, extraParam, mode, comboRouteId, outOptAreaTargeted);
         if (result)
@@ -394,6 +404,7 @@ public sealed unsafe class LocalPlayerInputHooks : ILocalPlayerInput
     {
         if (Refuses()) return false;
         var ran = actionType == ActionType.Action ? self->GetAdjustedActionId(actionId) : actionId;
+        if (RefusesToMove(actionType, ran)) return false;
         var result = useActionLocationHook.Original(self, actionType, actionId, targetId, location, extraParam, a7);
         if (result)
         {

@@ -58,6 +58,9 @@ public interface IScenario : IWorldEventListener
     IReadOnlyList<Roll>? Rolls => null;
     RollPins? Pins => null;
 
+    // Whether the run comes to it, for one that can start later or stop sooner.
+    bool ShowsRoll(Roll roll) => true;
+
     // Mechanic roles a single player carries -- a Limit Cut number, an Accretion, a tether. Not
     // part of DrawSettings: these are per seat, and mixing them into the fight-wide panel is
     // what made them hard to read. Drawn in their own dialog instead.

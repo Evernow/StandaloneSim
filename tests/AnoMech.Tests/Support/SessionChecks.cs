@@ -88,6 +88,7 @@ internal static class SessionChecks
         if (peer.Fake.PlayerConditions.StatusAffliction) left.Add("a status lock on its player");
         if (peer.Fake.PlayerConditions.ControlAffliction) left.Add("a control lock on its player");
         if (peer.Fake.PlayerConditions.WalkAffliction) left.Add("a forced walk on its player");
+        if (peer.Fake.PlayerConditions.MovementAffliction || peer.Fake.PlayerInput.MovementHeld) left.Add("a hold on its player's steps");
         foreach (var (field, now) in OwnPlayer(peer))
             if (now != asFound[field]) left.Add($"its player's {field}: {now}, was {asFound[field]}");
         foreach (var kept in charas.LiveEntityIds.Select(charas.Find).OfType<FakeCharacter>().Where(c => c.Tethers.Count + c.Statuses.Count > 0))

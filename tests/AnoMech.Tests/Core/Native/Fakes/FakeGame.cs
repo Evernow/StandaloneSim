@@ -123,14 +123,14 @@ internal sealed class FakeGame
 
     private void WalkSteeredPlayer(float deltaSeconds)
     {
-        if (PlayerInput.InputHeld || PlayerInput.SteerDirection is not { } dir) return;
+        if (PlayerInput.Walk is not var (dir, speed)) return;
         var player = BattleCharas.Player;
         if (player.Statuses.Values.Any(s => s.StatusId == ThinIce))
         {
             SlideOnThinIce(player, dir);
             return;
         }
-        var step = dir * PlayerInput.SteerSpeed * deltaSeconds;
+        var step = dir * speed * deltaSeconds;
         player.Position += new System.Numerics.Vector3(step.X, 0f, step.Y);
         player.Rotation = MathF.Atan2(dir.X, dir.Y);
     }

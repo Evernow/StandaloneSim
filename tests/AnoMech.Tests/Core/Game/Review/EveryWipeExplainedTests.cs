@@ -95,7 +95,7 @@ public class EveryWipeExplainedTests
 
     private static void WithAndWithoutDeaths(Type scenario, int strat, int pulls, int firstSeed, int? part = null)
     {
-        var clean = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { Overrides = From(part), WriteArtifactsOnFailure = false });
+        var clean = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { Start = From(part), WriteArtifactsOnFailure = false });
         var wrong = new List<string>();
         for (var seed = firstSeed; seed < firstSeed + pulls; seed++)
         {
@@ -113,7 +113,7 @@ public class EveryWipeExplainedTests
     private static int Wander(Type scenario, int strat, int pulls, int firstSeed, bool godMode = false, bool atAHit = false, int? part = null)
     {
         Pull? pull = null;
-        var clean = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { Overrides = From(part), WriteArtifactsOnFailure = false, Probe = p => pull ??= p.World.SimEvents.Recorder?.Pull });
+        var clean = ScenarioRun.Execute(scenario, strat, firstSeed, new ScenarioRunOptions { Start = From(part), WriteArtifactsOnFailure = false, Probe = p => pull ??= p.World.SimEvents.Recorder?.Pull });
         var hits = atAHit ? pull!.Hits.Select(h => h.Time).Where(t => t > clean.StartedAt + 6f).Distinct().ToList() : null;
         var wrong = new List<string>();
         var wipes = 0;
@@ -151,7 +151,7 @@ public class EveryWipeExplainedTests
         };
         var run = ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
         {
-            Overrides = From(part), PlayerRole = role, GodMode = godMode, WriteArtifactsOnFailure = false, Takeovers = [new Takeover(from - 1f, null)],
+            Start = From(part), PlayerRole = role, GodMode = godMode, WriteArtifactsOnFailure = false, Takeovers = [new Takeover(from - 1f, null)],
             Probe = p =>
             {
                 if (p.Member(other)?.StratPath is { } path) theirs = new Vector2(path.Position.X, path.Position.Z);
@@ -163,7 +163,7 @@ public class EveryWipeExplainedTests
     }
 
     // Null: the whole of it.
-    private static Action<object>? From(int? part) => part is { } picked ? o => ((IStartPoints)o).Picked = picked : null;
+    private static StartPick? From(int? part) => part is { } picked ? new StartPick(picked, AfterStart.Stop) : null;
 
     private static Vector2 Inside(Vector2 at) => at.Length() <= 19f ? at : Vector2.Normalize(at) * 19f;
 

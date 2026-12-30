@@ -136,4 +136,4 @@ public sealed record WeatherPacket(byte WeatherId, float Transition, bool AfterL
 
 // The server's PlayerStateFlags for a seat's own client: the host computes it from the statuses
 // it holds on that seat, as SimPlayer does for the local player.
-public sealed record AfflictionsPacket(uint Actor, bool Status, bool Control, bool Walk = false) : GamePacket;
+public sealed record AfflictionsPacket(uint Actor, bool Status, bool Control, bool Walk = false, bool Movement = false) : GamePacket;

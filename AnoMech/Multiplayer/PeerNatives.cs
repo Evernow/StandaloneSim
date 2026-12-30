@@ -257,7 +257,8 @@ internal sealed class PeerNatives
         public bool StatusAffliction => natives.RealConditions.StatusAffliction;
         public bool ControlAffliction => natives.RealConditions.ControlAffliction;
         public bool WalkAffliction => natives.RealConditions.WalkAffliction;
-        public void SetAfflictions(bool status, bool control, bool walk) { }
+        public bool MovementAffliction => natives.RealConditions.MovementAffliction;
+        public void SetAfflictions(bool status, bool control, bool walk, bool movement) { }
         public void EndClientLoad() => natives.RealConditions.EndClientLoad();
     }
 }

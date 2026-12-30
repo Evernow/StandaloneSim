@@ -48,10 +48,10 @@ public class PacketSpawnTests
     {
         var wholeFight = start is (null or 0) && frame == Fps60;
         var (seen, cannot) = (new HashSet<uint>(), new HashSet<string>());
-        ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions
+        var run = ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions
         {
             WriteArtifactsOnFailure = false, FrameSeconds = frame, PacketSpawnFrames = (10, 10), StopAt = wholeFight ? null : 5f,
-            Overrides = start is { } picked ? o => ((IStartPoints)o).Picked = picked : null,
+            Start = start is { } picked ? new StartPick(picked, AfterStart.KeepGoing) : null,
             Probe = p =>
             {
                 foreach (var enemy in p.World.Children.OfType<SimEnemy>().Where(e => e is { Targetable: true, PacketSpawnPending: false, PacketSpawnFailed: false, Dead: false }))
@@ -61,6 +61,7 @@ public class PacketSpawnTests
                 }
             },
         });
+        Assert.That(run.Failure, Is.Null);
         Assert.That(cannot, Is.Empty);
         if (wholeFight) Assert.That(seen, Is.Not.Empty, "nothing to click on in the whole fight");
     }

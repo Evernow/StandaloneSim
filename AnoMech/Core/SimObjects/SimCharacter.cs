@@ -561,7 +561,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
 
     // A status's Lock* flags don't stop anyone client-side: the local player only through the
     // server's conditions (SimPlayer), doppels not at all, so the sheet is read here.
-    public bool MovementLocked => AnyActiveStatusRow(row => row.LockMovement || row.LockControl);
+    public bool MovementLocked => AnyActiveStatusRow(row => row.LockMovement || row.LockControl) || statusList.Any(HoldsInPlace);
     public bool ActionsLocked => AnyActiveStatusRow(row => row.LockActions || row.LockControl);
 
     private protected bool AnyActiveStatusRow(Func<StatusRow, bool> predicate)
@@ -574,22 +574,27 @@ public abstract class SimCharacter : ISimObject, IPositioned
         return false;
     }
 
+    // Its row locks nothing, but the server holds whoever gets it from the hit, half a second before it shows. They can still act.
+    private const ushort FloatingFetters = 2304;
+    private static bool HoldsInPlace(SimStatus status) => status is { StatusId: FloatingFetters, IsActive: true };
+
     // Its row locks only actions, but the server raises a condition of its own for it, under which
     // the client runs its player straight ahead instead of holding them. UNVERIFIED in a sim run.
     private const ushort MemoryLoss = 1626;
 
     // The server's PlayerStateFlags for a player holding these statuses: SimPlayer's own, and a
     // remote seat's, for its owner's client.
-    internal (bool Status, bool Control, bool Walk) PlayerAfflictions
+    internal (bool Status, bool Control, bool Walk, bool Movement) PlayerAfflictions
     {
         get
         {
-            var afflictions = (Status: false, Control: false, Walk: false);
+            var afflictions = (Status: false, Control: false, Walk: false, Movement: false);
             foreach (var status in statusList)
             {
                 if (!status.IsActive || Natives.Data.Status(status.StatusId) is not { } row) continue;
                 if (status.StatusId == MemoryLoss) afflictions.Walk = true;
                 else afflictions.Status |= row.LockMovement || row.LockActions;
+                afflictions.Movement |= HoldsInPlace(status);
                 afflictions.Control |= row.LockControl;
             }
             return afflictions;

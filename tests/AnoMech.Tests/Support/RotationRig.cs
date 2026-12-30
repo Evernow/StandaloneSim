@@ -243,6 +243,7 @@ internal sealed class RotationRig : IDisposable
         public IReadOnlyCollection<(uint ActionId, ActionType Type)> RecentActions => [];
         public void Steer(Vector2? direction, float speed) { }
         public bool InputHeld { get; set; }
+        public bool MovementHeld { get; set; }
         public bool BotPlays { get; set; }
         public bool Jump() => false;
         public Func<uint, uint?>? AdjustActionId { get; set; }

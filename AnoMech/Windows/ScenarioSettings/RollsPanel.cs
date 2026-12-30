@@ -23,7 +23,7 @@ internal static class RollsPanel
     public static void Draw(IScenario scenario, PartyRole? roleOverride = null)
     {
         if (scenario is { Rolls: { } rolls, Pins: { } pins })
-            Draw(scenario.GetType().Name, rolls, pins, LightParty.SeatFor(roleOverride ?? JobRole(), scenario.Phase.Zone.SeatOrder), scenario.Phase.Zone.SeatOrder);
+            Draw(scenario, rolls, pins, LightParty.SeatFor(roleOverride ?? JobRole(), scenario.Phase.Zone.SeatOrder), scenario.Phase.Zone.SeatOrder);
         else
             scenario.DrawSettings();
     }
@@ -31,11 +31,12 @@ internal static class RollsPanel
     private static PartyRole JobRole()
         => Natives.BattleCharas.LocalPlayer is { Exists: true } player ? PartyPresets.SkipRoleForJob(player.ClassJob) : PartyRole.MainTank;
 
-    private static void Draw(string id, IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player, IReadOnlyList<PartyRole> seats)
+    private static void Draw(IScenario scenario, IReadOnlyList<Roll> rolls, RollPins pins, PartyRole player, IReadOnlyList<PartyRole> seats)
     {
+        var id = scenario.GetType().Name;
         if (ImGui.Button($"Auto##{id}")) pins.Clear();
         if (!SettingsGrid.Begin($"##{id}")) return;
-        var shown = rolls.Select((roll, index) => (Roll: roll, Id: $"{id}{index}")).Where(r => r.Roll.Label != null).ToList();
+        var shown = rolls.Select((roll, index) => (Roll: roll, Id: $"{id}{index}")).Where(r => r.Roll.Label != null && scenario.ShowsRoll(r.Roll)).ToList();
         var fight = shown.Where(r => r.Roll is not IPerPlayer).ToList();
         var mine = shown.Where(r => r.Roll is IPerPlayer).ToList();
 

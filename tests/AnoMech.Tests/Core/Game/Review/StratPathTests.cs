@@ -6,6 +6,7 @@ using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru;
+using AnoMech.Scenarios.Fru.P1Fatebreaker;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
 
@@ -23,7 +24,9 @@ public class StratPathTests
     // Two seats of each strat; the explicit rest are for whoever changes a strat's movement.
     private static IEnumerable<TestCaseData> Pulls()
     {
-        var fights = ScenarioCatalog.Create().Scenarios.Where(s => s.GetType().GetMethod(nameof(IScenario.Review)) is not null).OrderBy(s => s.Phase.Zone is not FruZone).ToList();
+        // One added later goes last: a scenario's place decides which seats it's checked with.
+        var fights = ScenarioCatalog.Create().Scenarios.Where(s => s.GetType().GetMethod(nameof(IScenario.Review)) is not null)
+            .OrderBy(s => s is FruP1FatebreakerScenario).ThenBy(s => s.Phase.Zone is not FruZone).ToList();
         foreach (var scenario in fights)
             for (var strat = 0; strat < scenario.AiStrats.Count; strat++)
                 foreach (var role in PerRole.All)

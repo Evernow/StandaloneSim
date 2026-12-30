@@ -36,6 +36,12 @@ internal sealed class NegativeRun<TScenario>(PartyRole role, int strat) where TS
         return this;
     }
 
+    public NegativeRun<TScenario> From(StartPick start)
+    {
+        options = options with { Start = start };
+        return this;
+    }
+
     // Once taken off the AI, the player then needs the mitigation a hit asks for (an invuln for 100%).
     public NegativeRun<TScenario> WithMitigationChecks()
     {

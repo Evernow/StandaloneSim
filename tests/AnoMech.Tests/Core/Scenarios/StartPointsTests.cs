@@ -28,7 +28,7 @@ public class StartPointsTests
     private static ScenarioRun Play(Type scenario, int strat, int start, AfterStart then, int seed)
         => ScenarioRun.Execute(scenario, strat, seed, new ScenarioRunOptions
         {
-            Overrides = o => (((IStartPoints)o).Picked, ((IStartPoints)o).Then) = (start, then),
+            Start = new StartPick(start, then),
         });
 
     [TestCaseSource(nameof(Starts))]
@@ -82,7 +82,7 @@ public class StartPointsTests
         ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions
         {
             WriteArtifactsOnFailure = false, StopAt = times[^1] + 0.5f,
-            Overrides = o => (((IStartPoints)o).Picked, ((IStartPoints)o).Then) = (start, AfterStart.KeepGoing),
+            Start = new StartPick(start, AfterStart.KeepGoing),
             Probe = p =>
             {
                 if (seen.Count == times.Count) return;
@@ -134,5 +134,21 @@ public class StartPointsTests
         Assert.That(scenario.NameWithStart("P6"), Is.EqualTo("P6: Cosmo Meteor"));
         starts.Then = AfterStart.KeepGoing;
         Assert.That(scenario.NameWithStart("P6"), Is.EqualTo("P6 from Cosmo Meteor"));
+    }
+
+    private static IEnumerable<TestCaseData> Lists()
+        => ScenarioCatalog.Create().Scenarios.Where(s => s.StartPoints is not null).Select(s => new TestCaseData(s.StartPoints!.All).SetArgDisplayNames(s.FullName()));
+
+    [TestCaseSource(nameof(Lists))]
+    public void TheListOpensWithTheWholeThingThenWhatItOpensWith(IReadOnlyList<StartPoint> starts)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That((starts[0].Label, starts[0].Start), Is.EqualTo(("Whole phase", 0f)).Or.EqualTo(("Whole fight", 0f)));
+            Assert.That(starts[1].Start, Is.Zero, $"{starts[1].Label} is not what it opens with");
+            Assert.That(starts.Skip(1).Select(s => s.Start), Is.Ordered.And.Unique);
+            Assert.That(starts.Select(s => s.Label), Is.Unique);
+            Assert.That(starts.Select(s => s.Covers), Has.All.EndsWith("."));
+        });
     }
 }

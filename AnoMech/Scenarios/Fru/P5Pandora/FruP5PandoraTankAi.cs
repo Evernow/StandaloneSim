@@ -1,11 +1,8 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
-using AnoMech.Core.UserActions;
 
 namespace AnoMech.Scenarios.Fru.P5Pandora;
 
@@ -14,7 +11,6 @@ internal sealed class FruP5PandoraTankAi(FruP5PandoraState state, SimWorld world
 {
     private const float WingsCastAt = 8.35f;
     private const float WingsAreOverAt = 19.5f;
-    private const float ProvokeRecast = 30f;
 
     private static readonly PartyRole[] Tanks = [PartyRole.MainTank, PartyRole.OffTank];
 
@@ -27,21 +23,20 @@ internal sealed class FruP5PandoraTankAi(FruP5PandoraState state, SimWorld world
         [(0f, 1.5f), (0.05f, 2.1f), (0.1f, 2.5f), (0.2f, 3.2f), (0.3f, 4.1f), (0.4f, 4.8f), (0.5f, 5.8f), (0.6f, 7.6f), (0.7f, 11f), (0.8f, 23.9f), (1f, 27.5f)],
     ];
 
-    private readonly AiManager ai = new(world);
+    private readonly FruProvoke provoke = new(world, () => state.Objects.Pandora);
     private readonly Dictionary<PartyRole, Rng> noise = Tanks.ToDictionary(role => role, role => pacing.Fork(role.ToString()));
-    private readonly Dictionary<PartyRole, float> provokedAt = [];
     private bool wingsAreComing;
     private float? takesHerBackAt;
 
-    public bool Has(PartyRole role) => state.Objects.Pandora?.ShownTarget is ISimPartyMember seat && seat.Role == role;
+    public bool Has(PartyRole role) => provoke.Has(role);
 
     public void LayOut()
     {
         for (var each = 0; each < FruP5PandoraState.ParadiseRegainedParts.Count; each++)
         {
             var round = each;
-            var provokes = Drawn(noise[PartyRole.OffTank], ProvokesInTheCast);
-            var takesHerBack = Drawn(noise[PartyRole.MainTank], TakesHerBackAfter[round]);
+            var provokes = FruProvoke.Drawn(noise[PartyRole.OffTank], ProvokesInTheCast);
+            var takesHerBack = FruProvoke.Drawn(noise[PartyRole.MainTank], TakesHerBackAfter[round]);
             if (!state.Plays(FruP5PandoraState.ParadiseRegainedParts[round])) continue;
             var startsAt = state.ParadisesRegained[round].StartsAt;
             world.Events.Add(startsAt + WingsCastAt, () =>
@@ -72,21 +67,11 @@ internal sealed class FruP5PandoraTankAi(FruP5PandoraState state, SimWorld world
     private void Provoke(PartyRole role)
     {
         if (Has(role)) return;
-        var now = world.Events.Elapsed;
-        if (provokedAt.TryGetValue(role, out var last) && now < last + ProvokeRecast)
+        if (provoke.ReadyIn(role) is > 0f and var wait)
         {
-            if (wingsAreComing) world.Events.Add(last + ProvokeRecast - now, () => Provoke(role));
+            if (wingsAreComing) world.Events.Add(wait, () => Provoke(role));
             return;
         }
-        provokedAt[role] = now;
-        ai.UseAction(0f, role, JobActions.Provoke, () => state.Objects.Pandora);
-    }
-
-    private static float Drawn(Rng noise, (float Share, float Seconds)[] times)
-    {
-        var share = noise.NextSingle();
-        var next = Math.Max(1, Array.FindIndex(times, t => t.Share >= share));
-        var (before, after) = (times[next - 1], times[next]);
-        return float.Lerp(before.Seconds, after.Seconds, (share - before.Share) / (after.Share - before.Share));
+        provoke.Press(role);
     }
 }

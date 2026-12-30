@@ -314,7 +314,8 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
                 // A player's client slides itself by the row; an NPC goes as far as the server lets it.
                 Schedule(push.Delay ?? action.Timing.ImpactDelay, () =>
                 {
-                    if (Move(push, who is ISimPartyMember ? push.Distance : world.NpcPushDistance(who.Position, push.From, push.Distance), who is ISimPartyMember) is { } move)
+                    var aimed = push is { FromWhereTheyAre: true, Heading: { } h } ? push with { From = who.Position - h } : push;
+                    if (Move(aimed, who is ISimPartyMember ? push.Distance : world.NpcPushDistance(who.Position, aimed.From, push.Distance), who is ISimPartyMember) is { } move)
                         who.TakePush(move);
                 });
             }
@@ -342,13 +343,16 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
     private void PushStratPaths(EnemyAction action, AoeQuery? area, SimCharacter? target, IReadOnlyList<SimCharacter> hits, IReadOnlyList<SimCharacter> killed,
         IReadOnlyCollection<EnemyActionContext.TargetOutcome> outcomes, SimParty party)
     {
-        if (outcomes.FirstOrDefault(o => o.Push is not null && o.Target is ISimPartyMember)?.Push is not { } push) return;
+        var pushes = outcomes.Where(o => o.Target is ISimPartyMember).Select(o => o.Push).OfType<EnemyActionContext.Push>().DistinctBy(p => p.KnockbackRow).ToList();
+        if (pushes.Count == 0) return;
         foreach (var member in party.ActiveMembers())
         {
             if (member.StratPath is not { } path) continue;
             if (area is { } query ? query.SignedDistance(path.Position) > 0f : !hits.Contains(member)) continue;
             if (hits.Contains(member) && !killed.Contains(member) && !Pushed(member)) continue;
             if (member == target && !hits.Contains(member)) continue;
+            // One that pushes both ways pushes the path to the side it's on.
+            var push = pushes.FirstOrDefault(p => p is { FromWhereTheyAre: true, Heading: { } side } && Vector3.Dot(path.Position - caster.Position, side) > 0f) ?? pushes[0];
             if (path.KnockbackImmune && !push.IgnoresKbi) continue;
             Schedule(push.Delay ?? action.Timing.ImpactDelay, () =>
             {

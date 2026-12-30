@@ -88,7 +88,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
         aggro = new FruP5PandoraAggro(world, state.Objects);
         world.Events.Add(0f, SpawnPandora);
         world.Events.Add(0f, aggro.HearProvokes);
-        world.Events.Add(1f, aggro.Engage);
+        world.Events.Add(1f, () => aggro.Engage());
         // Every later start opens with a cast, which she makes facing north.
         world.Events.Add(1.6f, aggro.TurnWithThem);
 
@@ -99,7 +99,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
 
         Section(P5Practice.FulgentBladeOne);
         At(PandoraIsThere, () => Pandora?.SetTargetable(true));
-        At(PandoraIsThere, aggro.Engage);
+        At(PandoraIsThere, () => aggro.Engage());
         At(PandoraIsThere, aggro.TurnWithThem);
         At(-2.78f, () => state.Objects.Talk(world, 0x24));
         SwingAt(-0.64f);

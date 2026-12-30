@@ -35,7 +35,7 @@ internal sealed class PacketRecorder
     // Those despawned since, which a status still names as its applier.
     private readonly HashSet<uint> gone = [];
     private readonly Dictionary<IBattleCharaProxy, (PartyRole Role, SeatKind Kind)> seats = new();
-    private readonly Dictionary<PartyRole, (bool Status, bool Control, bool Walk)> afflictions = new();
+    private readonly Dictionary<PartyRole, (bool Status, bool Control, bool Walk, bool Movement)> afflictions = new();
     private readonly HashSet<uint> unruled = [];
     private readonly RecordingBattleChara localPlayer;
     private PartyRole? shownBy;
@@ -130,7 +130,7 @@ internal sealed class PacketRecorder
             var now = member.PlayerAfflictions;
             if (afflictions.GetValueOrDefault(seat.Role) == now) continue;
             afflictions[seat.Role] = now;
-            Add(new AfflictionsPacket(PacketActor.Seat(seat.Role), now.Status, now.Control, now.Walk));
+            Add(new AfflictionsPacket(PacketActor.Seat(seat.Role), now.Status, now.Control, now.Walk, now.Movement));
         }
     }
 

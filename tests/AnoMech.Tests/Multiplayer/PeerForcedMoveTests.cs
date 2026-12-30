@@ -1,12 +1,13 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
+using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Umad.P3BlackHole;
 
 namespace AnoMech.Tests;
 
 // A forced run the host's sim makes on a peer's seat (SimCharacter.Walk, Memory Loss's) is made by
 // that peer's own client: its debug bot runs its own player, and a human gets the condition their
-// client runs them by, for as long as the status that raises it.
+// client runs or holds them by, for as long as the status that raises it.
 public class PeerForcedMoveTests
 {
     private const double At = 5;
@@ -52,6 +53,20 @@ public class PeerForcedMoveTests
         ]);
         Assert.That(run.Failure, Is.Null);
         Assert.That(walking, Is.EqualTo(new[] { true, false }));
+    }
+
+    [Test]
+    public void AHumanPeerInFloatingFettersIsHeldByTheirOwnClient()
+    {
+        var held = new List<bool>();
+        var run = MultiplayerRun.Play(typeof(UmadP3BlackHoleScenario), 0, 1, Host, [Peer with { BotControlled = false }], immortal: true, inputs:
+        [
+            (At, 0, host => host.Game.World.Party.Get(Peer.Role)!.AddStatus(FruConstants.StatusId.FloatingFetters, 2f)),
+            (At + 1, 1, peer => held.Add(peer.Fake.PlayerInput.MovementHeld)),
+            (At + 3, 1, peer => held.Add(peer.Fake.PlayerInput.MovementHeld)),
+        ]);
+        Assert.That(run.Failure, Is.Null);
+        Assert.That(held, Is.EqualTo(new[] { true, false }));
     }
 
     [Test]

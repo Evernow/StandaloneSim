@@ -48,6 +48,7 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
             row.UInt("ClassJobCategory"),
             row.UInt("ActionCombo"),
             row.Bool("PreservesCombo"),
+            row.Bool("AffectsPosition"),
             row.Byte("PrimaryCostType"),
             (ushort)row.UInt("PrimaryCostValue"),
             row.Byte("SecondaryCostType"),
@@ -133,6 +134,9 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
                 row.Byte("ParamEffect"), row.Bool("CanDispel"), row.Byte("ExclusionGroup"), row.Bool("Transfiguration"),
                 row.Bool("CanStatusOff"), row.UInt("Icon"))
             : null;
+
+    // What the game itself says a status does.
+    public static string StatusText(ushort statusId) => Statuses.Value.Row(statusId)?.Text("Description") ?? "";
 
     public TransformationRow? Transformation(uint transformationId)
         => Transformations.Value.Row(transformationId) is { } row

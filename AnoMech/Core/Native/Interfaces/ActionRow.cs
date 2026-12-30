@@ -24,6 +24,8 @@ public sealed record ActionRow(
     // What a player's action costs, combos from and recasts with.
     uint ActionCombo = 0,
     bool PreservesCombo = false,
+    // Moves its user, or whoever it's used on.
+    bool AffectsPosition = false,
     byte PrimaryCostType = 0,
     ushort PrimaryCostValue = 0,
     byte SecondaryCostType = 0,

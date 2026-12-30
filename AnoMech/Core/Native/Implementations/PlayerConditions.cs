@@ -27,13 +27,20 @@ internal sealed unsafe class PlayerConditions : IPlayerConditions
     public bool ControlAffliction => Plugin.Condition[ControlAfflictionFlag];
     public bool WalkAffliction => Plugin.Condition[WalkAfflictionFlag];
 
-    public void SetAfflictions(bool status, bool control, bool walk) => Send(flag => flag switch
+    // Which condition the server raises for it isn't known, only that 73 locks too much.
+    public bool MovementAffliction => Natives.PlayerInput.MovementHeld;
+
+    public void SetAfflictions(bool status, bool control, bool walk, bool movement)
     {
-        StatusAfflictionFlag => status,
-        ControlAfflictionFlag => control,
-        WalkAfflictionFlag => walk,
-        _ => Plugin.Condition[flag],
-    });
+        Natives.PlayerInput.MovementHeld = movement;
+        Send(flag => flag switch
+        {
+            StatusAfflictionFlag => status,
+            ControlAfflictionFlag => control,
+            WalkAfflictionFlag => walk,
+            _ => Plugin.Condition[flag],
+        });
+    }
 
     public void EndClientLoad() => Send(flag => flag switch
     {
