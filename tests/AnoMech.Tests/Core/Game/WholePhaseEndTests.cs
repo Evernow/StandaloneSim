@@ -24,7 +24,7 @@ public class WholePhaseEndTests
         Assert.Multiple(() =>
         {
             Assert.That(run.Failure, Is.Null);
-            Assert.That(looks[^1].Look["weather"], Is.EqualTo(scenario.Phase.Weather.ToString()), "the weather at the end");
+            Assert.That(looks[^1].Look.GetValueOrDefault("weather"), Is.EqualTo(scenario.Phase.Weather?.ToString()), "the weather at the end");
             Assert.That(tracks, Is.SubsetOf(new[] { scenario.Phase.Bgm }), "the music");
         });
     }
