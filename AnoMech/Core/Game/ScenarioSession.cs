@@ -104,6 +104,10 @@ public sealed class ScenarioSession
         : lastMistakeElapsed is null ? SessionStatus.Running
         : SessionStatus.RunningWithMistake;
 
+    // A guest isn't told how the host's run ended.
+    internal string StatusInWords => !Ended || Status is not (SessionStatus.Running or SessionStatus.RunningWithMistake) ? $"{Status}"
+        : (Mode == SessionMode.Peer ? "over" : "stopped before its end") + (Status == SessionStatus.RunningWithMistake ? ", with a mistake" : "");
+
     // Raised once, when the timeline ran dry and stayed so with the run not failed. clean: no
     // mistake marked either.
     public event Action<bool>? Finished;
@@ -188,7 +192,7 @@ public sealed class ScenarioSession
         world.Reseed(Seed);
         world.Failed += OnMechanicFailed;
         DiagnosticLog.Info($"Game: {Scenario.Name} seed {Seed}");
-        runInWords = $"seed {Seed}, strat {run.SelectedAi}, waymarks {run.SelectedWaymark}, tanks {(Mitigation.Required ? "need mitigation" : "need none")}, "
+        runInWords = $"seed {Seed}, strat {run.SelectedAi?.ToString() ?? (Mode == SessionMode.Peer ? "the host's" : "none")}, waymarks {run.SelectedWaymark}, tanks {(Mitigation.Required ? "need mitigation" : "need none")}, "
             + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords(Scenario.PartOf) ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}"
             + (run.Spectate ? ", spectated" : "");
         world.ApplyParty(roster);

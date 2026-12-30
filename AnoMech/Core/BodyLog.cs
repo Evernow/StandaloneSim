@@ -102,7 +102,7 @@ internal sealed class BodyLog : IDisposable
         {
             if (member.Proxy is not { } chara) continue;
             if (!members.TryGetValue(member, out var body)) members[member] = body = new Body(chara, ((SimNpc)member).SpawnedAs, Now);
-            Watch(body, $"{role}{(member is SimNetworkPuppet ? " (another player)" : "")}");
+            Watch(body, $"{role}{(member is SimNetworkPuppet puppet ? puppet.BotDriven ? " (a bot elsewhere)" : " (another player)" : "")}");
         }
         foreach (var (member, body) in members)
         {
@@ -185,7 +185,7 @@ internal sealed class BodyLog : IDisposable
         DiagnosticLog.LogSnapshot($"The missing body of {body.Name}", Describe(body));
     }
 
-    private static string Describe(Body body)
+    private string Describe(Body body)
     {
         var chara = body.Chara;
         var statuses = Enumerable.Range(0, StatusSlots).Select(chara.StatusAt).OfType<StatusSlot>().Where(s => s.StatusId != 0)
@@ -193,6 +193,7 @@ internal sealed class BodyLog : IDisposable
         return string.Join(Environment.NewLine,
             $"0x{chara.EntityId:X} at slot {chara.Slot}, stands at {chara.Position}, {chara.Health}/{chara.MaxHealth} HP, targetable 0x{chara.TargetableStatus:X}",
             $"Drawn: {chara.DescribeDrawState()}",
+            $"Seen by: {(own is null || own == body ? "" : $"{own.Chara.Position}, {own.Chara.DescribeDrawState()}")}",
             $"Animations: {chara.DescribeActionTimeline()}",
             $"Model parts: {chara.DescribeModelSlots()}",
             $"Look: {Look(chara)}",
@@ -203,7 +204,10 @@ internal sealed class BodyLog : IDisposable
 
     private static string Look(IBattleCharaProxy chara)
         => chara.Appearance is not { } look ? "no look"
-            : $"customize {Convert.ToHexString(look.Customize ?? [])}, weapons {look.MainHand:X}/{look.OffHand:X}, gear {string.Join(",", (look.Equipment ?? []).Select(piece => $"{piece:X}"))}";
+            : $"customize {Convert.ToHexString(look.Customize ?? [])}, weapons {Weapon(look.MainHand)} and {Weapon(look.OffHand)}, gear {string.Join(",", (look.Equipment ?? []).Select(piece => $"{piece:X}"))}";
+
+    // In parts: whole, a feedback report takes it for a character's file id and hides it.
+    private static string Weapon(ulong model) => $"{(ushort)model}-{(ushort)(model >> 16)}-{(ushort)(model >> 32)} dyes {(byte)(model >> 48)}/{(byte)(model >> 56)}";
 
     // The state of every body now, for a moment that a report is likely to be about. inDetail: with all
     // the client knows of each, for one that is gone in a way WhyGone doesn't know.

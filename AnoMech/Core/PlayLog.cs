@@ -74,7 +74,7 @@ internal sealed class PlayLog : IDisposable
         (runSeconds, issues, fallen, frozen) = (0f, 0, 0, false);
         casting.Clear();
         (runFrames, runFrameSeconds, longestRunFrame) = (0, 0, 0);
-        var strat = run.Strat is { } ai ? $"strat {ai.Name}{(ai.Group is { } group ? $" ({group})" : "")}" : run.Mode == SessionMode.Peer ? "the host's strat" : "no strat, alone";
+        var strat = (Plugin.Multiplayer?.StratOf(run) ?? run.Strat) is { } ai ? $"strat {ai.Name}{(ai.Group is { } group ? $" ({group})" : "")}" : run.Mode == SessionMode.Peer ? "the host's strat" : "no strat, alone";
         var party = run.Mode switch
         {
             SessionMode.Host => "multiplayer host",
@@ -89,7 +89,7 @@ internal sealed class PlayLog : IDisposable
     {
         if (game.LastRun is not { } run) return;
         var frames = runFrames > 0 ? $"; {runFrames} frames, {runFrameSeconds / runFrames * 1000:F1} ms on average, {longestRunFrame * 1000:F0} ms the longest" : "";
-        DiagnosticLog.Info($"[Run] Ended at {runSeconds:F1} s: {run.Status}, {run.Issues.Count} mistake(s){(casting.Count > 0 ? $"; still casting: {string.Join(", ", casting.Select(c => $"{c.Role} {Natives.Data.ActionName(c.Action)}"))}" : "")}{frames}.");
+        DiagnosticLog.Info($"[Run] Ended at {runSeconds:F1} s: {run.StatusInWords}, {run.Issues.Count} mistake(s){(casting.Count > 0 ? $"; still casting: {string.Join(", ", casting.Select(c => $"{c.Role} {Natives.Data.ActionName(c.Action)}"))}" : "")}{frames}.");
         casting.Clear();
     }
 

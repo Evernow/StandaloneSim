@@ -13,7 +13,12 @@ internal static class OfflineApp
     public static bool Active => !string.IsNullOrEmpty(ownUserFolder);
 
     // The release the player has, which the plugin's own version doesn't follow; 0.0.0 for a test build.
-    public static string? Version => Environment.GetEnvironmentVariable("ANOMECH_OFFLINE_APP_VERSION") is { Length: > 0 } version ? version : null;
+    public static string? Version => FromLauncher("ANOMECH_OFFLINE_APP_VERSION");
+
+    // What the PC runs, which Wine keeps from the game.
+    public static string? OsName => FromLauncher("ANOMECH_OFFLINE_APP_SYSTEM");
+
+    private static string? FromLauncher(string name) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : null;
 
     // The plugins and plugin settings of the player's normal game, which the app only copies from.
     public static string[] PlayerFiles => !Active ? [] :

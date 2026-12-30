@@ -902,6 +902,10 @@ public sealed partial class MultiplayerManager : IDisposable
             : null;
     }
 
+    // A guest's run doesn't know the host's strat; null once the host has picked another scenario.
+    internal IScenarioAi? StratOf(ScenarioSession run)
+        => run.Strat ?? (run.Mode == SessionMode.Peer && TryResolveScenario() == run.Scenario ? SeatNamingStrat(null) : null);
+
     // Drops the peer from the roster entirely, unlike ApplyRelease.
     private void RemovePeer(Guid peerId)
     {

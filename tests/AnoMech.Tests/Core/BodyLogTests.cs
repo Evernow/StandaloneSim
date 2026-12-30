@@ -2,6 +2,7 @@ using AnoMech.Core;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Feedback;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Umad.P3BlackHole;
 
@@ -138,6 +139,17 @@ public class BodyLogTests
     }
 
     [Test]
+    public void AFeedbackReportKeepsAllTheLogSaysOfABody()
+    {
+        Drawn(Victim).Appearance = new NpcAppearance(0x7272000100030862, 0x727200D700010897, Customize: new byte[26]);
+        Drawn(Victim).Opacity = 0f;
+        RunFor(3f);
+        var details = Lines($"The missing body of {Victim}").Single();
+        Assert.That(details, Does.Contain("weapons 2146-3-1 dyes 114/114 and 2199-1-215 dyes 114/114"));
+        Assert.That(new LogMask([]).Of(details), Is.EqualTo(details));
+    }
+
+    [Test]
     public void ABodyThatFlickersDoesntFloodTheLog()
     {
         for (var i = 0; i < 300; i++)
@@ -175,7 +187,7 @@ public class BodyLogTests
             Assert.That(started, Does.Contain("Not visible: nobody.").And.Not.Contain("Not there"), client.Name);
             foreach (var role in Enum.GetValues<PartyRole>()) Assert.That(started, Does.Contain($"{role}"), client.Name);
         }
-        Assert.That(run.Host.Log.Lines, Has.Some.Contains($"{Guest.Role} (another player): there after"));
+        Assert.That(run.Host.Log.Lines, Has.Some.Contains($"{Guest.Role} (a bot elsewhere): there after"));
     }
 
     // Given up on before the client made it, it arrives with nobody to show it.
@@ -189,7 +201,7 @@ public class BodyLogTests
             client.Fake.BattleCharas.PacketSpawnFrames = (TooLate, TooLate);
             client.Fake.BattleCharas.DespawnMissesArrivals = true;
         }, beforeFrame: FollowBodies());
-        Assert.That(run.Host.Log.Lines, Has.Some.Match($@"\[Body\] .*{Guest.Role} \(another player\)'s character is still there .* not visible \(its model is switched off, .*nobody plays it"));
+        Assert.That(run.Host.Log.Lines, Has.Some.Match($@"\[Body\] .*{Guest.Role} \(.*\)'s character is still there .* not visible \(its model is switched off, .*nobody plays it"));
         Assert.That(run.Peers[0].Log.Lines, Has.None.Contains("nobody plays it"));
     }
 }

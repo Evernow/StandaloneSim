@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using AnoMech.Offline;
 using Dalamud.Bindings.ImGui;
 using Microsoft.Win32;
 
@@ -11,7 +12,8 @@ namespace AnoMech.Core;
 
 internal static class HostSystem
 {
-    private static string Name => $"{Environment.OSVersion.VersionString}{(WineVersion() is { } wine ? $", which is Wine {wine}" : "")}";
+    private static string Name => !OnWine ? Environment.OSVersion.VersionString
+        : $"{OfflineApp.OsName ?? "Linux or Mac"}, where Wine{(WineVersion() is { } version ? $" {version}" : "")} passes for {Environment.OSVersion.VersionString}";
 
     // What the game runs on.
     public static string Describe()
@@ -23,7 +25,7 @@ internal static class HostSystem
 
     // As the player's own programs know it: Wine's Z: is the whole Linux or Mac disk.
     public static string PathOnPc(string path)
-        => WineVersion() is not null && path.StartsWith("Z:", StringComparison.OrdinalIgnoreCase) ? path[2..].Replace('\\', '/') : path;
+        => OnWine && path.StartsWith("Z:", StringComparison.OrdinalIgnoreCase) ? path[2..].Replace('\\', '/') : path;
 
     // In the PC's file manager, with the file picked out where that can be asked for.
     public static void ShowFile(string path)
@@ -31,7 +33,7 @@ internal static class HostSystem
         try
         {
             // Wine's own explorer can't hand the file to a Linux program; this asks the desktop's.
-            Process.Start(WineVersion() is null ? new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") : new ProcessStartInfo("winebrowser.exe", [Path.GetDirectoryName(path)!]));
+            Process.Start(!OnWine ? new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") : new ProcessStartInfo("winebrowser.exe", [Path.GetDirectoryName(path)!]));
         }
         catch (Exception e)
         {
@@ -51,6 +53,9 @@ internal static class HostSystem
         }).OfType<string>().Distinct().ToList();
         return names.Count > 0 ? string.Join(" + ", names) : "unknown";
     }
+
+    // XIVLauncher.Core's Wine hides its version unless told not to, and marks the game instead.
+    private static bool OnWine => Environment.GetEnvironmentVariable("XL_WINEONLINUX") == "true" || WineVersion() is not null;
 
     // Null on Windows itself.
     private static unsafe string? WineVersion()

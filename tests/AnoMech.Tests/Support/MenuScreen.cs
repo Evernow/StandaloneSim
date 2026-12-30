@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.RotationStarts;
 using AnoMech.Core.Scenarios;
@@ -208,6 +209,22 @@ internal sealed unsafe class MenuScreen : IDisposable
     {
         Plugin.Multiplayer.Session.ScenarioIndex = Game.Catalog.Scenarios.ToList().IndexOf(scenario);
         StartSession(asHost: false);
+    }
+
+    // One run of it, over again, in a session whose host picked that strat.
+    public void PlayAsGuestOf(IScenario scenario, int strat)
+    {
+        JoinSession(scenario);
+        Plugin.Multiplayer.Session.SelectedAi = strat;
+        Game.ZoneIn(scenario.Phase.Zone, SessionMode.Peer);
+        Play(1f);
+        string? refusal = null;
+        Game.StartScenario(new RunScenarioParams(scenario, new LocalPartyProvider(), null, 0, 1), why => refusal = why);
+        Play(0.5f);
+        Assert.That(refusal, Is.Null);
+        Assert.That(Game.ActiveScenario, Is.EqualTo(scenario));
+        Game.Reset();
+        Play(0.1f);
     }
 
     public void LeaveSession()

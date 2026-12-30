@@ -171,6 +171,11 @@ public class RecentLogsTests
     [TestCase(@"loaded C:\Users\Jane Doe\AppData\Local\x.dll", @"loaded C:\Users\(hidden)\AppData\Local\x.dll")]
     [TestCase(@"C:\\Users\\somebody\\AppData", @"C:\\Users\\(hidden)\\AppData")]
     [TestCase("Z:/home/deck/.local/share, then /home/jdoe", "Z:/home/(hidden)/.local/share, then /home/(hidden)")]
+    [TestCase(@"reads Z:\media\jane\Games\sqpack", @"reads Z:\media\(hidden)\Games\sqpack")]
+    [TestCase("from /run/media/jane/Games and /media/jane", "from /run/media/(hidden)/Games and /media/(hidden)")]
+    [TestCase(@"played C:\Windows\Media\ding.wav", @"played C:\Windows\Media\ding.wav")]
+    [TestCase("[Pad] Counts: window not active (foreground: 60904 class 'MozillaWindowClass' title 'Jane's mail | jane@example.test' pid 46136); enum 2",
+        "[Pad] Counts: window not active (foreground: 60904 class 'MozillaWindowClass' title '(hidden)' pid 46136); enum 2")]
     [TestCase("character FFXIV_CHR0040002E12345678, seven players", "character FFXIV_CHR(hidden), seven players")]
     [TestCase("[Offline] Starting: character 0040002E12345678, Paladin level 100", "[Offline] Starting: character (hidden), Paladin level 100")]
     [TestCase("# AnoMech build=0040002E12345678 started", "# AnoMech build=0040002E12345678 started")]

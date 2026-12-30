@@ -148,12 +148,12 @@ public sealed class Game : IDisposable
         EndRun();
     });
 
-    public void Leave()
+    public void Leave() => Plugin.Framework.Run(() =>
     {
-        // Leaving always finalizes its own log segment.
+        LeaveNow();
+        // Leaving always finalizes its own log segment, the run's last lines included.
         DiagnosticLog.RotateNow();
-        Plugin.Framework.Run(LeaveNow);
-    }
+    });
 
     // Framework thread only.
     public void LeaveNow()

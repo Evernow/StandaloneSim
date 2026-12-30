@@ -105,6 +105,41 @@ public class FeedbackWindowTests
         }
     }
 
+    [Test]
+    public void LinuxPlayersReportSaysLinux()
+    {
+        Environment.SetEnvironmentVariable("XL_WINEONLINUX", "true");
+        Environment.SetEnvironmentVariable("ANOMECH_OFFLINE_APP_SYSTEM", "Debian GNU/Linux 13 (trixie)");
+        try
+        {
+            Open();
+            screen.WriteFeedback("The boss fell over.");
+            screen.Click(Text("Send"));
+            WaitFor("Sent. Thank you!");
+            Assert.That(Reports().Single().GetProperty("details").GetProperty("System").GetString(), Does.StartWith("Debian GNU/Linux 13 (trixie), "));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("XL_WINEONLINUX", null);
+            Environment.SetEnvironmentVariable("ANOMECH_OFFLINE_APP_SYSTEM", null);
+        }
+    }
+
+    [Test]
+    public void GuestsReportNamesTheHostsStrat()
+    {
+        Open();
+        var scenario = screen.Game.Catalog.Scenarios.Single(s => s is FruP3UltimateRelativityScenario);
+        screen.PlayAsGuestOf(scenario, strat: 1);
+        screen.WriteFeedback("The boss fell over.");
+        screen.Click(Text("Send"));
+        WaitFor("Sent. Thank you!");
+        var details = Reports().Single().GetProperty("details");
+        Assert.That(details.GetProperty("Strat").GetString(), Does.StartWith(scenario.AiStrats[1].Name));
+        Assert.That(details.GetProperty("Scenario").GetString(), Does.EndWith("(over)"));
+        Assert.That(details.GetProperty("Outcome").GetString(), Is.EqualTo("over"));
+    }
+
     private static TimeSpan TimeCovered(JsonElement report)
     {
         var times = report.GetProperty("details").GetProperty("Logs").GetString()!.Split(", ")[0].Split(" to ").Select(at => DateTime.Parse(at, CultureInfo.InvariantCulture)).ToArray();

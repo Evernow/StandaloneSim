@@ -3,6 +3,7 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
+using AnoMech.Feedback;
 using AnoMech.PingSimulation;
 using AnoMech.Scenarios.Umad.P3BlackHole;
 using AnoMech.Tests.PingSimulation;
@@ -73,8 +74,26 @@ public class PlayLogTests
         stay.Reset();
         var ended = Lines("[Run] Ended");
         Assert.That(ended, Has.Count.EqualTo(1));
-        Assert.That(ended[0], Does.Match(@"Ended at 3\.\d s: "));
-        Assert.That(ended[0], Does.Contain("0 mistake(s)"));
+        Assert.That(ended[0], Does.Match(@"Ended at 3\.\d s: stopped before its end, 0 mistake\(s\)"));
+    }
+
+    [Test]
+    public void ARunAndItsEndAreInOneFileOfTheLog()
+    {
+        using var folder = new LogFolder();
+        Start();
+        RunFor(1f);
+        stay.Game.Leave();
+        stay.Frame();
+        DiagnosticLog.Info("back in the inn");
+        DiagnosticLog.Flush();
+        using var packed = new MemoryStream();
+        RecentLogs.Pack(packed, folder.Sources, DateTime.Now.AddHours(-1), "", CancellationToken.None);
+        packed.Position = 0;
+        var files = LogFolder.Unpack(packed).Values.ToList();
+        var run = files.Single(file => file.Contains("[Run] Started"));
+        Assert.That(run, Does.Contain("[Run] Ended").And.Not.Contain("back in the inn"));
+        Assert.That(files, Has.Some.Contains("back in the inn"));
     }
 
     [Test]

@@ -38,7 +38,7 @@ internal sealed record PlayerFeedback(Dictionary<string, string> Details, LogSou
         {
             details["Scenario"] = $"{run.Scenario.Phase.Zone.Name}: {run.Name}{(run.Ended ? " (over)" : "")}";
             details["Outcome"] = Outcome(run);
-            if (run.Strat is { } strat) details["Strat"] = StratName(strat.Group, strat.Name);
+            if (mp.StratOf(run) is { } strat) details["Strat"] = StratName(strat.Group, strat.Name);
             details["Settings"] = run.InWords;
         }
         else if (selection is { } picked)
@@ -60,7 +60,7 @@ internal sealed record PlayerFeedback(Dictionary<string, string> Details, LogSou
     private static string StratName(string? group, string name) => group is null ? name : $"{name} ({group})";
 
     private static string Outcome(ScenarioSession run)
-        => run.Issues.Count == 0 ? $"{run.Status}" : $"{run.Status}: {string.Join("; ", run.Issues.Take(5).Select(issue => $"{issue.Description} at {issue.Time:0.0} s"))}";
+        => run.Issues.Count == 0 ? run.StatusInWords : $"{run.StatusInWords}: {string.Join("; ", run.Issues.Take(5).Select(issue => $"{issue.Description} at {issue.Time:0.0} s"))}";
 
     private static LogSources FindLogs()
     {

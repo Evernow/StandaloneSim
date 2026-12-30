@@ -395,18 +395,14 @@ internal sealed unsafe partial class VirtualGamepad : IDisposable
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
 
-    [LibraryImport("user32.dll")]
-    private static partial int GetWindowTextW(nint window, char* text, int length);
-
+    // Without its title, which is the player's own: a mail's subject, a page they read.
     private static string Describe(nint window)
     {
         if (window == 0) return "none";
         GetWindowThreadProcessId(window, out var process);
         var name = stackalloc char[64];
-        var title = stackalloc char[64];
         var nameLength = GetClassNameW(window, name, 64);
-        var titleLength = GetWindowTextW(window, title, 64);
-        return $"{window:X} class '{new string(name, 0, nameLength)}' title '{new string(title, 0, titleLength)}' pid {process}{(process == (uint)Environment.ProcessId ? " (the game)" : "")}";
+        return $"{window:X} class '{new string(name, 0, nameLength)}' pid {process}{(process == (uint)Environment.ProcessId ? " (the game)" : "")}";
     }
 
     [LibraryImport("user32.dll")]

@@ -6,6 +6,18 @@ namespace AnoMech.Tests;
 
 public unsafe class BattleCharaProxyTests
 {
+    // 8: what the client adds while its main camera has the body in view.
+    [TestCase(1, true)]
+    [TestCase(1 | 8, true)]
+    [TestCase(8, false)]
+    [TestCase(0, false)]
+    public void ABodyOutOfTheCamerasViewIsStillSwitchedOn(byte flags, bool on)
+    {
+        var body = default(DrawObject);
+        body.Flags = flags;
+        Assert.That(BattleCharaProxy.IsSwitchedOn(&body), Is.EqualTo(on));
+    }
+
     // Both as the client leaves them: a body that is all there has no slot marked as loaded, and one
     // still on its way has.
     [TestCase(true, 0u)]

@@ -181,9 +181,15 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
             var switches = (uint)((GameObject*)obj)->RenderFlags;
             if (draw == null) return new BodyState(false, false, false, switches, 0f, obj->Position, IsWarping(obj));
             var parts = draw->GetObjectType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase || HasAnyPart((CharacterBase*)draw);
-            return new BodyState(true, parts, draw->IsVisible, switches, 1f - draw->GetTransparency(), draw->Position, IsWarping(obj));
+            return new BodyState(true, parts, IsSwitchedOn(draw), switches, 1f - draw->GetTransparency(), draw->Position, IsWarping(obj));
         }
     }
+
+    // Not DrawObject.IsVisible: it also asks for the in-view bit, which the client clears every frame
+    // and sets again only for a body its main camera has in view.
+    internal static bool IsSwitchedOn(DrawObject* draw) => (draw->Flags & SwitchedOnBit) != 0;
+    private const byte SwitchedOnBit = 0x01;
+    private const byte InViewBit = 0x08;
 
     // Not HasModelInSlotLoaded: it is only set while a part loads, and 0 for a body that is all there.
     internal static bool HasAnyPart(CharacterBase* draw)
@@ -219,7 +225,7 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
     {
         var cameras = FFXIVClientStructs.FFXIV.Client.Game.Control.CameraManager.Instance();
         if (cameras == null || cameras->Camera == null) return "none";
-        return $"{cameras->Camera->ZoomMode}, {cameras->Camera->Distance:F1} y away, number {cameras->ActiveCameraIndex}";
+        return $"{cameras->Camera->ZoomMode}, {cameras->Camera->Distance:F1} y away, turned {cameras->Camera->DirH:F2}, tilted {cameras->Camera->DirV:F2}, number {cameras->ActiveCameraIndex}";
     }
 
     public byte ModelState
@@ -623,7 +629,7 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
             + $"VfxScale={go->VfxScale:F2} Height={go->Height:F2} Scale={go->Scale:F2} "
             + $"ObjectKind={obj->ObjectKind} SubKind={obj->BattleNpcSubKind} Mode={obj->Mode}/{obj->ModeParam} "
             + $"ModelSkeletonId={obj->ModelContainer.ModelSkeletonId} Race={obj->DrawData.CustomizeData.Race} "
-            + (draw == null ? "" : $"Opacity={1f - draw->GetTransparency():F2} ModelAt={draw->Position} ModelScale={draw->Scale} ")
+            + (draw == null ? "" : $"SwitchedOn={IsSwitchedOn(draw)} InView={(draw->Flags & InViewBit) != 0} DrawFlags=0x{draw->Flags:X} LoadState={draw->LoadState} Opacity={1f - draw->GetTransparency():F2} ModelAt={draw->Position} ModelScale={draw->Scale} ")
             + $"Fades=[{DescribeFades(obj)}] Warping={IsWarping(obj)} DrawOffset={go->DrawOffset}{(Slot < 0 ? $" Camera=[{DescribeCamera()}]" : "")}";
     }
 
