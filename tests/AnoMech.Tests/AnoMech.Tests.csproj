@@ -13,14 +13,20 @@
     <ProjectReference Include="../../AnoMech/AnoMech.csproj" />
   </ItemGroup>
 
-  <!-- The launcher's release-feed reading and Steam Input layout choice, and the startup plugin's
+  <!-- The launcher's release-feed reading, Steam Input layout choice and way of starting the game, and the startup plugin's
        marking of Wine's XInput paths, have no GUI or game in them, so they're tested from here. -->
   <ItemGroup>
+    <Compile Include="../../AnoMech.OfflineApp/AppFolder.cs" Link="OfflineApp/AppFolder.cs" />
     <Compile Include="../../AnoMech.OfflineApp/CoverWatch.cs" Link="OfflineApp/CoverWatch.cs" />
     <Compile Include="../../AnoMech.OfflineApp/DalamudProfile.cs" Link="OfflineApp/DalamudProfile.cs" />
+    <Compile Include="../../AnoMech.OfflineApp/FlatpakInstance.cs" Link="OfflineApp/FlatpakInstance.cs" />
+    <Compile Include="../../AnoMech.OfflineApp/LaunchException.cs" Link="OfflineApp/LaunchException.cs" />
     <Compile Include="../../AnoMech.OfflineApp/PlayerPluginCopies.cs" Link="OfflineApp/PlayerPluginCopies.cs" />
     <Compile Include="../../AnoMech.OfflineApp/ReleaseFeed.cs" Link="OfflineApp/ReleaseFeed.cs" />
     <Compile Include="../../AnoMech.OfflineApp/SteamInputLayout.cs" Link="OfflineApp/SteamInputLayout.cs" />
+    <Compile Include="../../AnoMech.OfflineApp/Wine.cs" Link="OfflineApp/Wine.cs" />
+    <Compile Include="../../AnoMech.OfflineApp/XivLauncherInstall.cs" Link="OfflineApp/XivLauncherInstall.cs" />
+    <Compile Include="../../AnoMech.OfflineApp/XlCore.cs" Link="OfflineApp/XlCore.cs" />
     <Compile Include="../../AnoMech.OfflineBoot/WineXInputPaths.cs" Link="OfflineBoot/WineXInputPaths.cs" />
   </ItemGroup>
 

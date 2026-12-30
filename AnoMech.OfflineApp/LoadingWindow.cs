@@ -86,6 +86,7 @@ internal sealed class LoadingWindow : Window, IDisposable
     // On Windows nothing shows until the game's window is up.
     public void Run()
     {
+        LauncherLog.Write($"Monitors: {string.Join("; ", Screens.All.Select(m => $"{m.Bounds.Width}x{m.Bounds.Height} at {m.Bounds.X},{m.Bounds.Y}, scale {m.Scaling:0.##}{(m.IsPrimary ? ", main" : "")}"))}");
         launch = Task.Run(start);
         timer.Start();
         if (!OperatingSystem.IsWindows())

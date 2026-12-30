@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -7,8 +8,15 @@ namespace AnoMech.OfflineApp;
 // Linux, XIVLauncher.Core's, with the Wine that runs its game.
 internal sealed record XivLauncherInstall(
     string GameExe, string Dalamud, string DalamudVersion, string Assets, string Runtime, int Language, string UserFolder,
-    string PluginConfigs, Wine? Wine = null, string? SandboxedData = null)
+    string PluginConfigs, Wine? Wine = null, string? SandboxedData = null, string? DpiAwareness = null)
 {
+    public const string CompatibilityVariable = "__COMPAT_LAYER";
+
+    // As XIVLauncher starts the game. Unless it's set to "Aware", Windows shows the game a smaller screen
+    // and enlarges the picture by its own display scaling, and the game picks its interface's size by the
+    // screen it's shown.
+    public string Compatibility => "RunAsInvoker " + (DpiAwareness == "Aware" ? "HighDPIAware" : "DPIUnaware");
+
     // Where the files the game reads live: the app's own folder, unless the game's container can't
     // see it.
     public string GameData => SandboxedData ?? AppFolder.Root;
@@ -22,11 +30,31 @@ internal sealed record XivLauncherInstall(
     // A path as the game sees it.
     public string ForGame(string path) => Wine != null ? Wine.WindowsPath(path) : path;
 
-    public static XivLauncherInstall Find() => OperatingSystem.IsWindows() ? FindWindows() : XlCore.Find();
+    public string Injector => Path.Combine(Dalamud, "Dalamud.Injector.exe");
 
-    private static XivLauncherInstall FindWindows()
+    // How the injector, and the game it opens, start on Windows.
+    public ProcessStartInfo Start(IEnumerable<string> arguments, IReadOnlyDictionary<string, string> environment)
     {
-        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher");
+        var start = new ProcessStartInfo(Injector)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            WorkingDirectory = Dalamud,
+        };
+        foreach (var argument in arguments) start.ArgumentList.Add(argument);
+        foreach (var (key, value) in environment) start.Environment[key] = value;
+        start.Environment[CompatibilityVariable] = Compatibility;
+        return start;
+    }
+
+    public static XivLauncherInstall Find()
+        => OperatingSystem.IsWindows()
+            ? FindWindows(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "XIVLauncher"))
+            : XlCore.Find();
+
+    internal static XivLauncherInstall FindWindows(string root)
+    {
         var configPath = Path.Combine(root, "launcherConfigV3.json");
         if (!File.Exists(configPath)) throw new LaunchException("XIVLauncher isn't installed. Install it and start the game with it once.");
 
@@ -49,7 +77,8 @@ internal sealed record XivLauncherInstall(
 
         var language = Setting(config, "Language") switch { "Japanese" => 0, "German" => 2, "French" => 3, _ => 1 };
         return new XivLauncherInstall(gameExe, dalamud, dalamudVersion, assets, runtime, language,
-                                      UserFolderOf(Setting(config, "AdditionalLaunchArgs")), Path.Combine(root, "pluginConfigs"));
+                                      UserFolderOf(Setting(config, "AdditionalLaunchArgs")), Path.Combine(root, "pluginConfigs"),
+                                      DpiAwareness: Setting(config, "DpiAwareness"));
     }
 
     // XIVLauncher keeps each Dalamud it downloads beside a note of its track and the game version it

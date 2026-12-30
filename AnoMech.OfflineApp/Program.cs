@@ -109,6 +109,7 @@ internal static class Program
         using var window = new LoadingWindow(progress, install.UserFolder, () =>
         {
             var start = Prepare(install, gameData, plugin, bootPlugin, progressFile, out var logs);
+            DisplayLog.Write(install);
             progress.Reach(LoadingStep.StartingDalamud);
             opened = Start(start, install, progressFile, pidFile, logs);
             if (opened is { } pid) steamInput = SteamInputWatch.Start(pid, logs);
@@ -173,21 +174,10 @@ internal static class Program
             [LoadingProgress.Variable] = install.ForGame(progressFile),
             [KeepVariable] = string.Join('|', install.PlayerFiles.Select(install.ForGame)),
         };
-        var injector = Path.Combine(install.Dalamud, "Dalamud.Injector.exe");
-        if (install.Wine != null)
-            return OwnWinePrefix.For(install.Wine, Path.Combine(data, "wineprefix"))
-                .Start(injector, arguments, environment, install.Dalamud, Path.Combine(logs, "injector-output.log"));
-
-        var start = new ProcessStartInfo(injector)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            WorkingDirectory = install.Dalamud,
-        };
-        foreach (var argument in arguments) start.ArgumentList.Add(argument);
-        foreach (var (key, value) in environment) start.Environment[key] = value;
-        return start;
+        return install.Wine != null
+            ? OwnWinePrefix.For(install.Wine, Path.Combine(data, "wineprefix"))
+                .Start(install.Injector, arguments, environment, install.Dalamud, Path.Combine(logs, "injector-output.log"))
+            : install.Start(arguments, environment);
     }
 
     // Dalamud loads AnoMech once the game first draws, which the game takes its time to do; from the
@@ -307,5 +297,3 @@ internal static class Program
         }
     }
 }
-
-internal sealed class LaunchException(string message) : Exception(message);

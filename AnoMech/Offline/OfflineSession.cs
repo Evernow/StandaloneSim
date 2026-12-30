@@ -390,6 +390,7 @@ internal sealed unsafe class OfflineSession : IDisposable
         if (Phase == OfflinePhase.InWorld || Phase == OfflinePhase.Starting && bootstrap is { ZoneEntered: true }) bootstrap?.TickWeather();
         if (Phase != OfflinePhase.Idle) OfflinePlugins.HoldAutoUpdate();
         innActions.Tick(Phase == OfflinePhase.InWorld);
+        OfflineInterfaceLog.Tick(Phase == OfflinePhase.InWorld && !CoversTitle);
 
         if (Phase == OfflinePhase.Leaving)
         {
