@@ -180,9 +180,18 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
             var draw = obj->DrawObject;
             var switches = (uint)((GameObject*)obj)->RenderFlags;
             if (draw == null) return new BodyState(false, false, false, switches, 0f, obj->Position, IsWarping(obj));
-            var parts = draw->GetObjectType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase || ((CharacterBase*)draw)->HasModelInSlotLoaded != 0;
+            var parts = draw->GetObjectType() != FFXIVClientStructs.FFXIV.Client.Graphics.Scene.ObjectType.CharacterBase || HasAnyPart((CharacterBase*)draw);
             return new BodyState(true, parts, draw->IsVisible, switches, 1f - draw->GetTransparency(), draw->Position, IsWarping(obj));
         }
+    }
+
+    // Not HasModelInSlotLoaded: it is only set while a part loads, and 0 for a body that is all there.
+    internal static bool HasAnyPart(CharacterBase* draw)
+    {
+        if (draw->Models == null) return false;
+        foreach (var part in draw->ModelsSpan)
+            if (part.Value != null) return true;
+        return false;
     }
 
     // Unnamed parts of Character, from the nearest named field. For the log alone: a game update can move them.

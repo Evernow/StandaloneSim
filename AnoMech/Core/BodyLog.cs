@@ -219,6 +219,7 @@ internal sealed class BodyLog : IDisposable
     private string Everyone(Body? but)
     {
         var all = members.Values.Prepend(own).OfType<Body>().Where(b => b != but).ToList();
+        if (all.Count == 0) return "Nobody else is followed.";
         var bodies = all.Where(b => b.Last != null).ToList();
         var coming = all.Where(b => b.Last == null).Select(b => b.Name).ToList();
         var gone = bodies.Where(b => b.Gone != null).Select(b => $"{b.Name} for {Now - b.Since:F1} s ({b.Gone})").ToList();
