@@ -1,6 +1,7 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
@@ -22,14 +23,14 @@ public class StratPathTests
     // Two seats of each strat; the explicit rest are for whoever changes a strat's movement.
     private static IEnumerable<TestCaseData> Pulls()
     {
-        var fru = ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone).ToList();
-        foreach (var scenario in fru)
+        var fights = ScenarioCatalog.Create().Scenarios.Where(s => s.GetType().GetMethod(nameof(IScenario.Review)) is not null).OrderBy(s => s.Phase.Zone is not FruZone).ToList();
+        foreach (var scenario in fights)
             for (var strat = 0; strat < scenario.AiStrats.Count; strat++)
                 foreach (var role in PerRole.All)
                 {
                     var pull = new TestCaseData(scenario.GetType(), strat, role, 10 + (int)role)
                         .SetArgDisplayNames(scenario.Name, scenario.AiStrats[strat].Name, role.ToString());
-                    yield return (int)role % 4 == (fru.IndexOf(scenario) + strat) % 4 ? pull : pull.Explicit();
+                    yield return (int)role % 4 == (fights.IndexOf(scenario) + strat) % 4 ? pull : pull.Explicit();
                 }
     }
 
@@ -80,6 +81,7 @@ public class StratPathTests
                 }
                 if (i >= bot.Count || p.Member(role) is not { StratPath: { } path } me) return;
                 if (signs[i] is { } sign && p.World.Party.SignOn(me) != sign) p.World.Party.Mark(sign, me);
+                Astray.HoldsAKey(me, Vector3.Distance(me.Position, path.Position) > 0.01f);
                 me.SetPosition(path.Position);
                 me.SetRotation(path.Rotation);
                 var apart = Vector3.Distance(path.Position, bot[i]);

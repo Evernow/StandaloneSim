@@ -22,6 +22,7 @@ internal sealed class StratPath(SimCharacter seat, ObstacleField obstacles) : IN
     public Vector3 Position { get; private set; } = seat.Position;
     public float Rotation { get; private set; } = seat.Rotation;
     public float HitboxRadius => seat.HitboxRadius;
+    public Vector3? Destination => navigator?.Destination ?? forced?.End;
     ObstacleField INavigated.Obstacles => obstacles;
     bool INavigated.TurnsAlongPath => true;
 

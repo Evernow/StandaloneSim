@@ -12,6 +12,7 @@ using AnoMech.Scenarios.Fru.P3UltimateRelativity;
 using AnoMech.Scenarios.Fru.P4CrystallizeTime;
 using AnoMech.Scenarios.Fru.P4DarklitDragonsong;
 using AnoMech.Scenarios.Fru.P5Pandora;
+using AnoMech.Scenarios.Umad.P5Kefka;
 using AnoMech.Scenarios.Dsr.P3Nidhogg;
 using AnoMech.Scenarios.Dsr.P6WrothFlames;
 using AnoMech.Scenarios.Top;
@@ -61,7 +62,6 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(P2LockonsUpdateMessage), "p2LockonsUpdate")]
 [JsonDerivedType(typeof(AnnouncementMessage), "announcement")]
 [JsonDerivedType(typeof(P4AiReplayStateMessage), "p4AiReplayState")]
-[JsonDerivedType(typeof(P5AiReplayStateMessage), "p5AiReplayState")]
 [JsonDerivedType(typeof(TopP6AlphaOmegaAiReplayStateMessage), "topP6AlphaOmegaAiReplayState")]
 [JsonDerivedType(typeof(TopP1ProgramLoopAiReplayStateMessage), "topP1ProgramLoopAiReplayState")]
 [JsonDerivedType(typeof(TopP2PartySynergyAiReplayStateMessage), "topP2PsAiReplayState")]
@@ -75,9 +75,8 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(TopP4BlueScreenAiReplayStateMessage), "topP4BlueScreenAiReplayState")]
 [JsonDerivedType(typeof(UmadP3LimitCutAiReplayStateMessage), "umadP3LimitCutAiReplayState")]
 [JsonDerivedType(typeof(UmadP1TeleTrouncingAiReplayStateMessage), "umadP1TeleTrouncingAiReplayState")]
-[JsonDerivedType(typeof(UmadP5FloodAiReplayStateMessage), "umadP5FloodAiReplayState")]
+[JsonDerivedType(typeof(UmadP5KefkaAiReplayStateMessage), "umadP5KefkaAiReplayState")]
 [JsonDerivedType(typeof(UcobP5ExaflaresAiReplayStateMessage), "ucobP5ExaflaresAiReplayState")]
-[JsonDerivedType(typeof(UmadP5CelestriadAiReplayStateMessage), "umadP5CelestriadAiReplayState")]
 [JsonDerivedType(typeof(UltimateSuppressionAiReplayStateMessage), "ultimateSuppressionAiReplayState")]
 [JsonDerivedType(typeof(TeaP1LivingLiquidAiReplayStateMessage), "teaP1LivingLiquidAiReplayState")]
 [JsonDerivedType(typeof(TeaI1LimitCutAiReplayStateMessage), "teaI1LimitCutAiReplayState")]
@@ -378,9 +377,6 @@ public sealed record P4AiReplayStateMessage(
     bool InfernoIsTrue, bool TsunamiIsTrue, PartyRole[] Wave3, bool[] Wounds,
     bool Antilight0IsWhite, float NeoExdeathDirectionRadians) : MpMessage, IScenarioReplayStateMessage;
 
-// LeftOrder/RightOrder is the whole meaningful state; Timeline/SpreadTick are rebuilt locally.
-public sealed record P5AiReplayStateMessage(int[] LeftOrder, int[] RightOrder) : MpMessage, IScenarioReplayStateMessage;
-
 // The whole UmadP3LimitCutState roll: first clone spot and walk direction, the eight numbers,
 // who carries Headwind, the intercardinal the bosses are held at, and the Umbra Smash bait.
 public sealed record UmadP3LimitCutAiReplayStateMessage(
@@ -396,22 +392,26 @@ public sealed record UmadP1TeleTrouncingAiReplayStateMessage(
     bool GazeInverted, bool FireIsStack, bool FireIsLie, PartyRole FireStackSupport, PartyRole FireStackDps,
     int ThunderRealOffset, bool ThunderOrientationFlipped, bool ThunderIsLie) : MpMessage, IScenarioReplayStateMessage;
 
-// The whole UmadP5FloodState roll; the stack target is rolled per tick on the host and never
-// read by the Ai.
-public sealed record UmadP5FloodAiReplayStateMessage(
-    bool NeSwReversed, bool NwSeReversed, bool NeSwFirst, int StartQuadrant, bool RotationClockwise) : MpMessage, IScenarioReplayStateMessage;
+// The subset UmadP5KefkaAi reads, mechanic by mechanic.
+public sealed record UmadP5KefkaAiReplayStateMessage(
+    UmadP5Part Practice, bool KeepsGoing, UmadP5FloodRound Flood, UmadP5OrchestraRound[] Orchestras, UmadP5CelestriadRound Celestriad,
+    UmadP5ExaflaresRound Exaflares, int ForsakenBotPacing, PartyRole LimitBreaker, int BotPacing) : MpMessage, IScenarioReplayStateMessage;
+
+public sealed record UmadP5FloodRound(bool NeSwReversed, bool NwSeReversed, bool NeSwFirst, int StartQuadrant, bool RotationClockwise, int BotPacing);
+public sealed record UmadP5OrchestraRound(PartyRole[] HolyOrder, int BotPacing);
+
+// Elements and the Catastrophic Choice travel as indices into UmadP5CelestriadState's own fixed
+// orders; -1 is "free"/"none". Tower indices index AllTowers, which is fixed for a run.
+// TowerElementOrder carries the NE/S/NW sector permutation.
+public sealed record UmadP5CelestriadRound(
+    int[] DoubleElement, Dictionary<PartyRole, int> PlayerDebuffElement, int[][] SetActiveTowers, int[] AeroVariant, int[] TowerElementOrder, int BotPacing);
+
+public sealed record UmadP5ExaflaresRound(int[] LeftOrder, int[] RightOrder, int BotPacing);
 
 // The set's travel direction plus the order its six lanes fire in; everything else about the
 // pattern is derived from those two.
 public sealed record UcobP5ExaflaresAiReplayStateMessage(
     float DirectionRadians, float[] LaneOrder) : MpMessage, IScenarioReplayStateMessage;
-
-// Elements and the Catastrophic Choice travel as indices into UmadP5CelestriadState's own fixed
-// orders; -1 is "free"/"none". Tower indices index AllTowers, which is fixed for a run.
-// TowerElementOrder carries the NE/S/NW sector permutation; null is the legacy fixed layout.
-public sealed record UmadP5CelestriadAiReplayStateMessage(
-    int[] DoubleElement, Dictionary<PartyRole, int> PlayerDebuffElement,
-    int[][] SetActiveTowers, int[] AeroVariant, int[]? TowerElementOrder = null) : MpMessage, IScenarioReplayStateMessage;
 
 // Who has what. The state's other fields are live SimCharacter handles the peer resolves from
 // its own party, and LightPillarPlacement is host-only (the Ai never reads it).

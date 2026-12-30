@@ -639,6 +639,82 @@ public static class UmadActions
         Timing = new() { ImpactDelay = 0.18f },
     };
 
+    // -- P5 Ultima Repeater --
+
+    public static readonly EnemyAction UltimaRepeaterHit = new(UmadConstants.ActionId.UltimaRepeaterHit)
+    {
+        Cast = new() { AnimationLock = 1.1f },
+        Effects = [Damage(MagicVulns)],
+        Timing = new() { ImpactDelay = 0.32f },
+    };
+
+    // -- P5 Fell Forces --
+
+    public static readonly EnemyAction FellForcesTanks = FellForces(UmadConstants.ActionId.FellForcesTanks, 0.63f, TankBuster.MinMit(0.2f), Stack(2));
+
+    // For a tank who may take it alone.
+    public static readonly EnemyAction FellForcesTankAlone = FellForces(UmadConstants.ActionId.FellForcesTanks, 0.63f, TankBuster.MinMit(0.2f), Stack(2, understacked: TankBuster.MinMit(0.6f)));
+
+    public static readonly EnemyAction FellForcesHealers = FellForces(UmadConstants.ActionId.FellForcesHealers, 0.66f, Normal, Stack(2));
+    public static readonly EnemyAction FellForcesDps = FellForces(UmadConstants.ActionId.FellForcesDps, 0.54f, Normal, Stack(4));
+
+    private static EnemyAction FellForces(uint actionId, float impactDelay, Severity severity, Distribution split) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 1.1f, FaceTarget = false },
+        Effects = [Damage(MagicVulns, severity, split), MagicVulnerabilityUp],
+        Timing = new() { ImpactDelay = impactDelay },
+    };
+
+    // -- P5 Maddening Orchestra --
+
+    private static readonly IEnemyActionEffect HolyVulnerabilityUp =
+        ApplyStatus(UmadConstants.StatusId.MagicVulnerabilityUp, 3.96f, amplitude: 1000);
+
+    public static readonly EnemyAction Flare = OrchestraHit(UmadConstants.ActionId.Flare, 0.62f, Damage(MagicVulns, TankBuster), MagicVulnerabilityUp);
+    public static readonly EnemyAction Holy = OrchestraHit(UmadConstants.ActionId.Holy, 0.62f, Damage(MagicVulns), HolyVulnerabilityUp);
+    public static readonly EnemyAction ChaoticFlare = OrchestraHit(UmadConstants.ActionId.ChaoticFlare, 0.62f, Damage(MagicVulns, TankBuster, Stack(2)), MagicVulnerabilityUp);
+    // It lands together with Chaotic Holy, neither making the other worse, so only one of the two leaves the vulnerability.
+    public static readonly EnemyAction FlareDiffusion = OrchestraHit(UmadConstants.ActionId.FlareDiffusion, 0.62f, Damage(MagicVulns, TankBuster));
+    public static readonly EnemyAction ChaoticHoly = OrchestraHit(UmadConstants.ActionId.ChaoticHoly, 0.66f,
+        OnTarget(Damage(MagicVulns, TankBuster.MinMit(1f))), OnOthers(Damage(Lethal)), MagicVulnerabilityUp);
+
+    private static EnemyAction OrchestraHit(uint actionId, float impactDelay, params IEnemyActionEffect[] effects) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 1.1f, FaceTarget = false },
+        Effects = effects,
+        Timing = new() { ImpactDelay = impactDelay },
+    };
+
+    // -- P5 Forsaken --
+
+    public static readonly EnemyAction ForsakenP5Cast = ForsakenRaidwide(UmadConstants.ActionId.ForsakenP5Cast);
+    public static readonly EnemyAction ForsakenP5Raidwide = ForsakenRaidwide(UmadConstants.ActionId.ForsakenP5Raidwide);
+
+    private static EnemyAction ForsakenRaidwide(uint actionId) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 3.1f },
+        Effects = [Damage(MagicVulns)],
+        Timing = new() { ImpactDelay = 0.94f },
+    };
+
+    public static readonly EnemyAction ForsakenGround = ForsakenCircle(UmadConstants.ActionId.ForsakenGround);
+    public static readonly EnemyAction ForsakenPuddle = ForsakenCircle(UmadConstants.ActionId.ForsakenPuddle);
+
+    // UNVERIFIED: the ImpactDelay.
+    private static EnemyAction ForsakenCircle(uint actionId) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 1.1f },
+        Effects = [Damage(MagicVulns, Lethal)],
+        Timing = new() { ImpactDelay = 0.62f },
+    };
+
+    public static readonly EnemyAction ForsakenBonds = new(UmadConstants.ActionId.ForsakenBonds)
+    {
+        Cast = new() { AnimationLock = 1.1f, FaceTarget = false },
+        Effects = [Damage(MagicVulns, split: Stack(8))],
+        Timing = new() { ImpactDelay = 0.80f },
+    };
+
     // -- P5 Exaflares --
 
     public static readonly EnemyAction ExaflareHit = new(UmadConstants.ActionId.ExaflareHit)

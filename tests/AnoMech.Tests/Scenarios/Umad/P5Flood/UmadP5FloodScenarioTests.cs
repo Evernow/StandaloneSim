@@ -1,6 +1,7 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios.Umad.P5Flood;
+using AnoMech.Scenarios.Umad.P5Kefka;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Tests.NegativeRun;
 using ActionId = AnoMech.Scenarios.Umad.UmadConstants.ActionId;
@@ -8,18 +9,18 @@ using ActionId = AnoMech.Scenarios.Umad.UmadConstants.ActionId;
 namespace AnoMech.Tests;
 
 // Pinned: NE-SW leads, both lines march Forward, the stack always on RH. Every lane is 40 x 10,
-// running from its wall anchor at +-45 deg; the party clumps at r=4 off a cardinal, MT at the
-// quadrant centre + (0,1.2), and only rotates after tick 1. Each tick's stack picks its targets
+// running from its wall anchor at +-45 deg; the party stands together around r=3.5 off a cardinal
+// and only rotates around tick 1. Each tick's stack picks its targets
 // 0.12s before the waves and kills ~0.5s later, the waves 1s later: tests pull the player out of
 // the stack between the two, or the stack kills the rest first.
 //
-//   5.85   Party converges South.
+//   3-6    Party gathers South.
 //   7.03   Tick 0's stack takes its targets; ticks 1-3 at 8.05, 9.07, 10.09.
 //   7.15   Tick 0, NE-SW from (-10.6,-17.7) and (-24.7,-3.5): hits N and E.
 //   8.17   Tick 1, NW-SE from (10.6,-17.7) and (24.7,-3.5): hits N and W.
-//   8.27   Party rotates counter-clockwise to East.
+//   8-9    Party turns counter-clockwise to East.
 //   9.19   Tick 2, NE-SW from (-3.5,-24.7) and (-17.7,-10.6): hits S and W.
-//   9.29   Party rotates to North.
+//   9-10   Party turns on to North.
 //  10.21   Tick 3, NW-SE from (3.5,-24.7) and (17.7,-10.6): hits E and S.
 //
 // A run pauses 5s after its first death.
@@ -33,13 +34,14 @@ public class UmadP5FloodScenarioTests
         o.AnchorRole = RegenHealer;
     }
 
-    private static NegativeRun<UmadP5FloodScenario> Flood(PartyRole player, Action<UmadP5FloodStateOverrides>? tweak = null)
-        => Negative<UmadP5FloodScenario>(player)
-            .Overrides<UmadP5FloodStateOverrides>(o =>
+    private static NegativeRun<UmadP5KefkaScenario> Flood(PartyRole player, Action<UmadP5FloodStateOverrides>? tweak = null)
+        => Negative<UmadP5KefkaScenario>(player)
+            .Seed(1)
+            .Overrides<object>(KefkaPart.Flood(o =>
             {
                 Pin(o);
                 tweak?.Invoke(o);
-            });
+            }));
 
     // 8y down the lane from its wall anchor, or 30y (past the centre).
     [TestCase(7.10f, -4.9f, -12f)]

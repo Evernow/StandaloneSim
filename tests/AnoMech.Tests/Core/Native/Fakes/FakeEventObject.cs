@@ -7,10 +7,12 @@ namespace AnoMech.Tests;
 internal sealed class FakeEventObject(int slot, uint entityId, Vector3 position, float rotation, SimTimeline timeline, string name,
     Action<uint> setPiece) : IEventObjectProxy
 {
-    private const uint PlayBeatCategory = 0x19D;
+    private const uint PlayBeatCategory = 0x19D, LeaveCategory = 0x25F, WithItsOwnAnimation = 5;
 
     public bool Exists { get; private set; } = true;
     public AreaObjectSpawnConfig? Area { get; init; }
+    // The animation it is leaving with.
+    public uint? Exit { get; private set; }
     public int Slot => slot;
     public uint EntityId => entityId;
 
@@ -21,6 +23,7 @@ internal sealed class FakeEventObject(int slot, uint entityId, Vector3 position,
     {
         timeline.Add("ac", entityId, name, $"0x{category:X}", p: SimTimeline.Params(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8));
         if (category == PlayBeatCategory) setPiece(arg1);
+        if (category == LeaveCategory && arg1 == entityId && arg2 == WithItsOwnAnimation) Exit = arg3;
     }
 
     public void Despawn()

@@ -175,7 +175,10 @@ public sealed class SimParty : ISimObject
     // The seats this client's orders move: its own bots, and its player under DebugBotControl. A
     // remote seat is moved by its own client, whoever plays it.
     public bool IsDrivenHere(SimCharacter member)
-        => member is not SimNetworkPuppet && (!ReferenceEquals(member, Player) || DebugBotControl.Enabled);
+        => member is not SimNetworkPuppet && !WalkedByPeople.Contains(member) && (!ReferenceEquals(member, Player) || DebugBotControl.Enabled);
+
+    // Seats without a client of their own that somebody walks all the same: the people a test puts among the bots.
+    internal HashSet<SimCharacter> WalkedByPeople { get; } = [];
 
     internal void TraceStratPaths(ObstacleField obstacles)
     {

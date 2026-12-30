@@ -2,6 +2,7 @@ using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios.Umad.P5Exaflares;
+using AnoMech.Scenarios.Umad.P5Kefka;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Tests.NegativeRun;
 using ActionId = AnoMech.Scenarios.Umad.UmadConstants.ActionId;
@@ -36,15 +37,15 @@ public class UmadP5ExaflaresScenarioTests
         (PhysRangedDps, new(0f, -5f)),
     ];
 
-    private static NegativeRun<UmadP5ExaflaresScenario> Exaflares(PartyRole player)
-        => Negative<UmadP5ExaflaresScenario>(player)
-            .Overrides<UmadP5ExaflaresStateOverrides>(o =>
+    private static NegativeRun<UmadP5KefkaScenario> Exaflares(PartyRole player)
+        => Negative<UmadP5KefkaScenario>(player)
+            .Overrides<object>(KefkaPart.Exaflares(o =>
             {
                 o.LeftOrder = ExaFlareOrder.Line14_25_36;
                 o.RightOrder = ExaFlareOrder.Line14_25_36;
-            });
+            }));
 
-    private static NegativeRun<UmadP5ExaflaresScenario> SpreadPairedWithCaster()
+    private static NegativeRun<UmadP5KefkaScenario> SpreadPairedWithCaster()
     {
         var run = Exaflares(MainTank)
             .MoveBotAt(25.05f, CasterDps, to: PairSpot)

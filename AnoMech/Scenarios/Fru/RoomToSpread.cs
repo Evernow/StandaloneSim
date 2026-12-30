@@ -10,7 +10,8 @@ namespace AnoMech.Scenarios.Fru;
 // Where each seat stands for a spread: its own spot while that's free, else the nearest place with nobody around.
 // Goes by where everyone is seen to stand or run, whoever plays them, looked at about as often as a person looks.
 // With placeOf, someone running for their own place is expected to stop there, and someone who hasn't left yet to go there.
-internal sealed class RoomToSpread(SimWorld world, float hitsAt, Vector3? keepClearOf = null, Func<PartyRole, Vector3>? placeOf = null, float lastToLeaveForTheirPlace = 0.9f)
+// With free, nobody goes looking where it says no.
+internal sealed class RoomToSpread(SimWorld world, float hitsAt, Vector3? keepClearOf = null, Func<PartyRole, Vector3>? placeOf = null, float lastToLeaveForTheirPlace = 0.9f, Func<Vector3, bool>? free = null)
 {
     private const float LooksEvery = 0.25f;
     private const float LooksOver = 0.12f;
@@ -92,7 +93,7 @@ internal sealed class RoomToSpread(SimWorld world, float hitsAt, Vector3? keepCl
     {
         var ahead = others.Select(o => placeOf is not null && o is { Stands: true, HasLeft: false } ? placeOf(o.Role) : Ahead(o, left)).ToList();
         var reach = SeatWalk.RunSpeed * (left - Stops);
-        return Around(me).Where(c => Apart(c, me) <= reach && c.Length() <= FarthestOut && (keepClearOf is not { } clear || Apart(c, clear) >= KeepClear)).Select(c => (Vector3?)c)
+        return Around(me).Where(c => Apart(c, me) <= reach && c.Length() <= FarthestOut && (keepClearOf is not { } clear || Apart(c, clear) >= KeepClear) && free?.Invoke(c) != false).Select(c => (Vector3?)c)
             .OrderByDescending(c => MathF.Min(RoomEnough, ahead.Min(o => Apart(c!.Value, o)))).ThenBy(c => Apart(c!.Value, me)).FirstOrDefault();
     }
 

@@ -305,7 +305,7 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         // hit lands on a living target.
         if (ctx.Outcomes.Any(o => o.Damage is not null || o.Instakilled || o.ChangedSlots.Count > 0) || ctx.CasterStates.Count > 0)
             Schedule(action.Timing.ImpactDelay, () => Impact(delivery));
-        PushStratPaths(action, area, hits, killed, ctx.Outcomes, party);
+        PushStratPaths(action, area, ctx.Target, hits, killed, ctx.Outcomes, party);
         foreach (var outcome in ctx.Outcomes)
         {
             var who = outcome.Target;
@@ -338,8 +338,8 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
     }
 
     // By where the strat has each seat, whoever was really caught. A survivor the action caught without
-    // pushing (its target, a knockback immunity) isn't pushed on their path either.
-    private void PushStratPaths(EnemyAction action, AoeQuery? area, IReadOnlyList<SimCharacter> hits, IReadOnlyList<SimCharacter> killed,
+    // pushing (its target, a knockback immunity) isn't pushed on their path either, nor is a target its area leaves out.
+    private void PushStratPaths(EnemyAction action, AoeQuery? area, SimCharacter? target, IReadOnlyList<SimCharacter> hits, IReadOnlyList<SimCharacter> killed,
         IReadOnlyCollection<EnemyActionContext.TargetOutcome> outcomes, SimParty party)
     {
         if (outcomes.FirstOrDefault(o => o.Push is not null && o.Target is ISimPartyMember)?.Push is not { } push) return;
@@ -348,6 +348,7 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
             if (member.StratPath is not { } path) continue;
             if (area is { } query ? query.SignedDistance(path.Position) > 0f : !hits.Contains(member)) continue;
             if (hits.Contains(member) && !killed.Contains(member) && !Pushed(member)) continue;
+            if (member == target && !hits.Contains(member)) continue;
             if (path.KnockbackImmune && !push.IgnoresKbi) continue;
             Schedule(push.Delay ?? action.Timing.ImpactDelay, () =>
             {

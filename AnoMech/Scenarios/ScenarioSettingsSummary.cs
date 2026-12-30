@@ -56,6 +56,9 @@ public static class ScenarioSettingsSummary
             case PartyRole role: return SettingsGrid.RoleLabel(role);
             case Enum e: return e.ToString();
             case string s: return s;
+            case Array list:
+                var set = list.Cast<object?>().Select(v => v is null ? null : Format(v)).ToList();
+                return set.All(v => v is null or "Auto" or "Random") ? null : string.Join(", ", set.Select(v => v ?? "Auto"));
             case uint u: return $"0x{u:X}";
             case int or float or double: return value.ToString();
         }

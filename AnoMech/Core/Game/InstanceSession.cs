@@ -21,6 +21,7 @@ public sealed class InstanceSession
     private uint? entranceBarrierOpenState;
     private float entranceBarrierOpenIn = -1f;
     private bool phaseApplied;
+    private Vector3 safeGround;
     private bool playerPlaced;
 
     public IZone Zone { get; }
@@ -90,6 +91,7 @@ public sealed class InstanceSession
     {
         var zoneIn = !phaseApplied;
         phaseApplied = true;
+        safeGround = phase.SafeGround;
         world.Map.SetPhaseWeather(phase.Weather, zoneIn);
         if (Zone.DutyInitData.MapEffectSnapshot.Count > 0)
             world.Map.SetEffectSnapshot(ArenaMapEffects(phase), zoneIn);
@@ -117,7 +119,9 @@ public sealed class InstanceSession
         var lp = Natives.BattleCharas.LocalPlayer;
         if (!lp.Exists) return;
         if (!world.IsOutsideArena(world.Coordinates.ToLocal(lp.Position))) return;
-        TeleportPlayerToSpawn();
+        // The floor at the spawn can be gone.
+        if (safeGround != Vector3.Zero && world.IsOutsideArena(playerSpawnLocal)) world.Party.Player?.SetPosition(safeGround);
+        else TeleportPlayerToSpawn();
     }
 
     private void TeleportPlayerToSpawn() => world.Party.Player?.SetPosition(playerSpawnLocal);
@@ -133,13 +137,13 @@ public sealed class InstanceSession
         var lp = Natives.BattleCharas.LocalPlayer;
         if (!lp.Exists || world.Coordinates.ToLocal(lp.Position).Y >= FallFloor) return false;
         playerControl.FellOutOfArena();
-        lp.SetPos(world.Coordinates.ToGlobal(Vector3.Zero), lp.Rotation);
+        lp.SetPos(world.Coordinates.ToGlobal(safeGround), lp.Rotation);
         fallCloseIn = FallCloseDelay;
         return true;
     }
 
     // Scenario-local Y below which the player has fallen off the arena. The whole stay puts them
-    // straight back at the centre, and a running scenario also kills them.
+    // straight back on the floor, and a running scenario also kills them.
     private const float FallFloor = -5f;
     private const float FallCloseDelay = 2f;
     // Below the platform but not yet caught: the client has (or is about to have) reported the fall.

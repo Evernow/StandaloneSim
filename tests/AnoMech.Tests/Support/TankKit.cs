@@ -15,6 +15,9 @@ internal sealed record TankButton(uint ActionId, string Name, byte Level, byte C
     IReadOnlyList<(ushort StatusId, float Duration)> Grants, IReadOnlyList<(ushort StatusId, float Duration)> PartyGrants,
     bool AimsAtAnother, uint GaugeCost, bool IsLimitBreak)
 {
+    // The presser's own statuses this ends (Shake It Off: Bloodwhetting, Thrill of Battle, Damnation).
+    public IReadOnlyList<ushort> TakesOff { get; init; } = [];
+
     public bool IsInvuln => Grants.Any(g => Mitigation.ByStatusId[g.StatusId].Damage >= 1f);
 
     public override string ToString() => Name;
@@ -55,6 +58,8 @@ internal static class TankKit
                 candidates.Add(limitBreak);
             foreach (var use in candidates)
                 if (Press(game, use) is { } button) buttons.Add(button);
+            var kit = buttons.SelectMany(b => b.Grants).Select(g => g.StatusId).Distinct().ToList();
+            for (var i = 0; i < buttons.Count; i++) buttons[i] = buttons[i] with { TakesOff = TakenOff(game, buttons[i], kit) };
         });
         // A button the level upgrades (Sentinel to Guardian) is one button: same recast, same statuses.
         return buttons
@@ -88,6 +93,23 @@ internal static class TankKit
         var isLimitBreak = LimitBreakHandler.IsLimitBreak(use.Id);
         return new TankButton(use.Id, row.Name, use.Level, use.CooldownGroup, isLimitBreak ? 0f : use.RecastSeconds, use.MaxCharges,
             grants, partyGrants, aimsAtAnother, use.PrimaryCostType == OathCostType ? use.PrimaryCostValue : 0, isLimitBreak);
+    }
+
+    // A bot's press runs the action's effects; what it ends besides is in the player's own table.
+    private static IReadOnlyList<ushort> TakenOff(AnoMech.Core.Game.Game game, TankButton button, IReadOnlyList<ushort> kit)
+    {
+        var (bot, player) = (game.World.Party.Get(Presser)!, game.Player!);
+        ClearStatuses(game);
+        foreach (var statusId in kit)
+        {
+            bot.AddStatus(statusId, 30f);
+            player.AddStatus(statusId, 30f);
+        }
+        JobActions.ApplyEffects(bot, button.ActionId, (ulong)bot.GameObjectId, new Random(0));
+        JobActions.ClearStatuses(player, button.ActionId);
+        var gone = kit.Where(statusId => !bot.HasStatus(statusId) || !player.HasStatus(statusId)).ToList();
+        ClearStatuses(game);
+        return gone;
     }
 
     private static List<(ushort StatusId, float Duration)> Counted(AnoMech.Core.SimObjects.SimCharacter member)

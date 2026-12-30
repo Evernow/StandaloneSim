@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Numerics;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.Scenarios;
@@ -15,6 +16,9 @@ public interface IPhase
     IZone Zone { get; }
     byte? Weather => null;
     ushort Bgm => 0;
+
+    // Scenario-local: where a player who fell off the floor is put back, on each client by itself.
+    Vector3 SafeGround => Vector3.Zero;
 
     // Slot -> resting state where the phase's start differs from DutyInitData.MapEffectSnapshot,
     // aggregated from the replay's single MapEffect packets between the snapshot and the phase
@@ -31,7 +35,7 @@ public sealed class Phase : IPhase
     private readonly Action<SimWorld>? init;
 
     public Phase(IZone zone, string name, byte? weather, ushort bgm, Action<SimWorld>? init = null,
-        IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null, string? title = null)
+        IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null, string? title = null, Vector3 safeGround = default)
     {
         Zone = zone;
         Name = name;
@@ -39,6 +43,7 @@ public sealed class Phase : IPhase
         Weather = weather;
         Bgm = bgm;
         ArenaMapEffectOverrides = arenaMapEffectOverrides ?? ImmutableDictionary<byte, ushort>.Empty;
+        SafeGround = safeGround;
         this.init = init;
     }
 
@@ -47,6 +52,7 @@ public sealed class Phase : IPhase
     public string? Title { get; }
     public byte? Weather { get; }
     public ushort Bgm { get; }
+    public Vector3 SafeGround { get; }
     public IReadOnlyDictionary<byte, ushort> ArenaMapEffectOverrides { get; }
 
     public void Run(SimWorld world) => init?.Invoke(world);

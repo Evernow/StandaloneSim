@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using AnoMech.Core.Game;
 using AnoMech.Core.Scenarios;
@@ -12,9 +11,11 @@ public sealed class UmadP5ExaflaresState
     public IReadOnlyList<int> LeftOrder { get; }
     public IReadOnlyList<int> RightOrder { get; }
 
-    // The per-frame relaxation step the bot strat registers; the scenario's Tick (TickReplay on a
-    // peer) drives it. Unused in solo.
-    public Action<float>? SpreadTick { get; set; }
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
+
+    // Where its own clock starts on the run's.
+    public float StartsAt { get; set; }
 
     private readonly Rng rng = Rng.Detached;
 
@@ -23,16 +24,18 @@ public sealed class UmadP5ExaflaresState
         this.rng = rng;
         LeftOrder = Resolve(overrides.LeftOrder);
         RightOrder = Resolve(overrides.RightOrder);
+        BotPacing = rng.Fork("umad-p5-exaflares-bot-pacing").Seed;
     }
 
-    private UmadP5ExaflaresState(IReadOnlyList<int> leftOrder, IReadOnlyList<int> rightOrder)
+    private UmadP5ExaflaresState(IReadOnlyList<int> leftOrder, IReadOnlyList<int> rightOrder, int botPacing)
     {
         LeftOrder = leftOrder;
         RightOrder = rightOrder;
+        BotPacing = botPacing;
     }
 
-    public static UmadP5ExaflaresState FromNetworkReplay(IReadOnlyList<int> leftOrder, IReadOnlyList<int> rightOrder)
-        => new(leftOrder, rightOrder);
+    public static UmadP5ExaflaresState FromNetworkReplay(IReadOnlyList<int> leftOrder, IReadOnlyList<int> rightOrder, int botPacing)
+        => new(leftOrder, rightOrder, botPacing);
 
     private IReadOnlyList<int> Resolve(ExaFlareOrder order)
     {

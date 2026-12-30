@@ -31,7 +31,7 @@ public sealed class UmadP5CelestriadStateOverrides
     public CatastrophicVariantOverride Set1 { get; set; } = CatastrophicVariantOverride.Random;
     public CatastrophicVariantOverride Set3 { get; set; } = CatastrophicVariantOverride.Random;
 
-    public PerRoleSetting<CelestriadDebuff> Debuff { get; set; } = new();
+    public PerRoleSetting<CelestriadDebuff> Debuff { get; set => field = value ?? new(); } = new();
 
     public const int SeatsPerDebuff = 2;
 
@@ -40,12 +40,10 @@ public sealed class UmadP5CelestriadStateOverrides
 
     // Two seats carry each element and two carry none, so a third claim is a party the fight
     // never deals.
-    public SettingsConflicts Validate()
+    public void Validate(SettingsConflicts conflicts)
     {
-        var conflicts = new SettingsConflicts();
-        if (!PerRole.SeatsActive) return conflicts;
+        if (!PerRole.SeatsActive) return;
         foreach (var debuff in Enum.GetValues<CelestriadDebuff>())
             conflicts.AtMost(SeatsPerDebuff, PerRole.All.Where(r => Debuff[r] == debuff).ToList(), Label(debuff));
-        return conflicts;
     }
 }

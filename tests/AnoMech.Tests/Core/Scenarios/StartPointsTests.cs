@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using AnoMech.Core.Scenarios;
+using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
@@ -52,6 +53,46 @@ public class StartPointsTests
         Assert.That(run.Length, Is.GreaterThan(10f), run.ToString);
         var next = start + 1 + (PlaysTheNextOneToo(scenario, start) ? 1 : 0);
         if (next < starts.Count) Assert.That(starts[start].Start + run.Length, Is.LessThan(starts[next].Start + Tail), run.ToString);
+    }
+
+    private static IEnumerable<TestCaseData> WholePhases()
+        => ScenarioCatalog.Create().Scenarios.Where(s => s.StartPoints is not null).Select(s => new TestCaseData(s.GetType()).SetArgDisplayNames(s.FullName()));
+
+    // Whatever stands in the arena well into a part stands there too when a run starts at that part, or has since the phase began.
+    [TestCaseSource(nameof(WholePhases))]
+    public void NothingOfAnEarlierPartStaysInTheArena(Type scenario)
+    {
+        var starts = ScenarioCatalog.Create().Scenarios.Single(s => s.GetType() == scenario).StartPoints!.All;
+        var later = Enumerable.Range(2, starts.Count - 2).ToList();
+        const float asItBegins = 0.5f;
+        var whole = InTheArena(scenario, 0, [asItBegins, .. later.Select(start => starts[start].Start + Tail)]);
+        var left = new List<string>();
+        foreach (var (start, there) in later.Zip(whole.Skip(1)))
+        {
+            var fresh = InTheArena(scenario, start, [Tail])[0];
+            left.AddRange(there.Where(kind => kind.Value > Math.Max(fresh.GetValueOrDefault(kind.Key), whole[0].GetValueOrDefault(kind.Key))).Select(kind => $"{starts[start].Label}: {kind.Value} of {kind.Key}, not {fresh.GetValueOrDefault(kind.Key)}"));
+        }
+        Assert.That(left, Is.Empty, () => string.Join("; ", left));
+    }
+
+    private static List<Dictionary<string, int>> InTheArena(Type scenario, int start, List<float> times)
+    {
+        var seen = new List<Dictionary<string, int>>();
+        var now = new Dictionary<string, int>();
+        ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions
+        {
+            WriteArtifactsOnFailure = false, StopAt = times[^1] + 0.5f,
+            Overrides = o => (((IStartPoints)o).Picked, ((IStartPoints)o).Then) = (start, AfterStart.KeepGoing),
+            Probe = p =>
+            {
+                if (seen.Count == times.Count) return;
+                now = p.World.Children.OfType<SimEventObject>().Where(o => o.IsAlive).GroupBy(o => $"object {o.EObjRowId:X}").ToDictionary(kind => kind.Key, kind => kind.Count());
+                if (p.Time >= times[seen.Count]) seen.Add(now);
+            },
+        });
+        // The last part may be over sooner.
+        while (seen.Count < times.Count) seen.Add(now);
+        return seen;
     }
 
     // Paradise Regained is practiced with the Polarizing Strikes that come out of its last tower.

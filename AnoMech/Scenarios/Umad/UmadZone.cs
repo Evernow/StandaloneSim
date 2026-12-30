@@ -4,6 +4,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Scenarios.Umad.P5Forsaken;
 
 namespace AnoMech.Scenarios.Umad;
 
@@ -33,7 +34,8 @@ public sealed class UmadZone : IZone
             [0x00] = 0x800, [0x13] = 4,
             [0x14] = 1, [0x15] = 1, [0x16] = 1, [0x17] = 1, [0x18] = 1, [0x19] = 1, [0x1A] = 1,
             [0x1B] = 1, [0x1C] = 1, [0x1D] = 1, [0x1E] = 1, [0x1F] = 1, [0x20] = 1, [0x21] = 1,
-        });
+        },
+        safeGround: UmadP5ForsakenFloor.AlwaysThere);
 
     public string Name => "Dancing Mad";
     public uint TerritoryId => 1363;

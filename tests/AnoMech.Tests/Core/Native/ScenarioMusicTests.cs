@@ -8,6 +8,7 @@ using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.Top.P3Intermission;
 using AnoMech.Scenarios.Top.P5Delta;
 using AnoMech.Scenarios.Umad.P5Flood;
+using AnoMech.Scenarios.Umad.P5Kefka;
 
 namespace AnoMech.Tests;
 
@@ -185,7 +186,7 @@ public class ScenarioMusicTests
     }
 
     [TestCase(typeof(FruP5PandoraScenario), false)]
-    [TestCase(typeof(UmadP5FloodScenario), false)]
+    [TestCase(typeof(UmadP5KefkaScenario), false)]
     [TestCase(typeof(TopP5DeltaScenario), true)]
     public void AFailedRunLeftOnScreenKeepsItsMusicAndTheVolumeSetting(Type scenarioType, bool loops)
     {

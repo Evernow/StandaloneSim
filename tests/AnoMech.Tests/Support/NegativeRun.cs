@@ -47,6 +47,15 @@ internal sealed class NegativeRun<TScenario>(PartyRole role, int strat) where TS
     public NegativeRun<TScenario> TeleportAt(float time, Vector2 to, float? facing = null)
         => Add(new Takeover(time, to, facing));
 
+    // Where that is in this pull, such as on somebody's beam.
+    public NegativeRun<TScenario> TeleportTo(float time, Func<ScenarioProbe, Vector2> spot)
+    {
+        Add(new Takeover(time, null));
+        var previous = options.Probe;
+        options = options with { Probe = p => { previous?.Invoke(p); if (p.Crossed(time) && spot(p) is var at) p.Member(role)!.SetPosition(new Vector3(at.X, 0f, at.Y)); } };
+        return this;
+    }
+
     // Below InstanceSession's FallFloor: the client's own fall, which only the local player can take.
     public NegativeRun<TScenario> DropBelowArenaAt(float time, Vector2 to)
         => Add(new Takeover(time, to, Y: -10f));

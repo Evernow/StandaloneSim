@@ -42,7 +42,7 @@ public sealed record CelestriadTower(CelestriadElement Element, int SubIndex, in
 // Deliberately has no notion of which specific player goes to which specific active tower
 // within a doubled element's pair, or who's "responsible" for a tower failing: that's a
 // strategy decision (the AI's job, see UmadP5CelestriadAi) and a scenario-ruleset resolution
-// decision (the scenario's job, see UmadP5CelestriadScenario.ResolveSet), not a fact of the
+// decision (the scenario's job, see UmadP5Celestriad.ResolveTowers), not a fact of the
 // randomization itself. State only ever exposes what's actually random.
 public sealed class UmadP5CelestriadState
 {
@@ -70,6 +70,12 @@ public sealed class UmadP5CelestriadState
     // Each entry is an index into AllTowers. AllTowers has a fixed order for the lifetime of this state.
     public IReadOnlyList<IReadOnlyList<int>> SetActiveTowers { get; }
     public IReadOnlyList<CatastrophicChoice?> AeroVariant { get; }
+
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
+
+    // Where its own clock starts on the run's.
+    public float StartsAt { get; set; }
 
     // The element this role should physically soak at this set. NOT the same as their permanent
     // debuff except in set 2. Free (undebuffed) players always fill in for the doubled element.
@@ -116,13 +122,14 @@ public sealed class UmadP5CelestriadState
         }
         SetActiveTowers = setActive;
         AeroVariant = aero;
+        BotPacing = rng.Fork("umad-p5-celestriad-bot-pacing").Seed;
     }
 
     // Elements and the choice arrive as indices into Elements / (Aero, Earth); -1 means free/none.
     public static UmadP5CelestriadState? FromNetworkReplay(
         IReadOnlyList<int> doubleElement, IReadOnlyDictionary<PartyRole, int> playerDebuffElement,
         IReadOnlyList<int[]> setActiveTowers, IReadOnlyList<int> aeroVariant,
-        IReadOnlyList<int>? towerElementOrder = null)
+        IReadOnlyList<int>? towerElementOrder = null, int botPacing = 0)
     {
         // Hosts predating randomized sectors omit this field and use the original layout.
         towerElementOrder ??= [0, 1, 2];
@@ -141,7 +148,8 @@ public sealed class UmadP5CelestriadState
             playerDebuffElement.ToDictionary(kv => kv.Key, kv => kv.Value < 0 ? null : Elements[kv.Value]),
             setActiveTowers.Select(set => (IReadOnlyList<int>)set.ToList()).ToList(),
             aeroVariant.Select(Choice).ToList(),
-            towerElementOrder.Select(i => Elements[i]).ToList());
+            towerElementOrder.Select(i => Elements[i]).ToList(),
+            botPacing);
     }
 
     // -1 none, 0 Aero, 1 Earth -- the wire form of AeroVariant, both ways.
@@ -160,7 +168,8 @@ public sealed class UmadP5CelestriadState
         IReadOnlyDictionary<PartyRole, CelestriadElement?> playerDebuffElement,
         IReadOnlyList<IReadOnlyList<int>> setActiveTowers,
         IReadOnlyList<CatastrophicChoice?> aeroVariant,
-        IReadOnlyList<CelestriadElement> towerElementOrder)
+        IReadOnlyList<CelestriadElement> towerElementOrder,
+        int botPacing)
     {
         DoubleElement = doubleElement;
         PlayerDebuffElement = playerDebuffElement;
@@ -168,6 +177,7 @@ public sealed class UmadP5CelestriadState
         AllTowers = BuildAllTowers();
         SetActiveTowers = setActiveTowers;
         AeroVariant = aeroVariant;
+        BotPacing = botPacing;
     }
 
     private IReadOnlyList<CelestriadTower> BuildAllTowers()

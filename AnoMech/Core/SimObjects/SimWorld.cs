@@ -200,7 +200,12 @@ public sealed class SimWorld : ISimObject, IDisposable
     public void LowerArenaBoundary() => children.Singleton<SimArenaBoundary>()?.Lower();
 
     // The run's arena ring, fencing or lowered; null when the run has none.
-    public float? ArenaRingRadius => (children.Singleton<SimArenaBoundary>()?.Shape as CircleArena)?.Radius;
+    public float? ArenaRingRadius => children.Singleton<SimArenaBoundary>()?.Shape switch
+    {
+        CircleArena ring => ring.Radius,
+        HoledArena floor => floor.Radius,
+        _ => null,
+    };
 
     // Where the server stops an NPC a knockback pushes: a circle this far from ScenarioOrigin. Set by
     // the zone for the run; without it a push goes its full distance.

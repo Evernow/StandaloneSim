@@ -77,6 +77,9 @@ public class SimEventObject : ISimObject, IPositioned
     // resolved crystals.
     public void FadeOut() => obj?.ActorControl(607, obj.EntityId, 1, 0, 100);
 
+    // ActorControl 607 (self, 5, animation, 100): the prop leaves with one of its own animations.
+    public void PlayExit(uint animation) => obj?.ActorControl(607, obj.EntityId, 5, animation, 100);
+
     public void EObjSetState(ushort state, uint unk) => obj?.ActorControl(409, state, unk);
 
     public void DirectorEObjMod(uint state) => obj?.ActorControl(106, state);

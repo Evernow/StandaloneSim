@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using AnoMech.Core;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
@@ -17,7 +18,7 @@ namespace AnoMech.Tests;
 public partial class ReviewLogTests
 {
     private static IEnumerable<TestCaseData> Fights()
-        => ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone).Select(s => new TestCaseData(s.GetType()).SetArgDisplayNames(s.Name));
+        => ScenarioCatalog.Create().Scenarios.Where(s => s.GetType().GetMethod(nameof(IScenario.Review)) is not null).Select(s => new TestCaseData(s.GetType()).SetArgDisplayNames(s.Name));
 
     [TestCaseSource(nameof(Fights))]
     public void ALoggedPullPlaysOutAndIsExplainedTheSameWayAgain(Type scenario)
@@ -41,6 +42,7 @@ public partial class ReviewLogTests
                 if (next <= 0 || p.Member(role) is not { } me || !me.IsAlive() || me.MovementLocked) return;
                 var (a, b) = (walk[next - 1], walk[next]);
                 var at = Vector2.Lerp(new Vector2(a[1], a[2]), new Vector2(b[1], b[2]), (p.Time - a[0]) / (b[0] - a[0]));
+                Astray.HoldsAKey(me, Vector2.Distance(at, new Vector2(me.Position.X, me.Position.Z)) > 0.01f);
                 me.SetPosition(new Vector3(at.X, 0f, at.Y));
                 me.SetRotation(b[3]);
             },
@@ -63,7 +65,8 @@ public partial class ReviewLogTests
                     Assert.That(log, Does.Contain(Voice.Render(text, fix.Role, nameless)));
         }
         foreach (var death in review.Deaths) Assert.That(log, Does.Contain($"died at t={death.Time.ToString("0.00", CultureInfo.InvariantCulture)}: {death.Cause}"));
-        Assert.That(log, Does.Match($@"{Voice.ShortName(player)} \([-\d.]+,[-\d.]+\) spot \([-\d.]+,[-\d.]+\) off "), "where they stood and where they belonged");
+        Assert.That(log, Does.Match($@"{Voice.ShortName(player)} \([-\d.]+,[-\d.]+\) spot \([-\d.]+,[-\d.]+\) off |{Voice.ShortName(player)}'s way there, time:at>spot: [-\d.]+:\("), "where they stood and where they belonged");
+        Assert.That(log, Does.Not.Contain("System."), "what was picked in the settings");
         Assert.That(log, Does.Match(@"\n  (whose fault|stood in it|tip for|\w\w's slip)"), "how it was decided");
         Assert.That(NamesIn(review.Seats.Select(s => s?.Name)), Is.Empty);
         TestContext.Out.WriteLine($"{log.Length / 1024} KB, {DiagnosticLog.Snapshot().Count(l => l.Contains("=== Review of"))} times");

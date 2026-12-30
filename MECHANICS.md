@@ -4,7 +4,7 @@ Everything that's in the sim right now. New stuff gets added here as soon as it'
 
 The strat names are pretty much what you'll see in the menu. "Same as NA" means that region does it the same way, so there's no separate one to pick. A dash means there's no strat for that region yet.
 
-These play the whole phase, or start at any mechanic in it: FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander.
+These play the whole phase, or start at any mechanic in it: Dancing Mad P5 Kefka, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander.
 
 ## Dancing Mad
 
@@ -15,10 +15,7 @@ These play the whole phase, or start at any mechanic in it: FRU P5 Pandora, TOP 
 | P3 Limit Cut | Standard (tank LB3) | Same as NA | Same as NA | Yes | |
 | P3 Black Hole | D>S>A<br>S>D>A | LPDU (D>S>A, role-pair towers) | Self-marks (attack / bind / ignore) | Yes | |
 | P4 Kefka Says | Gazes: supports N / DPS S<br>Kefka Says | Same as NA | - | Yes | |
-| P5 Flood | Rotate | Same as NA | Same as NA | Yes | |
-| P5 Celestriad | Standard | Same as NA | - | Yes | |
-| P5 Exaflares | Spread | Same as NA | Same as NA | Yes | |
-| P5 Forsaken Null | No bots or damage, just to look at | - | - | No | |
+| P5 Kefka (Ultima Repeater, Flood, Maddening Orchestra 1 and 2, Celestriad, Exaflares, Forsaken with the enrage) | Kefkabin | LPDU | Forsaken from northeast | Yes | Yes |
 
 ## Futures Rewritten
 

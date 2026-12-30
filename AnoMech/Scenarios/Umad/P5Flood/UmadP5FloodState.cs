@@ -4,7 +4,7 @@ using AnoMech.Core.Scenarios;
 
 namespace AnoMech.Scenarios.Umad.P5Flood;
 
-// Per-run randomization: whether each line marches forward (see UmadP5FloodScenario's
+// Per-run randomization: whether each line marches forward (see UmadP5Flood's
 // NeSwPoints/NwSePoints) or reversed, plus which diagonal leads; the stack's target is rolled
 // per tick (PickStackTarget).
 public sealed class UmadP5FloodState
@@ -20,8 +20,14 @@ public sealed class UmadP5FloodState
     // cardinal survives every tick for all 8 (NeSwFirst, NeSwReversed, NwSeReversed)
     // combinations gives a unique start quadrant and direction: the same quadrant is safe for
     // the first two ticks, then it rotates once per tick.
-    public int StartQuadrant { get; } // 0=N, 1=E, 2=S, 3=W (see UmadP5FloodAi.Quadrants)
+    public int StartQuadrant { get; } // 0=N, 1=E, 2=S, 3=W
     public bool RotationClockwise { get; }
+
+    // Seeds when each bot goes, and where around its spot it ends up.
+    public int BotPacing { get; }
+
+    // Where its own clock starts on the run's.
+    public float StartsAt { get; set; }
 
     // Rolled per tick: the target is a different non-tank from one tick to the next, never a
     // tank. The override pins every tick to one role.
@@ -47,21 +53,23 @@ public sealed class UmadP5FloodState
         StackTargetOverride = overrides.AnchorRole;
         StartQuadrant = overrides.StartQuadrant ?? DeriveStartQuadrant(NeSwReversed, NwSeReversed);
         RotationClockwise = overrides.RotationClockwise ?? DeriveRotationClockwise(NeSwFirst, NeSwReversed, NwSeReversed);
+        BotPacing = rng.Fork("umad-p5-flood-bot-pacing").Seed;
     }
 
     // A peer's shadow of the host's roll (see IMultiplayerReplayable): nothing rolled.
-    private UmadP5FloodState(bool neSwReversed, bool nwSeReversed, bool neSwFirst, int startQuadrant, bool rotationClockwise)
+    private UmadP5FloodState(bool neSwReversed, bool nwSeReversed, bool neSwFirst, int startQuadrant, bool rotationClockwise, int botPacing)
     {
         NeSwReversed = neSwReversed;
         NwSeReversed = nwSeReversed;
         NeSwFirst = neSwFirst;
         StartQuadrant = startQuadrant;
         RotationClockwise = rotationClockwise;
+        BotPacing = botPacing;
     }
 
-    public static UmadP5FloodState? FromNetworkReplay(bool neSwReversed, bool nwSeReversed, bool neSwFirst, int startQuadrant, bool rotationClockwise)
+    public static UmadP5FloodState? FromNetworkReplay(bool neSwReversed, bool nwSeReversed, bool neSwFirst, int startQuadrant, bool rotationClockwise, int botPacing)
         => startQuadrant is >= 0 and <= 3
-            ? new(neSwReversed, nwSeReversed, neSwFirst, startQuadrant, rotationClockwise)
+            ? new(neSwReversed, nwSeReversed, neSwFirst, startQuadrant, rotationClockwise, botPacing)
             : null;
 
     // 0=N, 1=E, 2=S, 3=W.

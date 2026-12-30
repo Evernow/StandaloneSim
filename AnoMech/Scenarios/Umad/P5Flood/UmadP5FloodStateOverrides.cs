@@ -4,7 +4,7 @@ namespace AnoMech.Scenarios.Umad.P5Flood;
 
 // Two crossing diagonal lines (NE-SW and NW-SE) each march across the arena through 4 points
 // over the same 4 ticks; a point from each resolves together every tick. Forward = NE->SW for
-// the NE-SW line, NW->SE for the NW-SE line (see UmadP5FloodScenario.ArmPoints); Reversed starts
+// the NE-SW line, NW->SE for the NW-SE line (see UmadP5Flood.ArmPoints); Reversed starts
 // from the opposite end.
 public enum FloodDirection
 {

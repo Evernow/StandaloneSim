@@ -2,378 +2,201 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using AnoMech.Core.Game;
-using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
-using static AnoMech.Scenarios.Umad.UmadConstants;
+using AnoMech.Scenarios.Fru;
 
 namespace AnoMech.Scenarios.Umad.P5Exaflares;
 
-// Bots for UMAD P5 exaflares: all 8 party slots weave the rolling walls, then spread for the final
-// ExaflareSpread. Addresses every slot uniformly, including whichever holds the real player --
-// PlayerMotion.MoveTo is what decides whether that one actually moves (no-op for a real human,
-// forwarded to MoveTo under DebugBotControl), so a real human dodging themselves works exactly as
-// before and debug-bot testing now also drives that slot instead of leaving it standing still.
-// Spread relaxation runs per-frame from the scenario's Tick via state.SpreadTick.
-//
-// DODGE GEOMETRY. The fire is two perpendicular diagonal families: left line k burns X-Z = -35+10k,
-// right line k burns X+Z = -35+10k. Each wave fires a {1,4}/{2,5}/{3,6} pair, leaving a wide central
-// safe lane (and an outer lane beyond the pair when it's off-centre). A radius-6 fire spans 6*sqrt2 in
-// X±Z space, so the strip inset must clear that, not 6. Lingering fire is safe - only the snapshot kills.
-//
-// DODGE PLACEMENT. Each wave's fire runs along one diagonal axis (crit); the perp axis is where the
-// previous wave's fire is still rolling as this wave lands. So a bot FREEZES its perp coordinate and
-// moves only along crit into a safe lane (PlaceWave): that never crosses the still-firing previous
-// wave, and the frozen perp was already made safe by that wave (which used this axis as its own crit) -
-// safe by induction, no carried band state, no coin flips. Melee/tank pull crit toward the boss for
-// uptime; others hold their spot, and a de-clump pass (DeClump) spreads bunched bots along the crit
-// axis only (never the frozen perp). The opening formation thus carries through the whole fight.
-//
-// SPREAD. Per-frame force-relaxation (RelaxStep): repulsion from every agent within Comfort, a radial
-// spring (inner roles in a melee annulus, outer roles to OuterRing), and arena keep-in.
-//
-// OPENING. Before wave 0's dodge (t~2.0) the doppels fan out from their tight spawn ring into the melee
-// annulus (FanOut): each pushes out along its own ring angle to a random melee radius, so they enter the
-// fight already spread and each solves its first lane from a distinct spot instead of the shared huddle.
-public sealed class UmadP5ExaflaresAi : IScenarioAi<UmadP5ExaflaresState>
+public sealed class UmadP5ExaflaresAi : IExaflaresStrat
 {
-    public string Name => "Spread";
-
-    // --- dodge geometry ---
-    private const float LocusBase = -35f, LocusStep = 10f;       // locus(k) = -35 + 10k
-    private const float FireRadius = 6f;                          // ExaflareHit EffectRange
-    private static readonly float FireClearU = FireRadius * MathF.Sqrt(2f); // ~8.49 in X±Z space
-    private static readonly float StripInset = FireClearU + 1.5f; // keep bots clear of a fired locus
-    private const float OuterReach = 19f;                         // outer-lane reach in X±Z space (arena-bounded)
-    private const float DistFill = 0.8f;                          // keep bots off a lane's edges (extra fire margin)
-    private const float DodgeSpeed = 8.3f;                        // sprint-ish, so the back-solve makes the snapshot
-
-    // --- dodge placement ---
-    private const float MeleeComfort = 2.5f;                      // melee happily stack this close
-    private const float SpreadComfort = 6f;                       // ranged/healers claim this much room
-    private const float TargetJitter = 0.6f;                      // natural noise per pick (symmetry-break + run variety)
-    private const int   DeClumpIters = 6;
-    private const float DeClumpRate = 0.5f;
-
-    // --- opening fan-out ---
-    private const float FanOutAt = 0.1f;                          // after SpawnKefka (t=0), so the boss radius reads
-    private const float FanSpeed = 6.5f;                          // settle well before wave 0's dodge at t=2.0
-    private const float FanInnerMargin = 0.75f;                   // inner fan radius = NoGoRadius + this
-    private const float FanAngleJitter = 0.5f;                    // rad, so the wheel isn't rigid (< ring spacing)
-
-    // --- spread relaxation ---
-    private const float SpreadKill = 5f;                          // ExaflareSpread EffectRange (kill radius)
-    private const float Comfort = 9.75f;                          // relaxation target separation (kill 5y + 50% wider spread)
-    private const float OuterRing = 13f;                          // healers / ranged ring
-    private const float InnerFallback = 6.5f;                     // max-melee (inner annulus outer edge) if the boss can't be read
-    private const float NoGoRadius = 3.5f;                        // 7y-diameter hard no-go at the boss
-    private const float ArenaMax = 19f;
-    private const float RelaxSpeed = 6.5f;
-    private const float DeadZone = 0.25f;                         // below this desired step, leave the bot be
-    private const float WRepel = 1.0f, WArena = 1.5f;
-    // Radial spring weights: inner roles pull harder so the wider spacing doesn't shove tanks/melee
-    // out of melee range; outer roles stay loose so repulsion can spread them.
-    private const float WRadialInner = 0.5f, WRadialOuter = 0.30f;
-
-    // --- exaflare timing (mirrors the scenario) ---
-    private const float FirstHitDelay = 4.582f;
-    private const float BloomDelay = 14f / 30f;
-    private const float ArriveLead = 0.4f;                        // be parked this long before a wave's first snapshot
-    private static readonly float[] WaveStart = { 3.0f, 5.5f, 8.0f, 10.5f, 13.0f, 15.5f };
+    private const int Waves = 6;
+    private const int TilesPerLine = 6;
+    private const float FirstTile = 7.582f;
+    private const float BetweenWaves = 2.5f;
+    private const float BetweenTiles = 0.513f;
+    private const float LineShowsBefore = 4.582f;
+    private const float SeesItAfter = 0.4f;
+    private const float TileRadius = 6.15f;
+    private const float LaneReach = 5.4f;
+    private const float SpreadHits = 25.09f;
+    private const float SpreadReadyBy = 24.6f;
+    private const float LanesFreeAt = 20.5f;
+    private const float RoomWanted = 7.6f;
+    private const float WaitsOutFireFor = 1.5f;
+    private const float StaysThere = 3f;
 
     private UmadP5ExaflaresState state = null!;
     private SimWorld world = null!;
-    private readonly bool[] relaxMoving = new bool[8];
-    private bool spreadPhase;
-    private float innerRing = InnerFallback;
+    private RoomToSpread room = null!;
+    private Dictionary<PartyRole, Vector3> places = [];
 
-    public void Run(UmadP5ExaflaresState stateParam, SimWorld worldParam)
+    internal void LayOut(UmadP5ExaflaresState stateParam, SeatWalks walks, SimWorld worldParam)
     {
-        state = stateParam;
-        world = worldParam;
-
-        ScheduleInitialFanOut();
-        for (int n = 0; n < 6; n++) ScheduleWaveDodge(n);
-
-        // Spread phase: opens after wave 6's last snapshot (~22.65), closes at the spread snapshot
-        // (25.09); relaxation runs across that window from the scenario's Tick.
-        world.Events.Add(22.75f, () => { spreadPhase = true; innerRing = ResolveInnerRing(); Array.Clear(relaxMoving); });
-        world.Events.Add(25.09f, () => spreadPhase = false);
-        state.SpreadTick = RelaxStep;
-    }
-
-    // Schedule wave n's dodge. The whole group is placed at fire-time (PlaceWave), departing so each
-    // arrives before the wave's first snapshot and leaves only after wave n-2 cleared.
-    private void ScheduleWaveDodge(int n)
-    {
-        float startT = WaveStart[n];
-        float firstSnapshot = startT + FirstHitDelay;               // the wave's first eruption/snapshot instant
-        float arriveBy = firstSnapshot - ArriveLead;
-        float safeMove = n == 0 ? 2.0f : startT + 1.7f + BloomDelay; // after wave n-2's last snapshot; n==0: big initial run, no prior fire
-        float budget = arriveBy - safeMove;
-
-        world.Events.Add(safeMove, () => PlaceWave(n, budget));
-    }
-
-    // Place the group for wave n. The fire runs along one diagonal axis (crit); the other axis (perp)
-    // is where the previous wave's fire is still rolling. So each bot FREEZES its perp coordinate and
-    // moves only along crit into a safe lane - that never crosses the still-firing previous wave, and
-    // the perp value was already made safe by that wave (which used this axis as its crit). Melee/tank
-    // pull crit toward the boss for uptime; a de-clump pass spreads the rest along the lane. Each
-    // departure is back-solved so the bot holds position until it must leave to make the snapshot.
-    private void PlaceWave(int n, float budget)
-    {
-        bool leftWave = (n % 2) == 0;
-        var lanes = UsableBands(n);                                  // safe crit lanes (central + maybe outer)
-        if (lanes.Count == 0) return;
-
-        // Addresses all 8 slots uniformly, including whichever holds the real player --
-        // PlayerMotion.MoveTo is the one place that decides whether that's safe (no-op
-        // outside DebugBotControl, forwarded to a real MoveTo under it), so this doesn't
-        // need its own player exclusion.
-        var picks = new List<Pick>(8);
-        for (int slot = 0; slot < 8; slot++)
+        (state, world) = (stateParam, worldParam);
+        var noise = new Rng(state.BotPacing).Fork("umad-p5-exaflares-ai");
+        room = new RoomToSpread(world, state.StartsAt + SpreadHits);
+        places = PickPlaces(noise.Fork("places"));
+        var around = noise.Fork("around").Shuffle(Enum.GetValues<PartyRole>()).ToList();
+        foreach (var role in Enum.GetValues<PartyRole>())
         {
-            var bot = world.Party.Get(slot);
-            if (bot is null || !bot.IsAlive()) continue;
-
-            bool inner = IsInnerRole((PartyRole)slot);
-            var (crit, perp) = ToCritPerp(bot.Position, leftWave);
-            float want = (inner ? 0f : crit) + Jitter();            // melee hug the boss; others hold their spot
-            picks.Add(new Pick(bot, PlaceInLanes(lanes, want), perp, inner));
-        }
-
-        DeClump(picks, lanes);
-
-        foreach (var pk in picks)
-        {
-            var dest = FromCritPerp(pk.Crit, pk.Perp, leftWave);
-            float delay = budget - FlatDist(pk.Bot.Position, dest) / DodgeSpeed; // leave late enough to arrive on time
-            if (delay > 0f) world.Events.Add(delay, () => pk.Bot.MoveTo(dest, DodgeSpeed));
-            else pk.Bot.MoveTo(dest, DodgeSpeed);                   // farther than the budget allows: best effort
+            var own = noise.Fork(role.ToString());
+            var reacts = own.Fork("reacts").NextSingle(0f, 0.5f);
+            LayOutTheWalk(role, walks.Onward(role, own.Fork("walk"), state.StartsAt, (at, spot) => AroundTheFire(at, spot, reacts)), own, InTheGroup(around.IndexOf(role), own.Fork("own")), places[role]);
         }
     }
 
-    // Opening fan-out: push each doppel out of the tight spawn ring into the melee annulus before the
-    // first dodge. Each bot keeps its own spawn-ring angle (so the ring's even spread carries over - no
-    // pile-up) and moves out to a random melee radius with a little angular jitter. Run-to-run variety
-    // comes from the spawn jitter plus the random radius/angle here; they settle long before wave 0.
-    private void ScheduleInitialFanOut()
-    {
-        world.Events.Add(FanOutAt, () =>
-        {
-            float outer = ResolveInnerRing();                       // max-melee around the boss
-            float inner = MathF.Min(NoGoRadius + FanInnerMargin, outer - 0.5f);
+    public void Tick() => room.Look(world.Events.Elapsed);
 
-            // Uniform over all 8 slots, same reasoning as PlaceWave -- PlayerMotion.MoveTo
-            // is the actual gate on whether the real player's slot moves.
-            for (int slot = 0; slot < 8; slot++)
+    private float Elapsed => world.Events.Elapsed - state.StartsAt;
+
+    private static Vector3 InTheGroup(int turn, Rng noise)
+    {
+        var (sin, cos) = MathF.SinCos((turn + noise.NextSingle(-0.35f, 0.35f)) * MathF.PI / 4f);
+        return new Vector3(sin, 0f, cos) * noise.NextSingle(1.1f, 2.2f);
+    }
+
+    public Vector3 SpotFor(PartyRole role, int wave) => InTheLanes(wave, role, Vector3.Zero);
+    public Vector3 SpreadSpotOf(PartyRole role) => places[role];
+
+    private void LayOutTheWalk(PartyRole role, SeatWalk walk, Rng noise, Vector3 own, Vector3 place)
+    {
+        var near = StaysOnTheBoss(role);
+        walk.Leave(0.3f, 2f, () => WaitsAt(role), 1.2f);
+        for (var wave = 0; wave < Waves; wave++)
+        {
+            var spot = InTheLanes(wave, role, own + SeatWalk.Somewhere(noise.Fork($"wave {wave}"), 0.7f));
+            var hits = FirstTileOf(wave);
+            _ = wave switch
             {
-                var bot = world.Party.Get(slot);
-                if (bot is null || !bot.IsAlive()) continue;
-
-                var cur = bot.Position;
-                float baseAngle = MathF.Atan2(cur.X, cur.Z);        // its spawn-ring angle (localPos = sin,cos)
-                float angle = baseAngle + ((float)world.Rng.NextDouble() - 0.5f) * FanAngleJitter;
-                float radius = inner + (float)world.Rng.NextDouble() * (outer - inner);
-                var target = new Vector3(MathF.Sin(angle) * radius, 0f, MathF.Cos(angle) * radius);
-                bot.MoveTo(target, FanSpeed);
-            }
-        });
-    }
-
-    // Wave n's usable safe lanes in its crit coordinate: the central lane always, the outer lane when
-    // the fired pair is off-centre. Filled to keep bots off the lane edges.
-    private List<(float lo, float hi)> UsableBands(int n)
-    {
-        var bands = new List<(float lo, float hi)> { Fill(Band(n, 0)) };
-        if (OuterAvailable(n)) bands.Add(Fill(Band(n, 1)));
-        return bands;
-    }
-
-    // Clamp a wanted crit value into the safe lane nearest to it (least travel onto safety). Always
-    // lands inside a lane, so the result is clear of this wave's fire.
-    private static float PlaceInLanes(List<(float lo, float hi)> lanes, float want)
-    {
-        float best = want; float bestD = float.MaxValue;
-        foreach (var (lo, hi) in lanes)
-        {
-            float c = Math.Clamp(want, lo, hi);
-            float d = MathF.Abs(c - want);
-            if (d < bestD) { bestD = d; best = c; }
+                0 => walk.Leave(4f, 6.2f, () => spot, inPlaceBy: hits - 0.2f),
+                1 => walk.Leave(hits - 3.6f, hits - 1.7f, () => spot, inPlaceBy: hits - 0.2f),
+                _ => walk.Leave(hits - 2.7f, hits - 1.2f, () => spot, inPlaceBy: hits + 0.25f),
+            };
         }
-        return best;
+        var arrives = noise.NextSingle(near ? 24f : 23.6f, SpreadReadyBy + 0.2f);
+        var leaves = MathF.Max(arrives - AlongAndAcross(InTheLanes(Waves - 1, role, own), place) / SeatWalk.RunSpeed, LanesFreeAt);
+        walk.Leave(leaves, leaves + 0.1f, () => room.SpotFor(role, place));
     }
 
-    // Spread bunched targets apart along the crit axis only (perp is frozen - the still-firing wave's
-    // axis - so we never nudge anyone into it). Repulsion uses full 2D separation but moves crit alone;
-    // two melee use a tight comfort (they stack), any pair with an outer role yields its wider spacing.
-    private void DeClump(List<Pick> picks, List<(float lo, float hi)> lanes)
+    private static bool StaysOnTheBoss(PartyRole role) => role.IsTank() || role is PartyRole.MeleeDpsA or PartyRole.MeleeDpsB;
+
+    private static Vector3 WaitsAt(PartyRole role) => role switch
     {
-        for (int iter = 0; iter < DeClumpIters; iter++)
-            for (int i = 0; i < picks.Count; i++)
+        PartyRole.MainTank or PartyRole.OffTank => new Vector3(0f, 0f, -7.4f),
+        PartyRole.RegenHealer or PartyRole.ShieldHealer => new Vector3(-5f, 0f, 5.2f),
+        _ => new Vector3(5.6f, 0f, 5.8f),
+    };
+
+    private static float FirstTileOf(int wave) => FirstTile + BetweenWaves * wave;
+
+    private static bool FromTheLeft(int wave) => wave % 2 == 0;
+
+    private (int, int) LinesOf(int wave)
+    {
+        var order = FromTheLeft(wave) ? state.LeftOrder : state.RightOrder;
+        return (order[wave / 2 * 2], order[wave / 2 * 2 + 1]);
+    }
+
+    private static float Line(int number) => -35f + 10f * number;
+
+    private float LaneOf(int wave) => LinesOf(wave) is var (one, other) ? (Line(one) + Line(other)) / 2f : 0f;
+
+    private float SettlesAt(int wave)
+    {
+        var (lane, before) = (LaneOf(wave), wave >= 2 ? LaneOf(wave - 2) : 0f);
+        return lane == 0f ? -MathF.Sign(before) * 1.5f : lane * (before == -lane ? 0.76f : 0.9f);
+    }
+
+    private Vector3 InTheLanes(int wave, PartyRole role, Vector3 sway)
+    {
+        var (left, right) = Diagonals(sway);
+        var (across, along) = FromTheLeft(wave) ? (left, right * 1.5f) : (right, left * 1.5f);
+        var here = KeepInTheLane(wave, SettlesAt(wave) + across);
+        var there = wave > 0 ? KeepInTheLane(wave - 1, SettlesAt(wave - 1) + along) : Diagonals(WaitsAt(role)).Right * 0.55f + along;
+        return FromTheLeft(wave) ? FromDiagonals(here, there) : FromDiagonals(there, here);
+    }
+
+    private float KeepInTheLane(int wave, float at) => Math.Clamp(at, LaneOf(wave) - LaneReach, LaneOf(wave) + LaneReach);
+
+    private Vector3 AroundTheFire(Vector3 at, Vector3 spot, float reacts)
+    {
+        if (!RunsIntoFire(at, spot, reacts) || WaveComing() is not { } wave) return spot;
+        var ((atLeft, atRight), (left, right)) = (Diagonals(at), Diagonals(spot));
+        var alongTheLane = FromTheLeft(wave) ? FromDiagonals(atLeft, right) : FromDiagonals(left, atRight);
+        if (!RunsIntoFire(at, alongTheLane, reacts)) return alongTheLane;
+        return BurnsSoon(at) ? spot : at;
+    }
+
+    private int? WaveComing() => (int)MathF.Floor((Elapsed - SeesItAfter + LineShowsBefore - FirstTile) / BetweenWaves) is >= 0 and var wave ? Math.Min(wave, Waves - 1) : null;
+
+    private bool RunsIntoFire(Vector3 at, Vector3 spot, float reacts)
+    {
+        var away = Vector3.Distance(at, spot);
+        var stride = away > 0.01f ? (spot - at) / away : Vector3.Zero;
+        var until = away / SeatWalk.RunSpeed + (Elapsed >= LanesFreeAt ? StaysThere : 0f);
+        return Fires(reacts).Any(fire => fire.BurnsIn < until && Vector3.Distance(at + stride * Math.Clamp(fire.BurnsIn * SeatWalk.RunSpeed, 0f, away), fire.At) < TileRadius);
+    }
+
+    private bool BurnsSoon(Vector3 at) => Fires().Any(fire => fire.BurnsIn < WaitsOutFireFor && Vector3.Distance(at, fire.At) < TileRadius);
+
+    private IEnumerable<(Vector3 At, float BurnsIn)> Fires(float stillWaryFor = 0f)
+    {
+        for (var wave = 0; wave <= (WaveComing() ?? -1); wave++)
+            for (var tile = 0; tile < TilesPerLine; tile++)
             {
-                var pi = picks[i];
-                float push = 0f;
-                for (int j = 0; j < picks.Count; j++)
-                {
-                    if (j == i) continue;
-                    var pj = picks[j];
-                    float comfort = pi.Inner && pj.Inner ? MeleeComfort : SpreadComfort;
-                    float dc = pi.Crit - pj.Crit, dp = pi.Perp - pj.Perp;
-                    float dist = MathF.Sqrt(dc * dc + dp * dp);
-                    if (dist >= comfort) continue;
-                    float dir = dist > 1e-3f ? dc / dist : MathF.Sign(i - j); // crit component; tie-break by index
-                    push += dir * (comfort - dist);
-                }
-                if (MathF.Abs(push) < 1e-3f) continue;
-                pi.Crit = PlaceInLanes(lanes, pi.Crit + push * DeClumpRate); // re-clamp: stays in a safe lane
+                var burnsIn = FirstTileOf(wave) + BetweenTiles * tile - Elapsed;
+                if (burnsIn <= -stillWaryFor) continue;
+                var (one, other) = LinesOf(wave);
+                yield return (Tile(wave, one, tile), burnsIn);
+                yield return (Tile(wave, other, tile), burnsIn);
             }
     }
 
-    private float Jitter() => ((float)world.Rng.NextDouble() - 0.5f) * TargetJitter;
+    private static Vector3 Tile(int wave, int line, int tile)
+        => FromTheLeft(wave) ? FromDiagonals(Line(line), -25f + 10f * tile) : FromDiagonals(25f - 10f * tile, Line(line));
 
-    // Split a world position into the wave's crit/perp diagonal coords. a = X-Z, b = X+Z; the crit axis
-    // is the one this wave's fire runs along (a for a left wave, b for a right wave), perp the other.
-    private static (float crit, float perp) ToCritPerp(Vector3 pos, bool leftWave)
+    private Dictionary<PartyRole, Vector3> PickPlaces(Rng noise)
     {
-        float a = pos.X - pos.Z, b = pos.X + pos.Z;
-        return leftWave ? (a, b) : (b, a);
-    }
-
-    private static Vector3 FromCritPerp(float crit, float perp, bool leftWave)
-    {
-        float a = leftWave ? crit : perp, b = leftWave ? perp : crit;
-        return new Vector3((a + b) * 0.5f, 0f, (b - a) * 0.5f);
-    }
-
-    // A doppel's wave placement: the character, its safe-lane crit target, its frozen perp, and role.
-    private sealed class Pick
-    {
-        public readonly SimCharacter Bot;
-        public float Crit;
-        public readonly float Perp;
-        public readonly bool Inner;
-        public Pick(SimCharacter bot, float crit, float perp, bool inner) { Bot = bot; Crit = crit; Perp = perp; Inner = inner; }
-    }
-
-    private static float FlatDist(Vector3 a, Vector3 b) =>
-        Vector2.Distance(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z));
-
-    // Force-relaxation step, driven every frame from the scenario's Tick during the spread window.
-    // Moves all 8 slots uniformly, including whichever holds the real player -- see PlaceWave's
-    // comment on why that slot doesn't need its own exclusion here.
-    private void RelaxStep(float dt)
-    {
-        if (!spreadPhase) return;
-
-        var agents = new List<(SimCharacter c, Vector2 p)>(8);
-        for (int i = 0; i < 8; i++)
-            if (world.Party.Get(i) is { } m && m.IsAlive())
-                agents.Add((m, new Vector2(m.Position.X, m.Position.Z)));
-
-        for (int slot = 0; slot < 8; slot++)
+        var picked = new Dictionary<PartyRole, Vector3>();
+        foreach (var role in noise.Shuffle(Enum.GetValues<PartyRole>()))
         {
-            var bot = world.Party.Get(slot);
-            if (bot is null || !bot.IsAlive()) continue;
-            var p = new Vector2(bot.Position.X, bot.Position.Z);
-
-            var desired = Vector2.Zero;
-
-            // Repulsion from every other agent inside the comfort radius (yield to bots AND player).
-            foreach (var (c, q) in agents)
-            {
-                if (ReferenceEquals(c, bot)) continue;
-                var d = p - q;
-                var dist = d.Length();
-                if (dist >= Comfort) continue;
-                var dir = dist > 1e-3f ? d / dist : Spoke(slot);
-                desired += dir * (Comfort - dist) * WRepel;
-            }
-
-            // Radial shaping: inner roles free in the melee annulus [NoGoRadius..innerRing] (pull in
-            // past it, push out inside the no-go); outer roles soft-sprung to OuterRing.
-            bool inner = IsInnerRole((PartyRole)slot);
-            float r = p.Length();
-            var rdir = r > 1e-3f ? p / r : Spoke(slot);
-            if (inner)
-            {
-                if (r > innerRing) desired += rdir * (innerRing - r) * WRadialInner;        // past max melee: pull in
-                else if (r < NoGoRadius) desired += rdir * (NoGoRadius - r) * WRadialInner; // inside no-go: push out
-            }
-            else
-            {
-                desired += rdir * (OuterRing - r) * WRadialOuter;
-            }
-            if (r > ArenaMax) desired += rdir * (ArenaMax - r) * WArena;
-
-            if (desired.Length() > DeadZone)
-            {
-                var step = desired.Length() > 5f ? desired * (5f / desired.Length()) : desired;
-                var t = p + step;
-                if (t.Length() > ArenaMax) t *= ArenaMax / t.Length();
-                bot.MoveTo(new Vector3(t.X, 0f, t.Y), RelaxSpeed);
-                relaxMoving[slot] = true;
-            }
-            else if (relaxMoving[slot])
-            {
-                bot.MoveTo(new Vector3(p.X, 0f, p.Y), RelaxSpeed); // settle once, then leave it idle (no anim stutter)
-                relaxMoving[slot] = false;
-            }
+            var from = InTheLanes(Waves - 1, role, Vector3.Zero);
+            picked[role] = Enumerable.Range(0, 40).Select(_ => AnyPlaceOfTheirs(role, noise)).OrderBy(place => ReachesItBy(from, place) > SpreadReadyBy - 0.3f)
+                .ThenByDescending(place => picked.Values.Select(o => Vector3.Distance(o, place)).Append(RoomWanted).Min()).First();
         }
+        return picked;
     }
 
-    // Inner ring = max-melee around the boss (fixed at arena centre): live hitbox + 3, floored.
-    private float ResolveInnerRing()
+    private static Vector3 AnyPlaceOfTheirs(PartyRole role, Rng noise)
     {
-        var boss = world.Children.OfType<SimEnemy>()
-                        .FirstOrDefault(e => e.IsAlive() && e.BNpcBaseId == BNpcBaseId.KefkaP5);
-        float hitbox = boss?.HitboxRadius ?? 3.5f;
-        return MathF.Max(hitbox + 3f, 6f);
+        var (towards, eitherSide) = role switch
+        {
+            PartyRole.MainTank or PartyRole.OffTank => (0f, 80f),
+            PartyRole.MeleeDpsA or PartyRole.MeleeDpsB => (180f, 130f),
+            PartyRole.RegenHealer => (-90f, 120f),
+            PartyRole.ShieldHealer => (-135f, 140f),
+            PartyRole.CasterDps => (65f, 100f),
+            _ => (-40f, 150f),
+        };
+        var bearing = (towards + noise.NextSingle(-eitherSide, eitherSide)) * MathF.PI / 180f;
+        return new Vector3(MathF.Sin(bearing), 0f, -MathF.Cos(bearing)) * (StaysOnTheBoss(role) ? noise.NextSingle(7.6f, 10.4f) : noise.NextSingle(15.6f, 18.4f));
     }
 
-    private static bool IsInnerRole(PartyRole r) =>
-        r.IsTank() || r == PartyRole.MeleeDpsA || r == PartyRole.MeleeDpsB;
-
-    // An outer lane is usable only when the fired pair sits off-centre ({1,4} low or {3,6} high); a
-    // centred pair ({2,5}) leaves only thin edge slivers, so those waves stay central-only.
-    private bool OuterAvailable(int n)
+    private float ReachesItBy(Vector3 from, Vector3 place)
     {
-        var (lo, hi) = PairLoHi(n);
-        return MathF.Abs((lo + hi) * 0.5f) > 1f;
+        var ((left, right), (toLeft, toRight)) = (Diagonals(from), Diagonals(place));
+        var there = LanesFreeAt + 0.3f + MathF.Abs(toLeft - left) / MathF.Sqrt(2f) / SeatWalk.RunSpeed;
+        if (MathF.Abs(toRight - LaneOf(Waves - 1)) > LaneReach)
+            there = MathF.Max(there, FirstTileOf(Waves - 1) + BetweenTiles * Math.Clamp(MathF.Floor((33.7f - toLeft) / 10f), 0, TilesPerLine - 1));
+        return there + MathF.Abs(toRight - right) / MathF.Sqrt(2f) / SeatWalk.RunSpeed;
     }
 
-    // The two fired loci for wave n, sorted, in that wave's crit coordinate.
-    private (float lo, float hi) PairLoHi(int n)
-    {
-        var order = (n % 2) == 0 ? state.LeftOrder : state.RightOrder;
-        int pairBase = (n / 2) * 2;
-        float l1 = Locus(order[pairBase]), l2 = Locus(order[pairBase + 1]);
-        return (MathF.Min(l1, l2), MathF.Max(l1, l2));
-    }
+    private static float AlongAndAcross(Vector3 from, Vector3 to)
+        => Diagonals(to - from) is var (left, right) ? (MathF.Abs(left) + MathF.Abs(right)) / MathF.Sqrt(2f) : 0f;
 
-    // A safe band for wave n in its crit coordinate. idx 0 = central lane between the fired loci; idx 1
-    // = outer lane beyond the pair (away from centre). Both inset by StripInset to clear the radius-6 fire.
-    private (float lo, float hi) Band(int n, int idx)
-    {
-        var (lo, hi) = PairLoHi(n);
-        if (idx == 0) return (lo + StripInset, hi - StripInset);          // central lane
-        return (lo + hi) * 0.5f < 0f                                       // outer lane, arena-bounded
-            ? (hi + StripInset, OuterReach)                                // pair sits low -> lane above it
-            : (-OuterReach, lo - StripInset);                             // pair sits high -> lane below it
-    }
+    private static (float Left, float Right) Diagonals(Vector3 at) => (at.X - at.Z, at.X + at.Z);
 
-    private static float Locus(int lineIdx) => LocusBase + LocusStep * lineIdx;
-
-    // Shrink an interval toward its midpoint, leaving a margin so jitter + lateral scatter can't reach
-    // the fire even at the edges.
-    private static (float lo, float hi) Fill((float lo, float hi) s)
-    {
-        float mid = (s.lo + s.hi) * 0.5f, half = (s.hi - s.lo) * 0.5f * DistFill;
-        return (mid - half, mid + half);
-    }
-
-    // Deterministic unit direction for degenerate cases (co-located agents / a bot dead-centre).
-    private static Vector2 Spoke(int slot) => new(MathF.Cos(slot * 0.785f), MathF.Sin(slot * 0.785f));
+    private static Vector3 FromDiagonals(float left, float right) => new((left + right) / 2f, 0f, (right - left) / 2f);
 }

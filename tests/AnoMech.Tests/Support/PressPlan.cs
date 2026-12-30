@@ -298,7 +298,7 @@ internal static class PressPlan
 
         // Each status the party's presses leave up on the seat at `time`, its own presses' and the
         // others' party-wide ones, the latest press of it counting; a shield only if pressed since
-        // the seat's last judged hit.
+        // the seat's last judged hit. A later press of its own may have ended one.
         private List<ushort> Up(PartyRole role, float time, float? lastHit)
         {
             var latest = new Dictionary<ushort, (float At, float Duration)>();
@@ -313,6 +313,7 @@ internal static class PressPlan
             }
             return latest
                 .Where(kv => kv.Value.At + kv.Value.Duration >= time + HoldMargin)
+                .Where(kv => !presses.Any(p => p.Seat == role && p.At > kv.Value.At && p.At < time && p.Button.TakesOff.Contains(kv.Key)))
                 .Where(kv => !Mitigation.ByStatusId[kv.Key].IsShield || lastHit is not { } last || kv.Value.At > last)
                 .Select(kv => kv.Key)
                 .Order()

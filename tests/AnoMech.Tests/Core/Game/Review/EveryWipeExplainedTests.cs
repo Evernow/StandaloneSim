@@ -23,7 +23,7 @@ public class EveryWipeExplainedTests
 
     private static IEnumerable<TestCaseData> Strats(int pulls)
     {
-        foreach (var scenario in ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone))
+        foreach (var scenario in ScenarioCatalog.Create().Scenarios.Where(s => s.GetType().GetMethod(nameof(IScenario.Review)) is not null))
             for (var strat = 0; strat < scenario.AiStrats.Count; strat++)
                 foreach (var part in scenario.StartPoints is { } starts ? Enumerable.Range(0, starts.All.Count).Cast<int?>() : [null])
                     yield return new TestCaseData(scenario.GetType(), strat, pulls, part).SetArgDisplayNames(scenario.Name, scenario.AiStrats[strat].Name, part is { } picked ? scenario.StartPoints!.All[picked].Label : "");

@@ -16,8 +16,8 @@ internal sealed class SeatWalks(SimWorld world)
     public SeatWalk For(PartyRole role, Rng noise, Func<Vector3, Vector3, Vector3>? way = null) => walks[role] = new SeatWalk(world, noise, way);
 
     // The same walk on through another mechanic, whose moments count from `startsAt`.
-    public SeatWalk Onward(PartyRole role, Rng noise, float startsAt)
-        => (walks.TryGetValue(role, out var walk) ? walk : For(role, noise)).From(startsAt, noise);
+    public SeatWalk Onward(PartyRole role, Rng noise, float startsAt, Func<Vector3, Vector3, Vector3>? way = null)
+        => (walks.TryGetValue(role, out var walk) ? walk : For(role, noise)).From(startsAt, noise, way);
 
     public void Tick()
     {
@@ -37,7 +37,7 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     public const float RunSpeed = 6f;
     private const float Arrived = 0.3f;
 
-    private sealed record Stop(Func<Vector3>? Spot, float? LeavesAt = null, float NoSooner = 0f, float? InPlaceBy = null, Func<bool>? Seen = null, float Reaction = 0f, float HurriesFrom = float.MaxValue, float AtTheLatest = float.MaxValue, bool Sprints = false)
+    private sealed record Stop(Func<Vector3>? Spot, float? LeavesAt = null, float NoSooner = 0f, float? InPlaceBy = null, Func<bool>? Seen = null, float Reaction = 0f, float HurriesFrom = float.MaxValue, float AtTheLatest = float.MaxValue, bool Sprints = false, Func<Vector3, Vector3, Vector3>? Way = null)
     {
         public Stop After(float seconds) => this with
         {
@@ -49,15 +49,17 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     private const float FirstLook = 0.3f, LastLook = 1.5f;
 
     private float startsAt;
+    private Func<Vector3, Vector3, Vector3>? wayNow;
 
     private readonly List<Stop> stops = [];
     private int current = -1;
     private float? seenAt;
     private Vector3? ordered;
 
-    internal SeatWalk From(float time, Rng pace)
+    // `wayHere`: the way for the spots of this mechanic alone.
+    internal SeatWalk From(float time, Rng pace, Func<Vector3, Vector3, Vector3>? wayHere = null)
     {
-        (startsAt, noise) = (time, pace);
+        (startsAt, noise, wayNow) = (time, pace, wayHere);
         return this;
     }
 
@@ -79,7 +81,7 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
 
     private SeatWalk Add(Stop stop)
     {
-        stop = stop.After(startsAt);
+        stop = stop.After(startsAt) with { Way = wayNow ?? way };
         if (stop.LeavesAt < 0f)
         {
             stops.Clear();
@@ -107,13 +109,17 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
         var at = world.Party.StratPosition(member);
         Advance(at, elapsed);
         if (current < 0 || stops[current].Spot is not { } find) return;
-        var spot = find();
+        var (spot, way) = (find(), stops[current].Way);
         if (way is null && Apart(at, spot) <= Arrived) return;
         var leg = way?.Invoke(at, spot) ?? spot;
-        if (Apart(at, leg) <= Arrived || (ordered == leg && member.MoveDestination is not null)) return;
+        if (Apart(at, leg) <= Arrived || (ordered == leg && IsOnTheWay(member))) return;
         ordered = leg;
         member.MoveTo(leg, SpeedFor(stops[current], Apart(at, spot), elapsed));
     }
+
+    // A person's own motion never has the strat's order, only their strat path does.
+    private bool IsOnTheWay(SimCharacter member)
+        => (world.Party.IsDrivenHere(member) ? member.MoveDestination : member.StratPath?.Destination) is not null;
 
     private void Advance(Vector3 at, float elapsed)
     {
@@ -134,6 +140,7 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
 
     private bool IsDue(Stop next, Vector3 at, float elapsed)
     {
+        var way = current < 0 ? null : stops[current].Way;
         if (next.Seen is not { } seen) return current < 0 || stops[current].Spot is not { } spot || Apart(at, spot()) <= Arrived || (way is not null && Apart(at, way(at, spot())) <= Arrived);
         if (seenAt is null && elapsed >= next.NoSooner && seen()) seenAt = elapsed;
         return elapsed >= (seenAt is { } saw ? saw + (saw >= next.HurriesFrom ? 0f : next.Reaction) : next.AtTheLatest);

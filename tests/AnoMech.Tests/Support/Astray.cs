@@ -1,6 +1,7 @@
 using System.Numerics;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios.Fru;
@@ -51,7 +52,9 @@ internal static class Astray
 
     private static void Step(ScenarioProbe p, PartyRole role, float from, float until, Func<Vector2, Vector2> astray)
     {
-        if (p.Member(role) is not { StratPath: { } path } me || !me.IsAlive() || me.MovementLocked) return;
+        if (p.Member(role) is not { StratPath: { } path } me) return;
+        HoldsAKey(me, false);
+        if (!me.IsAlive() || me.MovementLocked) return;
         var home = new Vector2(path.Position.X, path.Position.Z);
         var at = new Vector2(me.Position.X, me.Position.Z);
         var to = p.Time >= from && p.Time < until ? astray(home) : home;
@@ -65,5 +68,12 @@ internal static class Astray
         var next = left.Length() <= step ? to : at + Vector2.Normalize(left) * step;
         me.SetPosition(new Vector3(next.X, 0f, next.Y));
         me.SetRotation(MathF.Atan2(left.X, left.Y));
+        HoldsAKey(me, true);
+    }
+
+    // Someone put from spot to spot isn't walking until a key is down.
+    public static void HoldsAKey(SimCharacter me, bool walks)
+    {
+        if (me is SimPlayer) ((FakeLocalPlayerInput)Natives.PlayerInput).MovementInputActive = walks;
     }
 }

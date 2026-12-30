@@ -116,6 +116,7 @@ public static class UmadConstants
         public const uint CelestriadTowerLitMask   = 0x20;
         public const uint CelestriadTowerSpent     = 1;
         public const uint CelestriadTowerSpentMask = 0x40;
+        public const uint CelestriadTowerExit      = 3;
     }
 
     public static class Spawn
@@ -217,11 +218,19 @@ public static class UmadConstants
         public const uint StrayFlames_Donut            = 0xBB23U; // donut inner r=6, cast 5.0s
         public const uint StraySpray_Donut             = 0xBB24U; // donut inner r=6, cast 5.0s
         public const uint StraySpray_Chariot           = 0xBB25U; // circle r=6, cast 5.0s
+        public const uint ForsakenP5Cast               = 0xBB35U; // P5 raidwide, cast 9.7s
+        public const uint ForsakenP5Raidwide           = 0xBB36U; // P5 raidwide, instant
+        public const uint ForsakenGround               = 0xBB37U; // P5 circle r=8, cast 4.7s, leaves a hole
+        public const uint ForsakenPuddle               = 0xBB38U; // P5 circle r=8, cast 4.7s, leaves the floor whole
+        public const uint ForsakenBonds                = 0xBB39U; // P5 stack, circle r=6, instant
+        public const uint ForsakenNull                 = 0xBB3AU; // P5 enrage, cast 25.7s
         public const uint ChaosEnd1                    = 0xBB3BU; // P5 body cast (Chaos End), launches the first exaflare set
         public const uint ExaflareOmen                 = 0xBB3CU; // P5 exaflare line telegraph (omen only, no damage)
         public const uint ExaflareHit                  = 0xBB3DU; // P5 exaflare explosion, circle r~6; snapshot resolves on this
         public const uint ChaosEnd2                    = 0xBB3EU; // P5 second body cast
         public const uint ExaflareSpread               = 0xBB3FU; // P5 final spread, circle r~5
+        public const uint UltimaRepeater               = 0xBB40U; // P5 body cast, 3.7s
+        public const uint UltimaRepeaterHit            = 0xBB41U; // P5 raidwide, instant, four in a row
         public const uint Celestriad                   = 0xBB42U; // targets only Kefka, no damage
         public const uint CelestriadFireIII            = 0xBB43U;
         public const uint CelestriadBlizzardIII        = 0xBB44U;
@@ -231,6 +240,17 @@ public static class UmadConstants
         public const uint StardustThunderIII           = 0xBB48U;
         public const uint CatastrophicChoiceEarth_Resolve = 0xBB4AU; // Quake, circle r=10
         public const uint CatastrophicChoiceAero_Resolve  = 0xBB4BU; // Tornado, donut inner r=10
+        public const uint MaddeningOrchestra           = 0xBB50U; // P5 body cast, 4.7s
+        public const uint MaddeningOrchestraPose       = 0xBB51U; // P5 body pose, instant
+        public const uint Flare                        = 0xBB52U; // P5 circle r=5, instant
+        public const uint ChaoticFlare                 = 0xBB53U; // P5 tank stack, circle r=5, instant
+        public const uint Holy                         = 0xBB54U; // P5 circle r=5, instant
+        public const uint FlareDiffusion               = 0xBB55U; // P5 circle r=25, instant
+        public const uint ChaoticHoly                  = 0xBB56U; // P5 circle r=6, instant
+        public const uint FellForces                   = 0xC652U; // P5 body swing, instant
+        public const uint FellForcesTanks              = 0xC653U; // P5 stack, circle r=3, instant
+        public const uint FellForcesHealers            = 0xC654U; // P5 stack, circle r=5, instant
+        public const uint FellForcesDps                = 0xC655U; // P5 stack, circle r=5, instant
         public const uint FloodCast                    = 0xC13FU; // P5 Flood boss windup, self-target, 5.0s cast, no AoE
         public const uint FloodTelegraph               = 0xC183U; // P5 Flood line telegraph, rect 40x10, 1.5s cast, Omen=464
         public const uint FloodAOE                     = 0xC269U; // P5 Flood line resolve, rect 40x10, instant
@@ -294,6 +314,7 @@ public static class UmadConstants
         public const ushort ThirdInLine               = (ushort)0xBBE;
         public const ushort EarthResistanceDownII     = (ushort)0xD2C;
         public const ushort DeepFreeze                = (ushort)0xD98;
+        public const ushort DirectionalDisregard      = (ushort)0xEE0;
         public const ushort EpicHero                  = (ushort)0x1060; // Chaos side
         public const ushort EpicVillain               = (ushort)0x1061; // Chaos
         public const ushort FatedHero                 = (ushort)0x1062; // Exdeath side
@@ -326,6 +347,12 @@ public static class UmadConstants
         public const ushort AccelerationBomb          = (ushort)0x15AA;
         public const ushort Entropy                   = (ushort)0x15AB;
         public const ushort DynamicFluid              = (ushort)0x15AC;
+        public const ushort SurpriseFlare             = (ushort)0x14E6;
+        public const ushort SurpriseHoly              = (ushort)0x14E7;
+        public const ushort HallowedGround            = 82;
+        public const ushort Holmgang                  = 409;
+        public const ushort LivingDead                = 810;
+        public const ushort Superbolide               = 1836;
     }
 
     public static class TimelineId

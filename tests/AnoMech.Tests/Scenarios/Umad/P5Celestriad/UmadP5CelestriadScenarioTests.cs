@@ -1,6 +1,7 @@
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios.Umad.P5Celestriad;
+using AnoMech.Scenarios.Umad.P5Kefka;
 using static AnoMech.Core.Game.Party.PartyRole;
 using static AnoMech.Tests.NegativeRun;
 using ActionId = AnoMech.Scenarios.Umad.UmadConstants.ActionId;
@@ -10,7 +11,9 @@ namespace AnoMech.Tests;
 // Every roll is pinned. Sectors clockwise from NE are Fire (towers at 20/60/100 degrees), Lightning
 // (140/180/220), Ice (260/300/340), all at r=10. Fire, Ice, then Lightning doubles; a single element
 // lights its middle tower, the doubled one its outer two, the first for its debuffed pair and the
-// second for the free pair. Debuffs: MT SH Fire, OT M1 Ice, RH M2 Lightning, R C free. Set 1's
+// second for the free pair; the towers' middles are given, and the bots stand on the inner half
+// unless Earth sends them to the outer one.
+// Debuffs: MT SH Fire, OT M1 Ice, RH M2 Lightning, R C free. Set 1's
 // Catastrophic Choice is Earth (stand on the tower's outer half), set 3's Aero (inner half).
 //
 //   14.18  Set 1: OT M1 Fire (3.4,-9.4), R C Fire (9.8,1.7), MT SH Lightning (0,10),
@@ -41,13 +44,14 @@ public class UmadP5CelestriadScenarioTests
         o.Debuff[CasterDps] = CelestriadDebuff.Free;
     }
 
-    private static NegativeRun<UmadP5CelestriadScenario> Celestriad(PartyRole player, Action<UmadP5CelestriadStateOverrides>? tweak = null)
-        => Negative<UmadP5CelestriadScenario>(player)
-            .Overrides<UmadP5CelestriadStateOverrides>(o =>
+    private static NegativeRun<UmadP5KefkaScenario> Celestriad(PartyRole player, Action<UmadP5CelestriadStateOverrides>? tweak = null)
+        => Negative<UmadP5KefkaScenario>(player)
+            .Seed(1)
+            .Overrides<object>(KefkaPart.Celestriad(o =>
             {
                 Pin(o);
                 tweak?.Invoke(o);
-            });
+            }));
 
     // MT joins OT M1's Fire tower in set 1 (outer half, clear of Earth) and RH M2's in set 2.
     [TestCase(14f, 3.9f, -10.8f)]

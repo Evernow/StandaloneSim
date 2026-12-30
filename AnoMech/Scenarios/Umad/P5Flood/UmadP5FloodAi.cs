@@ -1,83 +1,45 @@
 using System;
-using System.Linq;
 using System.Numerics;
-using AnoMech.Core.Game;
-using AnoMech.Core.Game.Ai;
-using AnoMech.Core.SimObjects;
+using AnoMech.Core.Game.Party;
+using AnoMech.Core.Scenarios;
+using AnoMech.Scenarios.Fru;
 
 namespace AnoMech.Scenarios.Umad.P5Flood;
 
-// Stacks near the boss in a cardinal quadrant and rotates 90 deg after every tick's resolve, in
-// one direction for the whole sequence. Addresses every slot; MoveTo no-ops for a real human
-// outside debug-bot control.
-public sealed class UmadP5FloodAi : IScenarioAi<UmadP5FloodState>
+public sealed class UmadP5FloodAi : IFloodStrat
 {
-    public string Name => "Rotate";
+    private const float ThirdWave = 9.19f;
+    private const float FourthWave = 10.21f;
+    private const float InPlaceBeforeAWave = 0.15f;
+    private const float PartyStandsWithin = 0.7f;
+    private const float Clumped = 0.9f;
+    private const float StrungOut = 1.4f;
 
-    private const float ArriveBeforeFirstWave = 0.5f;
-    private const float MoveSpeed = 8.3f;
-    private const float QuadrantRadius = 4.0f;
-    private const float ClumpRadius = 1.2f;    // spread within the quadrant so bots don't overlap
+    private UmadP5FloodState state = null!;
 
-    // Just after the hit, never on the same instant: an equal timestamp fires in insertion
-    // order, and the AI's events are added before the scenario's own resolve.
-    private const float DepartAfterResolve = 0.1f;
-
-    // Cardinal quadrant centres: 0=N, 1=E, 2=S, 3=W (local coords, +X east/+Z south).
-    private static readonly Vector3[] Quadrants =
-    [
-        new(0f, 0f, -QuadrantRadius), // N
-        new(QuadrantRadius, 0f, 0f),  // E
-        new(0f, 0f, QuadrantRadius),  // S
-        new(-QuadrantRadius, 0f, 0f), // W
-    ];
-
-    public void Run(UmadP5FloodState state, SimWorld world)
+    internal void LayOut(UmadP5FloodState stateParam, SeatWalks walks)
     {
-        var firstWave = UmadP5FloodScenario.FirstTelegraphAt + UmadP5FloodScenario.ResolveDelayAfterTelegraph;
-        new AiManager(world).Move(UmadP5FloodScenario.FirstTelegraphAt, () => ClumpAt(QuadrantAt(state, 0)), jitter: 0f,
-            arrivalTime: firstWave - ArriveBeforeFirstWave);
-
-        for (var tick = 1; tick < UmadP5FloodScenario.TickCount; tick++)
-        {
-            var quadrant = QuadrantAt(state, tick);
-            if (quadrant == QuadrantAt(state, tick - 1)) continue;
-
-            var previousResolve = UmadP5FloodScenario.FirstTelegraphAt
-                + (tick - 1) * UmadP5FloodScenario.TelegraphStagger
-                + UmadP5FloodScenario.ResolveDelayAfterTelegraph;
-            world.Events.Add(previousResolve + DepartAfterResolve, () => MoveToQuadrant(world, quadrant));
-        }
+        state = stateParam;
+        var noise = new Rng(state.BotPacing).Fork("umad-p5-flood-ai");
+        var party = SeatWalk.Somewhere(noise.Fork("party"), PartyStandsWithin);
+        foreach (var role in Enum.GetValues<PartyRole>()) TurnWithTheParty(walks.Onward(role, noise.Fork(role.ToString()), state.StartsAt), party);
     }
 
-    // Ticks 0 and 1 share a quadrant: the tick-1-safe cardinal is always also tick-2-safe (see
-    // UmadP5FloodState); rotation starts from tick 2.
-    private static int QuadrantAt(UmadP5FloodState state, int tick)
-    {
-        var rotations = Math.Max(0, tick - 1);
-        var step = state.RotationClockwise ? rotations : -rotations;
-        return ((state.StartQuadrant + step) % 4 + 4) % 4;
-    }
+    private void TurnWithTheParty(SeatWalk walk, Vector3 party) => walk
+        .Leave(2.7f, 4.6f, () => QuarterTurnsOn(0f, 3.4f) + party, Clumped, inPlaceBy: 5.8f)
+        .Leave(7.85f, 8.3f, () => QuarterTurnsOn(1.1f, 2.9f), StrungOut, inPlaceBy: ThirdWave - InPlaceBeforeAWave)
+        .Leave(9f, 9.4f, () => QuarterTurnsOn(1.95f, 3.7f), StrungOut, inPlaceBy: FourthWave - InPlaceBeforeAWave);
 
-    private static void MoveToQuadrant(SimWorld world, int quadrant)
+    public Vector3 PartySpot(int wave) => wave switch
     {
-        for (var slot = 0; slot < 8; slot++)
-        {
-            var bot = world.Party.Get(slot);
-            if (bot is null || !bot.IsAlive()) continue;
-            bot.MoveTo(ClumpSpot(quadrant, slot), MoveSpeed);
-        }
-    }
+        < 2 => QuarterTurnsOn(0f, 3.4f),
+        2 => QuarterTurnsOn(1f, 3.4f),
+        _ => QuarterTurnsOn(2f, 3.6f),
+    };
 
-    private static IAiMove ClumpAt(int quadrant)
-        => AiMove.Create(Enumerable.Range(0, 8)
-            .Select(slot => ClumpSpot(quadrant, slot))
-            .Select(spot => (Vector2?)new Vector2(spot.X, spot.Z))
-            .ToArray()).NaturalOrder();
-
-    private static Vector3 ClumpSpot(int quadrant, int slot)
+    private Vector3 QuarterTurnsOn(float turns, float fromTheMiddle)
     {
-        var angle = slot * MathF.PI / 4f;
-        return Quadrants[quadrant] + new Vector3(MathF.Sin(angle) * ClumpRadius, 0f, MathF.Cos(angle) * ClumpRadius);
+        var clockwise = (state.StartQuadrant + (state.RotationClockwise ? turns : -turns)) * MathF.PI / 2f;
+        return new Vector3(MathF.Sin(clockwise), 0f, -MathF.Cos(clockwise)) * fromTheMiddle;
     }
 }

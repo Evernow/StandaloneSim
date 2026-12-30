@@ -221,7 +221,8 @@ public abstract class MechanicReview(Pull pull)
     // God mode plays on after a mistake, with bosses and people where the strat's own spots no longer work.
     private Finding? Aftermath(Failure failure, List<Mistake> mistakes)
         => Pull.GodMode && failure.Deaths.Count > 0 && mistakes.LastOrDefault() is { Explained: true, Deaths.Count: > 0 } last
-            ? Follows(last.Deaths.Select(d => d.Role).ToList(), $"That put people out of place, so {You(failure.Victims)} would have died later too.")
+            ? Follows(last.Deaths.Select(d => d.Role).ToList(), failure.Victims.Except(last.Deaths.Select(d => d.Role)).ToList() is { Count: > 0 } more
+                ? $"That put people out of place, so {You(more)} would have died later too." : "")
             : null;
 
     private Mistake Unexplained(Failure failure)
