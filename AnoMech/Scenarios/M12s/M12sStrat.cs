@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
@@ -27,6 +28,7 @@ public abstract class M12sStrat(M12sSettings picked) : IScenarioAi<M12sState>, I
     private bool IsTheSecond => M12sSettings.IsInTheSecondPhase(picked.Part);
 
     public abstract string Group { get; }
+    internal abstract M12sRegion Region { get; }
 
     // Lindwurm II isn't one guide's all the way through.
     public string? Note => IsTheSecond ? $"{WhatIsWhat}\nYou can change both Replications and Idyllic Dream below." : null;
@@ -71,6 +73,8 @@ public abstract class M12sStrat(M12sSettings picked) : IScenarioAi<M12sState>, I
             else if (state.Objects.InFight is { } boss && M12sScript.Apart(member, boss) > 0.5f) Turn(member, member.Placement().Face(boss.Position).Rotation);
         }
     }
+
+    internal Vector3? GoesOnTo(PartyRole role, Vector3 from, float since, float until) => walks.GoesOnTo(role, from, since, until);
 
     private static void Turn(SimCharacter member, float rotation)
     {

@@ -4,6 +4,7 @@ using System.Linq;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
@@ -193,6 +194,8 @@ public abstract class M12sScenario(M12sPart wholePhase) : IScenario<M12sRolls>, 
         if (aggro.Holder is not null || state.Boss is not { Targetable: true, PacketSpawnPending: false }) return;
         aggro.Engage(pulls);
     }
+
+    public MechanicReview? Review(Pull pull) => strat is { } ran ? M12sFightReview.Of(pull, state, ran, aggro.Record) : null;
 
     // -- Multiplayer --
 

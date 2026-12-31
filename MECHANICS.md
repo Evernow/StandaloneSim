@@ -97,11 +97,11 @@ There's one scenario for each phase, P1 Lindwurm and P2 Lindwurm II. The strats 
 
 | Mechanic | NA | EU | JP | Multiplayer | Wipe analyzer |
 |---|---|---|---|---|---|
-| P1 Mortal Slayer | Mortal Roles<br>Priority, sides swap | Priority, sides swap<br>Mortal Roles | Priority, sides swap<br>Mortal Roles | Yes | |
-| P1 Grotesquerie: Act 1, Act 2, Act 3 and Curtain Call | Toxic Friends | Toxic Friends | Game8 | Yes | |
-| P1 Slaughtershed | Toxic Friends | Toxic Friends | Game8 | Yes | |
-| P2 Replication 1 | DN<br>Clone Relative<br>Static<br>Zenith<br>Nukemaru | Static<br>DN<br>Clone Relative<br>Zenith<br>Nukemaru | Nukemaru<br>DN<br>Clone Relative<br>Static<br>Zenith | Yes | |
-| P2 Replication 2 | Banana Codex<br>DN (Clone Zone)<br>Ushiko | DN (Clone Zone)<br>Banana Codex<br>Ushiko | Ushiko<br>DN (Clone Zone)<br>Banana Codex | Yes | |
-| P2 Mutating Cells, Blood Mana and Netherworld | DN | Zenith | Nukemaru | Yes | |
-| P2 Idyllic Dream | DN uptime<br>DN<br>Caro uptime<br>Caro<br>One Ace (self-marks) | Caro uptime<br>Caro<br>DN uptime<br>DN<br>One Ace (self-marks) | One Ace (self-marks)<br>DN uptime<br>DN<br>Caro uptime<br>Caro | Yes | |
-| P2 Arcadian Hell | Same everywhere | Same as NA | Same as NA | Yes | |
+| P1 Mortal Slayer | Mortal Roles<br>Priority, sides swap | Priority, sides swap<br>Mortal Roles | Priority, sides swap<br>Mortal Roles | Yes | Yes |
+| P1 Grotesquerie: Act 1, Act 2, Act 3 and Curtain Call | Toxic Friends | Toxic Friends | Game8 | Yes | Yes |
+| P1 Slaughtershed | Toxic Friends | Toxic Friends | Game8 | Yes | Yes |
+| P2 Replication 1 | DN<br>Clone Relative<br>Static<br>Zenith<br>Nukemaru | Static<br>DN<br>Clone Relative<br>Zenith<br>Nukemaru | Nukemaru<br>DN<br>Clone Relative<br>Static<br>Zenith | Yes | Yes |
+| P2 Replication 2 | Banana Codex<br>DN (Clone Zone)<br>Ushiko | DN (Clone Zone)<br>Banana Codex<br>Ushiko | Ushiko<br>DN (Clone Zone)<br>Banana Codex | Yes | Yes |
+| P2 Mutating Cells, Blood Mana and Netherworld | DN | Zenith | Nukemaru | Yes | Yes |
+| P2 Idyllic Dream | DN uptime<br>DN<br>Caro uptime<br>Caro<br>One Ace (self-marks) | Caro uptime<br>Caro<br>DN uptime<br>DN<br>One Ace (self-marks) | One Ace (self-marks)<br>DN uptime<br>DN<br>Caro uptime<br>Caro | Yes | Yes |
+| P2 Arcadian Hell | Same everywhere | Same as NA | Same as NA | Yes | Yes |

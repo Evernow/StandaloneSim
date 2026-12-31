@@ -9,7 +9,8 @@ public sealed class M12sNaStrat(M12sSettings picked) : M12sStrat(picked)
     public override string Group => "NA";
     private protected override (string First, string Second) Marks => (M12sWaymarks.ToxicFriends, M12sWaymarks.SecondPhase);
     public override M12sPlans AsUsual => new(MortalSlayerPlan.Roles, Replication1Plan.TrueNorth, Replication2Plan.BananaCodex, IdyllicDreamPlan.TrueNorthUptime);
-    private protected override IEnumerable<(M12sPart Part, M12sWalks Walks)> WalksFor(M12sPlans plans) => M12sWalkList.Of(plans, M12sRegion.Na);
+    internal override M12sRegion Region => M12sRegion.Na;
+    private protected override IEnumerable<(M12sPart Part, M12sWalks Walks)> WalksFor(M12sPlans plans) => M12sWalkList.Of(plans, Region);
 }
 
 public sealed class M12sEuStrat(M12sSettings picked) : M12sStrat(picked)
@@ -19,7 +20,8 @@ public sealed class M12sEuStrat(M12sSettings picked) : M12sStrat(picked)
     public override string Group => "EU";
     private protected override (string First, string Second) Marks => (M12sWaymarks.ToxicFriends, M12sWaymarks.ToxicFriendsSecondPhase);
     public override M12sPlans AsUsual => new(MortalSlayerPlan.Priority, Replication1Plan.Static, Replication2Plan.TrueNorth, IdyllicDreamPlan.CaroUptime) { Region = M12sRegion.Eu, Act1Busters = Act1BusterPlan.BothInvulnerable, Heads = HeadsPlan.RunInMitigated, KickedTankKeepsTheirSide = true };
-    private protected override IEnumerable<(M12sPart Part, M12sWalks Walks)> WalksFor(M12sPlans plans) => M12sWalkList.Of(plans, M12sRegion.Eu);
+    internal override M12sRegion Region => M12sRegion.Eu;
+    private protected override IEnumerable<(M12sPart Part, M12sWalks Walks)> WalksFor(M12sPlans plans) => M12sWalkList.Of(plans, Region);
 }
 
 public sealed class M12sJpStrat(M12sSettings picked) : M12sStrat(picked)
@@ -29,7 +31,8 @@ public sealed class M12sJpStrat(M12sSettings picked) : M12sStrat(picked)
     public override string Group => "JP";
     private protected override (string First, string Second) Marks => (M12sWaymarks.Game8, M12sWaymarks.Game8SecondPhase);
     public override M12sPlans AsUsual => new(MortalSlayerPlan.Priority, Replication1Plan.Fixed, Replication2Plan.Ushiko, IdyllicDreamPlan.OneAce) { Region = M12sRegion.Jp, Heads = HeadsPlan.StayOutInvulnerable, DarkKnightsGoBeforeGunbreakers = true };
-    private protected override IEnumerable<(M12sPart Part, M12sWalks Walks)> WalksFor(M12sPlans plans) => M12sWalkList.Of(plans, M12sRegion.Jp);
+    internal override M12sRegion Region => M12sRegion.Jp;
+    private protected override IEnumerable<(M12sPart Part, M12sWalks Walks)> WalksFor(M12sPlans plans) => M12sWalkList.Of(plans, Region);
 }
 
 public enum M12sRegion { Na, Eu, Jp }

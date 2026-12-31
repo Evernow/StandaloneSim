@@ -25,6 +25,9 @@ internal sealed class SeatWalks(SimWorld world)
         foreach (var member in world.Party.ActiveMembers().Where(world.Party.StratMoves).ToList())
             if (member is ISimPartyMember seat && walks.TryGetValue(seat.Role, out var walk)) walk.Tick(member, world.Events.Elapsed);
     }
+
+    // Where the walk of someone who stopped at `from` would have taken them by then, for a review.
+    public Vector3? GoesOnTo(PartyRole role, Vector3 from, float since, float until) => walks.TryGetValue(role, out var walk) ? walk.GoesOnTo(from, since, until) : null;
 }
 
 // One seat's way through a mechanic at a person's pace: it leaves for each spot at a moment of its own, runs on
@@ -169,6 +172,24 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
         if (next.Seen is not { } seen) return current < 0 || stops[current].Spot is not { } spot || Apart(at, spot()) <= Arrived || (way is not null && Apart(at, way(at, spot())) <= Arrived);
         if (seenAt is null && (elapsed >= next.NoSooner || next.InPlaceBy is not null) && seen() && elapsed >= SoonEnough(next, at)) seenAt = elapsed;
         return elapsed >= (seenAt is { } saw ? saw + (saw >= next.HurriesFrom ? 0f : next.Reaction) : next.AtTheLatest);
+    }
+
+    internal Vector3 GoesOnTo(Vector3 at, float since, float until)
+    {
+        const float step = 0.1f;
+        var before = (current, seenAt, ordered);
+        for (var elapsed = since; elapsed < until; elapsed += step)
+        {
+            Advance(at, elapsed);
+            if (current < 0 || stops[current].Spot is not { } find) continue;
+            var spot = find();
+            var leg = stops[current].Way?.Invoke(at, spot) ?? spot;
+            var sprints = elapsed < sprintsUntil || presses.Exists(press => press <= elapsed && elapsed < press + SprintLasts);
+            var (away, reach) = (Apart(at, leg), (sprints ? SprintSpeed : SpeedFor(stops[current], Apart(at, spot), elapsed)) * step);
+            at = away <= reach ? leg : Vector3.Lerp(at, leg, reach / away);
+        }
+        (current, seenAt, ordered) = before;
+        return at;
     }
 
     private void Go(int stop)
