@@ -9,16 +9,17 @@ namespace AnoMech.Multiplayer;
 // NetGuard for a review: null for one the replay window couldn't draw. Limits are ~10x what a pull holds.
 internal static class ReviewGuard
 {
-    private const int MaxText = 4096, MaxSteps = 200, MaxMistakes = 100, MaxDeaths = 1000, MaxMarks = 20_000, MaxFrames = 100_000, MaxNames = 64, MaxPictures = 30, Seats = 8;
+    private const int MaxText = 4096, MaxSteps = 200, MaxMistakes = 100, MaxDeaths = 1000, MaxMarks = 20_000, MaxFrames = 100_000, MaxNames = 64, MaxPictures = 30, MaxFloors = 100, Seats = 8;
     private const float MaxSeconds = 3600f, MaxYalms = 500f;
 
     public static PullReview? Checked(PullReview? review)
     {
         if (review is not { Track: not null, Seats.Count: Seats, Facts.Count: Seats, Steps.Count: > 0 and <= MaxSteps,
-                Mistakes.Count: <= MaxMistakes, Marks.Count: <= MaxMarks, Deaths.Count: <= MaxDeaths, Waymarks.Count: <= Seats, Names.Count: <= MaxNames }
+                Mistakes.Count: <= MaxMistakes, Marks.Count: <= MaxMarks, Deaths.Count: <= MaxDeaths, Waymarks.Count: <= Seats, Names.Count: <= MaxNames, Floors.Count: <= MaxFloors }
             || review.Track.FrameCount > MaxFrames || !Time(review.Length) || !Yalms(review.ArenaRadius) || !NetGuard.IsFinite(review.North)
             || !review.Steps.All(Valid) || !review.Mistakes.All(m => Valid(m, review.Steps.Count)) || !review.Marks.All(Valid)
             || !review.Names.All(n => n is { Also: not null }) || !review.Deaths.All(Valid) || !review.Waymarks.All(w => w is not null && Yalms(w.X) && Yalms(w.Z))
+            || !review.Floors.All(f => f is not null && NetGuard.IsFinite(f.From) && Yalms(f.HalfWidth) && Yalms(f.HalfDepth))
             || !review.Facts.All(f => f is { Count: <= MaxSteps } && f.All(x => x is not null))) return null;
         return review with
         {

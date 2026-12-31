@@ -22,6 +22,8 @@ jobs:
             job: tests
           - name: Multiplayer tests
             job: multiplayer
+          - name: M12S tests
+            job: m12s
 
     steps:
     - name: Checkout

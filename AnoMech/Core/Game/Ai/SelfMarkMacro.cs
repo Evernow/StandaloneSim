@@ -20,8 +20,9 @@ public sealed record SelfMark(Sign Sign, IReadOnlyList<SelfMarkJob> Jobs);
 public sealed record SelfMarkDebuff(ushort StatusId, float? Seconds = null);
 
 // The numbered signs one self-mark macro hands out, lowest first: the word "attack" takes Attack 1,
-// or the lowest number nobody holds yet. Dps: only for DPS, or only for the others.
-public sealed record SelfMarkFamily(string Holders, string Word, IReadOnlyList<SelfMarkDebuff> Debuffs, IReadOnlyList<SelfMark> Marks, bool? Dps = null);
+// or the lowest number nobody holds yet. Dps: only for DPS, or only for the others. At: no debuff tells
+// whose it is, but standing here once the macros are pressed.
+public sealed record SelfMarkFamily(string Holders, string Word, IReadOnlyList<SelfMarkDebuff> Debuffs, IReadOnlyList<SelfMark> Marks, bool? Dps = null, Vector3? At = null);
 
 // Tether: the color of the tether that tells those signs' spots.
 public sealed record SelfMarkNote(IReadOnlyList<Sign> Signs, string Text, Vector3? Tether = null);
@@ -36,8 +37,8 @@ public sealed record SelfMarkSet(string Name, IReadOnlyList<IReadOnlyList<Sign>>
 // Which way each sign goes, in eighths of a turn clockwise from `North`.
 public sealed record SelfMarkSpots(string North, IReadOnlyDictionary<Sign, int> Clocks, IReadOnlyList<SelfMarkNote> Notes) : SelfMarkPicture;
 
-// What the strat wants of a player now: the macro of the debuff they got pressed, or the job of the
-// sign they hold.
+// What the strat wants of a player now: the macro of the debuff they got, or of where they stand,
+// pressed, or the job of the sign they hold.
 public sealed record SelfMarkPrompt(SelfMarkFamily? Press = null, SelfMarkDebuff? Debuff = null, SelfMark? Mark = null, SelfMarkJob? Job = null);
 
 // A strat whose players mark themselves with a macro once their debuffs show. The settings panel
@@ -50,7 +51,8 @@ public interface ISelfMarkingStrat
 // Everyone presses the macro of the debuff they got, in no set order, so a family's numbers go in
 // the order its holders pressed. A bot presses its own and a person theirs; both go by the signs on
 // the client's marker table, so a sign somebody took, or placed wrong, counts as it stands.
-// `lastCall`: when whoever still has no sign is given the next free one of their family.
+// `lastCall`: when whoever still has no sign is given the next free one of their family. Where macros
+// go by place, `debuffsShowAt` is when everyone is at theirs.
 public sealed class SelfMarkMacro(float debuffsShowAt, float lastCall, SelfMarkPicture picture, params SelfMarkFamily[] families)
 {
     private const float FirstPressEarliest = 1f;
@@ -59,9 +61,11 @@ public sealed class SelfMarkMacro(float debuffsShowAt, float lastCall, SelfMarkP
     private const float GapBetweenPressesLongest = 1f;
     // How far a debuff's time on screen may be off the time it was given for.
     private const float DebuffSecondsTolerance = 3f;
+    private const float StandsWithin = 6f;
 
     public IReadOnlyList<SelfMarkFamily> Families => families;
     public SelfMarkPicture Picture => picture;
+    public bool GoesByPlace => families.Any(f => f.At is not null);
 
     public SelfMark? Mark(Sign sign) => families.SelectMany(f => f.Marks).FirstOrDefault(m => m.Sign == sign);
 
@@ -100,8 +104,12 @@ public sealed class SelfMarkMacro(float debuffsShowAt, float lastCall, SelfMarkP
         foreach (var family in families.Where(f => (f.Dps ?? role.IsDps()) == role.IsDps() && elapsed < f.Marks.Max(m => m.Jobs[^1].Until)))
             if (family.Debuffs.FirstOrDefault(d => Shows(me, d, elapsed)) is { } debuff)
                 return new SelfMarkPrompt(family, debuff);
-        return null;
+        return elapsed >= debuffsShowAt && elapsed < lastCall && families.Where(f => f.At is not null).MinBy(f => Apart(f, me)) is { } nearest && Apart(nearest, me) < StandsWithin
+            ? new SelfMarkPrompt(nearest)
+            : null;
     }
+
+    private static float Apart(SelfMarkFamily family, SimCharacter me) => Vector2.Distance(new(me.Position.X, me.Position.Z), new(family.At!.Value.X, family.At.Value.Z));
 
     private bool Shows(SimCharacter me, SelfMarkDebuff debuff, float elapsed)
         => me.ShownStatus(debuff.StatusId) is { } shown

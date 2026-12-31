@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Game.Party;
+using AnoMech.Scenarios;
 
 namespace AnoMech.Core.Scenarios.Rolls;
 
@@ -28,6 +29,14 @@ public sealed class PlayerSetting<T> : Roll<PlayerSettings<T>>, IPerPlayer where
 
     internal override object Draw(RollContext context)
         => new PlayerSettings<T>(context.Pins.Seats(this, context.Player).ToDictionary(seat => seat.Key, seat => (T)seat.Value));
+
+    // By seat; -1: Auto.
+    internal override int[] ToWire(object value)
+        => PerRole.All.Select(role => ((PlayerSettings<T>)value).Of(role) is { } picked ? values.ToList().IndexOf(picked) : -1).ToArray();
+    internal override object? FromWire(int[] wire)
+        => wire.Length == PerRole.All.Length && wire.All(i => i >= -1 && i < values.Count)
+            ? new PlayerSettings<T>(PerRole.All.Zip(wire).Where(seat => seat.Second >= 0).ToDictionary(seat => seat.First, seat => values[seat.Second]))
+            : null;
 }
 
 public sealed class PlayerSettings<T> where T : class

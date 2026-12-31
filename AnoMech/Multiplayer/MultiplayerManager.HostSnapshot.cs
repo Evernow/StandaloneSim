@@ -27,6 +27,8 @@ public sealed partial class MultiplayerManager
                 return new PushMessage(role, push.Heading, push.Distance, 0f, push.DurationSeconds);
             case ForcedMove.Carry carry:
                 return new CarryMessage(role, carry.To.X, carry.To.Y, carry.To.Z, carry.Timeline);
+            case ForcedMove.Launch launch:
+                return new LaunchMessage(role, launch.From.X, launch.From.Y, launch.From.Z, launch.To.X, launch.To.Y, launch.To.Z, launch.GimmickJump, launch.PastTheEdge);
             case ForcedMove.Teleport teleport:
                 return new TeleportMessage(role, teleport.To.Position.X, teleport.To.Position.Y, teleport.To.Position.Z, teleport.To.Rotation);
             case ForcedMove.Follow follow:
@@ -51,6 +53,12 @@ public sealed partial class MultiplayerManager
             foreach (var move in puppet.DrainForcedMoves())
                 _ = Send(ForcedMoveMessage(world, role, move));
         }
+    }
+
+    // Of the host's own player, whom the others otherwise see by poses alone.
+    internal void ShowOwnForcedMove(PartyRole role, ForcedMove move)
+    {
+        if (IsHost && running) _ = Send(ForcedMoveMessage(Plugin.Game.World, role, move));
     }
 
     private void SendMidRunUpdate()

@@ -74,7 +74,7 @@ public sealed class SimCast : ISimObject
     }
 
     // Returns the global sequence the targets' EffectResults name; 0 when nothing was sent.
-    public uint NativeActionEffect(uint actionId, float animationLock, ushort spellId, byte animationVariation, ActionType actionType, byte flags, float? rotation = null, Vector3? position = null, GameObjectId? animationTargetId = null, IReadOnlyList<ActionEffectTarget>? targets = null, GameObjectId? ballistaId = null)
+    public uint NativeActionEffect(uint actionId, float animationLock, ushort spellId, byte animationVariation, ActionType actionType, byte flags, float? rotation = null, Vector3? position = null, GameObjectId? animationTargetId = null, IReadOnlyList<ActionEffectTarget>? targets = null, GameObjectId? ballistaId = null, bool leavesEarlierLock = false)
     {
         if (parent.Proxy is not { Exists: true } chara) return 0;
 
@@ -85,7 +85,7 @@ public sealed class SimCast : ISimObject
             effectRotation, position is { } point ? coordinates.ToGlobal(point) : Vector3.Zero,
             animationTargetId, targets, ballistaId));
 
-        remainingAnimationLock = animationLock;
+        remainingAnimationLock = leavesEarlierLock ? MathF.Max(remainingAnimationLock, animationLock) : animationLock;
         ActionsSent++;
         return sequence;
     }

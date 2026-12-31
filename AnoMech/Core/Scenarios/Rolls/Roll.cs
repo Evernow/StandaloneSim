@@ -21,6 +21,10 @@ public abstract class Roll
 
     internal abstract object Draw(RollContext context);
 
+    // A drawn value as numbers and back (RollsWire); null for numbers it never writes.
+    internal abstract int[] ToWire(object value);
+    internal abstract object? FromWire(int[] wire);
+
     // Whether a pin may force `value`.
     internal virtual bool Accepts(object value) => Options.Contains(value);
 

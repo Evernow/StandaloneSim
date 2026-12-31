@@ -41,6 +41,9 @@ public sealed record CastSpec
 
     // False for an action retail fires at a target without turning the caster to it.
     public bool FaceTarget { get; init; } = true;
+
+    // For an auto-attack: the animation an earlier cast is still playing goes on, and roots the caster as long as it would have.
+    public bool LeavesEarlierLock { get; init; }
 }
 
 // The sheet's area is enough for most actions; customize it here when it isn't.

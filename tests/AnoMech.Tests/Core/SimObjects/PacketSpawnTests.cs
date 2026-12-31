@@ -42,15 +42,15 @@ public class PacketSpawnTests
            from frame in new[] { Fps60, Stutters }
            select new TestCaseData(scenario.GetType(), scenario.StartPoints is null ? (int?)null : start, frame).SetArgDisplayNames(scenario.FullName(), scenario.StartPoints?.All[start].Label ?? "", $"{1f / frame:F0} fps");
 
-    // Whatever a fight makes targetable, the player can click on, however late the actor arrives.
+    // Whatever a fight makes targetable, the player can click on, however late the actor arrives; and every actor does.
     [TestCaseSource(nameof(Runs))]
-    public void EveryTargetableEnemyCanBeTargetedOnceItIsThere(Type scenario, int? start, float frame)
+    public void EveryoneComesAndEveryTargetableEnemyCanBeTargetedThen(Type scenario, int? start, float frame)
     {
         var wholeFight = start is (null or 0) && frame == Fps60;
         var (seen, cannot) = (new HashSet<uint>(), new HashSet<string>());
         var run = ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions
         {
-            WriteArtifactsOnFailure = false, FrameSeconds = frame, PacketSpawnFrames = (10, 10), StopAt = wholeFight ? null : 5f,
+            WriteArtifactsOnFailure = false, FrameSeconds = frame, SpawnsAtTheGamesPace = true, StopAt = wholeFight ? null : 5f,
             Start = start is { } picked ? new StartPick(picked, AfterStart.KeepGoing) : null,
             Probe = p =>
             {
@@ -62,6 +62,7 @@ public class PacketSpawnTests
             },
         });
         Assert.That(run.Failure, Is.Null);
+        Assert.That(run.Warnings.Where(w => w.Contains("dropped the spawn")), Is.Empty);
         Assert.That(cannot, Is.Empty);
         if (wholeFight) Assert.That(seen, Is.Not.Empty, "nothing to click on in the whole fight");
     }

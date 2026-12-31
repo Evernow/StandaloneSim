@@ -120,6 +120,7 @@ public class PullReviewTests
         yield return new TestCaseData(Good with { Mistakes = [mistake with { Step = 1 }] }).SetArgDisplayNames("a step that isn't there");
         yield return new TestCaseData(Good with { Mistakes = [mistake with { By = [(PartyRole)8] }] }).SetArgDisplayNames("a ninth seat's mistake");
         yield return new TestCaseData(Good with { Marks = [mark with { Size = float.NaN }] }).SetArgDisplayNames("a circle of no size");
+        yield return new TestCaseData(Good with { Floors = [new ReviewFloor(0f, float.NaN, 10f)] }).SetArgDisplayNames("a floor of no size");
         var picture = mistake.Fixes[0].Pictures[0];
         PullReview Showing(params Picture[] pictures) => Good with { Mistakes = [mistake with { Fixes = [mistake.Fixes[0] with { Pictures = pictures }] }] };
         yield return new TestCaseData(Showing(null!)).SetArgDisplayNames("no pictures at all");

@@ -6,6 +6,7 @@ using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 
 namespace AnoMech.Scenarios.Fru;
 
@@ -34,8 +35,9 @@ internal sealed class SeatWalks(SimWorld world)
 internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3, Vector3>? way = null)
 {
     // A person's, in yalms a second.
-    public const float RunSpeed = 6f;
+    public const float RunSpeed = 6f, SprintSpeed = RunSpeed * (1f + JobActions.SprintSpeed / 100f);
     private const float Arrived = 0.3f;
+    private const float SprintLasts = 10f;
 
     private sealed record Stop(Func<Vector3>? Spot, float? LeavesAt = null, float NoSooner = 0f, float? InPlaceBy = null, Func<bool>? Seen = null, float Reaction = 0f, float HurriesFrom = float.MaxValue, float AtTheLatest = float.MaxValue, bool Sprints = false, Func<Vector3, Vector3, Vector3>? Way = null)
     {
@@ -55,6 +57,9 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     private int current = -1;
     private float? seenAt;
     private Vector3? ordered;
+    private bool orderedAtASprint;
+    private readonly List<float> presses = [];
+    private float sprintsUntil = float.MinValue;
 
     // `wayHere`: the way for the spots of this mechanic alone.
     internal SeatWalk From(float time, Rng pace, Func<Vector3, Vector3, Vector3>? wayHere = null)
@@ -76,6 +81,13 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     // sprints when a run is too slow by then.
     public SeatWalk Once(Func<bool> seen, float reactsFrom, float reactsTo, Func<Vector3> spot, float scatter = 0f, float notBefore = 0f, float hurriesFrom = float.MaxValue, float atTheLatest = float.MaxValue, float? inPlaceBy = null)
         => Add(new Stop(Around(spot, scatter), NoSooner: notBefore, InPlaceBy: inPlaceBy, Seen: seen, Reaction: noise.NextSingle(reactsFrom, reactsTo), HurriesFrom: hurriesFrom, AtTheLatest: atTheLatest, Sprints: inPlaceBy is not null));
+
+    // Presses Sprint then, wherever it has got to, and is faster for as long as that lasts.
+    public SeatWalk PressesSprint(float at)
+    {
+        if (at + startsAt >= 0f) presses.Add(at + startsAt);
+        return this;
+    }
 
     // Walks nowhere from then on: something else is about to move it.
     public SeatWalk Rest(float at) => Add(new Stop(null, at, at));
@@ -108,14 +120,23 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     public void Tick(SimCharacter member, float elapsed)
     {
         var at = world.Party.StratPosition(member);
+        PressSprint(member, elapsed);
         Advance(at, elapsed);
         if (current < 0 || stops[current].Spot is not { } find) return;
         var (spot, way) = (find(), stops[current].Way);
         if (way is null && Apart(at, spot) <= Arrived) return;
         var leg = way?.Invoke(at, spot) ?? spot;
-        if (Apart(at, leg) <= Arrived || (ordered == leg && IsOnTheWay(member))) return;
-        ordered = leg;
-        member.MoveTo(leg, SpeedFor(stops[current], Apart(at, spot), elapsed));
+        var sprints = elapsed < sprintsUntil;
+        if (Apart(at, leg) <= Arrived || (ordered == leg && orderedAtASprint == sprints && IsOnTheWay(member))) return;
+        (ordered, orderedAtASprint) = (leg, sprints);
+        member.MoveTo(leg, sprints ? SprintSpeed : SpeedFor(stops[current], Apart(at, spot), elapsed));
+    }
+
+    private void PressSprint(SimCharacter member, float elapsed)
+    {
+        if (presses.RemoveAll(at => at <= elapsed) == 0) return;
+        (member as ISimPartyMember)?.UseAction(JobActions.Sprint);
+        sprintsUntil = elapsed + SprintLasts;
     }
 
     // A person's own motion never has the strat's order, only their strat path does.

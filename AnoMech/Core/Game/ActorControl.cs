@@ -85,6 +85,7 @@ public sealed class ActorControl
 
     // The server numbers every warp in the instance, counting up by one.
     private static uint warpSequence;
+    private static uint launchSequence;
 
     private readonly Func<IBattleCharaProxy?> proxy;
 
@@ -323,11 +324,11 @@ public sealed class ActorControl
     }
 
     // Launches the character through the air to the destination. The GimmickJump row picks height and
-    // loop/landing motions; 5 is UMAD's Death Bomb launch. Unk has no visible effect.
-    public void GimmickJump(Vector3 worldDestination, uint gimmickJumpId = 5, uint unk = 151)
+    // loop/landing motions; 5 is UMAD's Death Bomb launch. pastTheEdge: they fall on instead of landing.
+    public void GimmickJump(Vector3 worldDestination, uint gimmickJumpId = 5, bool pastTheEdge = false)
     {
         var position = ((uint)MathUtil.QuantizePosition(worldDestination.X) << 16) | MathUtil.QuantizePosition(worldDestination.Y);
-        Send(GimmickJumpCategory, position, MathUtil.QuantizePosition(worldDestination.Z), gimmickJumpId, unk);
+        Send(GimmickJumpCategory, position, MathUtil.QuantizePosition(worldDestination.Z), pastTheEdge ? gimmickJumpId | 0x10000u : gimmickJumpId, ++launchSequence);
     }
 
     // Slides the character in a straight line to the destination, as on FRU's Frost Armor ice.

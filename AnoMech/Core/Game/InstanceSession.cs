@@ -21,7 +21,7 @@ public sealed class InstanceSession
     private uint? entranceBarrierOpenState;
     private float entranceBarrierOpenIn = -1f;
     private bool phaseApplied;
-    private Vector3 safeGround;
+    private IPhase? phase;
     private bool playerPlaced;
 
     public IZone Zone { get; }
@@ -92,7 +92,7 @@ public sealed class InstanceSession
         var phase = scenario.Phase;
         var zoneIn = !phaseApplied;
         phaseApplied = true;
-        safeGround = phase.SafeGround;
+        this.phase = phase;
         world.Map.SetPhaseWeather(phase.Weather, zoneIn);
         if (Zone.DutyInitData.MapEffectSnapshot.Count > 0)
             world.Map.SetEffectSnapshot(ArenaMapEffects(scenario), zoneIn);
@@ -104,6 +104,13 @@ public sealed class InstanceSession
     // the arena ring.
     public void PlacePlayer()
     {
+        var lp = Natives.BattleCharas.LocalPlayer;
+        if (phase?.StartsOn is { } floor && lp.Exists && floor.IsOutside(playerPlaced ? world.Coordinates.ToLocal(lp.Position) : playerSpawnLocal))
+        {
+            playerPlaced = true;
+            world.Party.Player?.SetPosition(phase.SafeGround);
+            return;
+        }
         if (playerPlaced)
         {
             ReturnPlayerIfOutsideArena();
@@ -121,9 +128,12 @@ public sealed class InstanceSession
         if (!lp.Exists) return;
         if (!world.IsOutsideArena(world.Coordinates.ToLocal(lp.Position))) return;
         // The floor at the spawn can be gone.
+        var safeGround = SafeGround;
         if (safeGround != Vector3.Zero && world.IsOutsideArena(playerSpawnLocal)) world.Party.Player?.SetPosition(safeGround);
         else TeleportPlayerToSpawn();
     }
+
+    private Vector3 SafeGround => phase?.SafeGroundOn(world.Map.LastTold) ?? Vector3.Zero;
 
     private void TeleportPlayerToSpawn() => world.Party.Player?.SetPosition(playerSpawnLocal);
 
@@ -138,7 +148,7 @@ public sealed class InstanceSession
         var lp = Natives.BattleCharas.LocalPlayer;
         if (!lp.Exists || world.Coordinates.ToLocal(lp.Position).Y >= FallFloor) return false;
         playerControl.FellOutOfArena();
-        lp.SetPos(world.Coordinates.ToGlobal(safeGround), lp.Rotation);
+        lp.SetPos(world.Coordinates.ToGlobal(SafeGround), lp.Rotation);
         fallCloseIn = FallCloseDelay;
         return true;
     }

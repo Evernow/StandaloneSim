@@ -132,13 +132,10 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         return packet;
     }
 
-    // BattleNpcPart.
-    private const byte PartSubKind = 1;
-
     private static void WritePart(ref SpawnNpcPacket packet, PartSpawn part)
     {
         packet.CharacterDataFlags = part.CharacterDataFlags;
-        packet.Common.SubKind = PartSubKind;
+        packet.Common.SubKind = part.SubKind;
         packet.Common.ObjectType = part.WholeEntityId;
     }
 
@@ -168,14 +165,14 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         {
             slots[i].StatusId = statuses[i].StatusId;
             slots[i].Param = statuses[i].StatusParam;
-            slots[i].SourceObjectId = 0xE0000000;
+            slots[i].SourceObjectId = statuses[i].SourceEntityId;
         }
     }
 
     private const int EquipmentSlotCount = 10;
     private const int CustomizeLength = 26;
 
-    private static void WriteAppearance(CommonSpawnData* common, NpcAppearance appearance)
+    internal static void WriteAppearance(CommonSpawnData* common, NpcAppearance appearance)
     {
         common->MainhandWeaponModel.Value = appearance.MainHand;
         common->OffhandWeaponModel.Value = appearance.OffHand;
@@ -185,6 +182,12 @@ internal sealed unsafe class BattleCharas : IBattleCharas
         var customize = (byte*)common + 0x252;
         for (var i = 0; i < Math.Min(CustomizeLength, appearance.Customize?.Length ?? 0); i++)
             customize[i] = appearance.Customize![i];
+        if (appearance.Extras is not { } extras) return;
+        for (var i = 0; i < Math.Min(EquipmentSlotCount, extras.SecondDyes?.Length ?? 0); i++)
+            common->ModelStain2Ids[i] = extras.SecondDyes![i];
+        for (var i = 0; i < Math.Min(PlayerLook.GlassesSlots, extras.Glasses?.Length ?? 0); i++)
+            common->GlassesIds[i] = extras.Glasses![i];
+        common->DisplayFlags |= (extras.HatHidden ? DisplayHatHidden : 0) | (extras.VisorToggled ? DisplayVisor : 0);
     }
 
     // The values every captured server spawn of another player carries.

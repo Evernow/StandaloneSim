@@ -64,6 +64,15 @@ public class ReviewViewTests
     }
 
     [Test]
+    public void TheMapHasTheFloorOfItsOwnMoment()
+    {
+        var (first, round, square) = (new ReviewFloor(0f, 20f, 15f), new ReviewFloor(100f, 0f, 0f), new ReviewFloor(200f, 10f, 10f));
+        var review = Review() with { Floors = [first, round, square] };
+        Assert.That(new[] { -3f, 0f, 99f, 100f, 150f, 200f, 900f }.Select(review.FloorAt), Is.EqualTo(new[] { first, first, first, null, null, square, square }));
+        Assert.That(Review().FloorAt(5f), Is.Null);
+    }
+
+    [Test]
     public void WhoeverSlippedReadsWhatToDoAndEveryoneElseReadsWhoseItWas()
     {
         var theirs = new ReviewView(Review(MeleesMistake), MeleeDpsA).Instead(MeleesMistake);

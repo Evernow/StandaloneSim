@@ -281,6 +281,9 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
                     new Vector3(Position16(arg1 >> 16), Position16(arg1 & 0xFFFF), Position16(arg2 >> 16)),
                     (arg2 & 0xFFFF) / (float)ushort.MaxValue * MathF.Tau - MathF.PI);
                 break;
+            case 0xDC: // gimmick jump, p1 = x<<16|y, p2 = z, p3 = GimmickJump row, | 0x10000 past the edge
+                Actor?.StartLaunch(new Vector3(Position16(arg1 >> 16), Position16(arg1 & 0xFFFF), Position16(arg2)), (arg3 & 0x10000) != 0);
+                break;
             case 0xF1: // warp, p1 = x<<16|y, p2 = z<<16|rotation
                 Actor?.StartCarry(
                     new Vector3(Position16(arg1 >> 16), Position16(arg1 & 0xFFFF), Position16(arg2 >> 16)),

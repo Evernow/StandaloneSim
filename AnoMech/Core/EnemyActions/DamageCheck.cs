@@ -27,7 +27,11 @@ internal static class DamageCheck
         var required = MathF.Max(severity.MinMitigation, vuln?.RequiredMitigation ?? 0f);
         if (required > 0f) NeedsMitigation?.Invoke(new MitigationNeed(ctx.Action.ActionId, target, type, required, ChecksMitigation(target, ctx.Party)));
         if (Survives(target, ctx.Party, required, type)) return null;
-        if (target.Ping is not null) ctx.HpFloorSaves(target);
+        if (!type.IgnoresInvulnerability)
+        {
+            if (target.Ping is not null) ctx.HpFloorSaves(target);
+        }
+        else if (target.Protections.Any(s => Mitigation.ByStatusId.TryGetValue(s.StatusId, out var m) && m.IsInvulnerability)) return "invulnerability doesn't stop this hit";
         return vuln != null ? "not enough mitigation for a hit with vuln up" : "not enough mitigation";
     }
 

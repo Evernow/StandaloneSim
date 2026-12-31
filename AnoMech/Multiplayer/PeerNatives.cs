@@ -333,7 +333,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<G
         var passes = PacketRules.Controls.TryGetValue(category, out var rule) && Seat switch
         {
             // A gain is our own press's: the host lists it without announcing it to us.
-            PeerSeat.Bot or PeerSeat.Remote => rule.Delivery == Delivery.ZoneIn || category is CancelCastCategory or GainEffectCategory,
+            PeerSeat.Bot or PeerSeat.Remote => rule.Delivery == Delivery.ZoneIn || category is CancelCastCategory or GainEffectCategory || rule.Copies && Seat == PeerSeat.Remote,
             PeerSeat.Silent => category == GainEffectCategory,
             // A status reported to the host is the host's to show (see WriteStatuses), and to end.
             PeerSeat.LocalPlayer => rule.OwnPlayer

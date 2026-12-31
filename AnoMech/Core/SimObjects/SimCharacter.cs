@@ -52,7 +52,10 @@ public abstract class SimCharacter : ISimObject, IPositioned
     public uint EntityId => Proxy?.EntityId ?? 0u;
 
     // For an NPC that wears this character's look (TEA's Fate Projections).
-    public NpcAppearance? Appearance => Proxy?.Appearance;
+    public NpcAppearance? Appearance => FullAppearance is { } full ? full with { Extras = null } : null;
+
+    // With the second dyes, the glasses and how the helmet is worn.
+    public NpcAppearance? FullAppearance => Proxy?.Appearance;
 
     public virtual void Tick(float deltaSeconds)
     {
@@ -252,6 +255,14 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // Sim: 0xF1 for player and bot alike; no ActorMove while it plays.
     public void CarryTo(Vector3 destination, ushort? timeline = null, bool countsAtOnce = false) => Force(new ForcedMove.Carry(destination, timeline, countsAtOnce));
 
+    // Replay (M12S's wind meteors): ActorControl 0xDC on the thrown character, sent to everyone: p1/p2
+    // the quantized destination, p3 the GimmickJump row, | 0x10000 with no floor there. Their own client
+    // moves them again 2.5s later; the others get 0xE5 WarpEnd at 2.6-2.8s and nothing in between.
+    // Sim: 0xDC for player and bot alike, on every client's copy of a player too; no ActorMove while it
+    // plays, and no WarpEnd (UNVERIFIED that a copy doesn't miss it).
+    public void LaunchTo(Vector3 from, Vector3 destination, uint gimmickJump, bool pastTheEdge = false)
+        => Force(new ForcedMove.Launch(from, destination, gimmickJump, pastTheEdge));
+
     // Replay (FRU P2 Frost Armor): ActorControl 0xDF on every sliding player, p1/p2 the quantized
     // destination and the slide's heading, p4 ActionTimeline icefloor_short.
     // Sim: 0xDF for a bot, with no ActorMove while it plays; the local player's client ignores it
@@ -395,8 +406,8 @@ public abstract class SimCharacter : ISimObject, IPositioned
     private string DiagnosticName => (this as ISimPartyMember)?.Role.ToString() ?? GetType().Name;
 
     // One the spawn packet already carried: tracked like any other, with nothing sent for it.
-    private protected void AddStatusFromSpawn(ushort statusId, ushort statusParam)
-        => statusList.Add(new SimStatus(this, statusId, 0f, statusParam, default, FreeStatusSlot(statusId), hidden: false));
+    private protected void AddStatusFromSpawn(ushort statusId, ushort statusParam, uint sourceEntityId)
+        => statusList.Add(new SimStatus(this, statusId, 0f, statusParam, sourceEntityId == 0xE0000000 ? default : new GameObjectId { ObjectId = sourceEntityId }, FreeStatusSlot(statusId), hidden: false));
 
     // One a multiplayer peer's client shows from the host's own list: read here like any other, and
     // sent nowhere, so it takes no slot.
@@ -576,7 +587,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
 
     // Its row locks nothing, but the server holds whoever gets it from the hit, half a second before it shows. They can still act.
     private const ushort FloatingFetters = 2304;
-    private static bool HoldsInPlace(SimStatus status) => status is { StatusId: FloatingFetters, IsActive: true };
+    private static bool HoldsInPlace(SimStatus status) => status is { IsActive: true } and ({ StatusId: FloatingFetters } or { HoldsInPlace: true });
 
     // Its row locks only actions, but the server raises a condition of its own for it, under which
     // the client runs its player straight ahead instead of holding them. UNVERIFIED in a sim run.

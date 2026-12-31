@@ -232,11 +232,11 @@ internal static unsafe partial class JobActions
     public static TimedGauge[] TimedGauges => timedGauges ??= [.. Tables.SelectMany(t => t.TimedGauges)];
     private static TimedGauge[]? timedGauges;
 
-    public const uint Sprint = 3, ArmsLength = 7548, Surecast = 7559, Provoke = 7533;
+    public const uint Sprint = 3, ArmsLength = 7548, Surecast = 7559, Provoke = 7533, Shirk = 7537;
     public const ushort SprintStatus = 50, SprintSpeed = 30;
 
     // Resolved even with the module off: they change how a mechanic plays out, not just a rotation.
-    private static readonly HashSet<uint> AlwaysResolved = [Sprint, ArmsLength, Surecast, Provoke];
+    private static readonly HashSet<uint> AlwaysResolved = [Sprint, ArmsLength, Surecast, Provoke, Shirk];
 
     // Every job's table (Jobs/Data), built on first use, after every gauge field exists.
     private static JobTable[] Tables => tables ??= [Astrologian(), Bard(), BlackMage(), Dancer(), DarkKnight(), Dragoon(), Gunbreaker(), Machinist(), Monk(), Ninja(), Paladin(), Pictomancer(), Reaper(), RedMage(), Roles(), Sage(), Samurai(), Scholar(), Summoner(), Viper(), Warrior(), WhiteMage()];
@@ -293,6 +293,10 @@ internal static unsafe partial class JobActions
     // Only the provoke, for the copy of the world whose enemies run the fight.
     public static void ApplyProvoke(SimCharacter caster, uint actionId, ulong targetId)
         => ApplyOnly<ProvokeEffect>(caster, actionId, targetId);
+
+    // Only the enmity handed over, the same.
+    public static void ApplyShirk(SimCharacter caster, uint actionId, ulong targetId)
+        => ApplyOnly<ShirkEffect>(caster, actionId, targetId);
 
     private static void ApplyOnly<T>(SimCharacter caster, uint actionId, ulong targetId) where T : IActionEffect
     {

@@ -21,6 +21,7 @@ internal static unsafe partial class JobActions
             [7531] = [Status(1191, 20f)],   // Rampart
             [7535] = [Below(98, EnemyStatus(1193, 10f)), AtLevel(98, EnemyStatus(1193, 15f))],   // Reprisal (Enhanced Reprisal)
             [Provoke] = [new ProvokeEffect()],
+            [Shirk] = [new ShirkEffect()],
 
             // Melee role
             [7546] = [Status(1250, 10f)],   // True North

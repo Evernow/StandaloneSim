@@ -27,7 +27,7 @@ public sealed class SimNetworkPuppet : SimNpc, ISimPartyMember
     public bool BotDriven { get; internal set; }
 
     internal SimNetworkPuppet(IBattleCharaProxy proxy, Coordinates coordinates, PartyRole role, byte classJob, string name)
-        : base(proxy, coordinates, self => new RemoteMotion(() => self.Proxy, coordinates))
+        : base(proxy, coordinates, self => new RemoteMotion(() => self.Proxy, coordinates, self.ActorControl))
     {
         motion = (RemoteMotion)Motion;
         Role = role;
@@ -109,6 +109,10 @@ public sealed class SimNetworkPuppet : SimNpc, ISimPartyMember
     // A forced move here only moves the host's copy through the owner's poses; MultiplayerManager
     // drains these to tell the owning peer to apply them to their real character.
     internal IReadOnlyList<ForcedMove> DrainForcedMoves() => motion.DrainForced();
+
+    // On a peer, whose poses of it don't show these: a launch, and where its body is put.
+    internal void Fly(ForcedMove.Launch launch) => motion.Fly(launch);
+    internal void LieAt(Placement placement) => motion.SetPlacement(placement);
 
     protected override void OnPacketSpawned(IBattleCharaProxy chara) => ActorControl.ZoneIn();
 

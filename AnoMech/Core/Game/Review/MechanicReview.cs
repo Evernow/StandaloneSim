@@ -45,6 +45,8 @@ public abstract class MechanicReview(Pull pull)
     protected virtual float North => 0f;
     protected virtual string? NorthName => null;
     protected virtual float ArenaRadius => 20f;
+    // Half its width and depth, for an arena with corners.
+    protected virtual Vector2? FloorHalf => null;
 
     // Every word only this mechanic uses, for whoever hasn't learned them.
     protected abstract IReadOnlyList<ReviewName> Names { get; }
@@ -94,6 +96,7 @@ public abstract class MechanicReview(Pull pull)
             North = North,
             NorthName = NorthName,
             ArenaRadius = ArenaRadius,
+            Floors = FloorHalf is { } half ? [new ReviewFloor(0f, half.X, half.Y)] : [],
             Waymarks = waymarks,
             Steps = steps,
             Facts = facts,
@@ -484,7 +487,7 @@ public abstract class MechanicReview(Pull pull)
     }
 
     // A place by what is on the floor there: a number of yalms is nothing to line up with.
-    protected string Ground(Vector2 at)
+    protected virtual string Ground(Vector2 at)
     {
         var out_ = at.Length();
         if (out_ < 1.5f) return "in the middle";

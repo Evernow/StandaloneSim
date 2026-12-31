@@ -32,7 +32,7 @@ public class FakeClientTests
 
     private static readonly Move[] Moves =
     [
-        new(0xDC, (control, to) => control.GimmickJump(to), null, null),
+        new(0xDC, (control, to) => control.GimmickJump(to), OwnPlayer: true, Others: true),
         new(0xDF, (control, to) => control.Slide(to, 0f), OwnPlayer: false, Others: true),
         new(0xE1, (control, _) => control.Push(0f, Far, 1f), OwnPlayer: true, Others: null),
         new(0xF1, (control, to) => control.CarryTo(to, 0f), OwnPlayer: true, Others: true),

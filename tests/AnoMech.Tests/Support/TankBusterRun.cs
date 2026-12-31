@@ -89,8 +89,8 @@ internal sealed class TankBusterRun
     }
 
     // Every seat its client holds played by that client's debug bot, recording each one's walk and
-    // the presses its strat had it make.
-    public static TankBusterRun Reference(Type scenarioType, int strat, int seed, TankLayout layout)
+    // the presses its strat had it make. `jobs`: the ones they're on, where the strat goes by them.
+    public static TankBusterRun Reference(Type scenarioType, int strat, int seed, TankLayout layout, IReadOnlyDictionary<PartyRole, JobId>? jobs = null)
     {
         var walks = layout.Seats.ToDictionary(seat => seat, _ => new StratWalk());
         float? limitBreakReadyAt = null;
@@ -113,7 +113,7 @@ internal sealed class TankBusterRun
                         limitBreakReadyAt = client.Game.Events.Elapsed;
                     RecordGauge(client, gauge);
                     if (walks.TryGetValue(client.Seat, out var walk)) walk.Record(client);
-                });
+                }, jobs);
             return new TankBusterRun { Run = run, Checks = checks, Walks = walks, LimitBreakReadyAt = limitBreakReadyAt, HostGauge = gauge };
         }
         finally
@@ -156,7 +156,7 @@ internal sealed class TankBusterRun
 
     private static MultiplayerRun Play(Type scenarioType, int strat, int seed, TankLayout layout, IReadOnlyDictionary<PartyRole, JobId> humans,
         IReadOnlyList<PartyRole> bystanders, IReadOnlyList<(double At, int Client, Action<TestClient> Input)> inputs, out List<MitigationCheck> checks,
-        Action<TestClient> beforeFrame)
+        Action<TestClient> beforeFrame, IReadOnlyDictionary<PartyRole, JobId>? jobs = null)
     {
         var seen = new List<MitigationCheck>();
         void Seen(MitigationNeed need)
@@ -176,7 +176,7 @@ internal sealed class TankBusterRun
                 configure: client =>
                 {
                     client.Fake.UserActions.Enabled = true;
-                    if (humans.TryGetValue(client.Seat, out var job)) client.Fake.BattleCharas.Player.ClassJob = (byte)job;
+                    if ((jobs ?? humans).TryGetValue(client.Seat, out var job)) client.Fake.BattleCharas.Player.ClassJob = (byte)job;
                 });
             checks = seen;
             return run;

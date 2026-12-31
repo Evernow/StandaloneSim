@@ -24,6 +24,11 @@ internal abstract record ForcedMove
     // where it ends, however late a remote player's own client shows it.
     public sealed record Carry(Vector3 To, ushort? Timeline = null, bool CountsAtOnce = false) : ForcedMove;
 
+    // Thrown through the air (ActorControl 0xDC) by a GimmickJump sheet row, from the middle of what
+    // throws them. Every client flies the character itself, another player's copy included.
+    // PastTheEdge: there is no floor to land on.
+    public sealed record Launch(Vector3 From, Vector3 To, uint GimmickJump, bool PastTheEdge = false) : ForcedMove;
+
     // The icefloor slide, FRU P2 Frost Armor.
     public sealed record IceSlide(Vector3 To, float DurationSeconds) : ForcedMove;
 
@@ -58,6 +63,15 @@ internal sealed class Trajectory(Vector3 start, Vector3 end, float delay, float 
 
     public static Trajectory Carry(Vector3 start, Vector3 end)
         => new(start, end, CarryStartDelay, CarrySettledSeconds - CarryStartDelay, EaseOutCubic);
+
+    // Row 30's way over the ground; its height, 20y at the top, is the client's alone. UNVERIFIED for
+    // other rows.
+    private const float LaunchArrivesAfter = 2.3f;
+    // On their feet and free to walk.
+    public const float LaunchSeconds = 2.5f;
+
+    public static Trajectory Launch(Vector3 start, Vector3 end)
+        => new(start, end, 0f, LaunchSeconds, t => EaseOutQuad(MathF.Min(1f, t * LaunchSeconds / LaunchArrivesAfter)));
 
     public static Trajectory Walk(Vector3 start, Vector3 end, float duration)
         => new(start, end, 0f, duration, t => t);

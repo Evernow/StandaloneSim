@@ -21,6 +21,8 @@ public sealed record PullReview
     public float North { get; init; }
     public string? NorthName { get; init; }
     public float ArenaRadius { get; init; }
+    // Empty for a round arena.
+    public IReadOnlyList<ReviewFloor> Floors { get; init; } = [];
     public IReadOnlyList<ReviewWaymark> Waymarks { get; init; } = [];
     public IReadOnlyList<ReviewStep> Steps { get; init; } = [];
     // By seat.
@@ -33,6 +35,14 @@ public sealed record PullReview
 
     [JsonIgnore] public bool Wiped => !GodMode && Deaths.Count > 0;
 
+    public ReviewFloor? FloorAt(float time)
+    {
+        ReviewFloor? floor = null;
+        foreach (var next in Floors)
+            if (floor is null || next.From <= time) floor = next;
+        return floor is { Round: false } ? floor : null;
+    }
+
     // The last step begun by `time`; the first one before any has.
     public int StepAt(float time)
     {
@@ -41,6 +51,12 @@ public sealed record PullReview
             if (Steps[i].Time <= time + 0.05f) step = i;
         return step;
     }
+}
+
+// A rectangle the floor is from then on, or round again where it has no size.
+public sealed record ReviewFloor(float From, float HalfWidth, float HalfDepth)
+{
+    [JsonIgnore] public bool Round => HalfWidth <= 0f || HalfDepth <= 0f;
 }
 
 public sealed record ReviewWaymark(WaymarkSlot Slot, float X, float Z);

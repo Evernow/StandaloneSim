@@ -82,6 +82,8 @@ internal sealed record ScenarioRunOptions
 
     // How many frames the engine takes to create a spawned actor; none by default.
     public (int Min, int Max) PacketSpawnFrames { get; init; }
+    // Three a frame, as the game does.
+    public bool SpawnsAtTheGamesPace { get; init; }
 }
 
 // Of the scenario itself unless another one of its fight is named, stopped CutAt seconds in. Start: another
@@ -259,6 +261,7 @@ internal sealed partial record ScenarioRun(
         var fake = FakeGame.Install();
         fake.UserActions.Enabled = options.UserActionsEnabled;
         fake.BattleCharas.PacketSpawnFrames = options.PacketSpawnFrames;
+        fake.BattleCharas.SpawnsAtTheGamesPace = options.SpawnsAtTheGamesPace;
         Game? game = null;
         var log = TraceLog.Create(() => game?.World.Events.Elapsed ?? 0f);
         fake.Timeline.Clock = () => game?.World.Events.Elapsed ?? 0f;
@@ -327,7 +330,7 @@ internal sealed partial record ScenarioRun(
             options.Settings?.Invoke(scenario.SettingsOverrides!);
             if (options.Start is { } pick) scenario.StartPoints!.Pick = pick;
             void Start(int runSeed, IScenario played) => game.StartScenario(new RunScenarioParams(played, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone }, options.Jobs),
-                options.PlayerAlone ? null : played == scenario ? strat : 0, 0, runSeed, Rotation: (_, _) => options.Rotation));
+                options.PlayerAlone ? null : played == scenario ? strat : 0, AnoMech.Core.Game.WaymarkPresets.For(played.Phase.Zone.WaymarkPresets, played == scenario ? played.AiStrats.ElementAtOrDefault(strat) : null, 0), runSeed, Rotation: (_, _) => options.Rotation));
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
             List<(PartyRole Role, Placement At)>? stood = null;
             foreach (var (earlier, cutAt, other, from) in options.Before)

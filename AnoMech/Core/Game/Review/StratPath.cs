@@ -78,6 +78,12 @@ internal sealed class StratPath(SimCharacter seat, ObstacleField obstacles) : IN
                 Take(Trajectory.Carry(Position, savedReturn ?? carry.To));
                 savedReturn = null;
                 break;
+            case ForcedMove.Launch launch:
+                // Out from the middle through where the strat has them, not through where the person stood.
+                var through = Position - launch.From;
+                Take(Trajectory.Launch(Position, through.LengthSquared() < 1e-6f ? launch.To
+                    : launch.From + Vector3.Normalize(through) * Vector3.Distance(launch.From, launch.To)));
+                break;
             case ForcedMove.IceSlide slide:
                 // At an even speed, as a player's own client slides them.
                 Walk.Face(slide.To);

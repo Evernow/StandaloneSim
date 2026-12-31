@@ -65,6 +65,14 @@ public class MitigationTests
     }
 
     [Test]
+    public void AHitThatIgnoresInvulnerabilityLeavesTheRest()
+    {
+        var hit = Magic with { IgnoresInvulnerability = true };
+        Assert.That(Mitigation.Effective([HallowedGround], hit), Is.EqualTo(0f));
+        Assert.That(Mitigation.Effective([HallowedGround, Rampart], hit), Is.EqualTo(0.20f).Within(1e-5f));
+    }
+
+    [Test]
     public void ShieldAddsToThePoolTheHitLandsOn()
     {
         // A 25% shield survives a hit of 1.25x max HP: 1 - 1/1.25.

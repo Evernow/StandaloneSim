@@ -326,9 +326,9 @@ internal sealed class PacketRecorder
             Add(new SpawnNpcPacket(entityId, config.BNpcBaseId, config.NameId, config.Level, config.Targetable, config.EnemyList,
                 config.Visibility, config.ModelCharaId, config.InitialModeAttributeFlags, config.DisplayFlags, config.Engaged, config.LayoutId,
                 config.IsHostile, placement.Position.X, placement.Position.Y, placement.Position.Z, placement.Rotation,
-                config.ModelState, config.ModelScale, config.Appearance, config.Statuses?.ToList(), config.AnimationState,
+                config.ModelState, config.ModelScale, config.Appearance, config.Statuses?.Select(s => s with { SourceEntityId = ActorOf(s.SourceEntityId) }).ToList(), config.AnimationState,
                 config.Pet is { } pet ? new PetSpawnPacket(ActorOf(pet.OwnerId), pet.ObjectType, pet.Behavior) : null,
-                config.Part is { } part ? new PartSpawnPacket(ActorOf(part.WholeEntityId), part.CharacterDataFlags) : null));
+                config.Part is { } part ? new PartSpawnPacket(ActorOf(part.WholeEntityId), part.CharacterDataFlags, part.SubKind) : null));
         }
         return new RecordingBattleChara(chara, this, entityId);
     }

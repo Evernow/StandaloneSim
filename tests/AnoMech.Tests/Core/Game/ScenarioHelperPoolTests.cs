@@ -13,7 +13,7 @@ public class ScenarioHelperPoolTests
     private const int Count = 4;
 
     // Longer than SimNpc waits for a packet actor to arrive.
-    private const int DroppedFrames = 30;
+    private const int DroppedFrames = 130;
 
     [Test]
     public void ItsHelpersAreSpawnedAtOnceAsInvisibleHelpers()

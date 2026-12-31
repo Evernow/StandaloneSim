@@ -39,6 +39,10 @@ internal sealed class FakeBattleCharas : IBattleCharas
     // A despawn doesn't stop a character still on its way. UNVERIFIED which of the two the client does.
     public bool DespawnMissesArrivals { get; set; }
 
+    // Instead: as the game does it, from the second frame on and three a frame, in the order they were asked for.
+    public bool SpawnsAtTheGamesPace { get; set; }
+    private const int SpawnsPerFrame = 3, FirstSpawnFrame = 2;
+
     // The client's own MarkingController, which 0x1F6 on the player writes.
     public FakeMarkings? Markings { get; init; }
 
@@ -153,7 +157,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
     // In its slot now, or once its frames have passed; until then the slot is held.
     private void Place(int slot, FakeCharacter actor)
     {
-        var frames = PacketSpawnFrames.Max > 0 ? arrivals.Next(PacketSpawnFrames.Min, PacketSpawnFrames.Max + 1) : 0;
+        var frames = SpawnsAtTheGamesPace ? FirstSpawnFrame : PacketSpawnFrames.Max > 0 ? arrivals.Next(PacketSpawnFrames.Min, PacketSpawnFrames.Max + 1) : 0;
         if (frames == 0)
         {
             slots[slot] = actor;
@@ -181,7 +185,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
             Health = config.Pet?.Health ?? EnemyMaxHealth,
             ListedHealth = config.Pet?.Health ?? EnemyMaxHealth,
             OwnerId = config.Pet?.OwnerId ?? 0xE0000000,
-            SubKind = config.Pet is not null ? (byte)2 : config.Part is not null ? (byte)1 : (byte)5,
+            SubKind = config.Pet is not null ? (byte)2 : config.Part is { } whole ? whole.SubKind : (byte)5,
             ObjectType = config.Pet?.ObjectType ?? config.Part?.WholeEntityId ?? 0,
             BaseId = config.BNpcBaseId,
             ModelCharaId = modelChara.Id,
@@ -208,7 +212,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
         foreach (var status in config.Statuses ?? [])
         {
             if (Natives.Data.Status(status.StatusId) is not null && statusSlot < actor.StatusSlots.Length)
-                actor.StatusSlots[statusSlot++] = new StatusSlot(status.StatusId, status.StatusParam, 0f, 0xE0000000);
+                actor.StatusSlots[statusSlot++] = new StatusSlot(status.StatusId, status.StatusParam, 0f, status.SourceEntityId);
             Timeline.Add("status_gain", entityId, name, status.StatusId.ToString(), "", detail: $"dur=0.0 param={status.StatusParam} on_spawn");
         }
         return new FakeBattleChara(this, slot);
@@ -227,6 +231,8 @@ internal sealed class FakeBattleCharas : IBattleCharas
         var customize = new byte[26];
         (appearance.Customize ?? []).AsSpan(0, Math.Min(appearance.Customize?.Length ?? 0, 26)).CopyTo(customize);
         if (customize.Any(c => c != 0)) parts.Add($"cust:{Convert.ToHexString(customize)}");
+        if (appearance.Extras is { } extras)
+            parts.Add($"extras:{Convert.ToHexString(extras.SecondDyes)},{string.Join('+', extras.Glasses)}{(extras.HatHidden ? ",hat_hidden" : "")}{(extras.VisorToggled ? ",visor" : "")}");
         return string.Join("/", parts);
     }
 
@@ -262,16 +268,18 @@ internal sealed class FakeBattleCharas : IBattleCharas
 
     internal void Tick(float deltaSeconds)
     {
-        for (var i = arriving.Count - 1; i >= 0; i--)
+        var came = 0;
+        for (var i = 0; i < arriving.Count; i++)
         {
             var (slot, actor, frames) = arriving[i];
-            if (frames > 1)
+            if (frames > 1 || SpawnsAtTheGamesPace && came == SpawnsPerFrame)
             {
                 arriving[i] = (slot, actor, frames - 1);
                 continue;
             }
-            arriving.RemoveAt(i);
+            arriving.RemoveAt(i--);
             slots[slot] = actor;
+            came++;
         }
         Player.Tick(deltaSeconds);
         foreach (var actor in slots) actor?.Tick(deltaSeconds);

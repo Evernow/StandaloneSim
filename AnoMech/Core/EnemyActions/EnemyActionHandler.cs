@@ -256,7 +256,7 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         }
         delivery.Sequence = cast.NativeActionEffect(
             id, action.Cast.AnimationLock, (ushort)id, animationVariation, ActionType.Action, 0,
-            rotation: caster.Rotation + action.Cast.Rotation, position: castTarget is null ? location : null, animationTargetId: castTarget, targets: targets);
+            rotation: caster.Rotation + action.Cast.Rotation, position: castTarget is null ? location : null, animationTargetId: castTarget, targets: targets, leavesEarlierLock: action.Cast.LeavesEarlierLock);
         delivery.Confirmations = confirmations;
         delivery.StatusConfirmations = statusConfirmations;
         if (delivery.ImpactDue) Impact(delivery);

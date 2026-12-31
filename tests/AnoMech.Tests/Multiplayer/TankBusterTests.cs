@@ -5,6 +5,7 @@ using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.M12s;
 using static AnoMech.Core.Game.Party.PartyRole;
 
 namespace AnoMech.Tests;
@@ -65,12 +66,13 @@ public class TankBusterTests
         var level = new DataminingGameData(new FakeRsvFunctions(new SimTimeline())).DutyLevel(scenario.Phase.Zone.TerritoryId) ?? 100;
         foreach (var job in TankKit.Jobs) TankKit.Of(job, level);
         var problems = new List<string>();
-        var references = new Dictionary<TankLayout, TankBusterRun>();
-        TankBusterRun Reference(TankLayout layout)
+        var references = new Dictionary<(TankLayout, object?), TankBusterRun>();
+        TankBusterRun Reference(TankLayout layout, IReadOnlyDictionary<PartyRole, JobId>? jobs = null)
         {
-            if (references.TryGetValue(layout, out var known)) return known;
-            var reference = TankBusterRun.Reference(scenarioType, strat, Seed, layout);
-            references[layout] = reference;
+            var plan = PlanFor(scenario, strat, jobs);
+            if (references.TryGetValue((layout, plan), out var known)) return known;
+            var reference = TankBusterRun.Reference(scenarioType, strat, Seed, layout, jobs);
+            references[(layout, plan)] = reference;
             Report(layout, reference);
             if (reference.Run.Failure is { } failure) problems.Add($"[{layout.Name}] the debug bots' run failed: {failure}");
             if (reference.Run.Deaths.Count > 0) problems.Add($"[{layout.Name}] the debug bots didn't clear: {Describe(reference.Run.Deaths)}");
@@ -93,12 +95,18 @@ public class TankBusterTests
             .SelectMany(b => b.Grants.Concat(b.PartyGrants)).Select(g => g.StatusId).ToHashSet();
         var seatSets = new HashSet<string>();
         foreach (var @case in LightParty.IsLight(seats) ? LightCases(anyBusters, partyBusters) : Cases(anyBusters, partyBusters, pairs))
-            Play(scenarioType, strat, level, scenario.Phase.Zone.TankLimitBreakLanding, @case, Reference(@case.Layout), limitBreakStatuses, seatSets, problems);
+            Play(scenarioType, strat, level, scenario.Phase.Zone.TankLimitBreakLanding, @case, Reference(@case.Layout, @case.Humans), limitBreakStatuses, seatSets, problems);
 
         TestContext.Out.WriteLine($"{scenario.FullName()} [{scenario.AiStrats[strat].Name}]: {clock.Elapsed.TotalSeconds:F1}s");
         foreach (var problem in problems.Take(60)) TestContext.Out.WriteLine(problem);
         Assert.That(problems, Is.Empty, $"{problems.Count} problems");
     }
+
+    // What the tanks' jobs make of the strat, where it goes by them: who takes what, and so where everyone walks.
+    private static object? PlanFor(IScenario scenario, int strat, IReadOnlyDictionary<PartyRole, JobId>? jobs)
+        => scenario is not M12sScenario ? null
+            : M12sPlans.Of((M12sSettings)scenario.StartPoints!, ((M12sStrat)scenario.AiStrats[strat]).AsUsual,
+                role => jobs is not null && jobs.TryGetValue(role, out var job) ? job : (JobId)PartyPresets.Standard[(int)role].ClassJob);
 
     // A fight with no busters only has to let both tanks, pressing nothing, clear it.
     private static IEnumerable<Case> Cases(bool anyBusters, bool partyBusters, IReadOnlyList<(JobId Mt, JobId Ot)> pairs)
@@ -212,7 +220,7 @@ public class TankBusterTests
                     problems.Add($"{@case}: the host counted too little: {check}");
             }
             if (!schedule.Counted.TryGetValue(buster, out var counted)) continue;
-            var missing = counted.Except(landed[0].Statuses).ToList();
+            var missing = counted.Except(landed[0].Statuses).Where(id => !TakenByAHitOnItsWay(id, buster, busters, schedule)).ToList();
             if (missing.Count > 0)
                 problems.Add($"{@case}: the host's copy of {buster.Seat} lacked [{string.Join(",", missing)}] the party's clients put up: {landed[0]}");
         }
@@ -224,6 +232,14 @@ public class TankBusterTests
             if (pressed.HostGauge.LastOrDefault(g => g.Time <= check.Time) is { Bars: > 0 } left)
                 problems.Add($"{@case}: a limit break was up for {check}, but the host's gauge still held {left.Bars} bars");
     }
+
+    // A hit lands up to this long after it's judged, and takes a shield put up meanwhile.
+    private const float LongestOnItsWay = 1.5f;
+
+    private static bool TakenByAHitOnItsWay(ushort statusId, PressPlan.Buster buster, IReadOnlyList<PressPlan.Buster> busters, PressPlan.Schedule schedule)
+        => Mitigation.ByStatusId[statusId].IsShield
+           && schedule.Presses.Where(p => p.Seat == buster.Seat && p.At < buster.Time && p.Button.Grants.Any(g => g.StatusId == statusId)).Select(p => (float?)p.At).Max() is { } up
+           && busters.Any(b => b.Seat == buster.Seat && b.Time <= up && b.Time > up - LongestOnItsWay);
 
     private static void CheckIdle(Case @case, IReadOnlyList<PressPlan.Buster> busters, TankBusterRun idle, List<string> problems)
     {

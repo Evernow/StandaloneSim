@@ -89,9 +89,11 @@ public sealed partial class MultiplayerManager
         ShowAction(seat, acted.Step, acted.ActionId, HostObjectOf(acted.Target), NetGuard.Clamp(acted.CastSeconds, 0f, NetGuard.MaxPlayerCastSeconds), location, GivenBy(acted));
         if (acted.Step != PlayerActionStep.Interrupted && LimitBreakHandler.IsLimitBreak(acted.ActionId))
             OnPeerLimitBreak(seat, acted.Step, acted.ActionId, acted.Target, location);
+        if (acted.Step != PlayerActionStep.Resolved || Plugin.Game.World.Party.Get(seat) is not { } member) return;
+        var target = (ulong)(HostObjectOf(acted.Target) ?? member.GameObjectId);
         // The host spawns every pet: the seat's press is its pet's cue here.
-        if (acted.Step == PlayerActionStep.Resolved && Plugin.Game.World.Party.Get(seat) is { } member)
-            Plugin.Game.World.Party.Pets.OwnerAction(member, acted.ActionId, (ulong)(HostObjectOf(acted.Target) ?? member.GameObjectId), location);
+        Plugin.Game.World.Party.Pets.OwnerAction(member, acted.ActionId, target, location);
+        JobActions.ApplyShirk(member, acted.ActionId, target);
     }
 
     private static void LogActed(PartyRole seat, ActedMessage acted)

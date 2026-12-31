@@ -34,7 +34,7 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
     {
         var shown = review.Marks.Where(m => time >= m.From && time <= m.Until).ToList();
         Start(size, Vector2.Zero, review.ArenaRadius * ViewPerRadius * 2f);
-        Floor(shown.Where(m => m.Kind != MarkKind.Tag).ToList());
+        Floor(shown.Where(m => m.Kind != MarkKind.Tag).ToList(), time);
         Compass();
         if (view.ShownAt(time) is { } mistake)
             foreach (var fix in mistake.Fixes) WhereTheyShouldBe(fix);
@@ -43,10 +43,11 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
         draw.PopClipRect();
     }
 
-    public void Draw(Picture picture, PartyRole role, float size)
+    // `when`: the moment it is of.
+    public void Draw(Picture picture, float when, PartyRole role, float size)
     {
         Start(size, picture.Middle.At, picture.Across);
-        Floor(picture.Marks.Where(m => m.Kind != MarkKind.Cross).ToList());
+        Floor(picture.Marks.Where(m => m.Kind != MarkKind.Cross).ToList(), when);
         Dot(Put(picture.At), role, alive: true);
         foreach (var mark in picture.Marks.Where(m => m.Kind == MarkKind.Cross)) Shape(mark);
         draw.PopClipRect();
@@ -65,14 +66,18 @@ internal sealed class ReviewMap(ReviewView view, float time, bool ownNorthUp)
         draw.AddRectFilled(corner, corner + new Vector2(size), Background);
     }
 
-    private void Floor(IReadOnlyList<MapMark> marks)
+    private void Floor(IReadOnlyList<MapMark> marks, float when)
     {
         var arena = Put(Vector2.Zero);
-        draw.AddCircleFilled(arena, review.ArenaRadius * perYalm, Arena, 96);
-        for (var r = 5f; r < review.ArenaRadius; r += 5f) draw.AddCircle(arena, r * perYalm, Faint, 64, ui);
+        var corners = review.FloorAt(when) is { } floor ? new[] { (-1f, -1f), (1f, -1f), (1f, 1f), (-1f, 1f) }.Select(c => Put(new Vector2(floor.HalfWidth * c.Item1, floor.HalfDepth * c.Item2))).ToArray() : null;
+        if (corners is not null) draw.AddQuadFilled(corners[0], corners[1], corners[2], corners[3], Arena);
+        else draw.AddCircleFilled(arena, review.ArenaRadius * perYalm, Arena, 96);
+        if (corners is null)
+            for (var r = 5f; r < review.ArenaRadius; r += 5f) draw.AddCircle(arena, r * perYalm, Faint, 64, ui);
         foreach (var mark in review.Waymarks) Center(new Vector2(mark.X, mark.Z), MechanicReview.MarkName(mark.Slot), WaymarkColors[mark.Slot], 1.5f);
         foreach (var mark in marks.Where(m => m.Filled)) Shape(mark);
-        draw.AddCircle(arena, review.ArenaRadius * perYalm, Outline, 96, 1.5f * ui);
+        if (corners is not null) draw.AddQuad(corners[0], corners[1], corners[2], corners[3], Outline, 1.5f * ui);
+        else draw.AddCircle(arena, review.ArenaRadius * perYalm, Outline, 96, 1.5f * ui);
         foreach (var mark in marks.Where(m => !m.Filled)) Shape(mark);
     }
 

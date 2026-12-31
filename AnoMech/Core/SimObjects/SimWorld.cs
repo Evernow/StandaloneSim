@@ -23,6 +23,7 @@ public sealed class SimWorld : ISimObject, IDisposable
     // Ownership
     private readonly SimChildren children = new();
     private readonly EnemyList enemyList = new();
+    internal int NextEnemyListTurn() => enemyList.NextTurn();
     private readonly PartyEnmity partyEnmity = new();
 
     // Zone loading and map effects entry point.
@@ -191,9 +192,10 @@ public sealed class SimWorld : ISimObject, IDisposable
         => children.GetOrAdd(() => new SimWaymarks(Coordinates)).Place(layout);
 
     // Per-frame arena fence centered on ScenarioOrigin. Kills any active
-    // party member (player included) who leaves `shape`.
-    public void EnforceArenaBoundary(IArenaShape shape, string cause = "Walked out of arena")
-        => children.SetSingleton(new SimArenaBoundary(Party, shape, cause));
+    // party member (player included) who leaves `shape`, except whoever `spares` says is over it, not on it.
+    // `fell` is told of everyone it kills.
+    public void EnforceArenaBoundary(IArenaShape shape, string cause = "Walked out of arena", Func<SimCharacter, bool>? spares = null, Action<SimCharacter>? fell = null)
+        => children.SetSingleton(new SimArenaBoundary(Party, shape, cause, spares, fell));
 
     // The fence stops killing for the rest of the run, as a death wall does when its arena edge
     // comes down.

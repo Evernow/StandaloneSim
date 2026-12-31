@@ -18,6 +18,11 @@ $bots = @('DebugBotReplayTests')
 $peers = @('PeerCleanupTests', 'PeerParityTests', 'RunClockTests')
 $catalog = @('ScenarioCatalogTests')
 $windows = @('EveryWindowTests', 'EveryScenarioOnScreenTests', 'SessionOnScreenTests')
+# A whole eighteen-minute fight with a dozen starts: a job of its own.
+$m12s = 'FullyQualifiedName~AnoMech.Tests.M12s'
+$m12sGuests = 'AnoMech.Tests.M12sTogetherTests.EverySeatOnItsOwnClientLives'
+$m12sRestart = 'AnoMech.Tests.M12sTogetherTests.SoDoTheyAfterARestart'
+$m12sFirst = @('M12sMortalSlayerTests', 'M12sAct1Tests', 'M12sAct2Tests', 'M12sAct3Tests', 'M12sCurtainCallTests', 'M12sSlaughtershedTests')
 
 function In($classes) { '(' + (($classes | ForEach-Object { "FullyQualifiedName~AnoMech.Tests.$_." }) -join '|') + ')' }
 function NotIn($classes) { ($classes | ForEach-Object { "FullyQualifiedName!~AnoMech.Tests.$_." }) -join '&' }
@@ -72,8 +77,14 @@ $groups = switch ($Job) {
     @{ Name = 'scenario catalog'; Project = $tests; Filter = "$(In $catalog)&$notReal" }
     @{ Name = 'windows'; Project = $tests; Filter = "$(In $windows)&$notReal" }
     @{ Name = 'other multiplayer'; Project = $tests; Filter = "$(In $multiplayer)&$(NotIn ($link + $motion + $bots + $peers + $windows))&$notReal" }
-    @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog + $windows))&$notReal" }
+    @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog + $windows))&$($m12s.Replace('~', '!~'))&$notReal" }
     @{ Name = 'relay'; Project = $relay; Filter = $null }
+  }
+  'm12s' {
+    @{ Name = 'M12S with guests'; Project = $tests; Filter = "FullyQualifiedName~$m12sGuests" }
+    @{ Name = 'M12S after a restart'; Project = $tests; Filter = "FullyQualifiedName~$m12sRestart" }
+    @{ Name = 'M12S first phase'; Project = $tests; Filter = "$(In $m12sFirst)&$notReal" }
+    @{ Name = 'the rest of M12S'; Project = $tests; Filter = "$m12s&$(NotIn $m12sFirst)&FullyQualifiedName!~$m12sGuests&FullyQualifiedName!~$m12sRestart&$notReal" }
   }
   'real' {
     $part = @(ConvertFrom-Json $env:REAL_CONNECTION_TESTS | ForEach-Object { $_ })

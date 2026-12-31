@@ -1,7 +1,14 @@
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game.Party;
 
 namespace AnoMech.Core.Scenarios.Rolls;
+
+// A group of seats, as something a relation can refer to: whoever is in it holds a card.
+internal sealed record SeatsOf(RoleGroup Group) : IAssignment
+{
+    IEnumerable<IReadOnlyList<Relation>> IAssignment.RelationsOf(object card) => [];
+}
 
 // What a card's holder must, or must not, hold in another assignment.
 public sealed class Relation
@@ -26,6 +33,9 @@ public sealed class Relation
     // The holder holds one of `cards` in `other` (any card, without them).
     public static Relation Among<T>(Assignment<T> other, params T[] cards) where T : notnull
         => new(other, true, cards.Cast<object>().ToList());
+
+    // The holder is one of `group`.
+    public static Relation In(RoleGroup group) => new(new SeatsOf(group), true, []);
 
     // Whether a member holding `card` in Other (null: none) satisfies this.
     internal bool Allows(object? card)

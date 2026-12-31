@@ -22,11 +22,16 @@ internal static class NegativeRun
     public static NegativeRun<TScenario> Negative<TScenario>(PartyRole role, int strat = 0) where TScenario : IScenario
         => new(role, strat);
 
+    // One of several scenarios that share TScenario.
+    public static NegativeRun<TScenario> Negative<TScenario>(Type scenario, PartyRole role, int strat = 0) where TScenario : IScenario
+        => new(role, strat, scenario);
+
     public static PartyRole[] AllBut(params PartyRole[] roles) => PerRole.All.Except(roles).ToArray();
 }
 
-internal sealed class NegativeRun<TScenario>(PartyRole role, int strat) where TScenario : IScenario
+internal sealed class NegativeRun<TScenario>(PartyRole role, int strat, Type? scenario = null) where TScenario : IScenario
 {
+    private readonly Type scenario = scenario ?? typeof(TScenario);
     private ScenarioRunOptions options = new() { PlayerRole = role, WriteArtifactsOnFailure = false };
     private int? seed;
 
@@ -137,7 +142,7 @@ internal sealed class NegativeRun<TScenario>(PartyRole role, int strat) where TS
         var rest = Enumerable.Range(0, run!.Deaths.Count).Where(i => !judged.Contains(i)).Select(i => run.Deaths[i]).ToList();
         if (run.Failure is null && rest.Count == 0) return this;
         var problem = run.Failure is not null ? "expected no other deaths, but the run failed." : $"expected no other deaths, but {Describe(rest)}.";
-        var detailed = ScenarioRun.Execute(typeof(TScenario), strat, runSeed, options with { AlwaysWriteArtifacts = true });
+        var detailed = ScenarioRun.Execute(scenario, strat, runSeed, options with { AlwaysWriteArtifacts = true });
         Assert.Fail($"{problem}{Environment.NewLine}{detailed}{Environment.NewLine}  replay: .Seed({runSeed})");
         return this;
     }
@@ -153,7 +158,7 @@ internal sealed class NegativeRun<TScenario>(PartyRole role, int strat) where TS
             return this;
         }
         var problem = run.Failure is not null ? "expected a mechanic failure, but the run failed." : "expected a mechanic failure, but none was reported.";
-        var detailed = ScenarioRun.Execute(typeof(TScenario), strat, runSeed, options with { AlwaysWriteArtifacts = true });
+        var detailed = ScenarioRun.Execute(scenario, strat, runSeed, options with { AlwaysWriteArtifacts = true });
         Assert.Fail($"{problem}{Environment.NewLine}{detailed}{Environment.NewLine}  replay: .Seed({runSeed})");
         return this;
     }
@@ -170,7 +175,7 @@ internal sealed class NegativeRun<TScenario>(PartyRole role, int strat) where TS
     {
         if (run is not null) return;
         runSeed = seed ?? Random.Shared.Next();
-        run = ScenarioRun.Execute(typeof(TScenario), strat, runSeed, options);
+        run = ScenarioRun.Execute(scenario, strat, runSeed, options);
     }
 
     private NegativeRun<TScenario> Judge(Func<string> expected, Func<Death, bool> matches, PartyRole[] allowed, PartyRole[] mustDie)
@@ -185,7 +190,7 @@ internal sealed class NegativeRun<TScenario>(PartyRole role, int strat) where TS
         }
 
         // Deterministic, so a rerun reproduces the failure with its artifacts on disk.
-        var detailed = ScenarioRun.Execute(typeof(TScenario), strat, runSeed, options with { AlwaysWriteArtifacts = true });
+        var detailed = ScenarioRun.Execute(scenario, strat, runSeed, options with { AlwaysWriteArtifacts = true });
         Assert.Fail($"{problem}{Environment.NewLine}{detailed}{Environment.NewLine}  replay: .Seed({runSeed})");
         return this;
     }

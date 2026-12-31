@@ -13,6 +13,7 @@ namespace AnoMech.Core.Scenarios;
 public enum DutyKind
 {
     Ultimate,
+    Savage,
     Criterion,
 }
 

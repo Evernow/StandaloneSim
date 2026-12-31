@@ -72,6 +72,7 @@ internal static class PressPlan
 
         private readonly List<Press> presses = [];
         private readonly Dictionary<Buster, IReadOnlyList<ushort>> counted = new();
+        private readonly HashSet<string> hopeless = [];
         private int evaluated;
         private int deepest = -1;
         private string deepestReason = "";
@@ -87,6 +88,27 @@ internal static class PressPlan
         private bool Place(int index)
         {
             if (index == busters.Count) return true;
+            var state = StateAt(index);
+            if (hopeless.Contains(state)) return false;
+            if (Meet(index)) return true;
+            if (evaluated < SearchBudget) hopeless.Add(state);
+            return false;
+        }
+
+        // Nothing for a buster is pressed longer before it than this.
+        private const float LongestBefore = 40f;
+
+        // What of the presses so far still matters from a buster on: the ones not back yet or still up, the gauges.
+        private string StateAt(int index)
+        {
+            var from = busters[index].Time - LongestBefore;
+            return $"{index}|" + string.Join(",", presses.Where(p => p.At + MathF.Max(p.Button.Recast * p.Button.Charges, p.Button.Grants.Concat(p.Button.PartyGrants).Max(g => g.Duration)) >= from)
+                       .Select(p => $"{p.Seat}{p.Button.ActionId}@{p.At:F2}").Order())
+                   + "|" + string.Join(",", seats.Keys.Order().Select(seat => presses.Where(p => p.Seat == seat).Sum(p => p.Button.GaugeCost))) + "|" + presses.Count(p => p.Button.IsLimitBreak);
+        }
+
+        private bool Meet(int index)
+        {
             var buster = busters[index];
             var previous = busters.Take(index).LastOrDefault(b => b.Seat == buster.Seat);
             var from = MathF.Max(FirstPress, (previous?.Time ?? 0f) + 0.1f);
@@ -112,14 +134,14 @@ internal static class PressPlan
             {
                 // Met already, the empty set is feasible.
                 var feasible = covered ? new List<int> { 0 } : [];
-                foreach (var set in Sets(kit))
+                foreach (var set in Sets(kit, NothingLessWillDoNext(buster)))
                 {
                     if (feasible.Any(f => (f & set) == f && !Members(kit, set & ~f).Any(b => Reaches(presser.Role, b, to, index)))) continue;
                     // Early first; late too, for a press the next buster needs as well.
-                    foreach (var early in presser.Early ? [true, false] : new[] { false })
+                    foreach (var outlasts in Timings(presser, kit, set, index))
                     {
                         if (evaluated++ >= SearchBudget) return false;
-                        if (Times(presser, Members(kit, set).ToList(), from, to, buster.Time, early) is not { } times) continue;
+                        if (Times(presser, Members(kit, set).ToList(), from, to, outlasts) is not { } times) continue;
                         var added = times.Select(t => new Press(presser.Role, t.At, t.Button)).ToList();
                         if (!Allowed(presser, added)) continue;
                         presses.AddRange(added);
@@ -146,6 +168,22 @@ internal static class PressPlan
                   + (bestSet.Length > 0 ? $" (closest: {bestSet}, {-bestMargin:P1} short)" : " (no button free in time)"));
             return false;
         }
+
+        // For each time to try a set at: the hit it's pressed as early as it still outlasts, null for as late as it can.
+        // An invulnerability the next hit needs is for both.
+        private IEnumerable<float?> Timings(Seat presser, IReadOnlyList<TankButton> kit, int set, int index)
+        {
+            if (busters[index].Seat == presser.Role && Has(kit, set, b => b.IsInvuln) > 0 && NothingLessWillDoNext(busters[index]))
+                yield return busters.Skip(index + 1).First(b => b.Seat == presser.Role).Time;
+            if (presser.Early) yield return busters[index].Time;
+            yield return null;
+        }
+
+        // Whether the seat is hit again right after, by something only an invulnerability is enough for.
+        private const float RightAfter = 5f;
+
+        private bool NothingLessWillDoNext(Buster buster)
+            => busters.FirstOrDefault(b => b.Seat == buster.Seat && b.Time > buster.Time) is { } next && next.Time < buster.Time + RightAfter && next.Hits.Any(h => h.Required >= 1f);
 
         // Met by what is up already, pressing nothing more.
         private bool Covered(Buster buster, Buster? previous)
@@ -191,10 +229,10 @@ internal static class PressPlan
                 (later.Seat == presser ? button.Grants : button.PartyGrants).Any(g => at + g.Duration >= later.Time + HoldMargin));
 
         // Every non-empty subset of the kit, as a bit mask, cheapest first.
-        private static IEnumerable<int> Sets(IReadOnlyList<TankButton> kit)
+        private static IEnumerable<int> Sets(IReadOnlyList<TankButton> kit, bool invulnFirst)
             => Enumerable.Range(1, (1 << kit.Count) - 1)
                 .OrderBy(set => Has(kit, set, b => b.IsLimitBreak))
-                .ThenBy(set => Has(kit, set, b => b.IsInvuln))
+                .ThenBy(set => Has(kit, set, b => b.IsInvuln) == (invulnFirst ? 1 : 0) ? 0 : 1)
                 .ThenBy(set => System.Numerics.BitOperations.PopCount((uint)set))
                 .ThenBy(set => Members(kit, set).Sum(b => b.Recast));
 
@@ -205,13 +243,13 @@ internal static class PressPlan
 
         // Slots a weave apart in [from, to], the shortest-lived status pressed last and a limit
         // break, with its long animation lock, after everything.
-        private List<(float At, TankButton Button)>? Times(Seat seat, List<TankButton> buttons, float from, float to, float hit, bool early)
+        private List<(float At, TankButton Button)>? Times(Seat seat, List<TankButton> buttons, float from, float to, float? outlasts)
         {
             var ordered = buttons
                 .OrderBy(b => b.IsLimitBreak)
                 .ThenByDescending(b => b.Grants.Concat(b.PartyGrants).Min(g => g.Duration))
                 .ToList();
-            return early ? EarliestTimes(seat, ordered, from, to, hit) : LatestTimes(seat, ordered, from, to);
+            return outlasts is { } hit ? EarliestTimes(seat, ordered, from, to, hit) : LatestTimes(seat, ordered, from, to);
         }
 
         private List<(float At, TankButton Button)>? LatestTimes(Seat seat, List<TankButton> ordered, float from, float to)
@@ -261,12 +299,18 @@ internal static class PressPlan
                     if (!limitBreakReady(press.At - GaugeLag) || presses.Concat(added).Count(p => p.Button.IsLimitBreak) > 1) return false;
                     continue;
                 }
+                if (button.IsInvuln && IsWantedLater(press)) return false;
                 var group = mine.Where(p => p.Button.CooldownGroup == button.CooldownGroup && p.At < press.At).Select(p => p.At).ToList();
                 if (!ChargeFree(group, press.At, button.Recast, button.Charges)) return false;
             }
             var spent = mine.Sum(p => p.Button.GaugeCost);
             return spent <= TankKit.StartingOath;
         }
+
+        // Whether a later hit nothing less is enough for would find this invulnerability over and not back yet.
+        private bool IsWantedLater(Press press)
+            => busters.Any(b => b.Seat == press.Seat && b.Time > press.At + press.Button.Grants.Min(g => g.Duration) && b.Time < press.At + press.Button.Recast + Lead
+                                && b.Hits.Any(h => h.Required >= 1f));
 
         // Charges come back one at a time, a recast each.
         private static bool ChargeFree(IReadOnlyList<float> earlier, float at, float recast, int charges)

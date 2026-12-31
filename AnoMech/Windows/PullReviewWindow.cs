@@ -292,7 +292,7 @@ internal sealed class PullReviewWindow : Window
             ImGui.Indent(12f * ui);
             ImGui.TextColored(Better, title);
             Wrapped(view, instead);
-            if (fix is { Pictures.Count: > 0 }) DrawPictures(view, fix);
+            if (fix is { Pictures.Count: > 0 }) DrawPictures(view, fix, view.Review.Mistakes[mistake].Time);
             if (why is not null)
             {
                 ImGui.Dummy(new Vector2(0f, 2f * ui));
@@ -305,7 +305,7 @@ internal sealed class PullReviewWindow : Window
         }
     }
 
-    private void DrawPictures(ReviewView view, Fix fix)
+    private void DrawPictures(ReviewView view, Fix fix, float when)
     {
         var gap = BetweenPictures * ImGuiHelpers.GlobalScale;
         var count = fix.Pictures.Count;
@@ -315,7 +315,7 @@ internal sealed class PullReviewWindow : Window
         {
             if (i > 0) ImGui.SameLine(0f, gap);
             ImGui.BeginGroup();
-            new ReviewMap(view, time, ownNorthUp).Draw(fix.Pictures[i], fix.Role, size);
+            new ReviewMap(view, time, ownNorthUp).Draw(fix.Pictures[i], when, fix.Role, size);
             NamedText.Draw(view, view.Say(fix.Pictures[i].Title, fix.Role), size);
             Dim(view, view.Say(fix.Pictures[i].Caption, fix.Role), size);
             ImGui.EndGroup();

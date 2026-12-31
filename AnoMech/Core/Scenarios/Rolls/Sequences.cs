@@ -12,6 +12,7 @@ public sealed class Repeated<T> : Roll<IReadOnlyList<T>> where T : notnull
 
     internal Repeated(int count, Choice<T> each) : base(null)
     {
+        if (each.IsWeighted) throw new ArgumentException("A repeated roll is drawn evenly.");
         this.count = count;
         this.each = each;
     }
@@ -24,6 +25,9 @@ public sealed class Repeated<T> : Roll<IReadOnlyList<T>> where T : notnull
 
     internal override object Draw(RollContext context)
         => context.Pins.Value(this) ?? Enumerable.Range(0, count).Select(_ => each.Values[context.Rng.Next(each.Values.Count)]).ToList();
+
+    internal override int[] ToWire(object value) => ((IReadOnlyList<T>)value).Select(each.IndexOf).ToArray();
+    internal override object? FromWire(int[] wire) => wire.Length == count && wire.All(each.IsIndex) ? wire.Select(i => each.Values[i]).ToList() : null;
 }
 
 // The same items every run, in a random order. Pinned whole, from tests only.
@@ -43,4 +47,18 @@ public sealed class Shuffled<T> : Roll<IReadOnlyList<T>> where T : notnull
 
     internal override object Draw(RollContext context)
         => context.Pins.Value(this) ?? context.Rng.Shuffle(items);
+
+    internal override int[] ToWire(object value)
+    {
+        var left = items.Select((item, index) => (item, index)).ToList();
+        return ((IReadOnlyList<T>)value).Select(item =>
+        {
+            var next = left.First(entry => Equals(entry.item, item));
+            left.Remove(next);
+            return next.index;
+        }).ToArray();
+    }
+
+    internal override object? FromWire(int[] wire)
+        => wire.Order().SequenceEqual(Enumerable.Range(0, items.Count)) ? wire.Select(i => items[i]).ToList() : null;
 }

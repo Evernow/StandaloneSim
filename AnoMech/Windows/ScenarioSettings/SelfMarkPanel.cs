@@ -17,6 +17,11 @@ internal static class SelfMarkPanel
                                 + "With no sign just before the first job, you're given your next free number.\n"
                                 + "A sign you already have stays, even a wrong one.";
 
+    private const string HelpByPlace = "Press the macro of the place you stand at.\n"
+                                       + "Bots press theirs in no set order.\n"
+                                       + "With no sign by the time the next clones appear, you're given yours.\n"
+                                       + "A sign you already have stays, even a wrong one.";
+
     private static float Scale => ImGuiHelpers.GlobalScale;
     private static float RowHeight => 26f * Scale;
     private static float SignSize => 24f * Scale;
@@ -25,7 +30,7 @@ internal static class SelfMarkPanel
     {
         ImGui.Spacing();
         ImGui.TextDisabled("Self-marks (?)");
-        if (ImGui.IsItemHovered()) ImGui.SetTooltip(Help);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(macro.GoesByPlace ? HelpByPlace : Help);
         DrawMacros(macro);
         ImGui.Separator();
         switch (macro.Picture)

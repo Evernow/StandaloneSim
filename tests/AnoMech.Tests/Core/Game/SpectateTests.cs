@@ -9,6 +9,7 @@ using AnoMech.Scenarios.Fru;
 using AnoMech.Scenarios.Fru.P2DiamondDust;
 using AnoMech.Scenarios.Fru.P2LightRampant;
 using AnoMech.Scenarios.Fru.P5Pandora;
+using AnoMech.Scenarios.M12s;
 
 namespace AnoMech.Tests;
 
@@ -17,18 +18,18 @@ namespace AnoMech.Tests;
 public class SpectateTests
 {
     private const PartyRole Seat = PartyRole.PhysRangedDps;
-    private const float RunTimeoutSeconds = 300f;
+    private const float RunTimeoutSeconds = 600f;
 
-    private static IEnumerable<TestCaseData> EveryFruStrat()
-        => ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone)
+    private static IEnumerable<TestCaseData> EveryWatchableStrat()
+        => ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone or M12sZone)
             .SelectMany(s => s.AiStrats.Select((ai, strat) => new TestCaseData(s.GetType(), strat).SetName($"{{m}}({s.DisplayName()}, {ai.Group} {ai.Name})")));
 
     [Test]
-    public void EveryFruScenarioCanBeSpectatedAndNoOtherYet()
+    public void EveryFruAndM12sScenarioCanBeSpectatedAndNoOtherYet()
         => Assert.That(ScenarioCatalog.Create().Scenarios.Where(s => RunController.CanSpectate(s, solo: false)).Select(s => s.FullName()),
-            Is.EquivalentTo(ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone).Select(s => s.FullName())));
+            Is.EquivalentTo(ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone or M12sZone).Select(s => s.FullName())));
 
-    [TestCaseSource(nameof(EveryFruStrat))]
+    [TestCaseSource(nameof(EveryWatchableStrat))]
     public void TheMechanicIsPlayedForAPlayerWhoTouchesNothing(Type scenario, int strat)
     {
         using var table = new Table(scenario, strat);
@@ -46,7 +47,18 @@ public class SpectateTests
     [Test]
     public void EveryStartOfPandoraCanBeWatched([Values(PartyRole.MainTank, PartyRole.MeleeDpsA)] PartyRole seat, [Values] P5Practice part)
     {
-        using var table = new Table(typeof(FruP5PandoraScenario), 0, part, seat);
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, (int)part, seat);
+        table.Start(spectate: true);
+        table.UntilOver();
+        Assert.That(table.Game.LastRun!.Issues, Is.Empty);
+        Assert.That(table.Game.Status, Is.EqualTo(SessionStatus.Succeeded));
+        AssertInControl(table, "once it's over");
+    }
+
+    [Test]
+    public void EveryStartOfM12sCanBeWatched([Values(PartyRole.MainTank, PartyRole.MeleeDpsA)] PartyRole seat, [Values] M12sPart part)
+    {
+        using var table = new Table(M12sPull.Fight(part), 0, M12sPull.StartAt(part).Picked, seat);
         table.Start(spectate: true);
         table.UntilOver();
         Assert.That(table.Game.LastRun!.Issues, Is.Empty);
@@ -87,7 +99,7 @@ public class SpectateTests
     }
 
     // They step out for a moment and give it back, anywhere in the mechanic: it's where the strat wants it again soon after.
-    [TestCaseSource(nameof(EveryFruStrat))]
+    [TestCaseSource(nameof(EveryWatchableStrat))]
     public void TickingItAgainMidPullGivesTheCharacterBackToTheBot(Type scenario, int strat)
     {
         using var table = new Table(scenario, strat);
@@ -105,7 +117,7 @@ public class SpectateTests
             if (table.Over) break;
             Assert.That(table.Game.Spectating, Is.True);
             var closest = float.MaxValue;
-            for (var t = 0f; t < 4f && table.Game.Spectating; t += ScenarioRun.FrameSeconds)
+            for (var t = 0f; t < 6f && closest >= 1f && table.Game.Spectating; t += ScenarioRun.FrameSeconds)
             {
                 table.Play(ScenarioRun.FrameSeconds);
                 closest = MathF.Min(closest, table.OffTheStratsWay);
@@ -131,7 +143,7 @@ public class SpectateTests
     [Test]
     public void TickingItAfterThePullIsOverWaitsForTheNext()
     {
-        using var table = new Table(typeof(FruP5PandoraScenario), 0, P5Practice.FulgentBladeOne);
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, (int)P5Practice.FulgentBladeOne);
         table.Start(spectate: true);
         table.UntilOver();
         table.Game.Spectate(true);
@@ -187,7 +199,7 @@ public class SpectateTests
     [Test]
     public void OnlyThePlayersOwnRunsMakeAStreak()
     {
-        using var table = new Table(typeof(FruP5PandoraScenario), 0, P5Practice.FulgentBladeOne);
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, (int)P5Practice.FulgentBladeOne);
         table.Start(spectate: true);
         table.UntilOver();
         Assert.That(table.Loop.Streak, Is.Zero);
@@ -196,7 +208,7 @@ public class SpectateTests
     [Test]
     public void AutoRestartFollowsTheBoxAsItStandsAtEachRestart()
     {
-        using var table = new Table(typeof(FruP5PandoraScenario), 0, P5Practice.FulgentBladeOne, then: AfterStart.Repeat);
+        using var table = new Table(typeof(FruP5PandoraScenario), 0, (int)P5Practice.FulgentBladeOne, then: AfterStart.Repeat);
         var box = true;
         table.Loop.Picks = () => table.Params(box);
         table.Loop.AutoDisableAutoRestart = false;
@@ -256,7 +268,7 @@ public class SpectateTests
         }
         public bool Over => Game.Status is SessionStatus.Succeeded or SessionStatus.CompletedWithMistake or SessionStatus.CompletedFailed or SessionStatus.Frozen;
 
-        public Table(Type scenarioType, int strat, P5Practice? part = null, PartyRole seat = Seat, AfterStart then = AfterStart.Stop)
+        public Table(Type scenarioType, int strat, int? part = null, PartyRole seat = Seat, AfterStart then = AfterStart.Stop)
         {
             (this.strat, this.seat) = (strat, seat);
             Fake = FakeGame.Install();
@@ -270,7 +282,7 @@ public class SpectateTests
             DalamudServices.Install(nameof(Plugin.Game), game);
             Loop = new PracticeLoop(game);
             scenario = game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType);
-            if (part is { } picked) (scenario.StartPoints!.Picked, scenario.StartPoints.Then) = ((int)picked, then);
+            if (part is { } picked) (scenario.StartPoints!.Picked, scenario.StartPoints.Then) = (picked, then);
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
         }
 

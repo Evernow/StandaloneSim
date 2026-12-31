@@ -19,7 +19,7 @@ internal sealed class RollContext(Rng rng, RollPins pins, PartyRole player, IRea
 
     // The card `role` holds in an assignment drawn earlier; null for none.
     public object? Held(IAssignment assignment, PartyRole role)
-        => drawn.TryGetValue((Roll)assignment, out var value)
+        => assignment is SeatsOf { Group: var group } ? (group.Contains(role) ? Picked.Yes : null) : drawn.TryGetValue((Roll)assignment, out var value)
                ? ((IAssigned)value).CardOf(role)
                : throw new InvalidOperationException($"{((Roll)assignment).Label ?? "An assignment"} is referred to before it is declared.");
 

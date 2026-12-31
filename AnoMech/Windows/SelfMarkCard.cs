@@ -55,9 +55,10 @@ internal sealed class SelfMarkCard : Window
             DrawHow(job);
             ImGui.EndGroup();
         }
-        else if (shown is { Press: { } family, Debuff: { } debuff })
+        else if (shown is { Press: { } family })
         {
-            SelfMarkArt.DebuffIcon(debuff.StatusId, tall, tall);
+            if (shown.Debuff is { } debuff) SelfMarkArt.DebuffIcon(debuff.StatusId, tall, tall);
+            else SelfMarkArt.SignIcon(family.Marks[0].Sign, tall, tall);
             ImGui.SameLine(0f, 10f * ImGuiHelpers.GlobalScale);
             ImGui.BeginGroup();
             ImGui.TextUnformatted("Mark yourself");

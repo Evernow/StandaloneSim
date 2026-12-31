@@ -20,9 +20,10 @@ internal enum Delivery
 // ActorArg: the argument carrying an actor's entity id. OwnPlayer: a peer's own sim still sends it
 // to its own player (its own presses, movement, forced moves and falls); everything else there is
 // the host's. ClientWide: the client applies it to itself whatever actor it arrives on, so the host's
-// own client takes it only for its own player. BuddyOwner: 257's p1 is the actor it is sent on and p4
+// own client takes it only for its own player. Copies: a peer's own sim sends it to its copies of the other
+// players too. BuddyOwner: 257's p1 is the actor it is sent on and p4
 // whether that is the receiving client's own player, both set by each receiver.
-internal sealed record ControlRule(Delivery Delivery, int ActorArg = -1, bool OwnPlayer = false, bool ClientWide = false, bool BuddyOwner = false);
+internal sealed record ControlRule(Delivery Delivery, int ActorArg = -1, bool OwnPlayer = false, bool ClientWide = false, bool BuddyOwner = false, bool Copies = false);
 
 // Every ActorControl, ActorControlTarget and director update category the sim sends: the host
 // relays only these, and a peer takes only these from it. PacketRulesTests fails on one the sim
@@ -60,7 +61,7 @@ internal static class PacketRules
         [0x6A] = new(Everyone),                                 // director EObj mod
         [0xB7] = new(EachOwnPlayer),                            // ground VFX
         [0xC8] = new(ZoneIn, OwnPlayer: true),                  // zone-in
-        [0xDC] = new(Movement, OwnPlayer: true),                // gimmick jump
+        [0xDC] = new(Movement, OwnPlayer: true, Copies: true),  // gimmick jump
         [0xDF] = new(Movement),                                 // slide
         [0xE1] = new(Movement, OwnPlayer: true),                // push
         [0xED] = new(SeatOwner, OwnPlayer: true),               // fell out of the arena

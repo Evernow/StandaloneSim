@@ -86,6 +86,35 @@ internal sealed class FakeCharacter(uint entityId, string name)
         Rotation = rotation;
     }
 
+    // A launch as GimmickJump row 30 flies it: it slows down over the ground until it's there, about 20y
+    // up halfway, and past an edge it falls on until something puts it back.
+    private const float LaunchArrivesAfter = 2.3f, LaunchPeaksAt = 1.21f, LaunchLandsAt = 2.42f, LaunchHeight = 20f, LaunchFallSpeed = 24f;
+    private Vector3 launchStart;
+    private Vector3? launchDestination;
+    private bool launchedPastTheEdge;
+    private float launchElapsed;
+
+    public void StartLaunch(Vector3 destination, bool pastTheEdge)
+    {
+        glideRemaining = 0f;
+        launchStart = Position;
+        launchDestination = destination;
+        launchedPastTheEdge = pastTheEdge;
+        launchElapsed = 0f;
+    }
+
+    private void FlyLaunch(float deltaSeconds)
+    {
+        if (launchDestination is not { } destination) return;
+        launchElapsed += deltaSeconds;
+        var left = 1f - MathF.Min(1f, launchElapsed / LaunchArrivesAfter);
+        var fromTheTop = launchElapsed / LaunchPeaksAt - 1f;
+        var landed = launchElapsed >= LaunchLandsAt;
+        var up = !landed ? LaunchHeight * (1f - fromTheTop * fromTheTop) : launchedPastTheEdge ? (LaunchLandsAt - launchElapsed) * LaunchFallSpeed : 0f;
+        Position = Vector3.Lerp(launchStart, destination, 1f - left * left) + new Vector3(0f, up, 0f);
+        if (landed && !launchedPastTheEdge) launchDestination = null;
+    }
+
     // The client's ActorMove handling: a straight walk from where the model is to the packet's
     // position over 1s, or a snap when every axis is within 1/32y.
     private const float GlideSeconds = 1f;
@@ -125,6 +154,7 @@ internal sealed class FakeCharacter(uint entityId, string name)
         Position = position;
         Rotation = rotation;
         glideRemaining = 0f;
+        launchDestination = null;
     }
 
     private Vector3 pushStart;
@@ -200,6 +230,7 @@ internal sealed class FakeCharacter(uint entityId, string name)
         for (var slot = 0; slot < StatusAges.Length; slot++) StatusAges[slot] += deltaSeconds;
         WalkForcedFollow(deltaSeconds);
         WalkMarch(deltaSeconds);
+        FlyLaunch(deltaSeconds);
         if (glideRemaining > 0f)
         {
             var dt = MathF.Min(deltaSeconds, glideRemaining);

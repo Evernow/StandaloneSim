@@ -223,8 +223,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
     // Every actor the packet names besides its own, which it can't show without.
     private static IEnumerable<uint> Named(GamePacket packet) => packet switch
     {
-        SpawnNpcPacket { Pet: { } pet } => [pet.Owner],
-        SpawnNpcPacket { Part: { } part } => [part.Whole],
+        SpawnNpcPacket p => [p.Pet?.Owner ?? PacketActor.None, p.Part?.Whole ?? PacketActor.None, .. NetGuard.Cap(p.Statuses ?? [], SpawnStatuses).Select(s => s.SourceEntityId)],
         CastPacket p => [p.Target, p.Ballista],
         EffectPacket p => [p.AnimationTarget, p.Ballista, .. NetGuard.Cap(p.Targets, MaxEffectTargets).Select(t => t?.Target ?? PacketActor.None)],
         ControlPacket p => [p.ArgActor],
@@ -330,11 +329,11 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         if (p.Part is not null && whole == NoTarget) return;
         var config = new EnemySpawnConfig(p.BNpcBaseId, p.NameId, p.Level, p.Targetable, p.EnemyList, p.Visibility,
             world.Coordinates.ToLocal(placement), p.ModelCharaId, p.InitialModeAttributeFlags, p.DisplayFlags, p.Engaged, p.LayoutId, p.IsHostile,
-            p.Appearance, p.Statuses is { } statuses ? NetGuard.Cap(statuses, SpawnStatuses).ToList() : null, p.ModelState, p.ModelScale, p.AnimationState,
+            p.Appearance, p.Statuses is { } statuses ? NetGuard.Cap(statuses, SpawnStatuses).Select(s => s with { SourceEntityId = EntityOf(s.SourceEntityId) }).ToList() : null, p.ModelState, p.ModelScale, p.AnimationState,
             p.Pet is { } pet && owner is not null
                 ? new PetSpawn(owner.EntityId, pet.ObjectType & PetObjectTypeMask, owner.Proxy?.Health ?? 0, owner.Proxy?.MaxHealth ?? 0, pet.Behavior)
                 : null,
-            p.Part is { } part ? new PartSpawn(whole, part.CharacterDataFlags) : null);
+            p.Part is { } part ? new PartSpawn(whole, part.CharacterDataFlags, part.SubKind) : null);
         if (natives.RealCharas.SpawnBattleNpcFromPacket(config, placement, out var entityId) is not { } chara)
         {
             DiagnosticLog.Warn($"[Multiplayer] Peer: the host's BNpcBase {p.BNpcBaseId} (0x{p.Actor:X}) didn't spawn here -- its packets will be dropped.");
@@ -649,6 +648,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
                 _ => true,
             };
             if (!taken && ++arenaFrames < MaxWaitFrames) return;
+            if (packet is DirectorUpdatePacket told) world.Map.RememberTold(told.Category, told.Arg1);
             if (!taken) DiagnosticLog.Warn($"[Multiplayer] Peer: gave up applying the host's {packet.GetType().Name} -- the zone never took it.");
             arena.Dequeue();
             arenaFrames = 0;

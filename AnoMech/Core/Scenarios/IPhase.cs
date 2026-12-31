@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Numerics;
+using AnoMech.Core.Map;
 using AnoMech.Core.SimObjects;
 
 namespace AnoMech.Core.Scenarios;
@@ -20,6 +21,14 @@ public interface IPhase
     // Scenario-local: where a player who fell off the floor is put back, on each client by itself.
     Vector3 SafeGround => Vector3.Zero;
 
+    // The same once parts of the floor have gone. `told`: what the duty's director was last told of a category, null
+    // for nothing since the run began.
+    Vector3 SafeGroundOn(Func<uint, uint?> told) => SafeGround;
+
+    // Where there is floor right after the start, for a run that begins on less than the whole of it. Whoever stands
+    // elsewhere is put on SafeGround, on each client by itself.
+    IArenaShape? StartsOn => null;
+
     // Slot -> resting state where the phase's start differs from DutyInitData.MapEffectSnapshot,
     // aggregated from the replay's single MapEffect packets between the snapshot and the phase
     // start.
@@ -33,9 +42,11 @@ public interface IPhase
 public sealed class Phase : IPhase
 {
     private readonly Action<SimWorld>? init;
+    private readonly Func<Func<uint, uint?>, Vector3>? safeGroundOn;
 
     public Phase(IZone zone, string name, byte? weather, ushort bgm, Action<SimWorld>? init = null,
-        IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null, string? title = null, Vector3 safeGround = default)
+        IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null, string? title = null, Vector3 safeGround = default,
+        Func<Func<uint, uint?>, Vector3>? safeGroundOn = null, IArenaShape? startsOn = null)
     {
         Zone = zone;
         Name = name;
@@ -44,6 +55,8 @@ public sealed class Phase : IPhase
         Bgm = bgm;
         ArenaMapEffectOverrides = arenaMapEffectOverrides ?? ImmutableDictionary<byte, ushort>.Empty;
         SafeGround = safeGround;
+        StartsOn = startsOn;
+        this.safeGroundOn = safeGroundOn;
         this.init = init;
     }
 
@@ -53,6 +66,8 @@ public sealed class Phase : IPhase
     public byte? Weather { get; }
     public ushort Bgm { get; }
     public Vector3 SafeGround { get; }
+    public IArenaShape? StartsOn { get; }
+    public Vector3 SafeGroundOn(Func<uint, uint?> told) => safeGroundOn?.Invoke(told) ?? SafeGround;
     public IReadOnlyDictionary<byte, ushort> ArenaMapEffectOverrides { get; }
 
     public void Run(SimWorld world) => init?.Invoke(world);

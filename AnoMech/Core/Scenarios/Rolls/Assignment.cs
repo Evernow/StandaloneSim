@@ -123,6 +123,21 @@ public sealed class Assignment<TCard> : Roll<Assigned<TCard>>, IAssignment, IPer
         return new Assigned<TCard>(order, dealt.Where(d => d.Value != RollPins.NoCard).ToDictionary(d => d.Key, d => (TCard)d.Value));
     }
 
+    // Its holders in their order, each followed by their card.
+    internal override int[] ToWire(object value)
+    {
+        var assigned = (Assigned<TCard>)value;
+        return assigned.Holders().SelectMany(role => new[] { (int)role, assigned.TryGet(role, out var card) ? distinctCards.ToList().IndexOf(card) : -1 }).ToArray();
+    }
+
+    internal override object? FromWire(int[] wire)
+    {
+        var dealt = wire.Chunk(2).ToList();
+        if (dealt.Count != deck.Count || dealt.Any(d => d is not [var role, var card] || !Enum.IsDefined((PartyRole)role) || card < 0 || card >= distinctCards.Count)
+            || dealt.Select(d => d[0]).Distinct().Count() != dealt.Count) return null;
+        return new Assigned<TCard>(dealt.Select(d => (PartyRole)d[0]).ToList(), dealt.ToDictionary(d => (PartyRole)d[0], d => distinctCards[d[1]]));
+    }
+
     // Moves a seat pinned to a particular copy of its card to that place among the card's holders;
     // the others keep their random places around it.
     private static void PlacePinnedCopies(List<PartyRole> order, IReadOnlyDictionary<PartyRole, object> dealt,

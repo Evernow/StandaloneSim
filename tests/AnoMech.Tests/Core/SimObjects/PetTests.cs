@@ -649,7 +649,7 @@ public class PetTests
         using var rig = Rig(JobId.Ninja, level);
         var looks = new NpcAppearance(MainHand: 0x10001007A, OffHand: 0x10001007B, Equipment: [0x1010E, 0x2010E, 0x3010E, 0x4010E, 0x5010E, 0, 0, 0, 0, 0],
             Customize: Enumerable.Range(1, 26).Select(i => (byte)i).ToArray());
-        rig.Fake.BattleCharas.Player.Appearance = looks;
+        rig.Fake.BattleCharas.Player.Appearance = looks with { Extras = new AppearanceExtras([1], [1], HatHidden: true) };
         var pressed = rig.Time;
         rig.Press(Bunshin, after: 0.5f);
         var spawn = LastSpawn(rig, ShadowBase);
@@ -664,6 +664,7 @@ public class PetTests
             Assert.That(config.Appearance?.OffHand, Is.EqualTo(looks.OffHand));
             Assert.That(config.Appearance?.Equipment, Is.EqualTo(looks.Equipment));
             Assert.That(config.Appearance?.Customize, Is.EqualTo(looks.Customize));
+            Assert.That(config.Appearance?.Extras, Is.Null);
             Assert.That(shadow.IsDrawObjectVisible, Is.False);
             Assert.That(rig.Fake.BattleCharas.Buddy.MemberPets.GetValueOrDefault(rig.PlayerEntityId), Is.EqualTo(shadow.EntityId));
             Assert.That(rig.PetRow, Is.EqualTo(0));

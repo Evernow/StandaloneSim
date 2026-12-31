@@ -22,6 +22,7 @@ public readonly record struct Mitigation(
     public static bool Required => (Plugin.Multiplayer?.HostRequiresTankMitigation ?? Plugin.Config.EnableTankMitigation) && Natives.UserActions.Enabled;
 
     public bool IsShield => ShieldHp > 0f || ShieldPotency > 0f;
+    public bool IsInvulnerability => Damage >= Invulnerable;
 
     private float ShieldFractionOfMaxHp => ShieldHp + ShieldPotency * ShieldHpPerPotency;
 
@@ -128,7 +129,7 @@ public readonly record struct Mitigation(
         var pool = 1f;
         foreach (var id in statusIds)
         {
-            if (!ByStatusId.TryGetValue(id, out var m)) continue;
+            if (!ByStatusId.TryGetValue(id, out var m) || type.IgnoresInvulnerability && m.IsInvulnerability) continue;
             taken *= (1f - (from98 && m.DamageFrom98 > 0f ? m.DamageFrom98 : m.Damage)) * (1f - (type.IsMagic ? m.Magic : type.IsPhysical ? m.Physical : 0f));
             pool += m.ShieldFractionOfMaxHp + m.MaxHp;
         }

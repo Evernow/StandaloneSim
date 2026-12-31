@@ -16,7 +16,7 @@ internal static class EveryUsualStart
     ];
 
     // The fights with starts of their own: every one of their mechanics has to have them.
-    private static readonly string[] Fights = ["The Weapon's Refrain", "The Epic of Alexander", "The Omega Protocol", "Another Sil'dihn Subterrane", "Futures Rewritten", "Dancing Mad"];
+    private static readonly string[] Fights = ["The Weapon's Refrain", "The Epic of Alexander", "The Omega Protocol", "Another Sil'dihn Subterrane", "Futures Rewritten", "Dancing Mad", "AAC Heavyweight M4 (Savage)"];
 
     public static IEnumerable<IScenario> Scenarios => ScenarioCatalog.Create().Scenarios.Where(s => Fights.Contains(s.Phase.Zone.Name));
 

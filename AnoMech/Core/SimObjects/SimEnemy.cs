@@ -40,12 +40,15 @@ public enum SpawnVisibility : uint
 //                   in/out. Transforming bosses use Always.
 // Never           — never listed (AOE-source dummies, tether endpoints).
 // Manual          — scenario drives it via SetInEnemyList(bool); default false.
+// InTurn          — Manual the way the server does it: its letter from its spawn on, below everyone
+//                   who joined before it, and in or out of the list at once.
 public enum EnemyListMode
 {
     Always,
     OnlyWhenVisible,
     Never,
     Manual,
+    InTurn,
 }
 
 public record struct EnemySpawnConfig(
@@ -84,7 +87,8 @@ public record struct EnemySpawnConfig(
     // Set only for an actor retail spawns as a part of another (PartSpawn).
     PartSpawn? Part = null);
 
-public readonly record struct SpawnStatus(ushort StatusId, ushort StatusParam = 0);
+// Source: whoever it is from, for one that hangs its holder on them (M12S's orbs on Lindwurm).
+public readonly record struct SpawnStatus(ushort StatusId, ushort StatusParam = 0, uint SourceEntityId = 0xE0000000);
 
 // What retail's spawn of a job's pet carries that an enemy's doesn't: SubKind 2 (Pet), the owner,
 // ObjectType = the Pet row | mirage << 8 (which the client matches against 260's row), the owner's
@@ -94,8 +98,8 @@ public sealed record PetSpawn(uint OwnerId, uint ObjectType, uint Health, uint M
 // What retail's spawn of a part carries that an enemy's doesn't: SubKind 1 (BattleNpcPart),
 // ObjectType = the actor it is a part of, and its own CharacterDataFlags (FRU's Great Wyrm 0, TEA's
 // Plasma Shield 1). Their ModelCharas have no body: spawned as a combatant, the client drew a bare
-// human in its place.
-public sealed record PartSpawn(uint WholeEntityId, byte CharacterDataFlags);
+// human in its place. A part with a body of its own has SubKind 11 (M12S's heads).
+public sealed record PartSpawn(uint WholeEntityId, byte CharacterDataFlags, byte SubKind = 1);
 
 // The weapons, gear and customize bytes retail's spawn packet carries. The client builds human and
 // demihuman models from these parts; a demihuman spawned without them draws nothing.
@@ -106,7 +110,12 @@ public sealed record NpcAppearance(
     // model id | variant << 16 | stain << 24.
     uint[]? Equipment = null,
     // The 26 CustomizeData bytes.
-    byte[]? Customize = null);
+    byte[]? Customize = null,
+    AppearanceExtras? Extras = null);
+
+// What else retail sends for an NPC that copies a player: the second dye of each gear slot, the glasses, and whether
+// the helmet is hidden or its visor up. A hidden weapon isn't copied.
+public sealed record AppearanceExtras(byte[] SecondDyes, ushort[] Glasses, bool HatHidden = false, bool VisorToggled = false);
 
 public sealed class SimEnemy : SimNpc
 {
@@ -159,13 +168,16 @@ public sealed class SimEnemy : SimNpc
     public float TurnSendsSpeed { set => motion.TurnSendsSpeed = value; }
     private bool manualInEnemyList;
 
+    // Counts up with every InTurn enemy that joins the list.
+    internal int EnemyListTurn { get; private set; }
+
     // OnlyWhenVisible reads the live DrawObject.IsVisible flag, so any draw-lifecycle
     // toggle is reflected without extra plumbing; Manual lets the scenario drive it.
     public bool InEnemyList => !Dead && EnemyListMode switch
     {
         EnemyListMode.Always          => true,
         EnemyListMode.Never           => false,
-        EnemyListMode.Manual          => manualInEnemyList,
+        EnemyListMode.Manual or EnemyListMode.InTurn => manualInEnemyList,
         EnemyListMode.OnlyWhenVisible => IsEngineVisible(),
         _ => false,
     };
@@ -192,7 +204,7 @@ public sealed class SimEnemy : SimNpc
         events = world.Events;
         this.world = world;
         SimEvents = world.SimEvents;
-        foreach (var status in config.Statuses ?? []) AddStatusFromSpawn(status.StatusId, status.StatusParam);
+        foreach (var status in config.Statuses ?? []) AddStatusFromSpawn(status.StatusId, status.StatusParam, status.SourceEntityId);
     }
 
     // Spawns the BattleChara through the engine's own NpcSpawn handler (see
@@ -246,16 +258,17 @@ public sealed class SimEnemy : SimNpc
     }
 
     /// <summary>
-    /// Only executed when <see cref="EnemyListMode"/> is <see cref="EnemyListMode.Manual"/>
+    /// Only executed when <see cref="EnemyListMode"/> is <see cref="EnemyListMode.Manual"/> or <see cref="EnemyListMode.InTurn"/>
     /// </summary>
     /// <param name="inEnemyList">Will make the Enemy appear or not in the Enemy List (Enmity List)</param>
     public void SetVisibleInEnemyList(bool inEnemyList)
     {
-        if (EnemyListMode != EnemyListMode.Manual)
+        if (EnemyListMode is not (EnemyListMode.Manual or EnemyListMode.InTurn))
         {
             Plugin.Log.Warning($"SetInEnemyList({inEnemyList}) ignored: SimEnemy {DisplayName} has mode {EnemyListMode}; declare EnemyListMode.Manual in EnemySpawnConfig to use explicit toggles.");
             return;
         }
+        if (inEnemyList && !manualInEnemyList) EnemyListTurn = world.NextEnemyListTurn();
         manualInEnemyList = inEnemyList;
     }
 
@@ -322,6 +335,11 @@ public sealed class SimEnemy : SimNpc
 
     // A Provoke landed on this enemy, for a scenario that models the enmity it moves itself.
     public event Action<SimCharacter>? Provoked;
+
+    // Whose enmity a Shirk gave away and to whom, for the same.
+    public event Action<SimCharacter, SimCharacter>? Shirked;
+
+    public void NoteShirk(SimCharacter by, SimCharacter onto) => Shirked?.Invoke(by, onto);
 
     // A party member's attack landed on this enemy, for a scenario that hands it to its first attacker.
     public event Action<SimCharacter>? Attacked;

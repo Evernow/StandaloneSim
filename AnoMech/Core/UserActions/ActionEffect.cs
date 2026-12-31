@@ -201,6 +201,18 @@ internal sealed class ProvokeEffect : IActionEffect
     }
 }
 
+// Leaf: every enemy hears whom the caster gives their enmity to (SimEnemy.Shirked).
+internal sealed class ShirkEffect : IActionEffect
+{
+    public HitNeed Needs => HitNeed.Nothing;
+
+    public void Apply(ActionContext ctx)
+    {
+        if (Plugin.Game is not { } game || ActionTargets.Friendly(ctx) is not [var onto]) return;
+        foreach (var enemy in game.World.Children.OfType<SimEnemy>().ToList()) enemy.NoteShirk(ctx.Caster, onto);
+    }
+}
+
 // Leaf: grant a status to the action's friendly recipients (see ActionTargets).
 // ByPet: from the pet that acts, for whom it runs LandsAfter longer.
 internal sealed class TargetStatusEffect(ushort statusId, float duration, ushort? statusParam = null) : IActionEffect

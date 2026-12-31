@@ -38,6 +38,9 @@ internal sealed class SimulatedMotion : CharacterMotion, INavigated
     // The forced move is the character's own run, which its death ends; a slide carries on.
     private bool forcedRun;
 
+    // Launched to where there is no floor: the client has the model fall on.
+    private bool fallsOn;
+
     // An NPC, which the server moves through a knockback with its own packet; a bot's knockback is
     // what its client reports, ActorMoves.
     private readonly bool npc;
@@ -136,6 +139,7 @@ internal sealed class SimulatedMotion : CharacterMotion, INavigated
 
     public override void Force(ForcedMove move)
     {
+        fallsOn = move is ForcedMove.Launch { PastTheEdge: true };
         switch (move)
         {
             case ForcedMove.Knockback kb:
@@ -157,6 +161,14 @@ internal sealed class SimulatedMotion : CharacterMotion, INavigated
                 forcedByActorControl = true;
                 forcedRun = false;
                 model.Assume(carry.To);
+                break;
+            case ForcedMove.Launch launch:
+                navigator.Clear();
+                actorControl.GimmickJump(coordinates.ToGlobal(launch.To), launch.GimmickJump, launch.PastTheEdge);
+                forcedMove = Trajectory.Launch(position, launch.To);
+                forcedByActorControl = true;
+                forcedRun = false;
+                model.Assume(launch.To);
                 break;
             case ForcedMove.IceSlide slide:
             {
@@ -262,7 +274,11 @@ internal sealed class SimulatedMotion : CharacterMotion, INavigated
                 stepping = true;
                 model.Glide(trajectory.Ahead(ModelSync.LeadSeconds), forcedFlags, forcedSpeed, now: trajectory.Done);
             }
-            if (trajectory.Done) forcedMove = null;
+            if (trajectory.Done)
+            {
+                forcedMove = null;
+                if (fallsOn && gates.Alive) model.SetPos(position);
+            }
             else if (forcedByActorControl) return;
         }
         else if (!gates.Alive)

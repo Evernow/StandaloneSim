@@ -129,6 +129,15 @@ public sealed class SimStatus : ISimObject
         return this;
     }
 
+    // Its holder can't take a step, though its sheet row locks nothing.
+    internal bool HoldsInPlace { get; private set; }
+
+    public SimStatus HoldingInPlace()
+    {
+        HoldsInPlace = true;
+        return this;
+    }
+
     internal void Reveal(bool announceGain = false)
     {
         if (!Hidden) return;

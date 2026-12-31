@@ -40,6 +40,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
 
     // The client is sliding the character; a debug driver's walk waits it out.
     private float holdRemaining;
+    private bool inTheAir;
 
     // A debug driver's tap of the stick, which outlasts the walk's own let-go.
     private float iceSlideTap;
@@ -87,7 +88,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
     // The client drops an ActorMove for its own player, so the turn goes as a SetPos on the spot.
     public override void TurnTo(float rotation)
     {
-        if (DebugBotControl.Enabled) Proxy.SetPos(Proxy.Position, rotation);
+        if (DebugBotControl.Enabled && !inTheAir) Proxy.SetPos(Proxy.Position, rotation);
     }
 
     void INavigated.Turn(float rotation) => TurnTo(rotation);
@@ -179,6 +180,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
         navigator.Clear();
         ForceFollow(null);
         holdRemaining = 0f;
+        inTheAir = false;
         EndMarch();
         run = null;
     }
@@ -208,6 +210,13 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
             case ForcedMove.Carry carry:
                 actorControl.CarryTo(coordinates.ToGlobal(carry.To), Rotation, carry.Timeline);
                 Hold(CarryHoldSeconds);
+                break;
+            // Retail flags a missing floor here too. The client drops its own player there anyway, and
+            // InstanceSession.CatchFall puts them back. UNVERIFIED whether that ends a flagged fall.
+            case ForcedMove.Launch launch:
+                actorControl.GimmickJump(coordinates.ToGlobal(launch.To), launch.GimmickJump);
+                Hold(Trajectory.LaunchSeconds);
+                inTheAir = true;
                 break;
             case ForcedMove.IceSlide slide:
                 if (DebugBotControl.Enabled) TapIceSlide(slide);
@@ -327,6 +336,7 @@ internal sealed class PlayerMotion : CharacterMotion, INavigated
     public override void Tick(float deltaSeconds, MotionGates gates)
     {
         holdRemaining = MathF.Max(0f, holdRemaining - deltaSeconds);
+        inTheAir &= IsHeld;
         if (iceSlideTap > 0f && (iceSlideTap -= deltaSeconds) <= 0f) Natives.PlayerInput.Steer(null, 0f);
         if (!gates.Alive)
         {

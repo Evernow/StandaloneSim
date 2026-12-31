@@ -94,7 +94,7 @@ public partial class RestartTests
     [GeneratedRegex(@"\b[0-9A-F]{8}\b")]
     private static partial Regex EntityIds();
 
-    // Every warp in the stay is numbered, one up from the last.
-    [GeneratedRegex(@"^(ac(?:_self)? .* 0xF1 .*),0x[0-9A-F]+(?= |$)")]
+    // Every warp and every launch in the stay is numbered, one up from the last.
+    [GeneratedRegex(@"^(ac(?:_self)? .* 0x(?:F1|DC) .*),0x[0-9A-F]+(?= |$)")]
     private static partial Regex Warps();
 }

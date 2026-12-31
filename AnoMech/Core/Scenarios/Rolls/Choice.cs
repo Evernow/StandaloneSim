@@ -40,6 +40,13 @@ public sealed class Choice<T> : Roll<T> where T : notnull
     internal override object Draw(RollContext context)
         => context.Pins.Value(this) ?? boxedValues[weights is null ? context.Rng.Next(boxedValues.Count) : Weighed(context.Rng.Next(weights.Sum()))];
 
+    internal override int[] ToWire(object value) => [IndexOf((T)value)];
+    internal override object? FromWire(int[] wire) => wire is [var index] && IsIndex(index) ? boxedValues[index] : null;
+
+    internal int IndexOf(T value) => boxedValues.ToList().IndexOf(value);
+    internal bool IsWeighted => weights != null;
+    internal bool IsIndex(int index) => index >= 0 && index < Values.Count;
+
     private int Weighed(int drawn)
     {
         var at = 0;

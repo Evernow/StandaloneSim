@@ -4,7 +4,7 @@ Everything that's in the sim right now. New stuff gets added here as soon as it'
 
 The strat names are pretty much what you'll see in the menu. "Same as NA" means that region does it the same way, so there's no separate one to pick. A dash means there's no strat for that region yet.
 
-These play the whole phase, or start partway in: Dancing Mad P5 Kefka, FRU P1 Fatebreaker, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime and TEA P4 Perfect Alexander. The final boss of Another Sil'dihn Subterrane does the same with the whole fight, from the pull to the kill.
+These play the whole phase, or start partway in: Dancing Mad P5 Kefka, FRU P1 Fatebreaker, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime, TEA P4 Perfect Alexander, M12S P1 Lindwurm and M12S P2 Lindwurm II. The final boss of Another Sil'dihn Subterrane does the same with the whole fight, from the pull to the kill.
 
 In FRU P1 you can also pick what the bot tanks do for each Powder Mark Trail: who uses their invuln, who provokes and who keeps the boss. It starts on whatever most groups in that region do. With LPDU you can also have the tanks stand together for the second mark.
 
@@ -90,3 +90,18 @@ This is the final boss, and it's 4 people instead of 8.
 | Mechanic | NA | EU | JP | Multiplayer | Wipe analyzer |
 |---|---|---|---|---|---|
 | Boss 3 Zeless Gah (Cryptic Portal, Cryptic Flames, Banishment, Mirror Portals, Final Brand) | NA PF | - | - | Yes | |
+
+## AAC Heavyweight M4 (Savage)
+
+There's one scenario for each phase, P1 Lindwurm and P2 Lindwurm II. The strats are the defaults for each region. For the ones with more than one name you can pick any of them, and also how the tanks take Act 1, Act 3 and each Double Sobat.
+
+| Mechanic | NA | EU | JP | Multiplayer | Wipe analyzer |
+|---|---|---|---|---|---|
+| P1 Mortal Slayer | Mortal Roles<br>Priority, sides swap | Priority, sides swap<br>Mortal Roles | Priority, sides swap<br>Mortal Roles | Yes | |
+| P1 Grotesquerie: Act 1, Act 2, Act 3 and Curtain Call | Toxic Friends | Toxic Friends | Game8 | Yes | |
+| P1 Slaughtershed | Toxic Friends | Toxic Friends | Game8 | Yes | |
+| P2 Replication 1 | DN<br>Clone Relative<br>Static<br>Zenith<br>Nukemaru | Static<br>DN<br>Clone Relative<br>Zenith<br>Nukemaru | Nukemaru<br>DN<br>Clone Relative<br>Static<br>Zenith | Yes | |
+| P2 Replication 2 | Banana Codex<br>DN (Clone Zone)<br>Ushiko | DN (Clone Zone)<br>Banana Codex<br>Ushiko | Ushiko<br>DN (Clone Zone)<br>Banana Codex | Yes | |
+| P2 Mutating Cells, Blood Mana and Netherworld | DN | Zenith | Nukemaru | Yes | |
+| P2 Idyllic Dream | DN uptime<br>DN<br>Caro uptime<br>Caro<br>One Ace (self-marks) | Caro uptime<br>Caro<br>DN uptime<br>DN<br>One Ace (self-marks) | One Ace (self-marks)<br>DN uptime<br>DN<br>Caro uptime<br>Caro | Yes | |
+| P2 Arcadian Hell | Same everywhere | Same as NA | Same as NA | Yes | |

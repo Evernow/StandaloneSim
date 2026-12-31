@@ -456,6 +456,9 @@ public sealed partial class MultiplayerManager
             case CarryMessage carry when !IsHost:
                 OnCarryReceived(carry);
                 break;
+            case LaunchMessage launch when !IsHost:
+                OnLaunchReceived(launch);
+                break;
             case FollowMessage follow when !IsHost:
                 OnFollowReceived(follow);
                 break;

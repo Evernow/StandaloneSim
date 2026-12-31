@@ -109,11 +109,11 @@ public class ForcedMoveTests
         return moves;
     }
 
-    private const uint WarpCategory = 0xF1;
+    private const uint WarpCategory = 0xF1, LaunchCategory = 0xDC;
 
-    // A warp's last argument numbers the client's own warps, whoever they moved.
+    // A warp's last argument numbers the client's own warps, whoever they moved, and a launch's its launches.
     private static string Arguments(Dictionary<string, string> row)
-        => Convert.ToUInt32(row["id"], 16) == WarpCategory ? string.Join(",", row["p"].Split(',').Take(3)) : row["p"];
+        => Convert.ToUInt32(row["id"], 16) is WarpCategory or LaunchCategory ? string.Join(",", row["p"].Split(',').Take(3)) : row["p"];
 
     // The spots the player was put in, each with when the move there started.
     private static List<Rest> Rests(MultiplayerRun run, List<(double At, Vector3 Position)> trail)

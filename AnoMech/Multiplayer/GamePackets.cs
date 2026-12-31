@@ -73,8 +73,8 @@ public sealed record SpawnNpcPacket(
 // A job's pet: its owner's seat, and the spawn's ObjectType and Behavior. Its HP is its owner's on each client.
 public sealed record PetSpawnPacket(uint Owner, uint ObjectType, ushort Behavior);
 
-// A part: the actor it is a part of, and its CharacterDataFlags.
-public sealed record PartSpawnPacket(uint Whole, byte CharacterDataFlags);
+// A part: the actor it is a part of, and its CharacterDataFlags and SubKind.
+public sealed record PartSpawnPacket(uint Whole, byte CharacterDataFlags, byte SubKind = 1);
 
 public sealed record SpawnObjPacket(
     uint Actor, uint EObjId, byte TargetableStatus, bool Hidden, uint EntityId, uint LayoutId, uint EventId,

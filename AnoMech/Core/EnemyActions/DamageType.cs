@@ -11,7 +11,9 @@ public readonly record struct DamageType(byte AttackType, byte Aspect)
     public static DamageType Of(ActionRow? row) => row is { AttackType: > 0 } ? new((byte)row.AttackType, row.Aspect) : Typeless;
 
     // Retail sends a hit whose amount the server sets itself (Severity.SetsAmount) typeless.
-    public static DamageType Of(uint actionId, Severity severity) => severity.SetsAmount ? Typeless : Of(Natives.Data.Action(actionId));
+    public static DamageType Of(uint actionId, Severity severity) => (severity.SetsAmount ? Typeless : Of(Natives.Data.Action(actionId))) with { IgnoresInvulnerability = severity.IgnoresInvulnerability };
+
+    public bool IgnoresInvulnerability { get; init; }
 
     public bool IsPhysical => AttackType is >= 1 and <= 4;
     public bool IsMagic => AttackType == 5;

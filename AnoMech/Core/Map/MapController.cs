@@ -20,6 +20,7 @@ public sealed class MapController
     // land in that window.
     private readonly List<PendingMapEffect> pendingEffects = new();
     private readonly List<PendingDirectorUpdate> pendingDirectorUpdates = new();
+    private readonly Dictionary<uint, uint> told = [];
     private readonly List<PendingBattleTalk> pendingBattleTalks = new();
     private bool directorValueSet;
 
@@ -233,6 +234,7 @@ public sealed class MapController
         if (!InSim(nameof(SetEffectSnapshot))) return;
         pendingEffects.Clear();
         pendingSnapshot = null;
+        told.Clear();
         if (!Natives.MapEffects.ApplySnapshot(states, zoneIn))
         {
             DiagnosticLog.Warn("[MapEffect] snapshot not ready yet -- queued for retry.");
@@ -247,11 +249,17 @@ public sealed class MapController
         DiagnosticLog.Info($"[MapController] {label} live VFX and lights: {Natives.Layout.DescribeLiveEffects()}");
     }
 
+    // The first argument of a category's last DirectorUpdate since the phase began, on a guest the host's.
+    public uint? LastTold(uint category) => told.TryGetValue(category, out var arg1) ? arg1 : null;
+
+    public void RememberTold(uint category, uint arg1) => told[category] = arg1;
+
     // Replay a native DirectorUpdate event (instance progress / state sync); retried like
     // AddEffect.
     public void DirectorUpdate(uint category, uint arg1 = 0, uint arg2 = 0, uint arg3 = 0, uint arg4 = 0, uint arg5 = 0, uint arg6 = 0)
     {
         if (!InSim(nameof(DirectorUpdate))) return;
+        RememberTold(category, arg1);
         if (!Natives.Director.ProcessDirectorUpdate(category, arg1, arg2, arg3, arg4, arg5, arg6)
             && TryReserveRetrySlot(pendingDirectorUpdates.Count, "DirectorUpdate"))
         {

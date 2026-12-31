@@ -2,6 +2,7 @@ using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios;
 using AnoMech.Scenarios.Fru.P1Fatebreaker;
+using AnoMech.Scenarios.M12s;
 using AnoMech.Scenarios.Top.P1ProgramLoop;
 using static AnoMech.Core.Game.Party.PartyRole;
 
@@ -43,6 +44,8 @@ public class EnemyLetterTests
     }
 
     [TestCase(typeof(FruP1FatebreakerScenario))]
+    [TestCase(typeof(M12sP1LindwurmScenario))]
+    [TestCase(typeof(M12sP2LindwurmIIScenario))]
     [TestCase(typeof(TopP1ProgramLoopScenario))]
     public void AGuestSeesTheHostsLetters(Type scenario)
     {

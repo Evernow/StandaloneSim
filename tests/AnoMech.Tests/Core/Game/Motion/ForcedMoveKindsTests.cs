@@ -23,8 +23,8 @@ public class ForcedMoveKindsTests
     // Direction 6: the one kind of row the server sends as a push.
     private const uint ServerPushRow = 94;
     private const float MidMove = 0.4f;
-    // The rest of a push or a carry; a move the client is left with goes on past it.
-    private const float RunsOut = 2f;
+    // The rest of a push, a carry or a launch; a move the client is left with goes on past it.
+    private const float RunsOut = 2.5f;
     private const uint AnyHit = 32373;
 
     private sealed record Kind(Type Move, Action<SimCharacter, Vector3, SimCharacter> Order);
@@ -35,6 +35,7 @@ public class ForcedMoveKindsTests
         new(typeof(ForcedMove.Push), (who, to, _) => who.Push(MathF.Atan2(to.X - who.Position.X, to.Z - who.Position.Z), Distance, 1f)),
         new(typeof(ForcedMove.PushAway), (who, to, _) => who.Push(who.Position - Vector3.Normalize(to - who.Position), Distance, 1f)),
         new(typeof(ForcedMove.Carry), (who, to, _) => who.CarryTo(to)),
+        new(typeof(ForcedMove.Launch), (who, to, _) => who.LaunchTo(who.Position - Vector3.Normalize(to - who.Position), to, 30)),
         new(typeof(ForcedMove.IceSlide), (who, to, _) =>
         {
             who.AddStatus(StatusId.ThinIce, 3f, (ushort)(Distance * 10));

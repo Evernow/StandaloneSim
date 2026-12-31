@@ -29,6 +29,10 @@ public sealed record Severity(SeverityKind Kind, float MinMitigation = 0f)
     // Checked on the human player only: a bot always passes.
     public Severity MinMit(float required) => this with { MinMitigation = required };
 
+    // Whether a tank's invulnerability is no help against it. What else they have up still is.
+    public bool IgnoresInvulnerability { get; init; }
+    public Severity PastInvulnerability() => this with { IgnoresInvulnerability = true };
+
     // The flytext a survived hit shows in place of its kind's, where the game's own is fixed.
     public uint? ShownAmount { get; init; }
     public Severity Showing(uint amount) => this with { ShownAmount = amount };

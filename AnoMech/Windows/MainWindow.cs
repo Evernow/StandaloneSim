@@ -553,6 +553,7 @@ public unsafe class MainWindow : Window, IDisposable
         ["The Omega Protocol"] = "TOP",
         ["Futures Rewritten"] = "FRU",
         ["Dancing Mad"] = "UMAD",
+        ["AAC Heavyweight M4 (Savage)"] = "M12S",
         ["Another Sil'dihn Subterrane"] = "ASS",
     };
 
@@ -560,6 +561,7 @@ public unsafe class MainWindow : Window, IDisposable
 
     private static string KindLabel(DutyKind kind) => kind switch
     {
+        DutyKind.Savage => "Savage",
         DutyKind.Criterion => "Criterion",
         _ => "Ultimate",
     };

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Implementations.Interop;
 using AnoMech.Core.Native.Implementations.Pointers;
 using AnoMech.Core.Native.Interfaces;
@@ -251,12 +252,17 @@ internal sealed unsafe class BattleCharaProxy : IBattleCharaProxy
             var raw = (byte*)&obj->DrawData.CustomizeData;
             for (var i = 0; i < customize.Length; i++) customize[i] = raw[i];
             var equipment = new uint[AppearanceEquipmentSlots];
+            var secondDyes = new byte[AppearanceEquipmentSlots];
             for (var i = 0; i < equipment.Length; i++)
             {
                 var piece = obj->DrawData.EquipmentModelIds[i];
                 equipment[i] = piece.Id | (uint)piece.Variant << 16 | (uint)piece.Stain0 << 24;
+                secondDyes[i] = piece.Stain1;
             }
-            return new NpcAppearance(Weapon(obj, 0), Weapon(obj, 1), equipment, customize);
+            var glasses = new ushort[PlayerLook.GlassesSlots];
+            for (var i = 0; i < glasses.Length; i++) glasses[i] = obj->DrawData.GlassesIds[i];
+            return new NpcAppearance(Weapon(obj, 0), Weapon(obj, 1), equipment, customize,
+                new AppearanceExtras(secondDyes, glasses, obj->DrawData.IsHatHidden, obj->DrawData.IsVisorToggled));
         }
     }
 

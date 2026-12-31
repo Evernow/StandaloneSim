@@ -10,7 +10,7 @@ namespace AnoMech.Core.Game.Motion;
 // position. Orders are dropped; forced moves are queued for the owner to apply to their character,
 // and this copy shows them the way retail relays another player: an ActorMove aimed where they are
 // now, walked at their own pace.
-internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates coordinates) : CharacterMotion
+internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates coordinates, ActorControl actorControl) : CharacterMotion
 {
     // Anything beyond SnapThreshold (spawn, lag spike, teleport) snaps instead of walking, and
     // extrapolation only feeds the walk.
@@ -54,6 +54,12 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     private float targetRotation;
     private Vector3 poseVelocity;
     private float timeSinceLastPose;
+    // The client flies this copy too, and no ActorMove goes out until its owner is back on the ground.
+    private Trajectory? launch;
+    private bool fallsOn;
+    private float launchOverdue;
+    private const float LaunchLandsWithin = 1f;
+
     // Where a carry that counts at once ends, until the owner's poses are there too.
     private Vector3? countsAt;
     private float countsFor;
@@ -127,6 +133,15 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
         return moves;
     }
 
+    // The owner's own client is told of it apart from this.
+    public void Fly(ForcedMove.Launch move)
+    {
+        actorControl.GimmickJump(coordinates.ToGlobal(move.To), move.GimmickJump, move.PastTheEdge);
+        launch = Trajectory.Launch(modelPosition, move.To);
+        fallsOn = move.PastTheEdge;
+        launchOverdue = 0f;
+    }
+
     public override void SetPosition(Vector3 position)
     {
         countsAt = null;
@@ -158,6 +173,7 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
     private void Place(Vector3 position)
     {
         placed = true;
+        launch = null;
         modelPosition = walkTarget = aim = position;
         walkSpeed = aimSpeed = 0f;
         walkInAir = aimInAir = false;
@@ -198,6 +214,9 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
                 if (dx * dx + dz * dz < 1e-6f) return;
                 outbox.Add(new ForcedMove.Push(MathF.Atan2(dx, dz), away.Distance, away.DurationSeconds));
                 return;
+            case ForcedMove.Launch launched:
+                Fly(launched);
+                break;
             // A slide on the ice goes where its player steers: the owner's own client makes it, a
             // debug bot's own Ai there included.
             case ForcedMove.IceSlide:
@@ -217,6 +236,7 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
         outbox.Clear();
         lastFollow = default;
         countsAt = null;
+        launch = null;
     }
 
     public override void Tick(float deltaSeconds, MotionGates gates)
@@ -229,6 +249,17 @@ internal sealed class RemoteMotion(Func<IBattleCharaProxy?> proxy, Coordinates c
         }
 
         if (countsAt is not null && (countsFor -= deltaSeconds) <= 0f) countsAt = null;
+
+        if (launch is { } flight)
+        {
+            flight.Advance(deltaSeconds);
+            modelPosition = flight.Position;
+            if (!flight.Done || (targetPosition?.Y > flight.End.Y + CarryArrived && (launchOverdue += deltaSeconds) < LaunchLandsWithin)) return;
+            Place(flight.End);
+            if (fallsOn && gates.Alive) model.SetPos(flight.End);
+            else model.Assume(flight.End);
+            jumpStages.Clear();
+        }
 
         // A jump the copy died in is over.
         if (!gates.Alive) jumpStages.Clear();

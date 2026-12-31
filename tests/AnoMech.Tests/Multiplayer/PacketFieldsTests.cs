@@ -105,14 +105,14 @@ public class PacketFieldsTests
         {
             var gear = value as NpcAppearance ?? new NpcAppearance(Equipment: new uint[10], Customize: new byte[26]);
             return new NpcAppearance(gear.MainHand + 1, gear.OffHand + 1, gear.Equipment?.Select(e => e + 1).ToArray(),
-                gear.Customize?.Select(c => (byte)(c + 1)).ToArray());
+                gear.Customize?.Select(c => (byte)(c + 1)).ToArray(), new AppearanceExtras([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [11, 12], HatHidden: true, VisorToggled: true));
         }
         // A pet's owner is an actor and its HP its owner's on each client; an enemy has no pet part.
         if (type == typeof(PetSpawn))
             return value is PetSpawn pet ? pet with { ObjectType = pet.ObjectType + 1, Behavior = (ushort)(pet.Behavior + 1) } : null!;
         // A part's whole is an actor; an enemy is no part.
         if (type == typeof(PartSpawn))
-            return value is PartSpawn part ? part with { CharacterDataFlags = (byte)(part.CharacterDataFlags + 1) } : null!;
+            return value is PartSpawn part ? part with { CharacterDataFlags = (byte)(part.CharacterDataFlags + 1), SubKind = (byte)(part.SubKind + 1) } : null!;
         if (type == typeof(IReadOnlyList<SpawnStatus>))
             return (value as IReadOnlyList<SpawnStatus> ?? [new SpawnStatus(UmadConstants.StatusId.FirstInLine)])
                 .Select(s => s with { StatusParam = (ushort)(s.StatusParam + 1) }).ToList();

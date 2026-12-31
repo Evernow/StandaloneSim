@@ -37,6 +37,8 @@ internal sealed class MotionTrack
 // their limits.
 internal static class MotionCheck
 {
+    // Putting a copy down where it already stands shows nothing.
+    private const float SeenToJump = 0.25f;
     // The copies' own placement as each client's run starts.
     private const double SettleSeconds = 1;
     // Faster than any run: a knockback, a carry, a teleport. A snap or a rush showing one is
@@ -97,7 +99,8 @@ internal static class MotionCheck
             }
             var fast = FastMoves(owner);
             var delay = pathDelay(viewer.Name, seat);
-            var snaps = packets.Where(p => p.Kind == "set_pos" && p.At >= from && p.At < until && !Explained(p.At, fast)).Select(p => p.At).ToList();
+            var snaps = packets.Where(p => p.Kind == "set_pos" && p.At >= from && p.At < until && !Explained(p.At, fast)
+                && drawn.LastOrDefault(d => d.At < p.At - RowRounding) is var before && Vector3.Distance(before.Position, p.Position) > SeenToJump).Select(p => p.At).ToList();
             double walking = 0, still = 0, rushing = 0;
             var stillStretch = new Stretch();
             var rushStretch = new Stretch();
@@ -181,14 +184,26 @@ internal static class MotionCheck
         var packets = new List<Packet>();
         foreach (var row in viewer.Fake.Timeline.Rows)
         {
-            if (row["kind"] is not ("spawn_doppel" or "set_pos" or "move") || row.GetValueOrDefault("actor") is not { Length: > 0 } actor) continue;
+            var launched = row["kind"] is "ac" or "ac_self" && row["id"] == Launch;
+            if (!launched && row["kind"] is not ("spawn_doppel" or "set_pos" or "move") || row.GetValueOrDefault("actor") is not { Length: > 0 } actor) continue;
             var at = Number(row["t"]);
             if (viewer.NameAt(uint.Parse(actor, NumberStyles.HexNumber), at) != seat.ToString()) continue;
+            // The client flies the copy there itself; how it looks on the way is LaunchedPlayerTests'.
+            if (launched)
+            {
+                var to = row["p"].Split(',').Select(v => Convert.ToUInt32(v, 16)).ToArray();
+                packets.Add(new Packet(at, Launch, new Vector3(Quantized(to[0] >> 16), Quantized(to[0] & 0xFFFF), Quantized(to[1])), 0f));
+                continue;
+            }
             var position = new Vector3((float)Number(row["x"]), (float)Number(row["y"]), (float)Number(row["z"]));
             packets.Add(new Packet(at, row["kind"], position, row["kind"] == "move" ? SpeedByte(row["detail"]) : 0f));
         }
         return packets;
     }
+
+    private const string Launch = "0xDC";
+
+    private static float Quantized(uint value) => value / 32.767f - 1000f;
 
     // As BattleCharaProxy.Move puts it on the wire: tenths of a y/s in a byte.
     private static float SpeedByte(string detail)

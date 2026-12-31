@@ -7,6 +7,7 @@ using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios.Ass;
+using AnoMech.Scenarios.M12s;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
 using AnoMech.Scenarios.Tea.P4PerfectAlexander;
 using AnoMech.Scenarios.Fru.P1Fatebreaker;
@@ -49,6 +50,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(TeleportMessage), "teleport")]
 [JsonDerivedType(typeof(PushMessage), "push")]
 [JsonDerivedType(typeof(CarryMessage), "carry")]
+[JsonDerivedType(typeof(LaunchMessage), "launch")]
 [JsonDerivedType(typeof(FollowMessage), "follow")]
 [JsonDerivedType(typeof(MarchMessage), "march")]
 [JsonDerivedType(typeof(WalkMessage), "walk")]
@@ -94,6 +96,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(FruP4CrystallizeTimeAiReplayStateMessage), "fruP4CrystallizeTimeAiReplayState")]
 [JsonDerivedType(typeof(FruP4DarklitDragonsongAiReplayStateMessage), "fruP4DarklitDragonsongAiReplayState")]
 [JsonDerivedType(typeof(FruP5PandoraAiReplayStateMessage), "fruP5PandoraAiReplayState")]
+[JsonDerivedType(typeof(M12sAiReplayStateMessage), "m12sAiReplayState")]
 [JsonDerivedType(typeof(TopP5DeltaBeyondDefenseUpdateMessage), "topP5DeltaBeyondDefenseUpdate")]
 [JsonDerivedType(typeof(FruP4CrystallizeTimeDragonPuddlesUpdateMessage), "fruP4CrystallizeTimeDragonPuddlesUpdate")]
 [JsonDerivedType(typeof(TopP4BlueScreenStackTargetsUpdateMessage), "topP4BlueScreenStackTargetsUpdate")]
@@ -317,6 +320,9 @@ public sealed record TeleportMessage(PartyRole Role, float X, float Y, float Z, 
 public sealed record PushMessage(PartyRole Role, float Heading, float Distance, float Speed, float DurationSeconds) : MpMessage, IHostOnlyMessage;
 public sealed record CarryMessage(PartyRole Role, float X, float Y, float Z,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ushort? Timeline = null) : MpMessage, IHostOnlyMessage;
+// Unlike the others, for every client: each flies its own copy of the thrown player.
+public sealed record LaunchMessage(PartyRole Role, float FromX, float FromY, float FromZ, float X, float Y, float Z, uint GimmickJump, bool PastTheEdge)
+    : MpMessage, IHostOnlyMessage;
 public sealed record FollowMessage(PartyRole Role, PartyRole? TargetRole, uint TargetEnemy, float Speed) : MpMessage, IHostOnlyMessage;
 public sealed record MarchMessage(PartyRole Role, float X, float Y, float Z, float Speed) : MpMessage, IHostOnlyMessage;
 public sealed record WalkMessage(PartyRole Role, float Heading, float Distance, float Speed) : MpMessage, IHostOnlyMessage;
@@ -560,6 +566,9 @@ public sealed record FruP4CrystallizeTimeDragonPuddlesUpdateMessage(List<DragonP
 public sealed record FruP4DarklitDragonsongAiReplayStateMessage(
     PartyRole[] LineupOrder, int TetherWaterIndex, int FreeWaterIndex, bool EastWing, PartyRole? SomberTank, int BotPacing,
     DarklitFreeDpsNorth FreeDpsNorth = DarklitFreeDpsNorth.Lineup) : MpMessage, IScenarioReplayStateMessage;
+
+// Rolls: every roll of M12sRolls (RollsWire).
+public sealed record M12sAiReplayStateMessage(M12sPart Part, bool KeepsGoing, int[][] Rolls, M12sPlans Plans) : MpMessage, IScenarioReplayStateMessage;
 
 // The subset FruP5PandoraAi reads, round by round.
 public sealed record FruP5PandoraAiReplayStateMessage(

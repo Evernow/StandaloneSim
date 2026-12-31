@@ -5,6 +5,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Map;
@@ -350,7 +351,7 @@ public sealed partial class MultiplayerManager
     }
 
     // Forced moves land on our own character only: every other slot is a puppet the host's
-    // poses already place.
+    // poses already place, but for a launch and for a body (OtherPlayer).
     private SimCharacter? OwnMember(PartyRole role, string what)
     {
         if (role != MyClaimedRole) return null;
@@ -363,7 +364,20 @@ public sealed partial class MultiplayerManager
     {
         if (!PeerInRun) return;
         if (!NetGuard.TryPosition(msg.X, msg.Y, msg.Z, out var position)) return;
-        OwnMember(msg.Role, "Teleport")?.TeleportTo(new Placement(position, NetGuard.Rotation(msg.Rotation)));
+        var placement = new Placement(position, NetGuard.Rotation(msg.Rotation));
+        // The dead don't follow their poses.
+        if (OtherPlayer(msg.Role) is { Dead: true } body) body.LieAt(placement);
+        OwnMember(msg.Role, "Teleport")?.TeleportTo(placement);
+    }
+
+    private SimNetworkPuppet? OtherPlayer(PartyRole role) => role == MyClaimedRole ? null : Plugin.Game.World.Party.Get(role) as SimNetworkPuppet;
+
+    private void OnLaunchReceived(LaunchMessage msg)
+    {
+        if (!PeerInRun) return;
+        if (!NetGuard.TryPosition(msg.FromX, msg.FromY, msg.FromZ, out var from) || !NetGuard.TryPosition(msg.X, msg.Y, msg.Z, out var to)) return;
+        OtherPlayer(msg.Role)?.Fly(new ForcedMove.Launch(from, to, msg.GimmickJump, msg.PastTheEdge));
+        OwnMember(msg.Role, "Launch")?.LaunchTo(from, to, msg.GimmickJump, msg.PastTheEdge);
     }
 
     private void OnCarryReceived(CarryMessage msg)

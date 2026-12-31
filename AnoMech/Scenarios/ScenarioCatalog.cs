@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Scenarios;
 using AnoMech.Scenarios.Ass;
+using AnoMech.Scenarios.M12s;
 using AnoMech.Scenarios.Dsr.P3Nidhogg;
 using AnoMech.Scenarios.Dsr.P5DeathOfTheHeavens;
 using AnoMech.Scenarios.Dsr.P5WrathOfTheHeavens;
@@ -130,5 +131,7 @@ public sealed class ScenarioCatalog
         new UltimateSuppressionScenario(),
         new UcobP5ExaflaresScenario(),
         new AssZelessScenario(),
+        new M12sP1LindwurmScenario(),
+        new M12sP2LindwurmIIScenario(),
     ]);
 }

@@ -27,6 +27,7 @@ public sealed class JoinedReview(Pull pull, IReadOnlyList<ReviewPart> parts) : M
         var marks = new List<MapMark>();
         var mistakes = new List<Mistake>();
         var names = new List<ReviewName>();
+        var floors = new List<ReviewFloor>();
         var joined = base.Build(scenario, strat, placed);
         foreach (var part in reached)
         {
@@ -46,8 +47,9 @@ public sealed class JoinedReview(Pull pull, IReadOnlyList<ReviewPart> parts) : M
                 Step = m.Step + before,
                 Deaths = m.Deaths.Select(d => d with { Time = d.Time + part.StartsAt }).ToList(),
             }));
+            floors.Add(its.Floors.Count > 0 ? its.Floors[0] with { From = part.From } : new ReviewFloor(part.From, 0f, 0f));
             names.AddRange(its.Names.Where(name => names.All(known => known.Name != name.Name)));
         }
-        return joined with { Steps = steps, Facts = facts, Marks = marks, Mistakes = mistakes, Names = names };
+        return joined with { Steps = steps, Facts = facts, Marks = marks, Mistakes = mistakes, Names = names, Floors = floors.All(f => f.Round) ? [] : floors };
     }
 }

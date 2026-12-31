@@ -86,6 +86,7 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
 
     private protected override void OnForced(ForcedMove move)
     {
+        if (move is ForcedMove.Launch || Dead && move is ForcedMove.Teleport) Plugin.Multiplayer?.ShowOwnForcedMove(Role, move);
         if (ping is null || move is not ForcedMove.Carry { CountsAtOnce: true } carry) return;
         ReadAsSet(new Placement(carry.To, Rotation));
         carriedFor = PlayerMotion.CarryHoldSeconds;
