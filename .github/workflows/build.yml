@@ -20,14 +20,20 @@ jobs:
         include:
           - name: Tests
             job: tests
-          - name: Scenario and window tests
-            job: scenarios
-          - name: Tank busters and other multiplayer tests
-            job: together
-          - name: Multiplayer tests
-            job: multiplayer
+          - name: FRU tests
+            job: fru
+          - name: TEA tests
+            job: tea
+          - name: TOP tests
+            job: top
+          - name: Dancing Mad tests
+            job: umad
           - name: M12S tests
             job: m12s
+          - name: M12S multiplayer tests
+            job: m12s-multiplayer
+          - name: Tests of the other fights
+            job: others
 
     steps:
     - name: Checkout
