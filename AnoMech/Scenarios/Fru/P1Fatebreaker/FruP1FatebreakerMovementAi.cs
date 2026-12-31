@@ -500,7 +500,7 @@ public abstract class FruP1FatebreakerMovementAi : IScenarioAi<FruP1FatebreakerS
             (_, RegenHealer or ShieldHealer) => (131f, 133.4f),
             _ => (130.7f, 132.5f),
         };
-        walk.Leave(from, to, () => FruP1Towers.Tower(State.Rolls.TowerSide, tower), 1.2f, inPlaceBy: fire ? 138.4f : staysOnHim ? 136.6f : 135.9f);
+        walk.Leave(from, to, () => FruP1Towers.Tower(State.Rolls.TowerSide, tower), 1.2f, inPlaceBy: fire ? 138.4f : staysOnHim ? 136.35f : 135.9f);
     }
 
     private static void BesideTheLastLine(SeatWalk walk, float side, float north)

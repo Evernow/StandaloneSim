@@ -418,6 +418,15 @@ public class FruP1FatebreakerScenarioTests
     public void ATowerOneShortKillsEveryone()
         => From(P1Practice.LastTowers, MeleeDpsA).TeleportAt(On(138.2f, P1Practice.LastTowers), to: new(8, -14)).ShouldKill(ActionId.FireTowerFailure, PerRole.All);
 
+    // It widens to 10 yalms on either side while the melees are still running to their towers.
+    [TestCase(898197430)]
+    [TestCase(659792440)]
+    public void TheWiderLastLineCatchesNobody(int seed)
+    {
+        var run = ScenarioRun.Execute(typeof(FruP1FatebreakerScenario), 2, seed);
+        Assert.That(run.Passed, run.ToString);
+    }
+
     [Test]
     public void TheLastLineKillsWhoeverStandsInIt()
         => From(P1Practice.LastTowers, MainTank).TeleportAt(On(133.8f, P1Practice.LastTowers), to: new(-3, 0)).ShouldKill(ActionId.BurntStrikeFireTowers, MainTank);
