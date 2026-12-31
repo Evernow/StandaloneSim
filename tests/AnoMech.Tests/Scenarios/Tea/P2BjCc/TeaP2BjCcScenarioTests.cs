@@ -445,7 +445,7 @@ public class TeaP2BjCcScenarioTests
     public void DrainageTakesWhoeverStandsBesideItsTarget()
         => BjCc(ShieldHealer)
             .FreezeAt(53.6f)
-            .MoveBotAt(57.5f, RegenHealer, new(-13.75f, 4f))
+            .MoveBotAt(57.9f, RegenHealer, new(-13.75f, 3.5f))
             .ShouldKill(ActionId.DrainageP2, ShieldHealer, RegenHealer);
 
     // H2 10.6y from the first tornado as it wakes: nobody in reach, so it never drains.
@@ -470,6 +470,48 @@ public class TeaP2BjCcScenarioTests
     // The ranged is in the caster's way out of the second tornado. That sends them around by the wall, too late to still pass south of B, which is in its reach.
     [TestCase(2, 1646343983)]
     public void NoBotTurnsBackIntoASettlingTornado(int strat, int seed) => Assert.That(InReachOfASettlingTornado(strat, seed), Is.Empty);
+
+    // The caster and the ranged wait for each other in the second tornado's reach.
+    [TestCase(2, 319155083)]
+    public void NoBotWaitsForAnotherInReachOfASettlingTornado(int strat, int seed) => Assert.That(InReachOfASettlingTornado(strat, seed), Is.Empty);
+
+    // The player gets in front of a bot on its way out, once or again and again.
+    [TestCase(1, 0, 474534503, MeleeDpsB, RegenHealer, 55.22f, 1.30f, true)]
+    [TestCase(1, 0, 1176948514, MeleeDpsA, ShieldHealer, 55.25f, 1.94f, true)]
+    [TestCase(2, 0, 218097494, PhysRangedDps, ShieldHealer, 86.56f, 1.76f, false)]
+    [TestCase(2, 0, 17591508, OffTank, ShieldHealer, 84.48f, 2.16f, true)]
+    [TestCase(2, 1, 1122322803, ShieldHealer, CasterDps, 84.47f, 2.59f, true)]
+    [TestCase(3, 2, 231436349, MainTank, CasterDps, 116.04f, 2.05f, false)]
+    [TestCase(3, 0, 1747237287, CasterDps, PhysRangedDps, 114.74f, 1.86f, true)]
+    public void SomeoneInTheWayDoesNotKeepABotInReachOfASettlingTornado(int tornado, int strat, int seed, PartyRole player, PartyRole bot, float from,
+        float ahead, bool again)
+    {
+        var wakes = new[] { 58.0f, 87.7f, 117.45f }[tornado - 1];
+        var last = Vector2.Zero;
+        var placed = false;
+        float? distance = null;
+        ScenarioRun.Execute(typeof(TeaP2BjCcScenario), strat, seed, new ScenarioRunOptions
+        {
+            PlayerRole = player,
+            StopAt = wakes + 0.05f,
+            Probe = p =>
+            {
+                if (p.Member(bot) is not { } member) return;
+                var at = Flat(member.Position);
+                var way = at - last;
+                last = at;
+                if (p.Time >= from && way.Length() > 0.02f && (again || !placed))
+                {
+                    placed = true;
+                    var spot = at + Vector2.Normalize(way) * ahead;
+                    p.Member(player)!.SetPosition(new Vector3(spot.X, 0f, spot.Y));
+                }
+                if (p.Crossed(wakes)) distance = Vector2.Distance(at, Flat(State(p).Objects.Tornadoes[tornado - 1].Position));
+            },
+        });
+        Assert.That(placed, "The player never got in the way.");
+        Assert.That(distance, Is.GreaterThanOrEqualTo(10.5f), $"{bot} from tornado {tornado} at {wakes}");
+    }
 
     private static List<string> InReachOfASettlingTornado(int strat, int seed)
     {

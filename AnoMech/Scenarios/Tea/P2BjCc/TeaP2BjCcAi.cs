@@ -88,6 +88,8 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
     private const float LineupStaging = 3.4f;
     private const float ArenaEdge = 18.8f;
     private const float TornadoClearance = 11f;
+    private const float TornadoDrains = 10.7f;
+    private const float LastChance = 0.6f;
     private const float BlasterReach = 11f;
     private const float CruiseChaserDrift = 1.8f;
     private const float MineTrigger = 2f;
@@ -1572,6 +1574,56 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
         return Vector2.Distance(seat.Walking(Now) ? CourseAt(seat.Course, by) : At(role), tornado) < reach - 0.05f;
     }
 
+    // Giving way ends when there's only just the time left to get out: then they run, past anyone.
+    private bool RunsFromATornado(PartyRole role, SimCharacter member, Seat seat, Vector2 at, float now)
+    {
+        if (seat.Walk == seat.RunWalk)
+        {
+            if (seat.Walking(now)) return true;
+            seat.RunWalk = -1;
+            seat.Anchor = at;
+            if (seat.RunFrom is not { } after) return false;
+            Head(role, after.Gait with { Shaped = false }, after.Arrived, after.Stops);
+            return true;
+        }
+        for (var k = 0; k < SettlingTornadoes.Length; k++)
+        {
+            var wakes = SettlingTornadoes[k].Until;
+            if (now < SettlingTornadoes[k].From || now >= wakes || seat.Chasing is not null) continue;
+            var tornado = TornadoSpot(k);
+            var inside = TornadoDrains - Vector2.Distance(at, tornado);
+            if (inside <= 0f || now + inside / AiManager.RunSpeed < wakes - LastChance
+                || seat.Walking(now) && Vector2.Distance(CourseAt(seat.Course, wakes - 0.25f), tornado) >= TornadoDrains) continue;
+            var after = seat.Dodged ?? (seat.HasWalk(now) && seat.Stops.Length > 0 ? new Resume(seat.Gait, seat.Arrived, seat.Stops) : null);
+            if (after is not null) after = after with { Stops = [ClearOfTornado(k, after.Stops[^1])] };
+            var exit = WayOutOfTheTornado(role, at, tornado, after?.Stops[0] ?? at, wakes - 0.1f - now);
+            seat.Dodged = null;
+            seat.RetryAt = float.NaN;
+            Follow(role, member, seat, [(at, now), (exit, now + Vector2.Distance(at, exit) / AiManager.RunSpeed)], false, false);
+            seat.RunWalk = seat.Walk;
+            seat.RunFrom = after;
+            return true;
+        }
+        return false;
+    }
+
+    private Vector2 WayOutOfTheTornado(PartyRole role, Vector2 at, Vector2 tornado, Vector2 goal, float left)
+    {
+        var off = at - tornado;
+        var straight = off.LengthSquared() > 1e-4f ? Vector2.Normalize(off) : -Vector2.Normalize(tornado);
+        var puddles = Puddles();
+        var people = PerRole.All.Where(other => other != role && Member(other) is not null).Select(other => new Obstacle(At(other), ContactMargin)).ToList();
+        var exits = Enumerable.Range(-5, 11).Select(n => Rotate(straight, 15f * n)).Select(way =>
+        {
+            var along = Vector2.Dot(off, way);
+            return at + way * (MathF.Sqrt(along * along + TornadoClearance * TornadoClearance - off.LengthSquared()) - along);
+        }).Where(exit => exit.Length() <= ArenaEdge && SegmentClear(at, exit, puddles)).ToList();
+        var inTime = exits.Where(exit => Vector2.Distance(at, exit) <= left * AiManager.RunSpeed).ToList();
+        return inTime.Count > 0
+            ? inTime.OrderBy(exit => SegmentClear(at, exit, people) ? 0 : 1).ThenBy(exit => Vector2.Distance(exit, goal)).First()
+            : exits.OrderBy(exit => Vector2.Distance(at, exit)).FirstOrDefault(tornado + straight * TornadoClearance);
+    }
+
     private Vector2 TornadoSpot(int k) => state.Objects.Tornadoes.ElementAtOrDefault(k) is { } rage ? Flat(rage.Position) : SettlingTornadoes[k].Spot;
 
     private (Vector2 Where, float By, float Reach) TornadoReach(int k) => (TornadoSpot(k), SettlingTornadoes[k].Until - 0.4f, TornadoClearance);
@@ -1757,6 +1809,7 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
         if (Member(role) is not { } member) return;
         var seat = seats[(int)role];
         var at = Flat(member.Position);
+        if (RunsFromATornado(role, member, seat, at, now)) return;
         if (seat.Chasing is { } chase)
         {
             Pursue(role, member, seat, chase, at, now);
@@ -2972,6 +3025,8 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
         public int Meetings;
         public PartyRole? Ignoring;
         public int TakenSpots;
+        public int RunWalk = -1;
+        public Resume? RunFrom;
 
         public bool Walking(float now) => Course.Count > 0 && now < Course[^1].Eta;
 
@@ -3009,6 +3064,8 @@ public sealed class TeaP2BjCcAi(bool lightningThreeToOffTank, bool lpdu = false)
             Meetings = 0;
             Ignoring = null;
             TakenSpots = 0;
+            RunWalk = -1;
+            RunFrom = null;
         }
     }
 
