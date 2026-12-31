@@ -80,6 +80,11 @@ public class M12sIdyllicTowersTests
     public void StayingInAnEarthTowerDies()
         => Towers(RegenHealer).FreezeAt(On(388.6f, Start)).ShouldKill(ActionId.LindwurmsStone, RegenHealer);
 
+    // SH has no time for both Dooms here, so the second is RH's doing too.
+    [Test]
+    public void ADoomTheOtherHealerHadNoTimeForIsOnTheOneWhoDied()
+        => Towers(RegenHealer).Seed(614226538).FreezeAt(On(388.6f, Start)).ShouldKill(ActionId.LindwurmsStone, RegenHealer);
+
     [Test]
     public void MovingWhileHotBloodedDies()
         => Towers(MainTank).FreezeAt(On(388.6f, Start)).TeleportTo(On(391.05f, Start), p => At(p, MainTank) + new Vector2(1.5f, 0f)).ShouldKill(ActionId.PyreticWurm, MainTank);

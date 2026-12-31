@@ -280,10 +280,20 @@ public sealed class M12sIdyllicTowersReview(Pull pull, M12sPlayed played) : M12s
         var healers = Everyone.Where(r => r.IsHealer() && Alive(r, f.Time - 0.05f)).ToList();
         if (healers.Count == 0) return Follows(Everyone.Where(r => r.IsHealer()).ToList(), $"With no healer left, nobody could take the Doom off {You(doomed)}.");
         var by = healers.OrderBy(h => IsForThem(h, doomed) ? 0 : 1).First();
+        if (!IsForThem(by, doomed) && !HadTimeForBoth(by, f.Time)) return Follows([by.Partner()], $"That left both Dooms to {You(by)}, and there wasn't enough time left to take off {Your(doomed)} too.");
         var side = Side(At(doomed, LineAt).X > 0f);
         return Blame(f.Time, [by], by == doomed ? $"{You(by)} had Doom and didn't take it off in time." : $"{You(by)} didn't take the Doom off {You(doomed)} in time.", "It kills when its timer runs out. " + (IsForThem(by, doomed)
             ? $"It was up to {You(by)} to take off the one on the {side} platform.{(by == doomed ? "" : " A healer who leaves theirs dies along with whoever has it.")}"
             : $"The one on the {side} platform would have been for {You(by.Partner())}, who {Was([by.Partner()])} dead by then. That left it to {You(by)}."), EsunaMove(by, doomed));
+    }
+
+    // Alone from when the other healer died: a second Esuna has to wait for the recast of the first.
+    private bool HadTimeForBoth(PartyRole healer, float until)
+    {
+        const float notices = 1f, casts = 1f, recast = 2.5f, spare = 0.5f;
+        var alone = Pull.Deaths.Where(d => d.Role == healer.Partner()).Select(d => d.Time).DefaultIfEmpty(float.MinValue).First() + notices;
+        var own = Pull.Statuses.Where(s => s.StatusId == StatusId.Doom && s.Stacks == 0 && s.Time < until - 0.1f && IsForThem(healer, s.Role)).Select(s => s.Time).DefaultIfEmpty(float.MaxValue).First();
+        return (own < alone ? MathF.Max(alone + casts, own + recast) : alone + casts + recast) + spare <= until;
     }
 
     private Finding? OnTheStone(Failure f)
