@@ -24,6 +24,8 @@ jobs:
             job: fru
           - name: TEA tests
             job: tea
+          - name: FRU and TEA multiplayer tests
+            job: fru-tea-multiplayer
           - name: TOP tests
             job: top
           - name: Dancing Mad tests

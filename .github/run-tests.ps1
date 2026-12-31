@@ -27,7 +27,6 @@ $fights = [ordered]@{
 $m12sTogether = @('M12sTogetherTests')
 $m12sFirst = @('M12sMortalSlayerTests', 'M12sAct1Tests', 'M12sAct2Tests', 'M12sAct3Tests', 'M12sCurtainCallTests', 'M12sSlaughtershedTests')
 $fruFirst = 'FullyQualifiedName~AnoMech.Tests.FruP1|FullyQualifiedName~AnoMech.Tests.FruP2'
-$pairs = 'EveryPairOfHumanTanks'
 $smallFights = @('Reprise', 'Refrain', 'Coil', 'dihn', 'AnoMech.Tests.Dsr', 'AnoMech.Tests.Uwu', 'AnoMech.Tests.Ucob', 'AnoMech.Tests.Ass')
 
 function In($classes) { '(' + (($classes | ForEach-Object { "FullyQualifiedName~AnoMech.Tests.$_." }) -join '|') + ')' }
@@ -52,8 +51,8 @@ function Split($name, $of) {
 # included; real plays the part in REAL_CONNECTION_TESTS, one fight after another.
 $realPerRunner = 5
 # Fewer where they're long. GitHub runs twenty jobs at a time, so the long parts start first and the short ones last.
-$longReal = [ordered]@{ 'Heavyweight' = 1; 'Alexander' = 2; 'Omega' = 4 }
-$firstReal = 'Heavyweight|dihn|Rewritten|Dancing'
+$longReal = [ordered]@{ 'Heavyweight' = 1; 'Alexander' = 1; 'Omega' = 3; 'Rewritten' = 3; 'Dancing' = 2 }
+$firstReal = @('Heavyweight', 'Omega', 'Dancing', 'Rewritten', 'dihn')
 $lastReal = 'Sessions|Coil|Refrain|Reprise'
 if ($Job -eq 'real-list') {
   $dll = Get-ChildItem tests/AnoMech.Tests/bin -Recurse -Filter AnoMech.Tests.dll | Where-Object { $_.FullName -match "[\\/]$Configuration[\\/]" } | Select-Object -First 1
@@ -71,7 +70,7 @@ if ($Job -eq 'real-list') {
     if (-not $families.Contains($family)) { $families[$family] = @() }
     $families[$family] += $test
   }
-  $ordered = @($families.Keys | Where-Object { $_ -match $firstReal }) + @($families.Keys | Where-Object { $_ -notmatch "$firstReal|$lastReal" }) + @($families.Keys | Where-Object { $_ -match $lastReal })
+  $ordered = @(foreach ($first in $firstReal) { $families.Keys | Where-Object { $_ -match $first } }) + @($families.Keys | Where-Object { $_ -notmatch "$($firstReal -join '|')|$lastReal" }) + @($families.Keys | Where-Object { $_ -match $lastReal })
   $parts = @(foreach ($family in $ordered) {
     $all = @($families[$family])
     $long = $longReal.Keys | Where-Object { $family -match $_ } | Select-Object -First 1
@@ -93,11 +92,17 @@ function Exactly($test) { 'FullyQualifiedName=' + ($test -replace '([\\()&|=!~])
 $groups = switch ($Job) {
   'fru' {
     $of = OfFight 'fru'
-    Split 'FRU' $of | Where-Object { $_.Name -ne 'FRU, everything else' }
+    Split 'FRU' $of | Where-Object { $_.Name -notin 'FRU, everything else', 'FRU, other multiplayer' }
     @{ Name = 'FRU P1 and P2'; Project = $tests; Filter = "($fruFirst)&$(NotIn ($multiplayer + $shown))&$notReal" }
     @{ Name = 'FRU, everything else'; Project = $tests; Filter = "$of&$($fruFirst.Replace('~', '!~').Replace('|', '&'))&$(NotIn ($multiplayer + $shown))&$notReal" }
   }
-  'tea' { Split 'TEA' (OfFight 'tea') }
+  'tea' { Split 'TEA' (OfFight 'tea') | Where-Object { $_.Name -ne 'TEA, other multiplayer' } }
+  # The two longest of those, in a job of their own.
+  'fru-tea-multiplayer' {
+    Split 'FRU' (OfFight 'fru') | Where-Object { $_.Name -eq 'FRU, other multiplayer' }
+    @{ Name = 'TEA, one human tank'; Project = $tests; Filter = "$(OfFight 'tea')&$(In $busters)&$notReal" }
+    @{ Name = 'TEA, other multiplayer'; Project = $tests; Filter = "$(OfFight 'tea')&$(In $multiplayer)&$(NotIn ($seats + $shown + $busters))&$notReal" }
+  }
   'top' { Split 'TOP' (OfFight 'top') }
   'umad' { Split 'Dancing Mad' (OfFight 'umad') }
   'others' { Split 'other fights' "$ofNoBigFight&$ofASmallFight" }
@@ -112,8 +117,8 @@ $groups = switch ($Job) {
   'm12s-multiplayer' {
     $of = OfFight 'm12s'
     @{ Name = "M12S, bots and guests' motion"; Project = $tests; Filter = "$of&$(In $seats)&$notReal" }
-    @{ Name = 'M12S, one human tank'; Project = $tests; Filter = "$of&$(In $busters)&$notReal&FullyQualifiedName!~$pairs" }
-    @{ Name = 'M12S, pairs of human tanks'; Project = $tests; Filter = "$of&$(In $busters)&$notReal&FullyQualifiedName~$pairs" }
+    @{ Name = 'M12S, one human tank'; Project = $tests; Filter = "$of&$(In $busters)&$notReal&FullyQualifiedName!~P2" }
+    @{ Name = 'M12S, one human tank in the second phase'; Project = $tests; Filter = "$of&$(In $busters)&$notReal&FullyQualifiedName~P2" }
     @{ Name = 'M12S, other multiplayer'; Project = $tests; Filter = "$of&$(In $multiplayer)&$(NotIn ($seats + $shown + $busters))&$notReal" }
   }
   # Whatever isn't about one fight, and any fight the other jobs don't know.
