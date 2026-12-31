@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Reflection;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 
@@ -9,6 +11,9 @@ namespace AnoMech.PlayerPlugins;
 internal interface IFightLink
 {
     string Name { get; }
+
+    // What it shows the fights that start with these bosses with.
+    IEnumerable<PluginCode> CodeFor(IReadOnlyList<uint> firstBosses) => [];
 
     // As a run starts, before anything in it has happened, in the zone plugins are told.
     void RunStarted(uint territory);
@@ -25,3 +30,6 @@ internal interface IFightLink
 
     void RunEnded();
 }
+
+// Some of a plugin's types, and whose code to look into from there.
+internal sealed record PluginCode(string Name, Assembly Assembly, Func<Type, bool> Types, Func<Type, bool> Follows);

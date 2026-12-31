@@ -80,6 +80,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     private OpcodeUpdater? opcodeUpdater;
     private PlayerPlugins.FightFollower? fightFollower;
+    private CodeWarmup? codeWarmup;
     private PlayLog? playLog;
     private BodyLog? bodyLog;
     private bool systemLogged;
@@ -100,6 +101,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
             opcodeUpdater = new OpcodeUpdater();
             Game = new Game();
             fightFollower = new PlayerPlugins.FightFollower(Game);
+            codeWarmup = new CodeWarmup(fightFollower.CodeFor);
+            PluginInterface.ActivePluginsChanged += OnPluginsChanged;
             Practice = new PracticeLoop(Game) { AutoDisableAutoRestart = Config.AutoDisableAutoRestart };
             Pulls = new PullHistory(Game);
             Multiplayer = new MultiplayerManager();
@@ -276,6 +279,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         Ping?.Dispose();
         Game?.Dispose();
         fightFollower?.Dispose();
+        PluginInterface.ActivePluginsChanged -= OnPluginsChanged;
+        codeWarmup?.Dispose();
         if (offlineTitleEntry != null) TitleScreenMenu.RemoveEntry(offlineTitleEntry);
         Offline?.Dispose();
         Natives.Dispose();
@@ -296,6 +301,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         }
     }
 
+    private void OnPluginsChanged(IActivePluginsChangedEventArgs args) => codeWarmup?.OnPluginsChanged();
+
     private unsafe void OnFrameworkUpdate(IFramework framework)
     {
         // FrameDeltaTime, not framework.UpdateDelta: UpdateDelta is wall-clock
@@ -313,6 +320,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] Game.Tick threw: {e}"); }
         try { fightFollower?.Tick(fw->FrameDeltaTime); }
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] FightFollower.Tick threw: {e}"); }
+        try { codeWarmup?.Follow(Game.Zone != null || MainWindow.IsOpen && ZoneControl.IsInInn() ? MainWindow.SelectedScenario : null, Game.Zone != null); }
+        catch (Exception e) { DiagnosticLog.Warn($"[Plugin] CodeWarmup.Follow threw: {e}"); }
 #if DEBUG
         try { DamageDebugWindow.Instance?.Tick(fw->FrameDeltaTime); }
         catch (Exception e) { DiagnosticLog.Warn($"[Plugin] DamageDebugWindow.Tick threw: {e}"); }

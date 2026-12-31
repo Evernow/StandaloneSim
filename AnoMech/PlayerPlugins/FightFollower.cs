@@ -81,6 +81,16 @@ internal sealed class FightFollower : IDisposable
         }
     }
 
+    // What the player's plugins show the zone's fights with.
+    public IEnumerable<PluginCode> CodeFor(IZone zone)
+    {
+        var bosses = game.Catalog.Scenarios.Where(s => s.Phase.Zone == zone).Select(s => s.Moment?.Opening.FirstBoss).OfType<uint>().Distinct().ToList();
+        var code = new List<PluginCode>();
+        foreach (var link in findLinks())
+            Try(link, () => code.AddRange(link.CodeFor(bosses)));
+        return code;
+    }
+
     public void Dispose()
     {
         game.RunStarted -= OnRunStarted;

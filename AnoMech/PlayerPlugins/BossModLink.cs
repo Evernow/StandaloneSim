@@ -49,6 +49,17 @@ internal sealed partial class BossModLink : IFightLink
 
     internal static BossModLink OfManager(object manager) => new(manager);
 
+    // Its fights' own namespaces, and the window that shows any of them.
+    public IEnumerable<PluginCode> CodeFor(IReadOnlyList<uint> firstBosses)
+    {
+        var find = assembly.GetType("BossMod.BossModuleRegistry")!.GetMethod("FindByOID", Any)!;
+        foreach (var fight in firstBosses.Select(boss => find.Invoke(null, [boss])).OfType<object>().Select(info => ((Type)Get(info, "ModuleType")!).Namespace!).Distinct())
+            yield return new PluginCode(fight, assembly, type => type.Namespace == fight, IsItsOwn);
+        yield return new PluginCode("window", assembly, type => type == manager.GetType() || type.FullName == "BossMod.BossModuleMainWindow", IsItsOwn);
+    }
+
+    private bool IsItsOwn(Type type) => type.Assembly == assembly;
+
     // Its "party roles", which the player assigns to each real party by hand; without them it shows no
     // spot that depends on the role. The player's own come back as the run ends.
     public void RunStarted(uint territory) { }

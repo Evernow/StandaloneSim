@@ -143,6 +143,24 @@ namespace AnoMech.Tests
             => new() { Name = $"Member {id:X}", ClassJob = (ECommons.ExcelServices.Job)(id & 7), IGameObject = new ECommons.PartyFunctions.Character(id) };
 
         [Test]
+        public void BossModsCodeForAFightIsItsNamespaceAndTheWindow()
+        {
+            Install();
+            var code = BossModLink.Of(GetType().Assembly)!.CodeFor([FirstBoss, 1]).ToList();
+            Assert.That(code.Select(c => c.Name), Is.EqualTo(new[] { typeof(BossMod.TwoPhaseModule).Namespace, "window" }));
+            Assert.That(code[0].Types(typeof(BossMod.TwoPhaseModule)) && code[1].Types(typeof(BossMod.BossModuleManager)));
+        }
+
+        // Its scripts' C# compiler would take most of a minute.
+        [Test]
+        public void SplatoonsCodeIsItsOwn()
+        {
+            Splatoon.Splatoon.P = new Splatoon.Splatoon();
+            var code = SplatoonLink.Of(GetType().Assembly)!.CodeFor([FirstBoss]).Single();
+            Assert.That((code.Types(typeof(Splatoon.Gui.Priority.PriorityPopupWindow)), code.Types(typeof(BossMod.TwoPhaseModule)), code.Follows(typeof(Enumerable))), Is.EqualTo((true, false, false)));
+        }
+
+        [Test]
         public void BossModStartsAtTheCueNearestTheMomentWithItsFirstBossGone()
         {
             var manager = Install();
@@ -457,6 +475,16 @@ namespace BossMod
             ActiveState = next;
             _lastTransition = _curTime;
         }
+    }
+
+    internal static class BossModuleRegistry
+    {
+        internal sealed class Info
+        {
+            public Type ModuleType = typeof(TwoPhaseModule);
+        }
+
+        public static Info? FindByOID(uint oid) => oid == 0x3D5C ? new Info() : null;
     }
 
     internal sealed class ModuleInfo

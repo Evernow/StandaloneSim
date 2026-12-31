@@ -22,6 +22,8 @@ internal sealed class SplatoonLink : IFightLink
     // A shield healers give the whole party.
     private const ushort Galvanize = 297;
 
+    private static readonly string[] Drawing = ["Splatoon,", "ECommons,", "Pictomancy,"];
+
     private readonly object plugin;
     private readonly PropertyInfo clock;
     private readonly PropertyInfo phase;
@@ -43,6 +45,11 @@ internal sealed class SplatoonLink : IFightLink
     // Null until the plugin has finished loading.
     public static SplatoonLink? Of(Assembly assembly)
         => assembly.GetType("Splatoon.Splatoon")?.GetField("P", Any)?.GetValue(null) is { } plugin ? new SplatoonLink(plugin) : null;
+
+    // What it draws with, and not the C# compiler it brings for its scripts.
+    public IEnumerable<PluginCode> CodeFor(IReadOnlyList<uint> firstBosses)
+        => [new PluginCode(AssemblyName, plugin.GetType().Assembly, type => type.Namespace?.StartsWith(AssemblyName, StringComparison.Ordinal) == true,
+            type => type.Assembly.FullName is { } from && Drawing.Any(own => from.StartsWith(own, StringComparison.Ordinal)))];
 
     // Splatoon turns a fight's scripts on only for a player who is logged in, which the app never is:
     // offline mode takes that for a real login and closes the game. Leaving the zone turns them off.
