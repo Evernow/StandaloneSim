@@ -46,14 +46,17 @@ function Split($name, $of) {
 }
 
 # The real-connection fights play in real time, one at a time: a fight starting beside another
-# stalls its frames, and a stalled frame leaves the bots off their spots. real-list splits them into
-# parts of at most $realPerRunner, a family's fights together, one runner each, a new fight
-# included; real plays the part in REAL_CONNECTION_TESTS, one fight after another.
-$realPerRunner = 5
-# Fewer where they're long. GitHub runs twenty jobs at a time, so the long parts start first and the short ones last.
-$longReal = [ordered]@{ 'Heavyweight' = 1; 'Alexander' = 1; 'Omega' = 3; 'Rewritten' = 3; 'Dancing' = 2 }
-$firstReal = @('Heavyweight', 'Omega', 'Dancing', 'Rewritten', 'dihn')
-$lastReal = 'Sessions|Coil|Refrain|Reprise'
+# stalls its frames, and a stalled frame leaves the bots off their spots. real-list deals them out to
+# $realRunners runners, the longest first, each to the one with the least to play so far; real plays the
+# part in REAL_CONNECTION_TESTS, one fight after another. GitHub runs twenty jobs at a time and starts
+# them in any order: with the nine test jobs that's all of them at once, so no long one waits for a place.
+$realRunners = 11
+# About how many minutes the long ones play, by a part of the name. Any other, a new fight included, counts as $usually.
+$usually = 1.2
+$plays = [ordered]@{
+  'Heavyweight.*P2' = 9.8; 'Heavyweight.*P1' = 7.7; 'Perfect Alexander' = 6.4; 'Zeless' = 5.7; 'P5 Kefka' = 5.2; 'Pandora' = 5.2; 'Alpha Omega' = 5
+  'Alexander Prime' = 4.7; 'BJ/CC' = 3.7; 'Living Liquid' = 2.8; 'Fatebreaker' = 2.8; 'Hello World' = 2; 'Limit Cut' = 1.9; 'Black Hole' = 1.9
+}
 if ($Job -eq 'real-list') {
   $dll = Get-ChildItem tests/AnoMech.Tests/bin -Recurse -Filter AnoMech.Tests.dll | Where-Object { $_.FullName -match "[\\/]$Configuration[\\/]" } | Select-Object -First 1
   if (-not $dll) { throw "No $Configuration build of AnoMech.Tests." }
@@ -63,23 +66,20 @@ if ($Job -eq 'real-list') {
   if ($LASTEXITCODE -ne 0) { throw "Listing the real-connection fights failed ($LASTEXITCODE)." }
   $listed = @(Get-Content "$out/real.txt" -Encoding utf8 | Where-Object { $_ } | ForEach-Object { [string]$_ })
   if ($listed.Count -eq 0) { throw 'No real-connection fights listed.' }
-  # A scenario's case is named "<family> — <fight>"; the session cases share one family.
-  $families = [ordered]@{}
-  foreach ($test in $listed) {
-    $family = if ($test -match '\((.+?) \u2014 ') { $Matches[1] } else { 'Sessions' }
-    if (-not $families.Contains($family)) { $families[$family] = @() }
-    $families[$family] += $test
+  $parts = @(1..$realRunners | ForEach-Object { @{ name = ''; tests = @(); minutes = 0.0 } })
+  $timed = $listed | ForEach-Object {
+    $test = $_
+    $long = $plays.Keys | Where-Object { $test -match $_ } | Select-Object -First 1
+    @{ Test = $test; Name = $(if ($test -match '\((.+)\)$') { $Matches[1] } else { $test }); Minutes = $(if ($long) { $plays[$long] } else { $usually }) }
   }
-  $ordered = @(foreach ($first in $firstReal) { $families.Keys | Where-Object { $_ -match $first } }) + @($families.Keys | Where-Object { $_ -notmatch "$($firstReal -join '|')|$lastReal" }) + @($families.Keys | Where-Object { $_ -match $lastReal })
-  $parts = @(foreach ($family in $ordered) {
-    $all = @($families[$family])
-    $long = $longReal.Keys | Where-Object { $family -match $_ } | Select-Object -First 1
-    $count = [int][Math]::Ceiling($all.Count / $(if ($long) { $longReal[$long] } else { $realPerRunner }))
-    for ($p = 0; $p -lt $count; $p++) {
-      $from = [int][Math]::Floor($p * $all.Count / $count)
-      $to = [int][Math]::Floor(($p + 1) * $all.Count / $count)
-      @{ name = $(if ($count -gt 1) { "$family $($p + 1) of $count" } else { $family }); tests = @($all[$from..($to - 1)]) }
-    }
+  foreach ($fight in $timed | Sort-Object { -$_.Minutes }, { $_.Name }) {
+    $part = $parts | Sort-Object { $_.minutes } | Select-Object -First 1
+    if (-not $part.name) { $part.name = $fight.Name }
+    $part.tests += $fight.Test
+    $part.minutes += $fight.Minutes
+  }
+  $parts = @($parts | Where-Object { $_.tests.Count -gt 0 } | ForEach-Object {
+    @{ name = $(if ($_.tests.Count -gt 1) { "$($_.name) and $($_.tests.Count - 1) more" } else { $_.name }); tests = $_.tests }
   })
   $json = [regex]::Replace((ConvertTo-Json -InputObject $parts -Compress -Depth 4), '[^\x00-\x7F]', { param($c) '\u{0:x4}' -f [int][char]$c.Value })
   if ($env:GITHUB_OUTPUT) { Add-Content -Path $env:GITHUB_OUTPUT -Value "parts=$json" } else { $json }
@@ -92,19 +92,23 @@ function Exactly($test) { 'FullyQualifiedName=' + ($test -replace '([\\()&|=!~])
 $groups = switch ($Job) {
   'fru' {
     $of = OfFight 'fru'
-    Split 'FRU' $of | Where-Object { $_.Name -notin 'FRU, everything else', 'FRU, other multiplayer' }
+    Split 'FRU' $of | Where-Object { $_.Name -eq 'FRU, every scenario and window' }
     @{ Name = 'FRU P1 and P2'; Project = $tests; Filter = "($fruFirst)&$(NotIn ($multiplayer + $shown))&$notReal" }
     @{ Name = 'FRU, everything else'; Project = $tests; Filter = "$of&$($fruFirst.Replace('~', '!~').Replace('|', '&'))&$(NotIn ($multiplayer + $shown))&$notReal" }
   }
-  'tea' { Split 'TEA' (OfFight 'tea') | Where-Object { $_.Name -ne 'TEA, other multiplayer' } }
-  # The two longest of those, in a job of their own.
-  'fru-tea-multiplayer' {
-    Split 'FRU' (OfFight 'fru') | Where-Object { $_.Name -eq 'FRU, other multiplayer' }
-    @{ Name = 'TEA, one human tank'; Project = $tests; Filter = "$(OfFight 'tea')&$(In $busters)&$notReal" }
-    @{ Name = 'TEA, other multiplayer'; Project = $tests; Filter = "$(OfFight 'tea')&$(In $multiplayer)&$(NotIn ($seats + $shown + $busters))&$notReal" }
+  'tea' {
+    $of = OfFight 'tea'
+    Split 'TEA' $of | Where-Object { $_.Name -ne 'TEA, other multiplayer' }
+    @{ Name = 'TEA, one human tank'; Project = $tests; Filter = "$of&$(In $busters)&$notReal" }
+    @{ Name = 'TEA, other multiplayer'; Project = $tests; Filter = "$of&$(In $multiplayer)&$(NotIn ($seats + $shown + $busters))&$notReal" }
+  }
+  # The longest of those two fights.
+  'fru-umad-multiplayer' {
+    Split 'FRU' (OfFight 'fru') | Where-Object { $_.Name -in "FRU, bots and guests' motion", 'FRU, other multiplayer' }
+    Split 'Dancing Mad' (OfFight 'umad') | Where-Object { $_.Name -eq 'Dancing Mad, other multiplayer' }
   }
   'top' { Split 'TOP' (OfFight 'top') }
-  'umad' { Split 'Dancing Mad' (OfFight 'umad') }
+  'umad' { Split 'Dancing Mad' (OfFight 'umad') | Where-Object { $_.Name -ne 'Dancing Mad, other multiplayer' } }
   'others' { Split 'other fights' "$ofNoBigFight&$ofASmallFight" }
   # A whole eighteen-minute fight with a dozen starts: two jobs.
   'm12s' {

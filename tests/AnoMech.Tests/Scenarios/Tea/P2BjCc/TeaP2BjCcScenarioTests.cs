@@ -485,7 +485,7 @@ public class TeaP2BjCcScenarioTests
                     foreach (var role in PerRole.All)
                         if (p.Member(role) is { } member && member.IsAlive()
                             && Vector2.Distance(Flat(member.Position), Flat(rage.Position)) is var distance and < 10.5f)
-                            tooClose.Add($"{role} {distance:F2}y from tornado {k + 1} at {wakes}");
+                            tooClose.Add($"{role} {distance:F2}y from tornado {k + 1} at {wakes}, seed {seed}");
                 }
             },
         });
