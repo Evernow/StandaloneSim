@@ -13,16 +13,17 @@ public sealed class DsrZone : IZone
     public static readonly FightOpening Opening = new(0x313C, SplatoonPhase: 2);
     // The weather picks the arena: every phase's floor is in the one layout, each in an OB set shown
     // only under its own weathers. 66 shows P3's square r1fz_e00 floor.
-    public static readonly Phase P3 = new(Instance, "P3", 66, DsrConstants.BgmId.Freefall,
+    // UNVERIFIED: each phase's list by the attacks in it, and its message by the later ultimates'; no recording passes P2.
+    public static readonly Phase P3 = new(Instance, "P3", 66, DsrConstants.BgmId.Freefall, attacks: new(576),
         init: world => world.EnforceArenaBoundary(new SquareArena(DsrConstants.Geometry.ArenaHalfWidth), "Went past the arena's edge."));
     public static readonly Phase P5 = new(Instance, "P5", 46, DsrConstants.BgmId.AlternativeEnd, init: world =>
     {
         world.EnforceArenaBoundary(new CircleArena(DsrConstants.Geometry.ArenaRadius), "Went past the arena's edge.");
         SpawnMeteorCircleMarks(world);
-    }, arenaMapEffectOverrides: new Dictionary<byte, ushort> { [5] = 0x20 });
-    public static readonly Phase P6 = new(Instance, "P6", 3, DsrConstants.BgmId.RevengeTwofold,
+    }, arenaMapEffectOverrides: new Dictionary<byte, ushort> { [5] = 0x20 }, attacks: new(578));
+    public static readonly Phase P6 = new(Instance, "P6", 3, DsrConstants.BgmId.RevengeTwofold, attacks: new(579),
         init: world => world.EnforceArenaBoundary(new SquareArena(DsrConstants.Geometry.ArenaHalfWidth), "Went past the arena's edge."));
-    public static readonly Phase P7 = new(Instance, "P7", 47, DsrConstants.BgmId.Dragonsong,
+    public static readonly Phase P7 = new(Instance, "P7", 47, DsrConstants.BgmId.Dragonsong, attacks: new(581),
         init: world => world.EnforceArenaBoundary(new CircleArena(DsrConstants.Geometry.ArenaRadius), "Went past the arena's edge."));
 
     public string Name => "Dragonsong's Reprise";

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using AnoMech.Core.Scenarios;
 using static AnoMech.Multiplayer.Delivery;
 
 namespace AnoMech.Multiplayer;
@@ -94,5 +95,5 @@ internal static class PacketRules
 
     // ProcessDirectorUpdate is where the server's own instance-state packets land, so only these
     // are taken from the host.
-    public static readonly IReadOnlySet<uint> DirectorCategories = new HashSet<uint> { 0x80000004, 0x8000000D, 0x80000016, 0x80000027, 0x80000028 };
+    public static readonly IReadOnlySet<uint> DirectorCategories = new HashSet<uint> { 0x80000004, 0x8000000D, AttackList.InPlaceOfTheZones, 0x80000016, AttackList.BesideTheZones, 0x80000027, 0x80000028 };
 }

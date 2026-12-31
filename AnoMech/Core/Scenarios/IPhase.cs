@@ -18,6 +18,9 @@ public interface IPhase
     byte? Weather => null;
     ushort Bgm => 0;
 
+    // Null where the zone's own row (TerritoryType.Resident) already holds the fight.
+    AttackList? Attacks => null;
+
     // Scenario-local: where a player who fell off the floor is put back, on each client by itself.
     Vector3 SafeGround => Vector3.Zero;
 
@@ -38,6 +41,14 @@ public interface IPhase
     void Run(SimWorld world) { }
 }
 
+// The Resident row of the attacks a phase uses, told to the duty's director by the server ahead of the phase. The client
+// loads their animations, effects and sounds from it; one it wasn't told of loads as it's first used, and can show late.
+public sealed record AttackList(ushort ResidentRow, uint Category = AttackList.BesideTheZones)
+{
+    public const uint BesideTheZones = 0x8000001E;
+    public const uint InPlaceOfTheZones = 0x8000000E;
+}
+
 // Default phase. Pass Init to attach custom phase-wide setup.
 public sealed class Phase : IPhase
 {
@@ -46,7 +57,7 @@ public sealed class Phase : IPhase
 
     public Phase(IZone zone, string name, byte? weather, ushort bgm, Action<SimWorld>? init = null,
         IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null, string? title = null, Vector3 safeGround = default,
-        Func<Func<uint, uint?>, Vector3>? safeGroundOn = null, IArenaShape? startsOn = null)
+        Func<Func<uint, uint?>, Vector3>? safeGroundOn = null, IArenaShape? startsOn = null, AttackList? attacks = null)
     {
         Zone = zone;
         Name = name;
@@ -56,6 +67,7 @@ public sealed class Phase : IPhase
         ArenaMapEffectOverrides = arenaMapEffectOverrides ?? ImmutableDictionary<byte, ushort>.Empty;
         SafeGround = safeGround;
         StartsOn = startsOn;
+        Attacks = attacks;
         this.safeGroundOn = safeGroundOn;
         this.init = init;
     }
@@ -67,6 +79,7 @@ public sealed class Phase : IPhase
     public ushort Bgm { get; }
     public Vector3 SafeGround { get; }
     public IArenaShape? StartsOn { get; }
+    public AttackList? Attacks { get; }
     public Vector3 SafeGroundOn(Func<uint, uint?> told) => safeGroundOn?.Invoke(told) ?? SafeGround;
     public IReadOnlyDictionary<byte, ushort> ArenaMapEffectOverrides { get; }
 

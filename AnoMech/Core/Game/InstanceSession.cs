@@ -98,6 +98,11 @@ public sealed class InstanceSession
             world.Map.SetEffectSnapshot(ArenaMapEffects(scenario), zoneIn);
         if (Zone.DutyInitData.RestingDirectorValue is { } resting)
             world.Map.ResetDirectorValue(resting);
+        if (phase.Attacks is { } attacks)
+        {
+            DiagnosticLog.Info($"Game: {Zone.Name} {phase.Name} loads the attacks of row {attacks.ResidentRow} ahead.");
+            world.Map.DirectorUpdate(attacks.Category, attacks.ResidentRow);
+        }
     }
 
     // Entering the zone always starts at spawn; later runs only recenter a player standing outside

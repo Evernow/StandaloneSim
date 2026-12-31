@@ -13,24 +13,24 @@ public sealed class FruZone : IZone
 {
     public static readonly FruZone Instance = new();
     public static readonly FightOpening Opening = new(0x459B);
-    public static readonly Phase P1 = new(Instance, "P1", WeatherId.Fatebreaker, BgmId.Fatebreaker);
+    public static readonly Phase P1 = new(Instance, "P1", WeatherId.Fatebreaker, BgmId.Fatebreaker, attacks: new(788));
     public static readonly Phase P2 = new(Instance, "P2", WeatherId.Usurper, BgmId.Usurper,
-        arenaMapEffectOverrides: new Dictionary<byte, ushort> { [MapEffect.P2Platform] = 0x1 });
+        arenaMapEffectOverrides: new Dictionary<byte, ushort> { [MapEffect.P2Platform] = 0x1 }, attacks: new(789));
     public static readonly Phase P3 = new(Instance, "P3", WeatherId.Oracle, BgmId.Oracle,
         arenaMapEffectOverrides: new Dictionary<byte, ushort>
         {
             [MapEffect.OracleStage] = 0x1,
             [MapEffect.OracleFloor] = 0x1,
-        });
+        }, attacks: new(790));
     public static readonly Phase P4 = new(Instance, "P4", WeatherId.Oracle, BgmId.OracleAndUsurper,
         arenaMapEffectOverrides: new Dictionary<byte, ushort>
         {
             [MapEffect.OracleStage] = 0x1,
             [MapEffect.OracleFloor] = 0x1,
             [MapEffect.FragmentOfFate] = 0x1,
-        });
+        }, attacks: new(790));
     public static readonly Phase P5 = new(Instance, "P5", WeatherId.Pandora, BgmId.Pandora,
-        arenaMapEffectOverrides: new Dictionary<byte, ushort> { [MapEffect.PandoraArena] = 0x1 });
+        arenaMapEffectOverrides: new Dictionary<byte, ushort> { [MapEffect.PandoraArena] = 0x1 }, attacks: new(791));
 
     public string Name => "Futures Rewritten";
     public uint TerritoryId => 1238;

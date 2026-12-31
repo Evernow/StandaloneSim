@@ -15,7 +15,7 @@ public sealed class AssZone : IZone
     public static readonly FightOpening Pull = new(AssConstants.BNpcBaseId.Zeless);
     public static readonly FightOpening Sealed = new(AssConstants.BNpcBaseId.Zeless, ArenaChanges: new ArenaChange(MapEffectSlot.FireWall, MapEffectSlot.FireWallUp));
     public static readonly IReadOnlyDictionary<byte, ushort> SealedArena = new Dictionary<byte, ushort> { [MapEffectSlot.FireWall] = unchecked((ushort)MapEffectSlot.FireWallUp) };
-    public static readonly Phase Zeless = new(Instance, "Boss 3", null, BgmId.Zeless);
+    public static readonly Phase Zeless = new(Instance, "Boss 3", null, BgmId.Zeless, attacks: new(647, AttackList.InPlaceOfTheZones));
 
     public string Name => "Another Sil'dihn Subterrane";
     public DutyKind Kind => DutyKind.Criterion;
