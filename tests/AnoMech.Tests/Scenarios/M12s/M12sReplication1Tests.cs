@@ -430,6 +430,11 @@ public class M12sReplication1Tests
         => Clones(RegenHealer).TeleportAt(On(28f, Start), new Vector2(-4f, -8f)).TeleportAt(On(31f, Start), new Vector2(3f, 3f)).TeleportAt(On(48f, Start), new Vector2(0.5f, -13f))
             .ShouldKill(ActionId.TopTierSlam, RegenHealer);
 
+    // R1 is 5.005 yalms from RH: just out of the slam.
+    [Test]
+    public void ASlamThatOnlyJustMissesThePartnerIsAloneInIt()
+        => Clones(RegenHealer).Seed(1299522005).TeleportAt(On(28f, Start), new Vector2(-4f, -8f)).ShouldKill(ActionId.TopTierSlam, RegenHealer);
+
     [Test]
     public void LeavingTheFireToYourPartnerKillsBothOfYou()
         => ClonesWithConesAcross(CasterDps).TeleportAt(On(48f, Start), new Vector2(3f, 6f)).ShouldKill(ActionId.TopTierSlam, ShieldHealer).ShouldKill(ActionId.TopTierSlam, CasterDps);

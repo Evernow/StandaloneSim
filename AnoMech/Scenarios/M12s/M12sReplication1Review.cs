@@ -204,8 +204,8 @@ public sealed class M12sReplication1Review(Pull pull, M12sPlayed played) : M12sR
     private bool DiesToFire(PartyRole who, int set, float time, Func<PartyRole, Vector2> p)
     {
         var slams = ClonesOf(set).Where(c => c.Element == CloneElement.Fire).SelectMany(c => Closest(c, p, time, 1))
-            .Select(r => Living(time).Where(o => Vector2.Distance(p(o), p(r)) <= Reach + Edge).ToList()).Where(hit => hit.Contains(who)).ToList();
-        return slams.Count > 1 || slams.Count == 1 && (WasWeak(who, StatusId.FireResistanceDown, time) || slams[0].Count < 2 && !who.IsTank());
+            .Where(r => Vector2.Distance(p(who), p(r)) <= Reach + Edge).ToList();
+        return slams.Count > 1 || slams.Count == 1 && (WasWeak(who, StatusId.FireResistanceDown, time) || !who.IsTank() && Living(time).Count(o => Vector2.Distance(p(o), p(slams[0])) <= Reach - Edge) < 2);
     }
 
     private Finding? BadDark(Failure f, int set)
