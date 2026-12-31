@@ -164,7 +164,7 @@ public class UltimatePredationScenario : IMultiplayerReplayable
     private void ExplodeViscousAetheroplasm(StatusLost lost)
     {
         if (lost is not { StatusId: StatusId.ViscousAetheroplasm, Reason: StatusLossReason.Expired, Holder: ISimPartyMember holder }) return;
-        ultima?.CastFromHelper(Actions.ViscousAetheroplasm, lost.Holder);
+        ultima?.CastFromHelper(Actions.ViscousAetheroplasm, lost.Holder, lost.Holder.Placement());
     }
 
     private void Arena()
