@@ -35,9 +35,9 @@ internal static class FruP1CyclonicBreak
         script.At(conesAt + 2.11f, () =>
         {
             var pairs = kind == CyclonicBreakKind.Pairs;
-            foreach (var (role, member) in script.World.Party.FilledSlots())
-                if (member.IsAlive() && (!pairs || PairsLandOn.Contains(role)))
-                    from()?.CastFromHelper(pairs ? Actions.CyclonicBreakSinsmoke : Actions.CyclonicBreakSinsmite, member);
+            foreach (var (role, member) in script.World.Party.FilledSlots().Where(s => s.member.IsAlive()))
+                if (!pairs) from()?.CastFromHelper(Actions.CyclonicBreakSinsmite, member, member.Placement());
+                else if (PairsLandOn.Contains(role)) from()?.CastFromHelper(Actions.CyclonicBreakSinsmoke, member);
         });
     }
 
