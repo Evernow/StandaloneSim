@@ -48,12 +48,14 @@ public class PacketSpawnTests
     {
         var wholeFight = start is (null or 0) && frame == Fps60;
         var (seen, cannot) = (new HashSet<uint>(), new HashSet<string>());
+        var waited = new Dictionary<SimNpc, int>();
         var run = ScenarioRun.Execute(scenario, 0, 1, new ScenarioRunOptions
         {
             WriteArtifactsOnFailure = false, FrameSeconds = frame, SpawnsAtTheGamesPace = true, StopAt = wholeFight ? null : 5f,
             Start = start is { } picked ? new StartPick(picked, AfterStart.KeepGoing) : null,
             Probe = p =>
             {
+                foreach (var coming in p.World.Children.OfType<SimNpc>().Where(n => n.PacketSpawnPending)) waited[coming] = waited.GetValueOrDefault(coming) + 1;
                 foreach (var enemy in p.World.Children.OfType<SimEnemy>().Where(e => e is { Targetable: true, PacketSpawnPending: false, PacketSpawnFailed: false, Dead: false }))
                 {
                     seen.Add(enemy.EntityId);
@@ -63,6 +65,8 @@ public class PacketSpawnTests
         });
         Assert.That(run.Failure, Is.Null);
         Assert.That(run.Warnings.Where(w => w.Contains("dropped the spawn")), Is.Empty);
+        Assert.That(waited.Values.DefaultIfEmpty().Max(), Is.LessThan(SimNpc.PacketSpawnTimeoutFrames / 2), "frames the last one took, with room to spare");
+        TestContext.Out.WriteLine($"the last one took {waited.Values.DefaultIfEmpty().Max()} frames");
         Assert.That(cannot, Is.Empty);
         if (wholeFight) Assert.That(seen, Is.Not.Empty, "nothing to click on in the whole fight");
     }

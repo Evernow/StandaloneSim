@@ -138,10 +138,14 @@ internal sealed class FakePlayerActionState(FakeBattleCharas battleCharas) : IPl
     // group has no charge left, as the client refuses them.
     public uint ActionStatus(ActionType actionType, uint actionId, bool checkRecast)
     {
+        if (battleCharas.StuckCasting) return CastingRefusal;
         if (actionType == ActionType.Action && Natives.Data.Action(actionId) is { } gated && !PetRequirementMet(gated)) return PetRefusal;
         return checkRecast && Recast(RecastGroup(actionId)) is { Total: > 0f } r && Natives.Data.Action(actionId) is { } row
             && r.Elapsed < r.Total / Math.Max(1, (int)row.MaxCharges) ? 582u : 0u;
     }
+
+    // LogMessage 579, the client's refusal while it takes the player to be casting.
+    public const uint CastingRefusal = 579;
 
     // LogMessage 572, the client's refusal for an unmet pet requirement.
     public const uint PetRefusal = 572;

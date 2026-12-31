@@ -21,11 +21,11 @@ public class SimNpc : SimCharacter
 
     // The engine creates a packet-spawned actor a few frames after the spawn packet, so the
     // wrapper polls its reserved slot each tick. Failed = nothing arrived within
-    // PacketSpawnTimeoutFrames, or the slot holds somebody else's actor. The engine makes three
+    // PacketSpawnTimeoutFrames, or the slot holds somebody else's actor. The engine makes about three
     // a frame, so the last of the 64 M12S's second phase starts with takes 22.
     public bool PacketSpawnPending { get; private set; }
     public bool PacketSpawnFailed { get; private set; }
-    private const int PacketSpawnTimeoutFrames = 120;
+    internal const int PacketSpawnTimeoutFrames = 120;
     protected int PacketSpawnFrames { get; private set; }
     private uint packetEntityId;
     // The entity id it was asked for under, whether it arrived or not.

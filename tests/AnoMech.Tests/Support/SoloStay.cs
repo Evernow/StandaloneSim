@@ -1,5 +1,6 @@
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
@@ -10,20 +11,21 @@ namespace AnoMech.Tests;
 // strat, as a player who never goes back to the inn does. Nobody dies.
 internal sealed class SoloStay : IDisposable
 {
-    private const PartyRole Seat = PartyRole.MainTank;
+    private readonly PartyRole seat;
 
     private readonly FakeGame fake;
     private readonly Game game;
     private int runHistory;
 
-    public SoloStay(Type anyScenario)
+    public SoloStay(Type anyScenario, PartyRole seat = PartyRole.MainTank)
     {
+        this.seat = seat;
         fake = FakeGame.Install();
         Game? made = null;
         DalamudServices.Install(nameof(Plugin.Log), TraceLog.Create(() => made?.Events.Elapsed ?? 0f));
         DalamudServices.Install(nameof(Plugin.Config), new Configuration());
         fake.Timeline.Clock = () => made?.Events.Elapsed ?? 0f;
-        fake.BattleCharas.Player.ClassJob = PartyPresets.Standard[(int)Seat].ClassJob;
+        fake.BattleCharas.Player.ClassJob = PartyPresets.Standard[(int)seat].ClassJob;
         DebugBotControl.Enabled = true;
         PerRole.ForceSeats = true;
         game = made = new Game { GodMode = true };
@@ -46,7 +48,8 @@ internal sealed class SoloStay : IDisposable
     public void Start(Type scenario, int seed)
     {
         string? refusal = null;
-        game.StartScenario(new RunScenarioParams(Scenario(scenario), new LocalPartyProvider { RoleOverride = Seat }, 0, 0, seed), r => refusal = r);
+        if (game.Zone is null) game.ZoneIn(Scenario(scenario).Phase.Zone, SessionMode.Local);
+        game.StartScenario(new RunScenarioParams(Scenario(scenario), new LocalPartyProvider { RoleOverride = seat }, 0, 0, seed), r => refusal = r);
         Frame();
         Assert.That(refusal, Is.Null);
         Assert.That(game.ActiveScenario, Is.Not.Null, "the run came up");
@@ -66,9 +69,19 @@ internal sealed class SoloStay : IDisposable
         Frame();
     }
 
+    public void Leave()
+    {
+        game.LeaveNow();
+        Frame();
+    }
+
     public void Frame()
     {
-        fake.Frame(ScenarioRun.FrameSeconds, game.Tick);
+        fake.Frame(ScenarioRun.FrameSeconds, dt =>
+        {
+            Natives.Tick(dt);
+            game.Tick(dt);
+        });
         AfterFrame?.Invoke();
     }
 

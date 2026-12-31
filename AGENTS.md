@@ -28,6 +28,8 @@ inn, drives their casts and movement, and renders the real VFX, cast bars, tethe
   code it covers (`AnoMech.Relay/Server/` → `tests/AnoMech.Relay.Tests/Server/`). 
   Fakes of a production interface go in a `Fakes/` folder beside that interface's package
   (`AnoMech/Core/Native/Interfaces/` → `tests/AnoMech.Tests/Core/Native/Fakes/`);
+- Every test fails if it left any client's player invisible or unable to act, whatever it looks at itself
+  (`PlayerTrouble`). Another way the real client can lose them goes into the fakes and is noted there.
 
 ## Comments
 

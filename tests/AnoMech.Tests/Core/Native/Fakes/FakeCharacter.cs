@@ -51,6 +51,9 @@ internal sealed class FakeCharacter(uint entityId, string name)
     // What fades and loading leave of it: both whole but in a test.
     public float Opacity { get; set; } = 1f;
     public bool PartsLoaded { get; set; } = true;
+    private float hiddenFor;
+
+    public void Hide(float seconds) => (hiddenFor, Opacity) = (seconds, 0f);
     // How far beside the character its model stands.
     public float ModelStandsOff { get; set; }
     public Dictionary<byte, ushort> Tethers { get; } = new();
@@ -227,6 +230,7 @@ internal sealed class FakeCharacter(uint entityId, string name)
     // The engine's own per-frame update, which runs after the plugin's.
     public void Tick(float deltaSeconds)
     {
+        if (hiddenFor > 0f && (hiddenFor -= deltaSeconds) <= 0f) Opacity = 1f;
         for (var slot = 0; slot < StatusAges.Length; slot++) StatusAges[slot] += deltaSeconds;
         WalkForcedFollow(deltaSeconds);
         WalkMarch(deltaSeconds);

@@ -194,8 +194,10 @@ public class BodyLogTests
     [Test]
     public void AnotherPlayersCharacterThatArrivedTooLateIsReportedByWhoCantSeeThem()
     {
-        const int TooLate = 25;
-        var run = MultiplayerRun.Play(typeof(FruP4CrystallizeTimeScenario), 0, 1, Host, [Guest], stopAt: 5f, timeout: 60, configure: client =>
+        const int TooLate = SimNpc.PacketSpawnTimeoutFrames + 5;
+        // Quick enough that all of it is over before the run starts: that seats everyone anew, and one still on its way comes to its new seat.
+        var quick = TestRelay.Perfect with { HostFps = 2 * TooLate };
+        var run = MultiplayerRun.Play(typeof(FruP4CrystallizeTimeScenario), 0, 1, Host, [Guest], quick, stopAt: 5f, timeout: 60, configure: client =>
         {
             if (!client.IsHost) return;
             client.Fake.BattleCharas.PacketSpawnFrames = (TooLate, TooLate);

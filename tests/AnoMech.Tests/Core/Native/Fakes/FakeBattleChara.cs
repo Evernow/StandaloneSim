@@ -99,13 +99,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     {
         var sequence = ++nextSequence;
         EffectReceived?.Invoke(effect);
-        // The client drops its own player's cast on an action of theirs that answers no press, and stays in Casting.
-        if (effect.SourceSequence == 0 && Actor is { IsCasting: true } own && ReferenceEquals(own, owner.Player))
-        {
-            own.IsCasting = false;
-            own.CastActionId = 0;
-            owner.CastsBroken.Add(effect.ActionId);
-        }
+        if (Actor is { } acting) owner.ActionShown(acting, effect);
         var hits = (effect.Targets ?? []).Select(t => owner.Find(Id(t.Id))?.Name ?? Id(t.Id).ToString("X8")).ToList();
         // The replay's ability x/z is the caster's position, not the packet's.
         Record("ability", effect.ActionId.ToString(), ActionName(effect.ActionId), Id(effect.AnimationTarget),
@@ -271,7 +265,10 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
                 break;
             case 0x197: // action timeline; a warp_start hides the actor, any other shows a hidden one
                 if (Actor is { } warped)
+                {
                     warped.IsDrawObjectVisible = arg1 is not (ActionTimelineId.WarpStart or ActionTimelineId.WarpStart2);
+                    owner.AnimationShown(warped, (int)arg1, $"animation {arg1}");
+                }
                 break;
             case 0xE1: // push, p1 = heading, p2 = distance x10000, p3 = duration x10000
                 Actor?.StartPush(arg1 / (float)ushort.MaxValue * MathF.Tau - MathF.PI, arg2 / 10000f, arg3 / 10000f);

@@ -33,18 +33,18 @@ internal sealed class FakeLocalPlayerInput(FakeBattleCharas charas, FakeUserActi
 
     private const byte Combatant = 5, Targetable = 3;
 
-    public void Execute(uint actionId, ulong targetId)
+    public void Execute(uint actionId, ulong targetId, Vector3? location = null)
     {
         TargetTheNearest(actionId, targetId);
         if (Natives.PlayerActionState is FakePlayerActionState client) client.LastActionSequence++;
-        ActionExecuted?.Invoke(ActionType.Action, actionId, targetId, null);
+        ActionExecuted?.Invoke(ActionType.Action, actionId, location is null ? targetId : NoTarget, location);
     }
 
     // The same of a press with a cast bar, which the client is showing as the module hears of it. False
     // while the player is casting already.
     public bool ExecuteCast(uint actionId, ulong targetId, Vector3? location = null)
     {
-        if (player.IsCasting) return false;
+        if (player.IsCasting || charas.StuckCasting) return false;
         TargetTheNearest(actionId, targetId);
         if (Natives.PlayerActionState is FakePlayerActionState client) client.LastActionSequence++;
         player.IsCasting = true;
@@ -158,7 +158,7 @@ internal sealed class FakeLocalPlayerInput(FakeBattleCharas charas, FakeUserActi
     {
         var gauge = player.LimitBreak;
         var bars = LimitBreakBarsFor(actionId);
-        if (InputHeld || bars < 0 || actionId == 0 || player.IsCasting || gauge.BarCount < bars || gauge.CurrentUnits < bars * gauge.BarUnits) return false;
+        if (InputHeld || bars < 0 || actionId == 0 || player.IsCasting || charas.StuckCasting || gauge.BarCount < bars || gauge.CurrentUnits < bars * gauge.BarUnits) return false;
         if (((IUserActionHandler)limitBreak).AdjustActionStatus(ActionType.Action, actionId, checkRecast: true, native: 0) is > 0) return false;
         Pressed?.Invoke();
         var castSeconds = Natives.Data.Action(actionId)?.CastSeconds ?? 0f;

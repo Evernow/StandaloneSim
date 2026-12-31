@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.SimObjects.Pets;
 using AnoMech.Core.UserActions;
 
 namespace AnoMech.Tests;
@@ -75,9 +76,9 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
         => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && row.Bool("IsPlayerAction") && !row.Bool("IsPvP"))
             .Union(Enum.GetValues<JobId>().SelectMany(job => JobActionIds((uint)job, 100)));
 
-    // Every action the job alone has by this level, the ones a button only turns into included.
+    // Every action the job alone has by this level, the ones a button only turns into included, its pets' own left out.
     public static IEnumerable<uint> JobActionIds(uint job, byte level)
-        => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && !row.Bool("IsPvP") && row.Byte("ClassJobLevel") is > 0 and var from && from <= level
+        => Actions.Value.Ids.Except(PartyPets.PetActionIds).Where(id => Actions.Value.Row(id) is { } row && !row.Bool("IsPvP") && row.Byte("ClassJobLevel") is > 0 and var from && from <= level
             && row.UInt("ActionCategory") is 2 or 3 or 4 && row.Text("Name").Length > 0 && OnlyJob(row.UInt("ClassJobCategory"), job));
 
     private static readonly ConcurrentDictionary<(uint Category, uint Job), bool> SoleJobs = new();

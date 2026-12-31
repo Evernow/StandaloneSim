@@ -5,6 +5,7 @@ using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.SimObjects.Pets;
 
 namespace AnoMech.Tests;
 
@@ -39,7 +40,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
     // A despawn doesn't stop a character still on its way. UNVERIFIED which of the two the client does.
     public bool DespawnMissesArrivals { get; set; }
 
-    // Instead: as the game does it, from the second frame on and three a frame, in the order they were asked for.
+    // Instead: a little slower than the game does it, from the second frame on and three a frame, in the order they were asked for.
     public bool SpawnsAtTheGamesPace { get; set; }
     private const int SpawnsPerFrame = 3, FirstSpawnFrame = 2;
 
@@ -133,8 +134,50 @@ internal sealed class FakeBattleCharas : IBattleCharas
         foreach (var entry in entries.Where(e => e.GivesStatus && who == (e.AtSource ? effect.Caster : target.Id.ObjectId))) GainTold?.Invoke(who, entry.Value);
     }
 
-    // What broke the player's own casts: after one the real client refuses every button until the game is left.
+    // What broke the player's own casts: after one the client refuses every button until the game is left.
     internal List<uint> CastsBroken { get; } = [];
+    internal bool StuckCasting => CastsBroken.Count > 0;
+
+    private float clock;
+    // When the player, done with their last press, could have begun another spell.
+    private float? freeAt;
+    private const float LockSeconds = 0.6f, GcdSeconds = 2.5f, Slack = 0.05f;
+    private const byte GcdGroup = 58, AutoAttack = 1;
+
+    internal void ActionShown(FakeCharacter who, ActionEffectData effect)
+    {
+        var name = $"{Natives.Data.ActionName(effect.ActionId)} ({effect.ActionId})";
+        var row = Natives.Data.Action(effect.ActionId);
+        if (ReferenceEquals(who, Player) && effect.SourceSequence != 0)
+        {
+            // Its own cast, if it had one, has just run out.
+            var gcd = row is { CooldownGroup: GcdGroup } or { AdditionalCooldownGroup: GcdGroup };
+            freeAt = MathF.Max(freeAt ?? 0f, clock + (gcd ? MathF.Max(GcdSeconds - row!.CastSeconds, LockSeconds) : LockSeconds));
+        }
+        // The client drops its own player's cast on an action of theirs that answers no press, and stays in Casting.
+        else if (ReferenceEquals(who, Player) && who.IsCasting)
+        {
+            PlayerTrouble.Note($"{who.Name} did {name} without pressing it while casting {Natives.Data.ActionName(who.CastActionId)}: the cast is gone and no button works again");
+            who.IsCasting = false;
+            who.CastActionId = 0;
+            CastsBroken.Add(effect.ActionId);
+        }
+        else if (ReferenceEquals(who, Player) && row?.ActionCategory != AutoAttack && clock > freeAt + Slack)
+            PlayerTrouble.Note($"{who.Name} did {name} without pressing it, {clock - freeAt:F1} s after they could have begun a spell for it to break");
+
+        if (row is not ({ IsPlayerAction: true } or { ClassJobLevel: > 0 }) || PartyPets.PetActionIds.Contains(effect.ActionId))
+            AnimationShown(who, DataminingGameData.AnimationEnd(effect.ActionId), name);
+    }
+
+    private const float StaysHidden = 45f;
+
+    // On a player only: an enemy leaves with these.
+    internal void AnimationShown(FakeCharacter who, int timeline, string what)
+    {
+        if (who.EntityId >> 28 != 1 || !HidingAnimations.Contains(timeline)) return;
+        PlayerTrouble.Note($"{who.Name} played {what}, which hides whoever plays it (timeline {timeline})");
+        who.Hide(StaysHidden);
+    }
 
     // Every EffectResult any proxy of this table was sent, whatever the sequence.
     internal Action<SentResult>? ResultSent;
@@ -268,6 +311,7 @@ internal sealed class FakeBattleCharas : IBattleCharas
 
     internal void Tick(float deltaSeconds)
     {
+        clock += deltaSeconds;
         var came = 0;
         for (var i = 0; i < arriving.Count; i++)
         {

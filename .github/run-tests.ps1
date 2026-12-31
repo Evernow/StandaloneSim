@@ -18,6 +18,7 @@ $bots = @('DebugBotReplayTests')
 $peers = @('PeerCleanupTests', 'PeerParityTests', 'RunClockTests')
 $catalog = @('ScenarioCatalogTests')
 $windows = @('EveryWindowTests', 'EveryScenarioOnScreenTests', 'SessionOnScreenTests')
+$players = @('OwnActionsTests', 'PlayerAfterARunTests', 'EveryJobTogetherTests')
 # A whole eighteen-minute fight with a dozen starts: a job of its own.
 $m12s = 'FullyQualifiedName~AnoMech.Tests.M12s'
 $m12sGuests = 'AnoMech.Tests.M12sTogetherTests.EverySeatOnItsOwnClientLives'
@@ -72,12 +73,13 @@ $groups = switch ($Job) {
     @{ Name = 'remote motion'; Project = $tests; Filter = "$(In $motion)&$notReal" }
     @{ Name = 'debug bot replay'; Project = $tests; Filter = "$(In $bots)&$notReal" }
     @{ Name = 'peer cleanup, parity and run clocks'; Project = $tests; Filter = "$(In $peers)&$notReal" }
+    @{ Name = 'players stay whole'; Project = $tests; Filter = "$(In $players)&$notReal" }
   }
   'tests' {
     @{ Name = 'scenario catalog'; Project = $tests; Filter = "$(In $catalog)&$notReal" }
     @{ Name = 'windows'; Project = $tests; Filter = "$(In $windows)&$notReal" }
-    @{ Name = 'other multiplayer'; Project = $tests; Filter = "$(In $multiplayer)&$(NotIn ($link + $motion + $bots + $peers + $windows))&$notReal" }
-    @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog + $windows))&$($m12s.Replace('~', '!~'))&$notReal" }
+    @{ Name = 'other multiplayer'; Project = $tests; Filter = "$(In $multiplayer)&$(NotIn ($link + $motion + $bots + $peers + $windows + $players))&$notReal" }
+    @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog + $windows + $players))&$($m12s.Replace('~', '!~'))&$notReal" }
     @{ Name = 'relay'; Project = $relay; Filter = $null }
   }
   'm12s' {
