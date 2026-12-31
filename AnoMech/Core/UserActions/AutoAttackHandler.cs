@@ -88,7 +88,7 @@ internal sealed unsafe class AutoAttackHandler : IUserActionHandler
     {
         if (Plugin.TargetManager.Target is not { } target) return null;
         var enemy = game.World.Children.OfType<SimEnemy>()
-            .FirstOrDefault(e => e.IsActive && e.Targetable && (ulong)e.GameObjectId == target.GameObjectId);
+            .FirstOrDefault(e => (ulong)e.GameObjectId == target.GameObjectId && ActionTargets.Hittable(e));
         if (enemy == null) return null;
         var cm = CharacterManager.Instance();
         if (cm == null || cm->LookupBattleCharaByEntityId(enemy.GameObjectId.ObjectId) == null) return null;
