@@ -219,6 +219,17 @@ fight and over the scenario's whole length. Don't leave any of it for whoever te
   over, some turn with their target. Where it leaps or charges to, and which way it faces afterwards,
   since tanks place it by that. It never walks or turns where the real one doesn't. The same goes for
   its images and adds.
+- **Attacks loaded ahead.** The client loads animations, effects and sounds ahead from the lists of
+  attacks the server names (`Resident` sheet). An attack on none of them loads only as it's used, so
+  it can show late the first time. The zone brings one list by itself. Where that isn't the one with
+  the phase's attacks, the phase names its own (`IPhase.Attacks`): the recording has its row in
+  DirectorUpdate 0x8000001E (beside the zone's) or 0x8000000E (in place of it).
+  `AttacksLoadedAheadTests` fails when another list holds more of the attacks a scenario uses.
+- **Where each hit comes from.** Many effects show where the caster stands, not on whoever is hit, so
+  for some attacks the server first moves the helper onto the player. Compare the caster's position
+  with the boss's and the target's for every attack a helper does. `CastFromHelper` leaves the helper
+  on the boss unless told where: when the real one is on the player, pass the player's placement and
+  add the attack to `HitsFromAPlayersSpotTests`, which knows only the attacks listed in it.
 - **What a status does to its holder.** Some lift them off the ground, hold them, slow them or
   change how they look. The status's param often says how much: without it, someone who should hang
   in the air stays on the floor. Compare it for everyone the status lands on, on every client.
@@ -237,7 +248,7 @@ fight and over the scenario's whole length. Don't leave any of it for whoever te
   way into the next one.
 
 What holds for every fight gets a test over the whole catalog (`HangingInTheAirTests`,
-`EnemyLetterTests`, `StartPointsTests`, `WholePhaseEndTests`).
+`EnemyLetterTests`, `StartPointsTests`, `WholePhaseEndTests`, `AttacksLoadedAheadTests`).
 
 ### Rolls
 

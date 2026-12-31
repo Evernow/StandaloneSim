@@ -71,6 +71,9 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
     // The ActionTimeline whoever does the action plays as it lands.
     public static int AnimationEnd(uint actionId) => Actions.Value.Row(actionId) is { } row ? int.Parse(row.Text("AnimationEnd"), CultureInfo.InvariantCulture) : 0;
 
+    // The Resident row of the attacks a zone brings.
+    public static uint ZonesAttackList(uint territory) => TerritoryTypes.Value.Row(territory) is { } row ? row.UInt("Resident") : 0;
+
     // Every action a player presses outside PvP, the ones a job's button only turns into included.
     public static IEnumerable<uint> PlayerActionIds()
         => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && row.Bool("IsPlayerAction") && !row.Bool("IsPvP"))

@@ -7,7 +7,7 @@ namespace AnoMech.Tests;
 // Starts in the inn; Enter puts the player at the spawn and loads in LoadSeconds, at once by
 // default; Revert puts them back. As in the real client the zone takes packets from the start,
 // loaded or not.
-internal sealed class FakeZoneControl(FakeCharacter player, FakeArena arena, SimTimeline timeline) : IZoneControl
+internal sealed class FakeZoneControl(FakeCharacter player, FakeArena arena, FakeAttackLists attackLists, SimTimeline timeline) : IZoneControl
 {
     private Vector3 innPosition;
     private float innRotation;
@@ -63,6 +63,7 @@ internal sealed class FakeZoneControl(FakeCharacter player, FakeArena arena, Sim
         loadedAt = timeline.Clock() + LoadSeconds;
         loaded = false;
         arena.Load(territoryId);
+        attackLists.Enter(territoryId);
         return true;
     }
 
@@ -73,6 +74,7 @@ internal sealed class FakeZoneControl(FakeCharacter player, FakeArena arena, Sim
         player.Rotation = innRotation;
         IsActive = false;
         arena.Load(0);
+        attackLists.Leave();
     }
 
     public void ApplyWeather(byte weatherId) => ShowWeather(weatherId, "apply");

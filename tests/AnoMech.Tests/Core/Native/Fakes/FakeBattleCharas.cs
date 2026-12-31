@@ -119,6 +119,11 @@ internal sealed class FakeBattleCharas : IBattleCharas
 
     private readonly Dictionary<uint, (uint Caster, IReadOnlyList<ActionEffectTarget> Targets)> unconfirmed = [];
 
+    // Every ActorCast the client was sent.
+    internal Action<uint, ActorCastData>? CastSent;
+
+    internal FakeAttackLists AttackLists { get; } = new();
+
     // Every ActionEffect the client was sent, whoever it is from.
     internal Action<uint, ActionEffectData>? EffectSent;
 

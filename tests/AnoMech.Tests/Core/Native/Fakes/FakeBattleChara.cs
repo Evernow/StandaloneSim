@@ -83,6 +83,7 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
                 ["packet"] = $"type={(byte)cast.ActionType} action={cast.ActionId} pad=0",
             },
             data: cast);
+        owner.CastSent?.Invoke(EntityId, cast);
         a.IsCasting = true;
         a.CastActionId = cast.ActionId;
         a.CurrentCastTime = 0f;
