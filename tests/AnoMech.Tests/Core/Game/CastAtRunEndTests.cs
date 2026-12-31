@@ -39,7 +39,11 @@ public class CastAtRunEndTests
     [Test]
     public void ACastEndsWithTheRunHoweverFarItIs([Values] End end, [Values] Moment moment,
         [Values(Medica, FireThree, Meteor, PulseOfLife, Teleport, Return)] uint action)
-        => Check(OneFight, end, moment, action is FireThree or Meteor ? JobId.BlackMage : JobId.WhiteMage, action);
+    {
+        Check(OneFight, end, moment, action is FireThree or Meteor ? JobId.BlackMage : JobId.WhiteMage, action);
+        // The client refuses both in combat, which a run is. Pressed anyway, they land and fade the player out.
+        if (action is Teleport or Return) Assert.That(PlayerTrouble.Take(), Is.All.Contains("hides whoever plays it"));
+    }
 
     // A limit break works with the module off too.
     [Test]

@@ -93,7 +93,7 @@ public class M12sAct2Tests
 
     [Test]
     public void StayingInTheTowerOfYourOwnChainDies()
-        => Coil(MeleeDpsA).FreezeAt(On(140f, Start)).ShouldKill(ActionId.RoilingMassBeta, MeleeDpsA).ShouldKillNoOneElse();
+        => Coil(MeleeDpsA).FreezeAt(On(140f, Start)).Seed(3).ShouldKill(ActionId.RoilingMassBeta, MeleeDpsA).ShouldKillNoOneElse();
 
     [Test]
     public void ASecondTowerDies()

@@ -10,7 +10,7 @@ namespace AnoMech.Tests;
 
 // A person who walks the strat's way at a player's speed, and slides on Diamond Dust's ice, except from `from`
 // to `until`, when they go where `astray` sends them instead. They press Arm's Length when the strat has it up, and
-// provoke when it says so.
+// provoke and cleanse when it says so.
 // Needs a Takeover before `from`.
 internal static class Astray
 {
@@ -31,13 +31,18 @@ internal static class Astray
     {
         var up = false;
         StratPath? heard = null;
-        var provokes = false;
+        bool provokes = false, cleanses = false;
         return p =>
         {
             if (p.Member(role) is not { StratPath: { } path } me || !me.IsAlive()) return;
-            if (heard != path) (heard = path).Pressed += action => provokes |= action == JobActions.Provoke;
+            if (heard != path) (heard = path).Pressed += action =>
+            {
+                provokes |= action == JobActions.Provoke;
+                cleanses |= action == Esuna.ActionId;
+            };
             if (provokes) Provoke(p, me);
-            provokes = false;
+            if (cleanses) Cleanse(p, me);
+            provokes = cleanses = false;
             if (path.KnockbackImmune && !up) me.AddStatus(KnockbackImmunity.ArmsLength, KnockbackImmunity.Seconds);
             up = path.KnockbackImmune;
         };
@@ -48,6 +53,14 @@ internal static class Astray
     {
         if (p.World.Children.OfType<SimEnemy>().FirstOrDefault(e => e is { IsActive: true, Targetable: true }) is { } enemy)
             JobActions.ApplyEffects(by, JobActions.Provoke, (ulong)enemy.GameObjectId, Random.Shared);
+    }
+
+    // The nearest one with something Esuna takes off.
+    private static void Cleanse(ScenarioProbe p, SimCharacter by)
+    {
+        var who = p.World.Party.ActiveMembers().Where(m => m.IsAlive() && m.ActiveStatuses.Any(s => Natives.Data.Status(s.StatusId) is { CanDispel: true }))
+            .MinBy(m => Vector3.Distance(m.Position, by.Position));
+        if (who is not null) JobActions.ApplyEffects(by, Esuna.ActionId, (ulong)who.GameObjectId, Random.Shared);
     }
 
     private static void Step(ScenarioProbe p, PartyRole role, float from, float until, Func<Vector2, Vector2> astray)
