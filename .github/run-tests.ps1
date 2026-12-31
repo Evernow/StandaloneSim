@@ -19,6 +19,13 @@ $peers = @('PeerCleanupTests', 'PeerParityTests', 'RunClockTests')
 $catalog = @('ScenarioCatalogTests')
 $windows = @('EveryWindowTests', 'EveryScenarioOnScreenTests', 'SessionOnScreenTests')
 $players = @('OwnActionsTests', 'PlayerAfterARunTests', 'EveryJobTogetherTests')
+# Every tank buster of every fight, once for each tank and pair of tanks: split by fight.
+$busters = @('TankBusterTests')
+# The classes about one fight, by how their names start.
+$fights = '(' + ((@('Fru', 'Tea', 'Top', 'Umad') | ForEach-Object { "FullyQualifiedName~AnoMech.Tests.$_" }) -join '|') + ')'
+$notFights = $fights.Trim('(', ')').Replace('~', '!~').Replace('|', '&')
+$aac = 'FullyQualifiedName~Heavyweight'
+$fruTea = '(FullyQualifiedName~Futures|FullyQualifiedName~Alexander)'
 # A whole eighteen-minute fight with a dozen starts: a job of its own.
 $m12s = 'FullyQualifiedName~AnoMech.Tests.M12s'
 $m12sGuests = 'AnoMech.Tests.M12sTogetherTests.EverySeatOnItsOwnClientLives'
@@ -76,11 +83,20 @@ $groups = switch ($Job) {
     @{ Name = 'players stay whole'; Project = $tests; Filter = "$(In $players)&$notReal" }
   }
   'tests' {
-    @{ Name = 'scenario catalog'; Project = $tests; Filter = "$(In $catalog)&$notReal" }
-    @{ Name = 'windows'; Project = $tests; Filter = "$(In $windows)&$notReal" }
-    @{ Name = 'other multiplayer'; Project = $tests; Filter = "$(In $multiplayer)&$(NotIn ($link + $motion + $bots + $peers + $windows + $players))&$notReal" }
-    @{ Name = 'everything else'; Project = $tests; Filter = "$(NotIn ($multiplayer + $catalog + $windows + $players))&$($m12s.Replace('~', '!~'))&$notReal" }
+    @{ Name = 'single fights'; Project = $tests; Filter = "$fights&$(NotIn ($multiplayer + $catalog + $windows + $players))&$notReal" }
+    @{ Name = 'everything else'; Project = $tests; Filter = "$notFights&$(NotIn ($multiplayer + $catalog + $windows + $players))&$($m12s.Replace('~', '!~'))&$notReal" }
     @{ Name = 'relay'; Project = $relay; Filter = $null }
+  }
+  'scenarios' {
+    @{ Name = 'scenario catalog, M12S'; Project = $tests; Filter = "$(In $catalog)&$aac&$notReal" }
+    @{ Name = 'scenario catalog'; Project = $tests; Filter = "$(In $catalog)&$($aac.Replace('~', '!~'))&$notReal" }
+    @{ Name = 'windows'; Project = $tests; Filter = "$(In $windows)&$notReal" }
+  }
+  'together' {
+    @{ Name = 'tank busters, M12S'; Project = $tests; Filter = "$(In $busters)&$aac&$notReal" }
+    @{ Name = 'tank busters, FRU and TEA'; Project = $tests; Filter = "$(In $busters)&$fruTea&$notReal" }
+    @{ Name = 'other tank busters'; Project = $tests; Filter = "$(In $busters)&$($aac.Replace('~', '!~'))&FullyQualifiedName!~Futures&FullyQualifiedName!~Alexander&$notReal" }
+    @{ Name = 'other multiplayer'; Project = $tests; Filter = "$(In $multiplayer)&$(NotIn ($link + $motion + $bots + $peers + $windows + $players + $busters))&$notReal" }
   }
   'm12s' {
     @{ Name = 'M12S with guests'; Project = $tests; Filter = "FullyQualifiedName~$m12sGuests" }

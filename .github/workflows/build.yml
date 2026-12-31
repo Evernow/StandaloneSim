@@ -20,6 +20,10 @@ jobs:
         include:
           - name: Tests
             job: tests
+          - name: Scenario and window tests
+            job: scenarios
+          - name: Tank busters and other multiplayer tests
+            job: together
           - name: Multiplayer tests
             job: multiplayer
           - name: M12S tests
