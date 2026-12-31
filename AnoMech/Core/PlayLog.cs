@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
+using System.Runtime;
 using System.Threading;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
@@ -46,7 +47,10 @@ internal sealed class PlayLog : IDisposable
         actions.Acted -= OnActed;
     }
 
-    // After the frame's own ticks.
+    // Before the frame's own ticks.
+    public void FrameBegins() => frameBegan = time.GetTimestamp();
+
+    // After them.
     public void Tick()
     {
         WatchFrames();
@@ -73,7 +77,8 @@ internal sealed class PlayLog : IDisposable
         if (game.LastRun is not { } run) return;
         (runSeconds, issues, fallen, frozen) = (0f, 0, 0, false);
         casting.Clear();
-        (runFrames, runFrameSeconds, longestRunFrame) = (0, 0, 0);
+        (runFrames, runFrameSeconds, longestRunFrame, runOwnSeconds) = (0, 0, 0, 0);
+        (compiledBeforeRun, collectedBeforeRun) = (JitInfo.GetCompilationTime(currentThread: true), GC.GetTotalPauseDuration());
         var strat = (Plugin.Multiplayer?.StratOf(run) ?? run.Strat) is { } ai ? $"strat {ai.Name}{(ai.Group is { } group ? $" ({group})" : "")}" : run.Mode == SessionMode.Peer ? "the host's strat" : "no strat, alone";
         var party = run.Mode switch
         {
@@ -88,7 +93,8 @@ internal sealed class PlayLog : IDisposable
     private void OnRunEnded()
     {
         if (game.LastRun is not { } run) return;
-        var frames = runFrames > 0 ? $"; {runFrames} frames, {runFrameSeconds / runFrames * 1000:F1} ms on average, {longestRunFrame * 1000:F0} ms the longest" : "";
+        var frames = runFrames > 0 ? $"; {runFrames} frames, {runFrameSeconds / runFrames * 1000:F1} ms on average ({runOwnSeconds / runFrames * 1000:F1} ms the sim's), {longestRunFrame * 1000:F0} ms the longest, "
+                                     + $"{(JitInfo.GetCompilationTime(currentThread: true) - compiledBeforeRun).TotalSeconds:F2} s of them compiling code and {(GC.GetTotalPauseDuration() - collectedBeforeRun).TotalSeconds:F2} s freeing memory" : "";
         DiagnosticLog.Info($"[Run] Ended at {runSeconds:F1} s: {run.StatusInWords}, {run.Issues.Count} mistake(s){(casting.Count > 0 ? $"; still casting: {string.Join(", ", casting.Select(c => $"{c.Role} {Natives.Data.ActionName(c.Action)}"))}" : "")}{frames}.");
         casting.Clear();
     }
@@ -201,9 +207,14 @@ internal sealed class PlayLog : IDisposable
     // ── Frames ───────────────────────────────────────────────────────────────
 
     private long lastFrame;
+    private TimeSpan compiled;
     private int runFrames;
     private double runFrameSeconds;
     private double longestRunFrame;
+    private long frameBegan;
+    private double runOwnSeconds;
+    private TimeSpan compiledBeforeRun;
+    private TimeSpan collectedBeforeRun;
     private ITimer? hangCheck;
     private long hangLogged;
 
@@ -213,13 +224,17 @@ internal sealed class PlayLog : IDisposable
         var last = Interlocked.Exchange(ref lastFrame, now);
         if (last == 0) return;
         var seconds = time.GetElapsedTime(last, now).TotalSeconds;
+        var compiling = JitInfo.GetCompilationTime(currentThread: true);
+        var compilingFor = (compiling - compiled).TotalSeconds;
+        compiled = compiling;
         if (game.ActiveScenario != null)
         {
             runFrames++;
             runFrameSeconds += seconds;
             longestRunFrame = Math.Max(longestRunFrame, seconds);
+            runOwnSeconds += time.GetElapsedTime(frameBegan, now).TotalSeconds;
         }
-        if (seconds >= LongFrameSeconds) DiagnosticLog.Info($"[Frames] One frame took {seconds:F2} s.");
+        if (seconds >= LongFrameSeconds) DiagnosticLog.Info($"[Frames] One frame took {seconds:F2} s, {compilingFor:F2} s of it compiling code.");
     }
 
     // On a timer of its own: a game that hangs for good writes nothing more itself.

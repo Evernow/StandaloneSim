@@ -19,6 +19,7 @@ public class PlayLogTests
     private const uint Rampart = 7531, Attack = 7;
     private const ushort RampartStatus = 1191;
     private const float Seconds = 20f;
+    private const double OwnSeconds = 0.004;
 
     private PluginServicesState services = null!;
     private SoloStay stay = null!;
@@ -35,7 +36,9 @@ public class PlayLogTests
         log = new PlayLog(stay.Game, clock);
         stay.AfterFrame = () =>
         {
-            clock.AdvanceTo(clock.Now + ScenarioRun.FrameSeconds);
+            clock.AdvanceTo(clock.Now + ScenarioRun.FrameSeconds - OwnSeconds);
+            log.FrameBegins();
+            clock.AdvanceTo(clock.Now + OwnSeconds);
             log.Tick();
         };
     }
@@ -75,6 +78,7 @@ public class PlayLogTests
         var ended = Lines("[Run] Ended");
         Assert.That(ended, Has.Count.EqualTo(1));
         Assert.That(ended[0], Does.Match(@"Ended at 3\.\d s: stopped before its end, 0 mistake\(s\)"));
+        Assert.That(ended[0], Does.Contain($"{ScenarioRun.FrameSeconds * 1000:F1} ms on average ({OwnSeconds * 1000:F1} ms the sim's)"));
     }
 
     [Test]
@@ -170,7 +174,7 @@ public class PlayLogTests
         log.WatchForHangs();
         clock.AdvanceTo(clock.Now + 1);
         stay.Frame();
-        Assert.That(Lines("[Frames] One frame took 1.0"), Has.Count.EqualTo(1));
+        Assert.That(Lines("[Frames] One frame took 1.0", "of it compiling code"), Has.Count.EqualTo(1));
         Assert.That(Lines("[Frames] No frame"), Is.Empty);
         for (var i = 0; i < 100; i++) clock.AdvanceTo(clock.Now + 0.1);
         Assert.That(Lines("[Frames] No frame"), Has.Count.EqualTo(1));

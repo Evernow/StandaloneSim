@@ -310,6 +310,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         // full-precision delta the game ticks its own animations with.
         var fw = CSFramework.Instance();
         if (fw == null) return;
+        playLog?.FrameBegins();
         // First: the zone guard must run when Game.Tick is paused or throwing.
         Natives.Tick(fw->FrameDeltaTime);
         // Both ticks reach code driven by whatever a relay sent; neither may take the frame
