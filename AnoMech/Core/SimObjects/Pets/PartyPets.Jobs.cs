@@ -66,14 +66,15 @@ public sealed partial class PartyPets
         VolleyFire, RookOverload, ArmPunch, RollerDash, PileBunker, CrownedCollider,
         17904, 38512, 17907, 25881, 17908, 17909, 17915, 36933,
         17413, 17414, 17415, 17417, 17418, 17419, 17420, 25775, 25878, 25879,
+        StellarBurst, StellarExplosion, BellHeal,
     ];
 
     // The rotation's own GCD and oGCD locks.
     private const float LockShort = 0.6f, LockHeal = 1.1f, LockOrder = 1.6f, LockMid = 2.1f;
 
     // An owner's press, from every client's own player here, a bot's press, or a remote seat's
-    // relayed to the host. `targetId` is the press's target.
-    public void OwnerAction(SimCharacter owner, uint actionId, ulong targetId)
+    // relayed to the host. `targetId` is the press's target, `location` the ground point it named.
+    public void OwnerAction(SimCharacter owner, uint actionId, ulong targetId, Vector3? location = null)
     {
         if (!Spawns || world is null || owner.Dead) return;
         var o = Get(owner);
@@ -184,6 +185,23 @@ public sealed partial class PartyPets
                 o.Target = target;
                 Summon(o, PetKind.Esteem, EsteemSpawn);
                 Esteem(o, level, target);
+                break;
+
+            // Astrologian.
+            case EarthlyStar:
+                PutDown(o, PetKind.EarthlyStar, location, StarStands, StellarExplosion);
+                break;
+            case StellarDetonation when IsPutDown(o):
+                var size = clock - o.PutDownAt < StarGrows ? StellarBurst : StellarExplosion;
+                After(o, DetonationDelay, () => GoOff(o, size));
+                break;
+
+            // White Mage.
+            case LiturgyOfTheBell:
+                PutDown(o, PetKind.LiturgicBell, location, BellStands, BellHeal);
+                break;
+            case RingTheBell when IsPutDown(o):
+                After(o, RingDelay, () => GoOff(o, BellHeal));
                 break;
 
             // Ninja.

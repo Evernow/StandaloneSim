@@ -104,6 +104,9 @@ internal sealed unsafe class RotationStartHandler : IUserActionHandler
 internal readonly record struct PetOut(uint Action, float Age, int Strikes = 0, bool Kamaitachi = false)
 {
     private const uint Bahamut = 7427, Phoenix = 25831, SolarBahamut = 36992, Seraph = 16545, Dissipation = 3587, Queen = 16501, Rook = 2864, LivingShadow = 16472, Bunshin = 16493;
+    private const uint EarthlyStar = 7439;
+    private const ushort EarthlyDominance = 1224, GiantDominance = 1248;
+    private const float StarGrows = 10f, StarSeconds = 20f;
     private const ushort DissipationStatus = 791, BunshinStatus = 1954, KamaitachiReady = 2723;
     private const float DemiSeconds = 15f, SeraphSeconds = 22f, DissipationSeconds = 30.6f, QueenSeconds = 12.45f, RookSeconds = 9.65f, ShadowSeconds = 22.71f;
     private const float BunshinSeconds = 30.7f, KamaitachiSeconds = 45.7f;
@@ -119,6 +122,7 @@ internal readonly record struct PetOut(uint Action, float Age, int Strikes = 0, 
         JobId.Machinist => action is Queen or Rook,
         JobId.DarkKnight => action == LivingShadow,
         JobId.Ninja => action == Bunshin,
+        JobId.Astrologian => action == EarthlyStar,
         _ => false,
     };
 
@@ -150,6 +154,10 @@ internal readonly record struct PetOut(uint Action, float Age, int Strikes = 0, 
                 return new PetOut(Bunshin, MathF.Max(BunshinSeconds - left, 0f), player.FindStatus(BunshinStatus)!.Stacks, Left(KamaitachiReady) > 0f);
             case JobId.Ninja when Left(KamaitachiReady) is { } left:
                 return new PetOut(Bunshin, MathF.Max(KamaitachiSeconds - left, 0f), 0, true);
+            case JobId.Astrologian when Left(EarthlyDominance) is { } left:
+                return Out(EarthlyStar, StarGrows, left);
+            case JobId.Astrologian when Left(GiantDominance) is { } left:
+                return Out(EarthlyStar, StarSeconds, left);
             default:
                 return null;
         }

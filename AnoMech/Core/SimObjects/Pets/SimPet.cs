@@ -49,8 +49,8 @@ public sealed class SimPet : SimNpc
         var health = owner.Proxy?.Health ?? 0;
         var maxHealth = owner.Proxy?.MaxHealth ?? 0;
         var config = new EnemySpawnConfig(identity.BNpcBase, identity.NameId, level, Targetable: false, EnemyList: EnemyListMode.Never,
-            Visibility: SpawnVisibility.HiddenUntilPopIn, Placement: placement, ModelCharaId: identity.ModelChara,
-            DisplayFlags: popsIn ? (uint)SpawnVisibility.HiddenUntilPopIn : PresentDisplayFlags, IsHostile: false, Appearance: appearance ?? identity.Look,
+            Visibility: identity.PutDown ? SpawnVisibility.Visible : SpawnVisibility.HiddenUntilPopIn, Placement: placement, ModelCharaId: identity.ModelChara,
+            DisplayFlags: identity.PutDown ? PutDownDisplayFlags : popsIn ? (uint)SpawnVisibility.HiddenUntilPopIn : PresentDisplayFlags, IsHostile: false, Appearance: appearance ?? identity.Look,
             Pet: new PetSpawn(owner.EntityId, identity.Row, health, maxHealth, identity.Behavior));
         if (Natives.BattleCharas.SpawnBattleNpcFromPacket(config, world.Coordinates.ToGlobal(placement), out var entityId) is not { } chara) return null;
         var pet = new SimPet(chara, world.Coordinates, identity, owner);
@@ -71,6 +71,7 @@ public sealed class SimPet : SimNpc
     // Retail's DisplayFlags for a pet that is there without popping in: one out at zone-in, Seraph,
     // the Rook.
     public const uint PresentDisplayFlags = 0x40028;
+    private const uint PutDownDisplayFlags = 0x40008;
 
     // Behind the owner, facing as they do.
     internal static Placement BesideOwner(SimCharacter owner)

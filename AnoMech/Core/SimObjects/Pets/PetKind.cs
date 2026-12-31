@@ -21,6 +21,8 @@ public enum PetKind
     Queen,
     Esteem,
     Bunshin,
+    EarthlyStar,
+    LiturgicBell,
 }
 
 // What retail's spawn of each pet names: the Pet sheet row (ObjectType's low byte, 260's DataId),
@@ -28,9 +30,10 @@ public enum PetKind
 // carry stance Guard (5) and sic 7 in 260, every other pet 0 and 0. PopsIn: spawned 0x4002B, else
 // 0x40028 (Seraph, Rook); both stay hidden (0x20) until PopIn, or a walk-in's FadeIn. Bunshin's
 // shadow is drawn from its owner's looks (ModelChara 0) and shown only for its attacks. Look: the
-// spawn's looks for a human model, which the client otherwise draws as a bare default body.
+// spawn's looks for a human model, which the client otherwise draws as a bare default body. PutDown:
+// stands where its owner put it, shown from its spawn, and takes no orders.
 public sealed record PetIdentity(PetKind Kind, byte Row, uint BNpcBase, uint NameId, uint ModelChara, ushort Behavior, bool FairyOrders, bool PopsIn,
-    NpcAppearance? Look = null);
+    NpcAppearance? Look = null, bool PutDown = false);
 
 public static class PetIdentities
 {
@@ -59,6 +62,8 @@ public static class PetIdentities
         PetKind.Rook => new(kind, 8, 3256, 3666, 1027, 1433, false, false),
         PetKind.Queen => new(kind, 18, 10490, 8230, 2618, 629, false, true),
         PetKind.Esteem => new(kind, 17, 10489, 8229, 2621, 0, false, true, EsteemLook),
+        PetKind.EarthlyStar => new(kind, 11, 7245, 6565, 2023, 0, false, false, PutDown: true),
+        PetKind.LiturgicBell => new(kind, 33, 13961, 10349, 3437, 0, false, false, PutDown: true),
         _ => new(kind, 19, 10897, 8313, 0, 0, false, true),
     };
 

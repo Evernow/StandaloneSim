@@ -114,8 +114,12 @@ internal sealed class FakeBattleCharas : IBattleCharas
 
     private readonly Dictionary<uint, (uint Caster, IReadOnlyList<ActionEffectTarget> Targets)> unconfirmed = [];
 
+    // Every ActionEffect the client was sent, whoever it is from.
+    internal Action<uint, ActionEffectData>? EffectSent;
+
     internal void Sent(uint sequence, uint caster, ActionEffectData effect)
     {
+        EffectSent?.Invoke(caster, effect);
         if (effect.Targets?.Any(t => t.Effects?.Any(e => e.GivesStatus) == true) == true) unconfirmed[sequence] = (caster, effect.Targets);
     }
 
@@ -124,6 +128,9 @@ internal sealed class FakeBattleCharas : IBattleCharas
         if (!unconfirmed.TryGetValue(sequence, out var effect) || effect.Targets.ElementAtOrDefault(index) is not { Effects: { } entries } target) return;
         foreach (var entry in entries.Where(e => e.GivesStatus && who == (e.AtSource ? effect.Caster : target.Id.ObjectId))) GainTold?.Invoke(who, entry.Value);
     }
+
+    // What broke the player's own casts: after one the real client refuses every button until the game is left.
+    internal List<uint> CastsBroken { get; } = [];
 
     // Every EffectResult any proxy of this table was sent, whatever the sequence.
     internal Action<SentResult>? ResultSent;

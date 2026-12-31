@@ -31,7 +31,7 @@ internal static class HealerView
     public static List<uint> Healed(RotationRig rig, uint actionId)
     {
         var heals = new List<uint>();
-        ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+        rig.Fake.BattleCharas.EffectSent += (_, e) =>
         {
             if (e.ActionId != actionId) return;
             heals.AddRange((e.Targets ?? []).Where(t => t.Id == rig.Player.GameObjectId).SelectMany(t => t.Effects ?? []).Where(x => x.Type == 0x04).Select(x => (uint)x.Value));

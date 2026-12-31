@@ -2,8 +2,9 @@
 
 _✅ works · ⚠️ partial · ❌ not simulated · ➖ nothing to simulate (pure damage/heal/mitigation, or a native game button-swap)._
 
-Server side: `Jobs/Data/Astrologian.cs` (table) and `Jobs/AstrologianStateHandler.cs` (deck, where the Earthly Star
-stands and how old it is, the Star's and Horoscope's second buttons, Collective Unconscious ring). Every status shows
+Server side: `Jobs/Data/Astrologian.cs` (table) and `Jobs/AstrologianStateHandler.cs` (deck, the Star's and
+Horoscope's second buttons, Collective Unconscious ring); the Star itself is `PartyPets.PutDown`'s, a pet of its own as
+in retail. Every status shows
 the player as its source. Tests: `AstrologianRotationTests`.
 
 ## Actions

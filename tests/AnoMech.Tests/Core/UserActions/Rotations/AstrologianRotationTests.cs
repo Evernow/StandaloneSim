@@ -188,6 +188,7 @@ public class AstrologianRotationTests
         var big = HealerView.Healed(rig, StellarExplosion);
         rig.Press(EarthlyStar, after: 5f);
         rig.Module.OnSessionEnd();
+        rig.Game.World.Despawn();
         rig.Wait(25f);
         Assert.That(small.Count + big.Count, Is.Zero);
     }
@@ -217,7 +218,7 @@ public class AstrologianRotationTests
     {
         using var rig = new RotationRig(JobId.Astrologian, 90);
         var struck = new List<ulong>();
-        ((FakeBattleChara)rig.Fake.BattleCharas.LocalPlayer).EffectReceived += e =>
+        rig.Fake.BattleCharas.EffectSent += (_, e) =>
         {
             if (e.ActionId == StellarExplosion) struck.AddRange((e.Targets ?? []).Select(t => (ulong)t.Id));
         };

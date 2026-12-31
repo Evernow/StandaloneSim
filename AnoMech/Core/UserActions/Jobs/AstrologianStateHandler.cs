@@ -18,9 +18,9 @@ namespace AnoMech.Core.UserActions.Jobs;
 // so pressing them fires the resolved card id — we key on both the base and swapped ids and clear the
 // matching slot.
 //
-// Also what follows server objects the sim can't spawn: Earthly Star becomes Stellar Detonation while the star
-// stands (its Dominance status) and goes off where it was put, Horoscope its second reading while Horoscope is
-// on the Astrologian; and the Collective Unconscious ring, which moving ends.
+// Also: Earthly Star becomes Stellar Detonation while the star stands (its Dominance status; the star itself is
+// PartyPets'), Horoscope its second reading while Horoscope is on the Astrologian; and the Collective
+// Unconscious ring, which moving ends.
 internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
 {
     private const float FollowUpWait = 1f;
@@ -30,32 +30,21 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
     private const ushort WheelOfFortune = 956;
     private const float RingRadius = 8f, WheelSeconds = 15f, Moved = 0.01f;
 
-    // The star pressed young or left to grow, how long it grows and how long it stays.
-    private const uint StellarBurst = 7440, StellarExplosion = 7441;
-    private const float StarGrows = 10f, StarSeconds = 20.1f, StarGoesOffAfter = 0.09f, DominanceEndsAfter = 1.65f;
+    private const float DominanceEndsAfter = 1.65f;
 
     private readonly Aura wheel = new();
     private Vector3? ringCentre;
     private float ringFacing;
-    private (Placement Spot, float Age)? star;
     private readonly LandingHits landing = new();
 
     // A pull starts with the Astral hand and the Umbral Draw to come.
     public void OnScenarioStart()
     {
         ringCentre = null;
-        star = null;
         landing.Clear();
         if (PlayerJob.Current != JobId.Astrologian) return;
         using var edit = JobGaugeEdit.Begin();
         if (edit.Gauge != null) DealAstral(ref edit.Gauge->Astrologian);
-    }
-
-    public void OnRotationStart()
-    {
-        if (PlayerJob.Current != JobId.Astrologian || Plugin.Game?.Player is not { } player) return;
-        if (player.FindStatus(EarthlyDominance) is { } young) star = (player.Placement(), StarGrows - young.RemainingTime);
-        else if (player.FindStatus(GiantDominance) is { } grown) star = (player.Placement(), StarGrows * 2f - grown.RemainingTime);
     }
 
     private static void DealAstral(ref AstrologianGauge g)
@@ -79,15 +68,10 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
             ringFacing = caster.Rotation;
             wheel.Restart();
         }
-        else if (actionId == EarthlyStar)
-        {
-            star = (caster.SpotOf(location), 0f);
-            Wait(StellarDetonation);
-        }
+        else if (actionId == EarthlyStar) Wait(StellarDetonation);
         else if (actionId == Horoscope) Wait(HoroscopeReading);
         else if (actionId == StellarDetonation)
         {
-            GoOff(StarGoesOffAfter);
             landing.Add(DominanceEndsAfter, () =>
             {
                 caster.RemoveStatus(EarthlyDominance);
@@ -122,33 +106,15 @@ internal sealed unsafe class AstrologianStateHandler : IUserActionHandler
         }
     }
 
-    private void GoOff(float after)
-    {
-        if (star is not { } standing) return;
-        star = null;
-        var burst = standing.Age < StarGrows ? StellarBurst : StellarExplosion;
-        Plugin.Game?.World.PressEvents.Add(after, () => ActionEffectHandler.Follow(burst, standing.Spot));
-    }
-
     // The server keeps the button that follows shut for a second, so a double tap doesn't use it up.
     private static void Wait(uint followUp)
         => Natives.PlayerActionState.SetRecast(Natives.PlayerActionState.RecastGroup(followUp), followUp, FollowUpWait);
 
-    public void OnSessionEnd()
-    {
-        star = null;
-        landing.Clear();
-    }
+    public void OnSessionEnd() => landing.Clear();
 
     public void OnTick(float deltaSeconds)
     {
         landing.Tick(deltaSeconds);
-        if (PlayerJob.Current != JobId.Astrologian) star = null;
-        if (star is { } standing)
-        {
-            star = standing with { Age = standing.Age + deltaSeconds };
-            if (star.Value.Age >= StarSeconds) GoOff(0f);
-        }
         TickRing(deltaSeconds);
     }
 

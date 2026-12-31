@@ -61,6 +61,9 @@ public sealed partial class PartyPets
         public int ShadowStrikes;
         public bool ShadowKamaitachi, ShadowShown;
         public int ShadowStrike;
+        // A star's or a bell's: when it was put down, and whether it has gone off.
+        public float PutDownAt;
+        public bool WentOff;
     }
 
     private sealed class FairyOrder(uint actionId, uint petActionId)
@@ -193,7 +196,8 @@ public sealed partial class PartyPets
             {
                 o.Dead = o.Owner.Dead;
                 // Retail removes the pet in the tick of its owner's death, and nothing brings it back.
-                if (o.Dead) Remove(o);
+                if (o.Dead && IsPutDown(o)) LeaveWithOwner(o);
+                else if (o.Dead) Remove(o);
             }
             if (o.Pet is { } pet)
             {
@@ -375,11 +379,12 @@ public sealed partial class PartyPets
         LoseOrders(o);
         o.Union = null;
         var had = o.Pet is not null || o.Coming is not null;
+        var putDown = IsPutDown(o);
         o.Coming = null;
         if (had)
         {
             SendBuddy(o, 0, NoTarget);
-            if (TakesPetInfo(o.Owner)) o.Owner.ActorControl.SetPetInfo(0, o.Order, o.Stance, o.Sic);
+            if (TakesPetInfo(o.Owner) && !putDown) o.Owner.ActorControl.SetPetInfo(0, o.Order, o.Stance, o.Sic);
         }
         if (o.Pet is not { } body) return;
         o.Pet = null;
@@ -400,7 +405,7 @@ public sealed partial class PartyPets
         if (o.Pet is not null || o.Coming is not null)
         {
             SendBuddy(o, 0, NoTarget);
-            if (TakesPetInfo(o.Owner) && !IsShadow(o)) o.Owner.ActorControl.SetPetInfo(0, o.Order, o.Stance, o.Sic);
+            if (TakesPetInfo(o.Owner) && !IsShadow(o) && !IsPutDown(o)) o.Owner.ActorControl.SetPetInfo(0, o.Order, o.Stance, o.Sic);
         }
         o.Coming = null;
         o.Pet?.Despawn();
@@ -420,7 +425,7 @@ public sealed partial class PartyPets
     // movement, and 260 carrying the order, stance or sic byte now set.
     public void Command(SimCharacter owner, uint petActionId, Vector3? location)
     {
-        if (!owners.TryGetValue(owner, out var o) || o.Pet is not { } pet) return;
+        if (!owners.TryGetValue(owner, out var o) || o.Pet is not { } pet || IsPutDown(o)) return;
         switch (petActionId)
         {
             // Away is no order (no 260 in any replay carries order 1): the pet leaves the field, as

@@ -67,6 +67,9 @@ internal sealed class DataminingGameData(FakeRsvFunctions rsv) : IGameData
     public IEnumerable<uint> ComboPrerequisites()
         => Actions.Value.Ids.Select(id => Actions.Value.Row(id) is { } row ? row.UInt("ActionCombo") : 0u).Where(prereq => prereq != 0);
 
+    // The ActionTimeline whoever does the action plays as it lands.
+    public static int AnimationEnd(uint actionId) => Actions.Value.Row(actionId) is { } row ? int.Parse(row.Text("AnimationEnd"), CultureInfo.InvariantCulture) : 0;
+
     // Every action a player presses outside PvP, the ones a job's button only turns into included.
     public static IEnumerable<uint> PlayerActionIds()
         => Actions.Value.Ids.Where(id => Actions.Value.Row(id) is { } row && row.Bool("IsPlayerAction") && !row.Bool("IsPvP"))

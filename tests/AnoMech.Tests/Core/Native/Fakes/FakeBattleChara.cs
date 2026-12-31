@@ -99,6 +99,13 @@ internal sealed class FakeBattleChara(FakeBattleCharas owner, int slot) : IBattl
     {
         var sequence = ++nextSequence;
         EffectReceived?.Invoke(effect);
+        // The client drops its own player's cast on an action of theirs that answers no press, and stays in Casting.
+        if (effect.SourceSequence == 0 && Actor is { IsCasting: true } own && ReferenceEquals(own, owner.Player))
+        {
+            own.IsCasting = false;
+            own.CastActionId = 0;
+            owner.CastsBroken.Add(effect.ActionId);
+        }
         var hits = (effect.Targets ?? []).Select(t => owner.Find(Id(t.Id))?.Name ?? Id(t.Id).ToString("X8")).ToList();
         // The replay's ability x/z is the caster's position, not the packet's.
         Record("ability", effect.ActionId.ToString(), ActionName(effect.ActionId), Id(effect.AnimationTarget),

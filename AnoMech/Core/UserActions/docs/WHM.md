@@ -27,7 +27,7 @@ Asylum's auras, Liturgy's second press). Every status shows the player as its so
 | Afflatus Misery | 16535 | ✅ | −3 Blood Lily (cost 56). |
 | Temperance | 16536 | ✅ | Self 1872, 20 s; while it lasts everyone within 50 y, White Mage included, shows its aura 1873 for 5 s, renewed every 3 s, so the last one outlives it; Divine Grace (3881, 30 s) only at 100. |
 | Aquaveil | 25861 | ✅ | Target 2708, 8 s. |
-| Liturgy of the Bell | 25862 / 28509 | ⚠️ | 2709 ×5, 20 s. While it lasts the button is its second press (28509), and the client's refusal of it (no bell object) is lifted; the second press ends it. The stacks left heal 200 each around the bell 0.13 s later, as they do when it runs out. Stacks spent by hits taken are not modelled. |
+| Liturgy of the Bell | 25862 / 28509 | ⚠️ | 2709 ×5, 20 s. While it lasts the button is its second press (28509), and the client's refusal of it (no bell object) is lifted; the second press ends it. The bell itself (`PartyPets.PutDown`, a pet of its own as in retail) heals 200 for each stack left 0.13 s later, as it does when it runs out. Stacks spent by hits taken are not modelled. |
 | Glare IV | 37009 | ✅ | Spends 1 Sacred Sight. |
 | Divine Caress | 37011 | ✅ | Consumes Divine Grace; barrier 3903, 10 s, self + party 30 y; Divine Aura (3904, 15 s), which carries the regen, on each holder when it runs out. |
 | Aetherial Shift | 37008 | ➖ | client movement |

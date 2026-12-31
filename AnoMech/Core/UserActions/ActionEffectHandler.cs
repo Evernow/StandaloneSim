@@ -116,7 +116,9 @@ internal sealed class ActionEffectHandler : IUserActionHandler
         result?.Confirm(sequence, direct: true);
     }
 
-    // A second action of the server's own that a press sets off, with no sequence of the client's.
+    // A second action of the server's own that a press sets off, with no sequence of the client's. Only for one
+    // that comes while the player can't be casting yet: the client ends their cast on it and leaves them casting
+    // for good. What goes off later has a body of its own (PartyPets.PutDown).
     internal static void Follow(uint actionId, Placement? at = null, double potencyScale = 1.0)
     {
         if (Plugin.Game?.Player is not { } source || Natives.PlayerActionState.Self is not { Exists: true } player) return;
