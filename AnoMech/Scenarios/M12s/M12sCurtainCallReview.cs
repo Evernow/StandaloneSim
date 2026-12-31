@@ -24,6 +24,7 @@ public sealed class M12sCurtainCallReview(Pull pull, M12sPlayed played) : M12sHo
         Name("Ravenous Reach", "A wide cone from his head over one whole side of the arena."),
         Name("head", "The snake head that comes down over the west or the east side and breathes at the other one."),
         Name("chain", "The line between a tank or healer and a DPS after Ravenous Reach. It breaks when the two get far enough apart.", "chains"),
+        Name("Magic Vulnerability Up", "A debuff from your chain when it breaks. While you have it, the burst of another chain kills you, and so does Splattershed."),
         Name("lump", "One of the five swellings in the floor. They burst together, 12 yalms around each.", "lumps"),
         Name("Splattershed", "A hit on everyone, at the end of Act 2 and of Curtain Call."),
     ];
@@ -103,7 +104,7 @@ public sealed class M12sCurtainCallReview(Pull pull, M12sPlayed played) : M12sHo
         if (f.Is(ActionId.DramaticLysisChainRing)) return StillChained(f);
         if (f.Is(ActionId.DramaticLysisChain)) return TwoChains(f);
         if (f.Is(ActionId.Burst)) return InABurst(f);
-        return f.Is(ActionId.SplattershedHits) ? StillWeak(f) : null;
+        return f.Is(ActionId.SplattershedHits) ? StillWeak(f, ChainsRule, ChainMove) : null;
     }
 
     protected override Finding? Fell(Failure f) => f.Time >= M12sCurtainCall.FloorIsWhole ? OverTheEdge(f)
@@ -305,8 +306,4 @@ public sealed class M12sCurtainCallReview(Pull pull, M12sPlayed played) : M12sHo
             with { Pictures = [WholeFloor("The lumps burst", $"Only {FreeCorners} are out of reach.", spot, Lumps.Select(l => new MapMark(MarkKind.Circle, 0f, 0f, l, Orange) { Size = ReachOf(ActionId.Burst) }),
                 Lumps.Select(l => new MapMark(MarkKind.Circle, 0f, 0f, l, Orange) { Size = 1.2f, Filled = true }), StepFrom(PullsTo(role), spot), Pull.End >= BurstsHit - 0.5f && Vector2.Distance(At(role, BurstsHit), spot) > OnSpot ? [BigX(At(role, BurstsHit))] : [])] };
     }
-
-    private Finding? StillWeak(Failure f)
-        => Blame(f.HitTime, f.Victims, $"{You(f.Victims)} still had Magic Vulnerability Up when Splattershed hit.", "It hits everyone, and nobody lives through it with that on them. It came from a chain that broke too late.",
-            f.Victims.Select(v => ChainMove(v) with { Why = $"{ChainsRule} Splattershed hits everyone after that, and there's nothing to do for it but have no Magic Vulnerability Up left and some mitigation on." }));
 }

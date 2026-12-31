@@ -30,7 +30,7 @@ public sealed class M12sAct2Review(Pull pull, M12sPlayed played) : M12sReview(pu
         Name("chain", "The line between the two of a pair once their Bonds of Flesh have run out. It breaks when they get far enough apart, and then it bursts on both of them.", "chains"),
         Name("coil", "Lindwurm himself, lying in a ring around the middle. He turns again and again, and touching him while he turns kills."),
         Name("gap", "The only way out of the coil, between his head and his tail. Every time he turns, it moves a quarter counterclockwise."),
-        Name("Magic Vulnerability Up", "A debuff from your own chain when it breaks. While you have it, a tower kills you."),
+        Name("Magic Vulnerability Up", "A debuff from your own chain when it breaks. While you have it, a tower kills you, and so does Splattershed."),
         Name("Poison Resistance Down", "A debuff from every tower. While you have it, a second tower kills you."),
         Name("Constrictor", "The end of the coil: he pulls it tight and kills everyone still inside."),
         Name("Splattershed", "A hit on everyone, at the end of Act 2 and of Curtain Call."),
@@ -224,6 +224,7 @@ public sealed class M12sAct2Review(Pull pull, M12sPlayed played) : M12sReview(pu
         ActionId.RoilingMassAlpha or ActionId.RoilingMassBeta => f.Hit.Aimed is null ? InATower(f) : LeftToSomebodyElse(f),
         ActionId.UnmitigatedExplosionTower => TowerLeftEmpty(f),
         ActionId.ConstrictorHits => Stood(f, "$ # still inside the coil when he pulled it tight.", LeaveMove, "Constrictor kills everyone who is still in there."),
+        ActionId.SplattershedHits => StillWeak(f, ChainRule, r => ChainMove(r, SlipOf(r, Breaks(NumberOf(r))))),
         _ => null,
     };
 

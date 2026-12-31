@@ -120,6 +120,11 @@ public abstract partial class M12sReview(Pull pull, M12sPlayed played) : Mechani
         => Blame(f.Time, f.Victims, $"{You(f.Victims)} walked off the edge.", "There's no wall here, and whoever goes over the edge dies.",
             f.Victims.Select(v => Do(v, f.Time, "Stay a step away from the edge the whole time, also when your place is out there.", "The floor has no wall around it in this fight. When you have to be at the edge, line up with a waymark or a line on the floor instead of the edge itself.")));
 
+    // Splattershed on someone a chain has burst on.
+    protected Finding StillWeak(Failure f, string rule, Func<PartyRole, Fix> move)
+        => Blame(f.HitTime, f.Victims, $"{You(f.Victims)} still had Magic Vulnerability Up when Splattershed hit.", "It hits everyone, and nobody lives through it with that on them. It came from a chain that broke too late.",
+            f.Victims.Select(v => move(v) with { Why = $"{rule} Splattershed hits everyone after that, and there's nothing to do for it but have no Magic Vulnerability Up left and some mitigation on." }));
+
     // Each of the first one's heads goes after its own target, so one tank fewer is enough.
     private Finding? NoTankHadHim(Failure f)
     {
