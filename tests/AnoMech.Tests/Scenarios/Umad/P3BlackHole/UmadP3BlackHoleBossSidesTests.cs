@@ -31,7 +31,7 @@ public class UmadP3BlackHoleBossSidesTests
             Assert.That(Wearers(shown, Umad.StatusId.EpicHero), Is.EquivalentTo(chaosSide), "Epic Hero");
             Assert.That(Wearers(shown, Umad.StatusId.FatedHero), Is.EquivalentTo(PerRole.All.Except(chaosSide)), "Fated Hero");
             Assert.That(HitBy(shown, Umad.ActionId.AutoAttack1, until: 160f), Is.EqualTo(new[] { chaosTank }), "Chaos's auto-attacks");
-            Assert.That(HitBy(shown, Umad.ActionId.AutoAttack2, until: 150f), Is.EqualTo(new[] { exdeathTank }), "Exdeath's auto-attacks");
+            Assert.That(HitBy(shown, Umad.ActionId.AutoAttack2, until: 160f), Is.EqualTo(new[] { exdeathTank }), "Exdeath's auto-attacks");
         });
     }
 
