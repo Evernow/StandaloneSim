@@ -24,6 +24,8 @@ public sealed class UmadP5ExaflaresAi : IExaflaresStrat
     private const float SpreadReadyBy = 24.6f;
     private const float LanesFreeAt = 20.5f;
     private const float RoomWanted = 7.6f;
+    private const float RoomNeeded = 6.5f;
+    private const int Tries = 20;
     private const float WaitsOutFireFor = 1.5f;
     private const float StaysThere = 3f;
 
@@ -158,6 +160,17 @@ public sealed class UmadP5ExaflaresAi : IExaflaresStrat
         => FromTheLeft(wave) ? FromDiagonals(Line(line), -25f + 10f * tile) : FromDiagonals(25f - 10f * tile, Line(line));
 
     private Dictionary<PartyRole, Vector3> PickPlaces(Rng noise)
+    {
+        var tries = new List<Dictionary<PartyRole, Vector3>>();
+        do tries.Add(PickOnce(tries.Count == 0 ? noise : noise.Fork($"again {tries.Count}")));
+        while (Tightest(tries[^1]) < RoomNeeded && tries.Count < Tries);
+        return tries.MaxBy(Tightest)!;
+    }
+
+    private static float Tightest(Dictionary<PartyRole, Vector3> places)
+        => MathF.Min(RoomNeeded, (from a in places from b in places where a.Key < b.Key select Vector3.Distance(a.Value, b.Value)).Min());
+
+    private Dictionary<PartyRole, Vector3> PickOnce(Rng noise)
     {
         var picked = new Dictionary<PartyRole, Vector3>();
         foreach (var role in noise.Shuffle(Enum.GetValues<PartyRole>()))

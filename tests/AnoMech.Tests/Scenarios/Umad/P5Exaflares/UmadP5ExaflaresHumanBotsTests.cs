@@ -73,6 +73,14 @@ public class UmadP5ExaflaresHumanBotsTests
         Assert.That(Median(Over(Far, ToGo)), Is.EqualTo(farStillHaveToGo).Within(1.8f));
     }
 
+    // In these, few of someone's places can be reached in time, and those are all near one another.
+    [Test]
+    public void EveryoneRunsToAPlaceOfTheirOwn([Values(65, 1010, 1980, 2771)] int pull)
+    {
+        var walk = Play(pull);
+        Assert.That(PerRole.All.Min(r => NearestOther(walk, r, SpreadHits - 0.7f)), Is.GreaterThan(4.5f));
+    }
+
     // Each wave shows 4.58s before its first tile.
     [TestCase(3.0f, ExaFlareOrder.Line14_25_36, ExaFlareOrder.Line25_14_36, true)]
     [TestCase(5.5f, ExaFlareOrder.Line14_25_36, ExaFlareOrder.Line25_14_36, false)]
