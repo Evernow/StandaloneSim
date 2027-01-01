@@ -81,6 +81,46 @@ public class RotationPicksTests
         zeless.StartPoints!.Picked = 0;
     }
 
+    // Alexander Prime's Inception and Wormhole started with the tankbusters before them once, and what was picked for
+    // those seconds follows them, one time only.
+    [Test]
+    public void PicksForAStartThatIsNowNamedOtherwiseFollowItOnce()
+    {
+        const string prime = "The Epic of Alexander|Alexander Prime: ";
+        var config = new Configuration();
+        config.RotationPicks[$"{prime}Inception|Samurai"] = new RotationPick { Card = RotationCard.Usual, Usual = 1 };
+        config.RotationPicks[$"{prime}Wormhole|Samurai"] = new RotationPick { Card = RotationCard.Usual, Usual = 2 };
+        config.SavedRotationStarts[$"{prime}Wormhole|Ninja"] = [new NamedStart { Name = "Mine", Code = "x" }];
+        AfterARestart();
+        var alexander = Mechanic("Alexander Prime");
+        IScenario From(string part)
+        {
+            alexander.StartPoints!.Picked = alexander.StartPoints.All.ToList().FindIndex(s => s.Label == part);
+            return alexander;
+        }
+        Assert.Multiple(() =>
+        {
+            Assert.That(Usual("Whole phase"), Is.EqualTo(1));
+            Assert.That(Usual("Chastening Heat 1"), Is.EqualTo(1));
+            Assert.That(Usual("Chastening Heat 2"), Is.EqualTo(2));
+            Assert.That((Usual("Inception"), Usual("Wormhole")), Is.EqualTo((0, 0)), "they start later now");
+            Assert.That(RotationPicks.Saved(From("Chastening Heat 2"), JobId.Ninja).Select(s => s.Name), Is.EqualTo(new[] { "Mine" }));
+        });
+
+        RotationPicks.Set(From("Inception"), JobId.Samurai, new RotationPick { Card = RotationCard.Usual, Usual = 2 });
+        AfterARestart();
+        Assert.That((Usual("Chastening Heat 1"), Usual("Inception")), Is.EqualTo((1, 2)), "a pick for the new Inception stays with it");
+        alexander.StartPoints!.Picked = 0;
+
+        int Usual(string part) => RotationPicks.Of(From(part), JobId.Samurai).Usual;
+        void AfterARestart()
+        {
+            config = JsonConvert.DeserializeObject<Configuration>(JsonConvert.SerializeObject(config))!;
+            RenamedScenarios.Update(config);
+            Use(config);
+        }
+    }
+
     // TEA and Dancing Mad both have a Limit Cut.
     [Test]
     public void TwoMechanicsOfTheSameNameKeepTheirOwnPicks()

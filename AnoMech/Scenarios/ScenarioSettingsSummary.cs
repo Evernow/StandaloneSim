@@ -17,7 +17,8 @@ namespace AnoMech.Scenarios;
 // after the matching static field; enums print their member name; PartyRole prints its seat.
 public static class ScenarioSettingsSummary
 {
-    public static List<string> Describe(object? overrides)
+    // shows: by property name, the settings of what the run plays.
+    public static List<string> Describe(object? overrides, Func<string, bool>? shows = null)
     {
         var lines = new List<string>();
         if (overrides == null) return lines;
@@ -28,6 +29,7 @@ public static class ScenarioSettingsSummary
             if (!property.CanRead || property.GetIndexParameters().Length > 0) continue;
             if (property.PropertyType == typeof(bool)) continue;
             if (starts != null && property.Name is "Practice" or nameof(IStartPoints.Then)) continue;
+            if (shows?.Invoke(property.Name) == false) continue;
             object? value;
             try { value = property.GetValue(overrides); }
             catch { continue; }

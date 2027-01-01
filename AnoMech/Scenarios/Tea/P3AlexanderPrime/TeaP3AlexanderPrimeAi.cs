@@ -92,15 +92,15 @@ public sealed class TeaP3AlexanderPrimeAi(bool lpdu = false) : IScenarioAi<TeaP3
         heartLaunch = Vector2.Zero;
         sacramentSpotSeen = SpotToward(InceptionSide(AlexanderPrimeSouth));
 
-        if (state.Practice == P3Practice.Wormhole)
-            world.Events.Add(TeaP3AlexanderPrimePractice.Of(P3Practice.Wormhole).Start, () => PlaceBotsOn(SecondSetSpot));
+        if (TeaP3AlexanderPrimePractice.Of(state.Practice).Start is > 0f and var start)
+            world.Events.Add(start, () => PlaceBotsOn(StartSpots(state.Practice)));
         At(0.3f, () => GoAll(OpenerSpot));
         Use(3.3f, OffTank, Enmity.ProvokeActionId, () => state.Objects.AlexanderPrime);
         Use(20.9f, MainTank, Enmity.ProvokeActionId, () => state.Objects.AlexanderPrime);
         At(22.4f, () =>
         {
-            Go(MainTank, new Vector2(-0.3f, -5.6f));
-            Go(OffTank, new Vector2(0.6f, 4.8f));
+            Go(MainTank, SwappedBackSpot(MainTank));
+            Go(OffTank, SwappedBackSpot(OffTank));
         });
         At(32.0f, () => GoAll(MidRing));
 
@@ -128,7 +128,7 @@ public sealed class TeaP3AlexanderPrimeAi(bool lpdu = false) : IScenarioAi<TeaP3
         At(91.6f, () => GoAll(SecondSetSpot));
         Use(93.5f, MainTank, Enmity.ProvokeActionId, () => state.Objects.AlexanderPrime);
         Use(111.9f, OffTank, Enmity.ProvokeActionId, () => state.Objects.AlexanderPrime);
-        At(112.3f, () => Go(OffTank, new Vector2(-0.7f, -7.0f)));
+        At(112.3f, () => Go(OffTank, SecondSwapSpot(OffTank)));
         At(123.5f, () => GoAll(MidRing));
 
         PlanWormhole();
@@ -159,6 +159,21 @@ public sealed class TeaP3AlexanderPrimeAi(bool lpdu = false) : IScenarioAi<TeaP3
         _ => new(2.2f, 8.4f),
     };
 
+    private static Func<PartyRole, Vector2> StartSpots(P3Practice practice) => practice switch
+    {
+        P3Practice.Inception => SwappedBackSpot,
+        P3Practice.ChasteningHeatTwo => SecondSetSpot,
+        P3Practice.Wormhole => SecondSwapSpot,
+        _ => MegaHolySpot,
+    };
+
+    private static Vector2 SwappedBackSpot(PartyRole role) => role switch
+    {
+        MainTank => new(-0.3f, -5.6f),
+        OffTank => new(0.6f, 4.8f),
+        _ => OpenerSpot(role),
+    };
+
     private static Vector2 MidRing(PartyRole role) => Polar(45f * (int)role, RingRadius);
 
     private static Vector2 SecondSetSpot(PartyRole role) => role switch
@@ -167,6 +182,8 @@ public sealed class TeaP3AlexanderPrimeAi(bool lpdu = false) : IScenarioAi<TeaP3
         OffTank => new(7.8f, 2.2f),
         _ => OpenerSpot(role),
     };
+
+    private static Vector2 SecondSwapSpot(PartyRole role) => role == OffTank ? new(-0.7f, -7.0f) : SecondSetSpot(role);
 
     private static Vector2 MegaHolySpot(PartyRole role) => role switch
     {

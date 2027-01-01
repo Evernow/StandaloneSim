@@ -307,8 +307,7 @@ internal static class TeaHits
         new(223.84f, 18551, 8, 0.62f),   // J Wave
         new(226.87f, 18551, 8, 0.62f),   // J Wave
         new(229.90f, 18551, 8, 0.62f),   // J Wave
-        new(232.94f, 18551, 8, 0.62f),   // J Wave
-        new(287.92f, 18554, 8, 0.18f),   // Divine Judgment
+        new(282.90f, 18554, 8, 0.18f),   // Divine Judgment
     ];
 
     public static readonly IReadOnlyList<KnownHit> P4PerfectAlexander =

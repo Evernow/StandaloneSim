@@ -15,6 +15,14 @@ public sealed class TeaP3AlexanderPrimeStateOverrides : IStartPoints
     IReadOnlyList<StartPoint> IStartPoints.All => TeaP3AlexanderPrimePractice.All;
     int IStartPoints.Picked { get => (int)Practice; set => Practice = (P3Practice)value; }
     float IStartPoints.ClockAhead => 0f;
+    internal bool Plays(P3Practice part) => TeaP3AlexanderPrimePractice.Plays(Practice, Then == AfterStart.KeepGoing, part);
+    internal bool HasSettings => Plays(P3Practice.Inception) || Plays(P3Practice.Wormhole);
+    internal bool Shows(string setting) => setting switch
+    {
+        nameof(RestrainingOrderTank) or nameof(AlexanderPrimeNorth) or nameof(SacramentSpot) or nameof(Orb) or nameof(Debuff) => Plays(P3Practice.Inception),
+        nameof(BruteJusticeNorthWest) or nameof(PuddlesMirrored) or nameof(Number) or nameof(Enumeration) => Plays(P3Practice.Wormhole),
+        _ => true,
+    };
     // Null = random.
     public PartyRole? RestrainingOrderTank { get; set; }
     public bool? AlexanderPrimeNorth { get; set; }
@@ -44,15 +52,22 @@ public sealed class TeaP3AlexanderPrimeStateOverrides : IStartPoints
     {
         var conflicts = new SettingsConflicts();
         if (!PerRole.SeatsActive) return conflicts;
-        conflicts.AtMost(4, PerRole.All.Where(r => Orb[r] == true).ToList(), "a Plasmasphere");
-        conflicts.AtMost(4, PerRole.All.Where(r => Orb[r] == false).ToList(), "a Judgment Crystal");
-        conflicts.AtMost(1, PerRole.All.Where(r => Debuff[r] == InceptionDebuff.RestrainingOrder).ToList(), "the DPS Restraining Order");
-        conflicts.AtMost(1, PerRole.All.Where(r => Debuff[r] == InceptionDebuff.SharedSentence).ToList(), "Shared Sentence");
-        conflicts.AtMost(2, PerRole.All.Where(r => Debuff[r] == InceptionDebuff.AggravatedAssault).ToList(), "an Aggravated Assault");
-        foreach (var number in Enumerable.Range(1, 8))
-            conflicts.AtMost(1, PerRole.All.Where(r => Number[r] == number).ToList(), $"number {number}");
-        conflicts.AtMost(2, PerRole.All.Where(r => Enumeration[r] == true).ToList(), "an Enumeration");
-        var supportsAsking = PerRole.All.Where(r => !r.IsDps() && (Debuff[r] is not null || Enumeration[r] == true)).ToList();
+        var (inception, wormhole) = (Plays(P3Practice.Inception), Plays(P3Practice.Wormhole));
+        if (inception)
+        {
+            conflicts.AtMost(4, PerRole.All.Where(r => Orb[r] == true).ToList(), "a Plasmasphere");
+            conflicts.AtMost(4, PerRole.All.Where(r => Orb[r] == false).ToList(), "a Judgment Crystal");
+            conflicts.AtMost(1, PerRole.All.Where(r => Debuff[r] == InceptionDebuff.RestrainingOrder).ToList(), "the DPS Restraining Order");
+            conflicts.AtMost(1, PerRole.All.Where(r => Debuff[r] == InceptionDebuff.SharedSentence).ToList(), "Shared Sentence");
+            conflicts.AtMost(2, PerRole.All.Where(r => Debuff[r] == InceptionDebuff.AggravatedAssault).ToList(), "an Aggravated Assault");
+        }
+        if (wormhole)
+        {
+            foreach (var number in Enumerable.Range(1, 8))
+                conflicts.AtMost(1, PerRole.All.Where(r => Number[r] == number).ToList(), $"number {number}");
+            conflicts.AtMost(2, PerRole.All.Where(r => Enumeration[r] == true).ToList(), "an Enumeration");
+        }
+        var supportsAsking = PerRole.All.Where(r => !r.IsDps() && (inception && Debuff[r] is not null || wormhole && Enumeration[r] == true)).ToList();
         if (supportsAsking.Count > 0)
             conflicts.Add($"{SettingsConflicts.Seats(supportsAsking)} asked for a DPS-only debuff or marker.");
         return conflicts;

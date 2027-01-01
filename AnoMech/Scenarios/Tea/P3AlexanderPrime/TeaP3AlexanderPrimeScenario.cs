@@ -17,10 +17,10 @@ using static AnoMech.Scenarios.Tea.TeaConstants;
 
 namespace AnoMech.Scenarios.Tea.P3AlexanderPrime;
 
-// Alexander Prime from his first appearance to Divine Judgment's success, which comes at the slowest
-// real kill so every mechanic shows up; a start plays Inception alone or on to the end, or Wormhole to the end. The
-// Temporal Stasis intermission before it and Perfect Alexander's arrival after it are their own
-// scenarios. Scenario time 0 is 2s before he turns targetable.
+// Alexander Prime from his first appearance to Divine Judgment's success, about when most real kills
+// get there, or one part of it. The Temporal Stasis intermission before it and
+// Perfect Alexander's arrival after it are their own scenarios. Scenario time 0 is 2s before he turns
+// targetable.
 public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
 {
     // The fight's own clock counts from Temporal Stasis' cast start.
@@ -83,10 +83,10 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     private const float OrbsBurst = 55.1f;
     private const float DivineJudgmentEnds = 198.01f + 75f;
 
-    // Brute Justice's going down, and Divine Judgment's success, in the slowest real kill, from
-    // Temporal Stasis' cast start.
-    private const float BruteJusticeDown = 252.05f;
-    private const float DivineJudgmentSuccess = 289.52f;
+    // Brute Justice's going down, just after his tenth J Wave, and Divine Judgment's success, about when
+    // most real kills have them, from Temporal Stasis' cast start.
+    private const float BruteJusticeDown = 247.5f;
+    private const float DivineJudgmentSuccess = 284.5f;
     private const float BruteJusticeDownAt = BruteJusticeDown - StasisToStart;
     private const float CruiseChaserDownAt = 197.92f + (BruteJusticeDownAt - 197.92f) * CruiseChaserShare;
     private const float AlexanderPrimeDownAt = DivineJudgmentSuccess - StasisToStart - SuccessAfterDown;
@@ -100,9 +100,10 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     public IReadOnlyList<KnownHit> KnownHits => TeaHits.P3AlexanderPrime;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP3AlexanderPrimeAi(), new TeaP3AlexanderPrimeAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
-    public bool HasPerPlayerSettings => true;
+    public bool HasPerPlayerSettings => settingsWindow.Overrides.HasSettings;
     public void DrawPerPlayerSettings() => settingsWindow.DrawPerPlayer();
     public object SettingsOverrides => settingsWindow.Overrides;
+    public IReadOnlyList<string> SettingsSummary => ScenarioSettingsSummary.Describe(settingsWindow.Overrides, settingsWindow.Overrides.Shows);
     public IStartPoints? StartPoints => settingsWindow.Overrides;
     public IReadOnlyList<string> SettingsConflicts => settingsWindow.Overrides.Validate().Problems;
     public float BgmSecondsAtStart => Practiced.Start - 2.29f;
@@ -463,12 +464,21 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
         if (TeaP3AlexanderPrimePractice.Covers(state.Practice, state.KeepsGoing, time)) world.Events.Add(time, action, file, line);
     }
 
-    // Alexander Prime back in the centre as the party regroups; the robots wait out of sight for Wormhole.
+    // As the phase would leave it: Alexander Prime back in the centre, on the off tank from the second spears on,
+    // the robots out of sight, and whatever the party still carries.
     private void PickUpAtPractice()
     {
+        if (state.Practice >= P3Practice.Wormhole) alexanderPrimeTank = PartyRole.OffTank;
         SpawnActors();
         world.Events.Add(SpawnSettles, () => AlexanderPrimeAppears(Vector3.Zero));
+        if (state.Practice > P3Practice.Inception)
+            foreach (var member in party.ActiveMembers()) member.AddStatus(StatusId.EnigmaCodex);
+        if (state.Practice == P3Practice.MegaHolyAndDivineJudgment)
+            foreach (var (number, until) in LastNumbersVulnerableUntil)
+                Numbered(number)?.AddStatus(StatusId.PhysicalVulnerabilityUp, until - Practiced.Start);
     }
+
+    private static readonly (int Number, float Until)[] LastNumbersVulnerableUntil = [(6, 171.60f), (7, 173.07f)];
 
     private void SpawnActors()
     {

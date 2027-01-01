@@ -1,8 +1,9 @@
+using System.Collections.Generic;
 using System.Linq;
 
 namespace AnoMech.Core.Scenarios;
 
-// Settings saved for scenarios that are now starts of one.
+// Settings saved for scenarios that are now starts of one, and for starts that now go by another name.
 public static class RenamedScenarios
 {
     private const string Zone = "Another Sil'dihn Subterrane";
@@ -15,16 +16,25 @@ public static class RenamedScenarios
     public static void Update(Configuration config)
     {
         if (StartWhereTheyDid.Concat(StartEarlier).Any(part => config.LastSelectedScenario == $"{Zone} — B3 {part}")) config.LastSelectedScenario = Zeless;
-        foreach (var part in StartWhereTheyDid)
-        {
-            foreach (var key in config.RotationPicks.Keys.Where(k => k.StartsWith(Key(part))).ToList())
-                if (config.RotationPicks.Remove(key, out var pick)) config.RotationPicks.TryAdd(Renamed(key, part), pick);
-            foreach (var key in config.SavedRotationStarts.Keys.Where(k => k.StartsWith(Key(part))).ToList())
-                if (config.SavedRotationStarts.Remove(key, out var saved)) config.SavedRotationStarts.TryAdd(Renamed(key, part), saved);
-        }
+        foreach (var part in StartWhereTheyDid) Rename(config, $"{Zone}|{part}|", $"{Zone}|Zeless Gah: {part}|");
+
+        // Once only: both names are still in use, for starts after the tankbusters these began with.
+        if (config.Version >= 1) return;
+        const string prime = "The Epic of Alexander|Alexander Prime: ";
+        Rename(config, $"{prime}Inception|", $"{prime}Chastening Heat 1|");
+        Rename(config, $"{prime}Wormhole|", $"{prime}Chastening Heat 2|");
+        config.Version = 1;
     }
 
-    private static string Key(string part) => $"{Zone}|{part}|";
+    private static void Rename(Configuration config, string from, string to)
+    {
+        Rename(config.RotationPicks, from, to);
+        Rename(config.SavedRotationStarts, from, to);
+    }
 
-    private static string Renamed(string key, string part) => $"{Zone}|Zeless Gah: {part}|{key[Key(part).Length..]}";
+    private static void Rename<T>(Dictionary<string, T> byMechanic, string from, string to)
+    {
+        foreach (var key in byMechanic.Keys.Where(k => k.StartsWith(from)).ToList())
+            if (byMechanic.Remove(key, out var saved)) byMechanic.TryAdd(to + key[from.Length..], saved);
+    }
 }

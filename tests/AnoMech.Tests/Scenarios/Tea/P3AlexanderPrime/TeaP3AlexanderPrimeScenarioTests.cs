@@ -27,15 +27,15 @@ namespace AnoMech.Tests;
 //          at 80.23, Alpha Swords from 86.24 and Super Jump on OT at 89.42.
 //  135.53  The wormholes; the numbers' hits run 141.90 to 156.08, Repentance at 146.50 / 150.74 / 154.97.
 //  155.98  Incinerating Heat, the Enumerations at 165.64, Mega Holy at 169.92 and 177.06.
-//  198.01  Divine Judgment; Cruise Chaser down at 220.97, Brute Justice at 234.80, Alexander Prime at
-//          272.14 with the success 0.13s later; its last hit, a tank's LB3 the way through, at 287.73.
+//  198.01  Divine Judgment; Cruise Chaser down at 218.13, Brute Justice at 230.25, Alexander Prime at
+//          267.12 with the success 0.13s later; its last hit, a tank's LB3 the way through, at 282.71.
 public class TeaP3AlexanderPrimeScenarioTests
 {
     private static readonly PartyRole[] PinnedNumbers =
         [CasterDps, MeleeDpsB, RegenHealer, MainTank, OffTank, MeleeDpsA, PhysRangedDps, ShieldHealer];
 
-    private const float RaidwideLands = 287.91f;
-    private const float Success = 289.52f - 17.25f;
+    private const float RaidwideLands = 282.89f;
+    private const float Success = 284.5f - 17.25f;
     private const float WalkStarts = 54.55f;
     private const float HeartStep = 0.31f;
 
@@ -1090,12 +1090,12 @@ public class TeaP3AlexanderPrimeScenarioTests
             .FreezeAt(49.3f)
             .ShouldKill(TheEnvironment, RegenHealer);
 
-    // He falls at 272.14s and the last hit lands at 287.73s; the player as main tank presses no LB3.
+    // He falls at 267.12s and the last hit lands at 282.71s; the player as main tank presses no LB3.
     [Test]
     public void DivineJudgmentWithoutATankLimitBreakKills()
         => AlexanderPrime(MainTank)
             .WithMitigationChecks()
-            .FreezeAt(274f)
+            .FreezeAt(269f)
             .ShouldKill(ActionId.DivineJudgmentRaidwide, MainTank);
 
     private static readonly string[] TankLimitBreaks = ["199", "4240", "4241", "17105"];
@@ -1115,7 +1115,7 @@ public class TeaP3AlexanderPrimeScenarioTests
             StopAt = 290f,
             WriteArtifactsOnFailure = false,
             Overrides = o => Pin((TeaP3AlexanderPrimeStateOverrides)o),
-            Takeovers = [new Takeover(274f, null)],
+            Takeovers = [new Takeover(269f, null)],
             Probe = p => mainTank ??= p.Member(MainTank)!.EntityId.ToString("X8"),
         });
         var limitBreaks = Rows().Where(r => r["kind"] == "ability" && TankLimitBreaks.Contains(r["id"])).ToList();
@@ -1158,7 +1158,7 @@ public class TeaP3AlexanderPrimeScenarioTests
             UserActionsEnabled = true,
             StopAt = 290f,
             Overrides = o => Pin((TeaP3AlexanderPrimeStateOverrides)o),
-            Takeovers = [new Takeover(274f, null)],
+            Takeovers = [new Takeover(269f, null)],
             Probe = p => { if (p.Crossed(Success + pressedAfterSuccess)) PressLimitBreak(p, MainTank); },
         });
         Assert.Multiple(() =>
@@ -1173,7 +1173,7 @@ public class TeaP3AlexanderPrimeScenarioTests
     public void ALimitBreakPressedBeforeFourRunsOutOnItsTank()
         => AlexanderPrime(MainTank)
             .WithMitigationChecks()
-            .FreezeAt(274f)
+            .FreezeAt(269f)
             .At(Success + 6.1f, p => PressLimitBreak(p, MainTank))
             .ShouldKill(ActionId.DivineJudgmentRaidwide, MainTank);
 
@@ -1347,45 +1347,76 @@ public class TeaP3AlexanderPrimeScenarioTests
         }
     }
 
-    // Inception alone ends with Alexander Prime back, before the second Chastening Heat.
-    [Test]
-    public void InceptionPracticeStopsBeforeWormhole()
+    // What the party finds once it has regrouped for a part: Alexander Prime, whoever he is on, where everyone stands and what
+    // they carry.
+    private sealed record Regrouped(Vector3 Prime, bool Targetable, float Hp, PartyRole? On, IReadOnlyList<Vector3> Party, string Carried, string Others);
+
+    private static readonly Dictionary<P3Practice, float> RegroupedAt = new()
     {
-        var run = Practise(P3Practice.Inception, 3);
+        [P3Practice.Inception] = 24.5f, [P3Practice.ChasteningHeatTwo] = 95.5f, [P3Practice.Wormhole] = 115.5f, [P3Practice.MegaHolyAndDivineJudgment] = 169.3f,
+    };
+
+    private static IEnumerable<TestCaseData> LaterStarts()
+        => from practice in RegroupedAt.Keys from strat in new[] { 0, 1 } select new TestCaseData(practice, strat).SetArgDisplayNames(practice.ToString(), strat == 0 ? "NAUR" : "LPDU");
+
+    private static Regrouped See(P3Practice start, int strat, float at)
+    {
+        Regrouped? seen = null;
+        var run = ScenarioRun.Execute(typeof(TeaP3AlexanderPrimeScenario), strat, 5, new ScenarioRunOptions
+        {
+            StopAt = at + 0.5f,
+            Overrides = o =>
+            {
+                Pin((TeaP3AlexanderPrimeStateOverrides)o);
+                ((TeaP3AlexanderPrimeStateOverrides)o).Practice = start;
+            },
+            Probe = p =>
+            {
+                if (!p.Crossed(at)) return;
+                var enemies = p.World.Children.OfType<SimEnemy>().Where(e => e.IsActive).ToList();
+                var prime = enemies.Single(e => e.BNpcBaseId == BNpcBaseId.AlexanderPrime);
+                seen = new Regrouped(prime.Position, prime.Targetable, prime.HpFraction, (prime.ShownTarget as ISimPartyMember)?.Role,
+                    PerRole.All.Select(r => p.Member(r)!.Position).ToList(),
+                    string.Join(", ", PerRole.All.SelectMany(r => p.Member(r)!.ActiveStatuses.Select(x => $"{r} {x.StatusId}"))),
+                    string.Join(", ", enemies.Where(e => e != prime && e.Targetable).Select(e => e.BNpcBaseId)));
+            },
+        });
         Assert.That(run.Passed, run.ToString);
-        Assert.That(run.Elapsed, Is.LessThan(96.67f), run.ToString);
+        return seen!;
     }
 
-    // Wormhole picks up at the regroup for the second Chastening Heat: Alexander Prime up in the centre
-    // at full HP, nothing of Inception left, and the robots back for Wormhole.
-    [Test]
-    public void WormholePracticeStartsUnderAlexanderPrime()
+    [TestCaseSource(nameof(LaterStarts))]
+    public void EachStartFindsThePartyAndAlexanderPrimeAsTheWholePhaseLeavesThem(P3Practice practice, int strat)
     {
-        bool? targetable = null;
-        var hp = 0f;
-        var leftovers = -1;
-        var robotsUp = false;
-        var run = Practise(P3Practice.Wormhole, 3, stopAt: 128f, probe: p =>
-        {
-            var enemies = p.World.Children.OfType<SimEnemy>().Where(e => e.IsActive).ToList();
-            if (p.Crossed(95f))
-            {
-                var prime = enemies.Single(e => e.BNpcBaseId == BNpcBaseId.AlexanderPrime);
-                targetable = prime.Targetable;
-                hp = prime.HpFraction;
-                leftovers = enemies.Count(e => e.BNpcBaseId is BNpcBaseId.Plasmasphere or BNpcBaseId.JudgmentCrystal or BNpcBaseId.TrueHeart);
-            }
-            if (p.Crossed(127f))
-                robotsUp = enemies.Any(e => e.BNpcBaseId == BNpcBaseId.BruteJustice) && enemies.Any(e => e.BNpcBaseId == BNpcBaseId.CruiseChaser);
-        });
-        Assert.That(run.Passed, run.ToString);
+        var (whole, started) = (See(P3Practice.WholePhase, strat, RegroupedAt[practice]), See(practice, strat, RegroupedAt[practice]));
         Assert.Multiple(() =>
         {
-            Assert.That(targetable, Is.True, "Alexander Prime targetable at 95s");
-            Assert.That(hp, Is.EqualTo(1f), "Alexander Prime's HP");
-            Assert.That(leftovers, Is.Zero, "Inception's orbs, crystals or heart");
-            Assert.That(robotsUp, Is.True, "Brute Justice and Cruise Chaser for Wormhole");
+            Assert.That(Vector3.Distance(started.Prime, whole.Prime), Is.LessThan(0.1f), "where Alexander Prime stands");
+            Assert.That((started.Targetable, started.Hp), Is.EqualTo((true, 1f)).And.EqualTo((whole.Targetable, whole.Hp)));
+            Assert.That(started.On, Is.Not.Null.And.EqualTo(whole.On), "whoever he is on");
+            Assert.That((started.Carried, started.Others), Is.EqualTo((whole.Carried, whole.Others)));
+            foreach (var role in PerRole.All)
+                Assert.That(Vector3.Distance(started.Party[(int)role], whole.Party[(int)role]), Is.LessThan(1f), $"{role} at {started.Party[(int)role]}, not {whole.Party[(int)role]}");
         });
+    }
+
+    // Only the part's own attacks, by what each part has that no other does.
+    [TestCaseSource(nameof(Practices))]
+    public void OnePartAlonePlaysNothingOfTheOthers(P3Practice practice)
+    {
+        var signs = new Dictionary<uint, P3Practice[]>
+        {
+            [ActionId.ChasteningHeat] = [P3Practice.ChasteningHeatOne, P3Practice.ChasteningHeatTwo],
+            [ActionId.DivineSpear] = [P3Practice.ChasteningHeatOne, P3Practice.ChasteningHeatTwo],
+            [ActionId.InceptionFormation] = [P3Practice.Inception],
+            [ActionId.WormholeFormation] = [P3Practice.Wormhole],
+            [ActionId.MegaHoly] = [P3Practice.MegaHolyAndDivineJudgment],
+            [ActionId.JStorm] = [P3Practice.MegaHolyAndDivineJudgment],
+        };
+        var run = Practise(practice, 4);
+        Assert.That(run.Passed, run.ToString);
+        var played = signs.Keys.Where(id => Rows().Any(r => r["kind"] is "cast" or "ability" && r["id"] == id.ToString())).ToList();
+        Assert.That(played, Is.EquivalentTo(signs.Where(sign => sign.Value.Contains(practice)).Select(sign => sign.Key)));
     }
 
     // Its player's view of each orb on any roll and either side: tethered to them from 36.45s to 42.89s,
@@ -1642,7 +1673,7 @@ public class TeaP3AlexanderPrimeScenarioTests
     }
 
     // Each robot's HP on the client: full until the party can target it, then only ever falling, out by
-    // the time it goes down (Cruise Chaser 220.97s, Brute Justice 234.80s).
+    // the time it goes down (Cruise Chaser 218.13s, Brute Justice 230.25s).
     [Test]
     public void TheRobotsHpRunsOutByTheTimeTheyGoDown()
     {
@@ -1660,7 +1691,7 @@ public class TeaP3AlexanderPrimeScenarioTests
         Assert.That(run.Passed, run.ToString);
         Assert.Multiple(() =>
         {
-            foreach (var (robot, targetable, down) in new[] { (BNpcBaseId.CruiseChaser, 197.92f, 220.97f), (BNpcBaseId.BruteJustice, 198.92f, 234.80f) })
+            foreach (var (robot, targetable, down) in new[] { (BNpcBaseId.CruiseChaser, 197.92f, 218.13f), (BNpcBaseId.BruteJustice, 198.92f, 230.25f) })
             {
                 var hp = shownHp[robot];
                 Assert.That(hp.Where(s => s.At < targetable).Select(s => s.Hp), Is.All.EqualTo(1f), $"{robot}: full before the party can target it");
