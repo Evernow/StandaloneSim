@@ -57,6 +57,11 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
     // The slowest real kill.
     private const float RobotsLeave = 195.87f;
     private const float AutoEvery = 3.03f;
+    // From when each of them swings, and how many times. In between they're casting, or about to.
+    private static readonly (float From, int Swings)[] BruteJusticeSwings =
+        [(10.12f, 2), (20.27f, 1), (26.27f, 3), (45.47f, 4), (60.67f, 7), (85.87f, 1), (92.87f, 12), (134.27f, 3), (153.47f, 1), (171.73f, 8)];
+    private static readonly (float From, int Swings)[] CruiseChaserSwings =
+        [(10.15f, 1), (17.25f, 4), (45.57f, 1), (51.75f, 12), (99.95f, 1), (107.05f, 7), (135.35f, 2), (153.55f, 5), (172.60f, 2), (182.65f, 4)];
 
     private static readonly (ushort Status, uint Lockon)[] Compressed =
         [(StatusId.CompressedWater, LockonId.CompressedWater), (StatusId.CompressedLightning, LockonId.CompressedLightning)];
@@ -143,8 +148,10 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
         world.Events.Add(1.91f, () => world.Map.BattleTalk(BNpcNameId.BruteJustice, BattleTalkId.BruteJusticeArrives, 4000));
         world.Events.Add(2.00f, JKick);
         world.Events.Add(5.07f, RobotsTurnTargetable);
-        for (var t = 10.17f; t < RobotsLeave; t += AutoEvery)
-            world.Events.Add(t, Autos);
+        foreach (var (robot, runs) in new[] { (Robot.BruteJustice, BruteJusticeSwings), (Robot.CruiseChaser, CruiseChaserSwings) })
+            foreach (var (from, swings) in runs)
+                for (var n = 0; n < swings; n++)
+                    world.Events.Add(from + n * AutoEvery, () => Auto(robot));
 
         world.Events.Add(10.19f, () => CastBy(Robot.CruiseChaser, TeaActions.Whirlwind));
         world.Events.Add(13.19f, () => CastBy(Robot.BruteJustice, TeaActions.JudgmentNisi));
@@ -370,14 +377,10 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
     }
 
     // Cruise Chaser holds off while invincible.
-    private void Autos()
+    private void Auto(Robot robot)
     {
-        foreach (var (robot, action) in new[] { (Robot.BruteJustice, TeaActions.BruteJusticeAttack), (Robot.CruiseChaser, TeaActions.CruiseChaserAttack) })
-        {
-            if (!Up(robot) || RobotOf(robot) is not { IsCasting: false, AnimationLock: false } boss) continue;
-            if (boss.HasStatus(StatusId.Invincibility)) continue;
-            if (TankOf(robot) is { } target) boss.Cast(action, target);
-        }
+        if (!Up(robot) || RobotOf(robot) is not { IsCasting: false } boss || boss.HasStatus(StatusId.Invincibility)) return;
+        if (TankOf(robot) is { } target) boss.Cast(robot == Robot.BruteJustice ? TeaActions.BruteJusticeAttack : TeaActions.CruiseChaserAttack, target);
     }
 
     // A cast yet to go off goes down with it; an action already going off finishes first.

@@ -222,6 +222,21 @@ public class TeaP2BjCcScenarioTests
         });
     }
 
+    // From before each Photon until the next mechanic is over, as in real pulls.
+    [Test]
+    public void NeitherRobotAutoAttacksAroundPhoton()
+    {
+        var run = Run(RegenHealer, 156f);
+        Assert.That(run.Passed, run.ToString);
+        var swings = Rows("ability", ActionId.BruteJusticeAttack).Concat(Rows("ability", ActionId.CruiseChaserAttack)).Select(At).Order().ToList();
+        Assert.Multiple(() =>
+        {
+            Assert.That(swings.Where(t => t is > 34f and < 45f or > 141.5f and < 153f), Is.Empty);
+            Assert.That(swings.Count(t => t is > 45f and < 47f), Is.EqualTo(2));
+            Assert.That(swings.Count(t => t is > 153f and < 155f), Is.EqualTo(2));
+        });
+    }
+
     // Gavel, Photon and Double Rocket Punch start as in real pulls, and Gavel's hit lands 1.02s after it
     // goes off.
     [Test]
