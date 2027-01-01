@@ -48,6 +48,34 @@ jobs:
             job: plans-umad
           - name: Mit plans of the other fights
             job: plans-others
+          - name: FRU many runs, Flexible
+            job: many-Fru-Flexible
+          - name: FRU many runs, Strict
+            job: many-Fru-Strict
+          - name: TOP many runs, Flexible
+            job: many-Top-Flexible
+          - name: TOP many runs, Strict
+            job: many-Top-Strict
+          - name: TEA many runs, Flexible
+            job: many-Tea-Flexible
+          - name: TEA many runs, Strict
+            job: many-Tea-Strict
+          - name: UWU many runs, Flexible
+            job: many-Uwu-Flexible
+          - name: UWU many runs, Strict
+            job: many-Uwu-Strict
+          - name: M12S many runs, Flexible
+            job: many-M12s-Flexible
+          - name: M12S many runs, Strict
+            job: many-M12s-Strict
+          - name: Dancing Mad many runs, Flexible
+            job: many-Umad-Flexible
+          - name: Dancing Mad many runs, Strict
+            job: many-Umad-Strict
+          - name: Zeless many runs, Flexible
+            job: many-Ass-Flexible
+          - name: Zeless many runs, Strict
+            job: many-Ass-Strict
 
     steps:
     - name: Checkout

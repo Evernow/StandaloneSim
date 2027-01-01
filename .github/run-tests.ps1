@@ -142,6 +142,15 @@ $groups = switch ($Job) {
     @{ Name = 'M12S, one human tank in the second phase'; Project = $tests; Filter = "$of&$(In $busters)&$notReal&FullyQualifiedName~P2" }
     @{ Name = 'M12S, other multiplayer'; Project = $tests; Filter = "$of&$(In $multiplayer)&$(NotIn ($seats + $shown + $busters))&$notReal" }
   }
+  { $_ -like 'many-*' } {
+    $null, $fight, $mode = $Job -split '-'
+    $of = @(Get-ChildItem "AnoMech/Scenarios/$fight" -Recurse -Filter '*Scenario.cs' | Where-Object { Select-String -Path $_.FullName -Pattern 'KnownHits' -Quiet } | ForEach-Object { $_.BaseName })
+    if ($fight -eq 'M12s') { $of = @('M12sP1LindwurmScenario', 'M12sP2LindwurmIIScenario') }
+    foreach ($part in 0..3) {
+      $its = @(0..($of.Count - 1) | Where-Object { $_ % 4 -eq $part } | ForEach-Object { "FullyQualifiedName~$($of[$_])" })
+      if ($its.Count -gt 0) { @{ Name = "$fight $mode $part"; Project = $tests; Filter = "FullyQualifiedName~BotsLiveThroughManyRuns&FullyQualifiedName~$mode&($($its -join '|'))" } }
+    }
+  }
   { $_ -like 'plans-*' } {
     $fight = $Job.Substring(6)
     if ($fight -eq 'others') { SplitPlans 'Mit plans' $plansOfOthers } else { SplitPlans 'Mit plans' (PlansOf $fight) }
