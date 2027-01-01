@@ -108,6 +108,11 @@ public class M12sCurtainCallTests
     public void TwoWhoRottedTooCloseToEachOtherBothDie()
         => Call(RegenHealer).TeleportAt(On(256.5f), new Vector2(9.5f, 10f)).ShouldKill(ActionId.CellShedding, RegenHealer, ShieldHealer).ShouldKillNoOneElse();
 
+    // Their own spot is in the middle there, where the Off Tank stands too.
+    [Test]
+    public void LeavingTheMiddleForSomeoneElsesSpotIsExplained()
+        => Call(RegenHealer).Seed(849923448).TeleportAt(On(256.5f), new Vector2(9.5f, 10f)).BlamedOn(RegenHealer).ShouldKill(ActionId.CellShedding, RegenHealer, ShieldHealer).ShouldKillNoOneElse();
+
     [Test]
     public void TwoWhoBurstTooCloseToEachOtherBothDie()
         => Call(PhysRangedDps).TeleportAt(On(256.5f), new Vector2(-9.5f, 10f)).ShouldKill(ActionId.DramaticLysisSpread, PhysRangedDps, CasterDps).ShouldKillNoOneElse();

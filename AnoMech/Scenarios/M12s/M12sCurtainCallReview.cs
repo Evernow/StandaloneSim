@@ -207,7 +207,16 @@ public sealed class M12sCurtainCallReview(Pull pull, M12sPlayed played) : M12sHo
             return near.Count(o => o.Rotting) > 1 || near.Count(o => !o.Rotting) > 1 || near.Any(o => o.By == v) && near.Count > 1;
         }
         var time = f.Hits.Count > 0 ? f.HitTime : Bursts.Count > 0 ? Bursts[^1].Time : f.Time;
-        var by = WhoseFault(time, owners.Select(o => o.By).Concat(f.Victims), p => f.Victims.Any(v => Dies(v, p)));
+        // Two can stay in the middle, and there each makes room for the other.
+        Vector2 Place(PartyRole role)
+        {
+            var spot = SpotOf(role, time);
+            if (spot.Length() >= PastTheMiddle) return spot;
+            foreach (var other in Living(time).Where(r => r != role && SpotOf(r, time).Length() < PastTheMiddle))
+                if (Vector2.Distance(At(other, time), spot) is > 0f and var apart && apart <= reaches) spot += (spot - At(other, time)) / apart * (reaches - apart + 0.1f);
+            return spot;
+        }
+        var by = WhoseFault(r => At(r, time), Place, owners.Select(o => o.By).Concat(f.Victims).Where(r => Alive(r, time)), p => f.Victims.Any(v => Dies(v, p)));
         if (by.Count == 0) return null;
         var other = f.Victims.Concat(owners.Select(o => o.By)).Except(by).Where(r => Apart(by[0], r, time) <= reaches).OrderBy(r => Apart(by[0], r, time)).Cast<PartyRole?>().FirstOrDefault();
         var mixed = other is { } o && Rots(o) != Rots(by[0]);
