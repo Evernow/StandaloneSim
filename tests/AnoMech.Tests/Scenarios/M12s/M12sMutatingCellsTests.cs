@@ -341,6 +341,20 @@ public class M12sMutatingCellsTests
         }
     }
 
+    // One that was soaked goes in last, right past where they line up for the first eruption.
+    [Test]
+    public void NobodyLinesUpBeforeTheLastSphereIsIn([Values(Na, Eu, Jp)] int strat, [Values(10, 23)] int seed)
+    {
+        var closest = float.MaxValue;
+        Play(strat, Seed(seed), 200f, o => o.Pin(M12sRolls.CloseKinds, CloseSpheres.WaterAndThunder), p =>
+        {
+            if (p.Time < On(195f, Start) || p.Time > On(199.2f, Start)) return;
+            foreach (var sphere in p.World.Children.OfType<SimEnemy>().Where(e => e.IsActive && Spheres.Contains(e.BNpcBaseId)))
+                closest = MathF.Min(closest, PerRole.All.Min(role => Vector3.Distance(p.Member(role)!.Position, sphere.Position)));
+        });
+        Assert.That(closest, Is.GreaterThan(3f));
+    }
+
     // From his leap to his first auto-attack, and from Netherworld until just before Double Sobat, wherever his tank goes.
     [TestCase(172f, 181.9f, 182.8f)]
     [TestCase(220f, 228.8f, 229.6f)]

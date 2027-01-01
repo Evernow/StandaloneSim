@@ -11,7 +11,7 @@ namespace AnoMech.Scenarios.M12s;
 internal sealed class M12sMutatingCellsWalks(M12sRegion region) : M12sWalks
 {
     private readonly bool tanksAndMeleesNorth = region != M12sRegion.Jp;
-    private const float BesideTheHole = 3f, SecondSobat = 230.3f, Shirks = 0.7f, WaitsUntil = 191.4f, WithinTheBurst = 4.6f;
+    private const float BesideTheHole = 3f, SecondSobat = 230.3f, Shirks = 0.7f, WaitsUntil = 191.4f, WithinTheBurst = 4.6f, StopsShort = 4.5f;
 
     private static readonly (float Share, float Seconds)[]
         TakesItForTheFirstRound = [(0f, 175.4f), (0.1f, 175.6f), (0.5f, 176.1f), (0.9f, 177f), (1f, 178.5f)],
@@ -147,10 +147,14 @@ internal sealed class M12sMutatingCellsWalks(M12sRegion region) : M12sWalks
             walk.Leave(staysClose ? 203.95f : 200f, staysClose ? 204.8f : 201.6f, () => FirstHole + beside, 0.35f, inPlaceBy: 207.6f);
         }
         else if (staysClose) walk.Leave(203.95f, 204.6f, () => FirstHole + beside, 0.35f, inPlaceBy: 207.6f, notBefore: 203.8f);
-        else if (hasHim) walk.Leave(MathF.Max(196f + toTheHoles * 0.8f, alphaHasHim), MathF.Max(199.6f + toTheHoles * 0.6f, alphaHasHim + 1f), () => FirstHole + beside, 0.35f, notBefore: 195.8f);
-        else walk.Leave(196.8f + toTheHoles, 200.4f + toTheHoles * 0.6f, () => FirstHole + beside, 0.35f, notBefore: 196.4f);
+        else if (hasHim) walk.Leave(MathF.Max(196f + toTheHoles * 0.8f, alphaHasHim), MathF.Max(199.6f + toTheHoles * 0.6f, alphaHasHim + 1f), () => OnceItsClear(beside), 0.35f, notBefore: 195.8f);
+        else walk.Leave(196.8f + toTheHoles, 200.4f + toTheHoles * 0.6f, () => OnceItsClear(beside), 0.35f, notBefore: 196.4f);
         walk.Leave(208.7f, 209.5f, () => SecondHole + beside, 0.35f, inPlaceBy: 213.2f, notBefore: 208.65f);
     }
+
+    // A sphere that was soaked goes in 3 s after the others, right past where they line up, so until then they stop short.
+    private Vector3 OnceItsClear(Vector3 beside)
+        => FirstHole + beside + (!closeHoleIsSafeFirst && Now < M12sMutatingCells.Swallows(close: false, touched: true) ? Spot(-MathF.Sign(FirstHole.X) * StopsShort, 0f) : Vector3.Zero);
 
     private void AtNetherworld(SeatWalk walk, PartyRole role, bool isBetaNow)
     {
