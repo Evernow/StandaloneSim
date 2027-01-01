@@ -58,7 +58,7 @@ doesn't work. Marks: ✅ works · ⚠️ partial · ❌ not simulated · ➖ not
 | WHM | Asylum's ground area; Liturgy of the Bell stacks spent by hits taken; Holy's stun |
 | SCH | Sacred Soil's ground area; Embrace / Seraphic Veil heal numbers |
 | AST | ground-placed actions are centred on the Astrologian; card durations from the job guide |
-| SGE | Addersting never generated (needs barrier absorption), so Toxikon is unusable |
+| SGE | Haima / Panhaima stacks used by hits work with real HP only |
 | MNK | Earth's Resolve (needs a "player was hit" hook); crits use a fixed 25% base crit rate |
 | DRG | none at 70+ (Blood of the Dragon below 70 not modelled) |
 | NIN | Ten Chi Jin doesn't grey out a spent mudra; Hyoton's bind; Kunai's Bane / Dokumori hit the main target only |
@@ -86,9 +86,9 @@ the bots press no GCDs.
 ## Recurring open gaps
 
 - **On-hit effects** need real HP (`AutoHeals`): MNK Earth's Resolve, RPR Crest of Time Returned, WHM Liturgy
-  stacks, SGE Haima. Gauge gained by being hit (SAM Kenki, SGE Addersting) is not modelled.
+  stacks, SGE Haima. SGE Addersting works without it too; SAM Kenki gained by being hit is not modelled.
 - **Pet numbers not modelled** with the plan off — Seraphic Veil's and Consolation's barriers, Everlasting Flight's
-  regen (no status lands), Fey Union's heal (its status and HoT stay on the owner's Aetherpact).
+  regen (its status lands), Fey Union's heal (its status and HoT stay on the owner's Aetherpact).
 - **MP for non-MP cost types** — `ManaHandler` charges sheet cost type 3. Spells whose sheet cost
   type is another MP form (BLM Flare / Despair / Paradox, RDM finishers, SMN aspected spells, PCT
   hues, SGE Eukrasian spells) are charged by their own job's table or handler.
