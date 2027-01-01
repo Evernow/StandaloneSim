@@ -176,6 +176,11 @@ public class FruP1FatebreakerScenarioTests
     public void SteppingInFromTheFreeLineCostsTheParty()
         => Fatebreaker(MainTank).TeleportAt(On(33.2f), new(0f, -5f)).BlamedOn(MainTank).ShouldKillSomeone(ActionId.BlastingZone).WindowSays("had its arm down, and so did the one across");
 
+    // The last two with a raised arm step in within a moment of each other there.
+    [Test]
+    public void TheLineEveryoneWentToIsTheOneExplained()
+        => Fatebreaker(MainTank).Seed(374820930).TeleportAt(On(33.2f), new(0f, -5f)).BlamedOn(MainTank).ShouldKillSomeone(ActionId.BlastingZone).WindowSays("had its arm down, and so did the one across");
+
     // As late as the last one of a real party comes.
     [Test]
     public void EverybodyWaitsForALateStepIn([Values(0, 1, 2)] int strat, [Values(OffTank, MeleeDpsB, CasterDps, ShieldHealer)] PartyRole late, [Values(35.5f, 36.5f, 37.2f)] float at)

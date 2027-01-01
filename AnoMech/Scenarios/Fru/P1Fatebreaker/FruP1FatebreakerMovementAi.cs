@@ -283,6 +283,7 @@ public abstract class FruP1FatebreakerMovementAi : IScenarioAi<FruP1FatebreakerS
 
     private readonly Dictionary<PartyRole, float> readsAfter = [];
     private FruP1SkyWatch sky = null!;
+    internal FruP1SkyWatch Sky => sky;
     private FruP1StandWatch stands = null!;
 
     private bool Sees(PartyRole role) => world.Party.Get(role) is { } member && world.Party.IsDrivenHere(member);

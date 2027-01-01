@@ -80,9 +80,8 @@ public sealed class FruP1UtopianSkyReview(Pull pull, FruP1FatebreakerState state
     // They went to a line that only looked free, by who had stepped in and who hadn't.
     private Finding? Misled(Failure f)
     {
-        var watch = new FruP1SkyWatch(State, Mine);
-        foreach (var frame in Pull.Frames.Where(p => p.Time < Lines))
-            watch.Look(frame.Time, Everyone.Where(r => frame.Seats[(int)r] is { Alive: true }).Select(r => (r, frame.Seats[(int)r]!.Value.At)));
+        // What the bots went by themselves: when the last two step in within a moment of each other, the recording is too coarse to tell who was later.
+        var watch = Strat.Sky;
         var free = Rolls.SafeLine.Index() % 4;
         if (watch.FreeLine(watch.LastMoment) is not { } looked || !Noted($"what looked free wasn't, it was the line of {Named(Direction.All[looked])}", looked != free)) return null;
 
