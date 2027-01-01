@@ -1,3 +1,4 @@
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.RotationStarts;
 using Dalamud.Configuration;
 using System;
@@ -20,6 +21,7 @@ public class Configuration : IPluginConfiguration
     public bool EnableMechanicResultMarks { get; set; } = false;
     public bool CompactWhileRunning { get; set; } = true;
     public bool ShowSelfMarkCard { get; set; } = true;
+    public bool ShowNextMitButtons { get; set; } = false;
     public bool AutoDisableAutoRestart { get; set; } = true;
     public string LastSelectedScenario { get; set; } = "";
 
@@ -96,6 +98,11 @@ public class Configuration : IPluginConfiguration
 
     // Survivable hits kill a human player whose mitigation is below the hit's threshold; off, they always survive. Gated by EnableUserActions.
     public bool EnableTankMitigation { get; set; } = true;
+
+    // Gated by EnableUserActions.
+    public MitPlanMode MitPlanMode { get; set; } = MitPlanMode.Off;
+    // By zone and region, the mit sheet picked over its usual one.
+    public Dictionary<string, string> MitSheets { get; set; } = [];
 
     // Judge the player, and let their buttons land, as late as their ping would (PingSetting).
     // The source is a ServerRegion's key or PingSetting.Custom.

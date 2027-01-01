@@ -21,5 +21,7 @@ public interface IStartPoints
 
     StartPick Pick { get => new(Picked, Then); set => (Picked, Then) = (value.Picked, value.Then); }
     StartPoint Start => All[Picked];
+    // How far the whole phase's clock is ahead of the run's. 0 where the run's begins at the start's time itself.
+    float ClockAhead => Start.Start;
     bool PlaysOnePart => Picked > 0 && Then != AfterStart.KeepGoing;
 }

@@ -32,7 +32,7 @@ Shell, Ready to Rip / Tear / Gouge / Blast / Raze or DoT. What a press spends is
 | Nebula | 16148 | ✅ | Nebula (1834) 15 s (30 %). |
 | Great Nebula | 36935 | ✅ | Great Nebula (3838) 15 s. |
 | Aurora | 16151 | ✅ | Aurora (1835) 18 s on the target. |
-| Superbolide | 16152 | ⚠️ | 1836 10 s; the HP drop to 50 % is not simulated. |
+| Superbolide | 16152 | ⚠️ | 1836 10 s; half the max HP is lost with real HP only (`AutoHeals`). |
 | Sonic Break | 16153 | ✅ | Consumes Ready to Break; DoT (1837) 15 s on the target. |
 | Bow Shock | 16159 | ✅ | DoT (1838) 15 s on enemies within 5 y. |
 | Gnashing Fang | 16146 | ✅ | 1 cartridge; step 1; Ready to Rip (1842) 10 s. |

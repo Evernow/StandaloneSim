@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -40,6 +41,9 @@ public sealed class UmadZone : IZone
     public string Name => "Dancing Mad";
     public uint TerritoryId => 1363;
     public Vector3 Origin => new(100f, 0f, 100f);
+
+    public FightNumbers? Numbers => UmadDamage.Numbers;
+    public IReadOnlyList<MitPlan> MitPlans => UmadPlans.All;
 
     public IReadOnlyList<WaymarkLayout> WaymarkPresets => Waymarks;
 

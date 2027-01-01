@@ -202,7 +202,8 @@ public static class UwuActions
     {
         Cast = new() { AnimationLock = 2.1f, FaceTarget = false },
         Effects = [
-            Damage(ProtectedBy(StatusId.ThermalLow), Lethal),
+            OnHavingStatus(StatusId.ThermalLow, Damage()),
+            OnLackingStatus(StatusId.ThermalLow, Damage(ProtectedBy(StatusId.ThermalLow), Lethal)),
             RemoveStatus(StatusId.ThermalLow, atImpact: true, inActionEffect: false),
             ApplyStatus(StatusId.ThermalHigh, 3f, atImpact: true),
         ],

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
@@ -199,7 +200,7 @@ public sealed record PeerBuildInfo(string Version, string Checksum)
 // keeps resolving and reporting its own presses. ArenaRadius, with Clock: the ring the host's run
 // fences, which a peer only measures its own player against: its own copy is lowered at once.
 // DebugBots: the players, the host included, whose own debug bot plays their seat. Looks: each
-// player's character, which their copy wears.
+// player's character, which their copy wears. MitPlanMode: the host's, off when absent.
 public sealed record LobbyStateMessage(
     Guid HostId,
     Dictionary<PartyRole, Guid> ClaimedBy,
@@ -217,7 +218,9 @@ public sealed record LobbyStateMessage(
     bool RequireTankMitigation = true,
     float? ArenaRadius = null,
     List<Guid>? DebugBots = null,
-    Dictionary<Guid, PlayerLook>? Looks = null) : MpMessage, IHostOnlyMessage;
+    Dictionary<Guid, PlayerLook>? Looks = null,
+    MitPlanMode MitPlanMode = MitPlanMode.Off,
+    string? MitSheet = null) : MpMessage, IHostOnlyMessage;
 
 // The host's event clock when the message left. A peer starts its run from it instead of from
 // zero, which would leave it behind by the host's load time plus the travel time. FrameSeconds is

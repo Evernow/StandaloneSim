@@ -67,8 +67,8 @@ Recast traits (88, 98): the client's. The rest are potency or native swaps â†’ â
 ## Unverified / not modelled
 - Taken as so: an Excogitation that is free under Recitation fills the Faerie Gauge, as an Indomitability does;
   Seraphism resets a running Emergency Tactics recast.
-- Not modelled: Seraphic Veil's barrier; the heal numbers of Sacred Soil's regen and of Energy Drain (about half its damage).
-- Barriers absorb nothing, and a new Galvanize always takes the old one's place; in real play the stronger stays.
+- With real HP only: Seraphic Veil's barrier and Sacred Soil's regen. Energy Drain's heal (about half its damage) is not modelled.
+- With the mit plan off barriers absorb nothing, and a new Galvanize always takes the old one's place; in real play the stronger stays.
 - Mitigation numbers (299, 317, 1917, 2711) are not in `Mitigation.ByStatusId`.
 - Plugin audit (RSR `ScholarRotation`/`SCH_Reborn`/`BeirutaSCH`, Wrath `SCH`, XIVCombo `SCH`): `Aetherflow`,
   `FairyGauge`, `SeraphTimer`, `DismissedFairy`, the statuses and the pet (`PetBuddy`, Fey Union's source) are all there.

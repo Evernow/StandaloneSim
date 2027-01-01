@@ -37,7 +37,7 @@ What a press spends is spent either way.
 | Holy Spirit | 7384 | ✅ | Spends Divine Might when held, else one Requiescat stack. |
 | Intervene | 16461 | ➖ | Gap closer, native charges. |
 | Requiescat | 7383 | ✅ | Requiescat (1368, 4 stk) 30 s; Confiteor Ready (3019) from 80. |
-| Passage of Arms | 7385 | ⚠️ | Passage of Arms (1175) 18 s, ended by the paladin's next action, movement, a jump or a turn (`PaladinStateHandler`). It holds the auto-attacks while it is up. Arms Up (1176) on party members in the cone is not simulated. |
+| Passage of Arms | 7385 | ⚠️ | Passage of Arms (1175) 18 s, ended by the paladin's next action, movement, a jump or a turn (`PaladinStateHandler`). It holds the auto-attacks while it is up. Arms Up (1176) on party members in the cone: with real HP only (`AutoHeals`). |
 | Holy Circle | 16458 | ✅ | As Holy Spirit. |
 | Atonement | 16460 | ✅ | Consumes Atonement Ready (1902), grants Supplication Ready (3827); +400 MP. |
 | Supplication | 36918 | ✅ | Consumes 3827, grants Sepulchre Ready (3828); +400 MP. |

@@ -33,7 +33,7 @@ stack.
 | Shadow Wall | 3636 | ✅ | Shadow Wall (747) 15 s. |
 | Shadowed Vigil | 36927 | ✅ | Shadowed Vigil (3835) 15 s + Vigilant (3902) 20 s. |
 | Dark Mind | 3634 | ✅ | Dark Mind (746) 10 s. |
-| Living Dead | 3638 | ⚠️ | Living Dead (810) 10 s; Walking Dead / Undead Rebirth not simulated. |
+| Living Dead | 3638 | ⚠️ | Living Dead (810) 10 s; Walking Dead / Undead Rebirth with real HP only (`AutoHeals`). |
 | Salted Earth | 3639 | ✅ | Salted Earth (749) 15 s on the player, which Salt and Darkness needs. The press itself hits nobody; the patch stays where it was laid and hits every enemy within 5 y (potency 50) 0.76 s after the press, then with each beat of the 3 s tick clock: six times in all. |
 | Salt and Darkness | 25755 / 25756 | ✅ | Usable off 749. The hit (25756) is around the patch, wherever the player stands: 500, 25% less for all but the first enemy. |
 | Shadowstride | 36926 | ➖ | Dash, native charges. |
@@ -52,5 +52,5 @@ Rampart, Reprisal, Arm's Length, Provoke: `Roles.cs`. Low Blow's stun, Interject
   taken to do the same.
 - **Barrier "used up"**: the sim spends a shield whole on the hit counted against it; a barrier that ends with
   time left on a living holder counts as absorbed.
-- The heals of Souleater, Abyssal Drain, Carve and Spit and Shadowed Vigil's Vigilant are not shown.
-- Living Dead's Walking Dead / Undead Rebirth; Arm's Length's Slow; Low Blow's stun.
+- The heals of Souleater, Abyssal Drain, Carve and Spit and Shadowed Vigil's Vigilant: with real HP only.
+- Arm's Length's Slow; Low Blow's stun.

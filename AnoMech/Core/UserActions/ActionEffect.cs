@@ -230,6 +230,7 @@ internal sealed class TargetStatusEffect(ushort statusId, float duration, ushort
         {
             var status = member.AddStatus(statusId, duration, statusParam).ShownAsFrom(ByPet ? ctx.AreaCentre : ctx.Caster);
             if (LandsAfter > 0f && ctx.CasterIsPlayer) status.StartIn(LandsAfter);
+            if (ByPet && ActionResult.Collecting is { } press && press.ActionId != ctx.ActionId) press.GivenByPet(status, ctx.ActionId);
             (param, startsIn) = (status.StatusParam, status.StartsIn);
             if (member is ISimPartyMember slot) roles.Add(slot.Role);
         }
@@ -383,7 +384,7 @@ internal sealed class LevelEffect(int level, bool from, IActionEffect[] inner) :
 
     public void Apply(ActionContext ctx)
     {
-        var casterLevel = ctx.CasterIsPlayer ? Natives.PlayerActionState.Level : BotLevel;
+        var casterLevel = ctx.CasterIsPlayer || Plugin.Game?.World.Numbers is not null ? Natives.PlayerActionState.Level : BotLevel;
         if (casterLevel >= level != from) return;
         ctx.Run(inner);
     }

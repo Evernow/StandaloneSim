@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
@@ -27,7 +28,7 @@ namespace AnoMech.Core.UserActions;
 public sealed class ActionResult : IDisposable
 {
     private static ActionResult? collecting;
-    private static readonly Random rng = new();
+    private static Random rng => PartyHealth.Dice;
     private static bool targetCapLogged;
 
     // The use being resolved now: SimCharacter.AddStatus lists its gains here instead of announcing them.
@@ -41,6 +42,7 @@ public sealed class ActionResult : IDisposable
     private readonly byte classJob;
     private readonly int level;
     private readonly PotencyRow? row;
+    private readonly Dictionary<SimStatus, uint> byPet = [];
     private readonly bool auto;
     private readonly HashSet<ushort> held;
     private readonly Dictionary<ushort, int> heldStacks = [];
@@ -54,6 +56,8 @@ public sealed class ActionResult : IDisposable
     private uint mpGain;
     private readonly List<Confirmation> confirmations = [];
     private bool selfOnly;
+    // Cure potency besides the row's own, where hits take real HP.
+    private readonly Dictionary<SimCharacter, int> extraCures = [];
 
     public SimCharacter Source { get; }
     public uint ActionId { get; }
@@ -73,7 +77,9 @@ public sealed class ActionResult : IDisposable
     internal HitNeed Reached { get; }
     internal bool IsAttack => attack;
 
-    private sealed record Confirmation(SimCharacter Who, byte Index);
+    private sealed record Confirmation(SimCharacter Who, byte Index, uint Healed = 0);
+
+    private static FightNumbers? Numbers => Plugin.Game?.World.Numbers;
 
     private ActionResult(SimCharacter source, uint actionId, ulong targetId, SimCharacter? owner, double potencyScale, Placement? at)
     {
@@ -109,6 +115,8 @@ public sealed class ActionResult : IDisposable
                     labels.Add(variant.Label);
         if (source is SimPlayer && row is not null) grown = Potencies.GrowthOf(actionId, row, held);
         if (source is SimPlayer) gaugeMultiplier = Potencies.GaugeMultiplier(classJob, actionId, level);
+        if (Numbers is not null && !auto && owner is null)
+            extraCures = Kits.Extra(new ActionContext(actionId, targetId, source, rng) { At = at }, classJob, level, row, attack && Reached == HitNeed.Bite, combo);
     }
 
     // Whether each enemy's hit crits, settled once: what the numbers show is what opens a Monk's chakra.
@@ -182,6 +190,8 @@ public sealed class ActionResult : IDisposable
 
     // Until Build: a gain after it can't be listed any more, so it is announced as before.
     internal bool IsCollecting => !built;
+
+    internal void GivenByPet(SimStatus status, uint petActionId) => byPet[status] = petActionId;
     private bool built;
 
     internal void NoteStatusGain(SimCharacter who, SimStatus status)
@@ -234,6 +244,7 @@ public sealed class ActionResult : IDisposable
             var entries = new List<ActionEffectEntry>();
             var damaged = false;
             var healed = false;
+            var cured = 0u;
             var again = k > 0 && k < strikes;
             if (attack && k < hostileCount && Immunity.Holds(who)) entries.Add(ActionEffectEntry.Invulnerable());
             else if (k < hostileCount && potency > 0)
@@ -247,14 +258,23 @@ public sealed class ActionResult : IDisposable
                 entries.Add(ActionEffectEntry.Damage(hit.Amount, type.AttackType, type.Aspect, hit.Crit, hit.DirectHit, bonus));
                 damaged = hit.Amount > 0;
             }
-            if (k >= hostileCount && row is { Cure: > 0 })
+            var extra = extraCures.GetValueOrDefault(who);
+            if (k >= hostileCount && (row is { Cure: > 0 } && (Numbers is null || Cured.Contains(who)) || extra > 0 || Numbers is not null && Kits.HealsToFull(ActionId)))
             {
-                var heal = DamageModel.Roll(DamageModel.Base(stats, classJob, level, (int)(row.Cure * potencyScale), DamageModel.Kind.Direct), stats, level, 0f, 0f, HealCrits(who), false, 1.0,
-                    rng, heal: true);
+                var cure = (int)((row is { Cure: > 0 } && (Numbers is null || Cured.Contains(who)) ? row.Cure : 0) * potencyScale) + extra;
+                var whole = Numbers is { } n ? Healing.Base(n, classJob, cure) : DamageModel.Base(stats, classJob, level, cure, DamageModel.Kind.Direct);
+                var heal = DamageModel.Roll(whole, stats, level, 0f, 0f, HealCrits(who), false, Numbers is null ? 1.0 : Healing.Multiplier(numbersFrom, who, ActionId),
+                    rng, heal: true, critTimes: Numbers?.CritHeal ?? 0f);
+                if (Numbers is { } max && Kits.HealsToFull(ActionId)) heal = new(max.MaxHp.GetValueOrDefault((JobId)((who as ISimPartyMember)?.ClassJob ?? 0)), false, false);
                 entries.Add(ActionEffectEntry.Heal(heal.Amount, heal.Crit));
+                cured = heal.Amount;
                 healed = heal.Amount > 0 && who.Proxy is { } p && p.Health < p.MaxHealth;
             }
             var own = again ? [] : gains.Where(g => ReferenceEquals(g.Who, who)).Select(g => g.Status).ToList();
+            if (Numbers is { } fight)
+                foreach (var status in own)
+                    if (Shields.Given(fight, numbersFrom, classJob, who, ActionId, status.StatusId, cured, held, heldStacks) is > 0 and var shield)
+                        Plugin.Game?.World.Party.Health?.Shield(who, status.StatusId, shield);
             foreach (var status in own) entries.Add(ActionEffectEntry.StatusGain(status.StatusId, status.StatusParam));
             var sourceGains = new List<SimStatus>();
             if (k == 0 && !sourceListed)
@@ -269,19 +289,19 @@ public sealed class ActionResult : IDisposable
             if (comboMarker is { } marker && k == 0) entries.Add(ActionEffectEntry.ActionMarker(marker));
             targets.Add(new ActionEffectTarget(who.GameObjectId, entries));
 
-            if (damaged || healed || own.Count > 0 || ReferenceEquals(who, Source) && mpGain > 0)
-                confirmations.Add(new Confirmation(who, (byte)k));
+            if (damaged || healed || cured > 0 && Numbers is not null || own.Count > 0 || ReferenceEquals(who, Source) && mpGain > 0)
+                confirmations.Add(new Confirmation(who, (byte)k, cured));
             // The caster's own changes ride on the first list; its EffectResult names that index.
             if (sourceGains.Count > 0 || k == 0 && !sourceListed && mpGain > 0)
                 confirmations.Add(new Confirmation(Source, 0));
 
             Snapshot(who, k < hostileCount, own, stats, critRate, dhRate, multiplier * TakenMultiplier(who));
         }
-        Gave = targets.Select(t => t with { Effects = t.Effects!.Where(e => e.GivesStatus).ToList() }).Where(t => t.Effects!.Count > 0).ToList();
+        Gave = targets.Select(t => t with { Effects = t.Effects!.Where(e => e.GivesStatus || e.IsHeal && Numbers is not null).ToList() }).Where(t => t.Effects!.Count > 0).ToList();
         return targets;
     }
 
-    // Of the built lists, the statuses alone.
+    // Of the built lists, the statuses alone, and the heals where they give HP.
     internal IReadOnlyList<ActionEffectTarget> Gave { get; private set; } = [];
 
     // The ActionEffect's limits.
@@ -294,6 +314,9 @@ public sealed class ActionResult : IDisposable
         var room = reserveMarker ? MaxEntries - 1 : MaxEntries;
         if (entries.Count > room) entries.RemoveRange(room, entries.Count - room);
     }
+
+    private IReadOnlyList<SimCharacter>? cured;
+    private IReadOnlyList<SimCharacter> Cured => cured ??= ActionTargets.Friendly(new ActionContext(ActionId, TargetId, Source, rng) { At = at });
 
     // Enemies hit first, main target first; then the party members it heals or gives a status, the
     // caster first; just the caster for an action on itself alone.
@@ -309,12 +332,15 @@ public sealed class ActionResult : IDisposable
         var friendly = new List<SimCharacter>();
         if (row is { Cure: > 0 } or { Hot: > 0 })
             friendly.AddRange(ActionTargets.Friendly(new ActionContext(ActionId, TargetId, Source, rng) { At = at }).Where(ActionTargets.Hittable));
+        foreach (var who in extraCures.Keys)
+            if (ActionTargets.Hittable(who) && !friendly.Contains(who)) friendly.Add(who);
+        if (Numbers is not null && Kits.HealsToFull(ActionId)) friendly.AddRange(Cured.Where(m => ActionTargets.Hittable(m) && !friendly.Contains(m)));
         foreach (var (who, _) in gains)
             if (who is not SimEnemy && ActionTargets.Hittable(who) && !friendly.Contains(who)) friendly.Add(who);
         // MP alone is the caster's own line.
         if (mpGain > 0 && hostileCount == 0 && friendly.Count == 0 && ActionTargets.Hittable(Source)) friendly.Add(Source);
         // A hostile action carries the caster's gains at source on the first list.
-        if (hostileCount > 0 && row is not { Cure: > 0 }) friendly.Remove(Source);
+        if (hostileCount > 0 && row is not { Cure: > 0 } && !extraCures.ContainsKey(Source)) friendly.Remove(Source);
         list.AddRange(friendly.OrderBy(m => !ReferenceEquals(m, Source)));
         return list;
     }
@@ -411,21 +437,28 @@ public sealed class ActionResult : IDisposable
     }
 
     private const byte Unaspected = 7;
+    private const uint Seraphism = 37014;
 
     // A DoT the action put on an enemy, or a HoT on a party member, ticks from what the caster had now.
     private void Snapshot(SimCharacter who, bool hostile, List<SimStatus> own, DamageModel.Stats stats, float crit, float dh, double multiplier)
     {
-        if (row is null || own.Count == 0) return;
+        if (own.Count == 0) return;
         void Tick(SimStatus status, int potency)
         {
-            var baseAmount = DamageModel.Base(stats, classJob, level, potency, DamageModel.Kind.Periodic);
+            var baseAmount = !hostile && Numbers is { } n ? Healing.Base(n, classJob, potency) : DamageModel.Base(stats, classJob, level, potency, DamageModel.Kind.Periodic);
             PeriodicTicks.Add(new PeriodicTicks.Snapshot(who, status, numbersFrom, !hostile, baseAmount, stats, level, crit, hostile ? dh : 0f, hostile ? multiplier : 1.0));
         }
+        // A pet's, where only the host has the pet act.
+        if (Numbers is not null && !hostile)
+            foreach (var status in own)
+                if (byPet.TryGetValue(status, out var petAction) && Potencies.For(classJob, petAction, level) is { Hot: > 0 } regen) Tick(status, regen.Hot);
+        if (row is null) return;
         // Iron Jaws: each DoT it renews keeps its own potency.
         foreach (var status in own)
             if (Potencies.RenewedBy(ActionId, status.StatusId) is { } first && Potencies.For(classJob, first, level) is { Dot: > 0 } renewed) Tick(status, renewed.Dot);
         var (potency, seconds) = hostile ? (row.Dot, row.DotSeconds) : (row.Hot, row.HotSeconds);
-        if (potency > 0) Tick(own.FirstOrDefault(s => s.StatusId == Potencies.TicksIn(ActionId)) ?? own.OrderBy(s => MathF.Abs(s.RemainingTime - seconds)).First(), potency);
+        // Seraphism ticks in its aura, its scholar included.
+        if (potency > 0 && !(Numbers is not null && ActionId == Seraphism)) Tick(own.FirstOrDefault(s => s.StatusId == Potencies.TicksIn(ActionId)) ?? own.OrderBy(s => MathF.Abs(s.RemainingTime - seconds)).First(), potency);
     }
 
     // Retail's EffectResults after the ActionEffect: the first target's at +0.55 s (a self-only status
@@ -441,9 +474,10 @@ public sealed class ActionResult : IDisposable
             var (who, index) = (confirmation.Who, confirmation.Index);
             void Send()
             {
+                if (confirmation.Healed > 0) Plugin.Game?.World.Party.Health?.Land(who, confirmation.Healed);
                 if (who.Proxy is not { Exists: true } proxy) return;
                 var to = direct ? Natives.PlayerActionState.Direct(proxy) : proxy;
-                to.ReceiveEffectResult(sequence, index, proxy.Health);
+                to.ReceiveEffectResult(sequence, index, who.HealthNow);
             }
             if (Plugin.Game is { } game) game.World.PressEvents.Add(ConfirmedAfter(index, selfOnly, auto), Send);
             else Send();

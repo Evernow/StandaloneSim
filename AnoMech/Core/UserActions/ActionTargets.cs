@@ -25,7 +25,9 @@ internal static class ActionTargets
                 if (target != null && !ReferenceEquals(target, ctx.Caster) && action.CanTargetParty) return [target];
                 return action.CanTargetSelf ? [ctx.Caster] : [];
             case CastType.Circle:
-                return members.Where(m => InRange(ctx.At?.Position ?? ctx.AreaCentre.Position, m, action.EffectRange)).ToList();
+                // Cure III and Deployment Tactics go around the one they are aimed at.
+                var aimed = action.CanTargetParty ? members.FirstOrDefault(m => (ulong)m.GameObjectId == ctx.TargetId) : null;
+                return members.Where(m => InRange(ctx.At?.Position ?? (aimed ?? ctx.AreaCentre).Position, m, action.EffectRange)).ToList();
             default:
                 Plugin.Log.Warning($"ActionTargets: action {ctx.ActionId} has unsupported CastType {action.CastType}; applied to the caster only");
                 return [ctx.Caster];

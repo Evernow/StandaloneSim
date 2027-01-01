@@ -570,6 +570,8 @@ public sealed partial class MultiplayerManager
             // Every IMultiplayerReplayable scenario routes through these two cases.
             case MpMessage genericMsg when !IsHost && genericMsg is IScenarioReplayStateMessage:
                 pendingGenericReplayState = genericMsg;
+                (TryResolveScenario() as IMultiplayerReplayable)?.Hear(genericMsg);
+                Plugin.Game.HeardOfTheRun();
                 TryStartDebugBotReplay();
                 break;
             // Without a shadow state yet, nothing needs the update.

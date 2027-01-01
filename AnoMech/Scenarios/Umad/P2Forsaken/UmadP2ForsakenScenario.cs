@@ -19,6 +19,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
@@ -35,6 +36,7 @@ public sealed class UmadP2ForsakenScenario : IMultiplayerReplayable
     public string Name => "Forsaken";
     public IPhase Phase => UmadZone.P2;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 1, 28.5f, 226, new(ActionId.Forsaken, 2.5f));
+    public IReadOnlyList<KnownHit> KnownHits => UmadHits.P2Forsaken;
     public float BgmSecondsAtStart => 24.5f;
     public bool SupportsMultiplayer => true;
 
@@ -78,7 +80,10 @@ public sealed class UmadP2ForsakenScenario : IMultiplayerReplayable
         LastState = state;
         lastBroadcastLockonsKey = null;
         if (selectedAi is { } idx && idx >= 0 && idx < AiStrats.Count)
+        {
             ((IScenarioAi<UmadP2ForsakenState>)AiStrats[idx]).Run(state, world);
+            UmadP2ForsakenBackToKefka.Run(world);
+        }
         Run_Kefka_40004FD3();
         Run_Kefka_40004FAC();
         Run_Kefka_40004FD0();

@@ -14,6 +14,7 @@ $multiplayer = Get-ChildItem tests/AnoMech.Tests/Multiplayer/*.cs | ForEach-Obje
 $link = @('LinkInterruptionTests')
 $seats = @('DebugBotReplayTests', 'RemotePlayerMotionTests')
 $busters = @('TankBusterTests')
+$plans = @('MitPlanTests', 'MitPlanSessionTests', 'PartyHpTests', 'FightShieldTests')
 $shown = @('ScenarioCatalogTests', 'EveryWindowTests', 'EveryScenarioOnScreenTests', 'SessionOnScreenTests')
 # A job per big fight, about as long as each other: a word of its name, as the tests that play every
 # fight have it, and how its own classes start. A new fight lands in 'tests'.
@@ -31,9 +32,25 @@ $smallFights = @('Reprise', 'Refrain', 'Coil', 'dihn', 'AnoMech.Tests.Dsr', 'Ano
 
 function In($classes) { '(' + (($classes | ForEach-Object { "FullyQualifiedName~AnoMech.Tests.$_." }) -join '|') + ')' }
 function NotIn($classes) { ($classes | ForEach-Object { "FullyQualifiedName!~AnoMech.Tests.$_." }) -join '&' }
-$notReal = 'TestCategory!=RealConnection'
+$notReal = "TestCategory!=RealConnection&$(NotIn $plans)"
 function OfFight($fight) { "(FullyQualifiedName~$($fights[$fight][0])|FullyQualifiedName~AnoMech.Tests.$($fights[$fight][1]))" }
 function NotOfFight($fight) { "FullyQualifiedName!~$($fights[$fight][0])&FullyQualifiedName!~AnoMech.Tests.$($fights[$fight][1])" }
+# The mit plans' tests name each fight by how its scenarios' classes start.
+$planned = [ordered]@{ fru = @('FruP'); top = @('TopP'); tea = @('TeaP', 'TeaI'); umad = @('UmadP'); m12s = @('M12sP') }
+function PlansOf($fight) { '(' + (($planned[$fight] | ForEach-Object { "FullyQualifiedName~$_" }) -join '|') + ')' }
+$plansOfOthers = ($planned.Values | ForEach-Object { $_ } | ForEach-Object { "FullyQualifiedName!~$_" }) -join '&'
+# In five processes.
+function SplitPlans($name, $of) {
+  $jobs = @('WhoeverIsPlayedForKeepsUpOnTheirOwnJob', 'EveryWayTheTanksCanTakeAHitWorks')
+  $strats = @('BotsLiveThroughRealDamage', 'BothTanksLiveWithThePlayerAsTheOffTank')
+  function Of($names) { '(' + (($names | ForEach-Object { "FullyQualifiedName~$_" }) -join '|') + ')' }
+  function NotOf($names) { ($names | ForEach-Object { "FullyQualifiedName!~$_" }) -join '&' }
+  @{ Name = "$name, every strat"; Project = $tests; Filter = "$of&$(In $plans)&$(Of $strats)" }
+  @{ Name = "$name, other jobs and tanks"; Project = $tests; Filter = "$of&$(In $plans)&$(Of $jobs)" }
+  @{ Name = "$name, everything else"; Project = $tests; Filter = "$of&$(In @('MitPlanTests', 'FightShieldTests'))&$(NotOf ($jobs + $strats))" }
+  @{ Name = "$name, multiplayer"; Project = $tests; Filter = "$of&$(In @('MitPlanSessionTests'))" }
+  @{ Name = "$name, how the party's HP goes"; Project = $tests; Filter = "$of&$(In @('PartyHpTests'))" }
+}
 $ofNoBigFight = ($fights.Keys | ForEach-Object { NotOfFight $_ }) -join '&'
 $ofASmallFight = '(' + (($smallFights | ForEach-Object { "FullyQualifiedName~$_" }) -join '|') + ')'
 $ofNoSmallFight = ($smallFights | ForEach-Object { "FullyQualifiedName!~$_" }) -join '&'
@@ -49,7 +66,7 @@ function Split($name, $of) {
 # stalls its frames, and a stalled frame leaves the bots off their spots. real-list deals them out to
 # $realRunners runners, the longest first, each to the one with the least to play so far; real plays the
 # part in REAL_CONNECTION_TESTS, one fight after another. GitHub runs twenty jobs at a time and starts
-# them in any order: with the nine test jobs that's all of them at once, so no long one waits for a place.
+# them in any order: with the nine test jobs and the mit plans' six, the last few wait for a place.
 $realRunners = 11
 # About how many minutes the long ones play, by a part of the name. Any other, a new fight included, counts as $usually.
 $usually = 1.2
@@ -124,6 +141,10 @@ $groups = switch ($Job) {
     @{ Name = 'M12S, one human tank'; Project = $tests; Filter = "$of&$(In $busters)&$notReal&FullyQualifiedName!~P2" }
     @{ Name = 'M12S, one human tank in the second phase'; Project = $tests; Filter = "$of&$(In $busters)&$notReal&FullyQualifiedName~P2" }
     @{ Name = 'M12S, other multiplayer'; Project = $tests; Filter = "$of&$(In $multiplayer)&$(NotIn ($seats + $shown + $busters))&$notReal" }
+  }
+  { $_ -like 'plans-*' } {
+    $fight = $Job.Substring(6)
+    if ($fight -eq 'others') { SplitPlans 'Mit plans' $plansOfOthers } else { SplitPlans 'Mit plans' (PlansOf $fight) }
   }
   # Whatever isn't about one fight, and any fight the other jobs don't know.
   'tests' {

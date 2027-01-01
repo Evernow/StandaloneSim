@@ -298,6 +298,7 @@ internal sealed class PeerProxy(IBattleCharaProxy inner, PeerSeat seat, Action<G
     public float TotalCastTime => inner.TotalCastTime;
     public uint Health => inner.Health;
     public uint MaxHealth => inner.MaxHealth;
+    public void SetMaxHealth(uint max) => inner.SetMaxHealth(max);
     public uint Mana => inner.Mana;
     public uint MaxMana => inner.MaxMana;
     public byte TargetableStatus => inner.TargetableStatus;

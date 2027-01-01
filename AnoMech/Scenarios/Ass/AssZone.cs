@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
@@ -25,6 +26,8 @@ public sealed class AssZone : IZone
     public IReadOnlyList<WaymarkLayout> WaymarkPresets { get; } = [new WaymarkLayout("Zeless", ZelessWaymarks)];
 
     public DutyInitData DutyInitData => AssReplayData.DutyInitData;
+    public FightNumbers? Numbers => AssDamage.Numbers;
+    public IReadOnlyList<MitPlan> MitPlans => AssPlans.All;
 
     // A four-player dungeon: one tank, one healer, a melee and a ranged.
     public IReadOnlyList<PartyRole> SeatOrder { get; } =

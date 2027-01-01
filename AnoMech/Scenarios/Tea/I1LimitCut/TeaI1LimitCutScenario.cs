@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -33,6 +34,7 @@ public sealed class TeaI1LimitCutScenario : IMultiplayerReplayable
     public IPhase Phase => TeaZone.I1;
     public FightMoment? Moment { get; } = new(TeaZone.Opening, 1, 0.1f, 140);
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => TeaHits.I1LimitCut;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaI1LimitCutAi(), new TeaI1LimitCutAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

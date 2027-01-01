@@ -1,4 +1,5 @@
 using System.Numerics;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game;
 using AnoMech.Core.UserActions;
 
@@ -57,7 +58,7 @@ public sealed partial class PartyPets
         {
             var spot = body.Placement();
             using var result = ActionResult.Begin(body, actionId, 0, o.Owner, bell ? BellStacks : 1.0, spot);
-            body.Act(actionId, bell ? LockHeal : StarLock, null, result, ActionTargets.Friendly(new ActionContext(actionId, 0, body, System.Random.Shared) { At = spot }));
+            body.Act(actionId, bell ? LockHeal : StarLock, null, result, ActionTargets.Friendly(new ActionContext(actionId, 0, body, PartyHealth.Dice) { At = spot }));
         }
         After(o, bell ? BellDies : StarDies, () => Remove(o));
     }

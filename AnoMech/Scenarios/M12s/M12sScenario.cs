@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
@@ -52,6 +53,9 @@ public abstract class M12sScenario(M12sPart wholePhase) : IScenario<M12sRolls>, 
     private M12sSettings Settings => settingsWindow.Picked;
     private bool IsTheSecond => M12sSettings.IsInTheSecondPhase(wholePhase);
     public IStartPoints? StartPoints => Settings;
+    public IReadOnlyList<KnownHit> KnownHits => M12sKnownHits.Of(IsTheSecond, inTheEuWay);
+    public IReadOnlyList<KnownHit> KnownHitsIn(MitRegion region) => M12sKnownHits.Of(IsTheSecond, region == MitRegion.Eu);
+    public IReadOnlyList<TankHit> RolledTankHits { get; private set; } = [];
     public object SettingsOverrides => Settings;
     public IReadOnlyList<string> SettingsSummary => settingsWindow.Summary();
     public void DrawMultiplayerSettings() => settingsWindow.Draw();
@@ -87,6 +91,7 @@ public abstract class M12sScenario(M12sPart wholePhase) : IScenario<M12sRolls>, 
     private SimWorld world = null!;
     private M12sState state = null!;
     private M12sStrat? strat;
+    private bool inTheEuWay;
     // Polled by the multiplayer host; null until Run has rolled it.
     public M12sState? LastState { get; private set; }
     private BossAggro aggro = null!;
@@ -101,6 +106,7 @@ public abstract class M12sScenario(M12sPart wholePhase) : IScenario<M12sRolls>, 
         strat = selectedAi is { } index && index < AiStrats.Count ? (M12sStrat)AiStrats[index] : null;
         state = new M12sState(rolls, Settings.Part, Settings.KeepsGoing, M12sPlans.Of(Settings, (strat ?? new M12sNaStrat(Settings)).AsUsual, JobOf));
         LastState = state;
+        KnowTheTanks(state);
         world.EnforceArenaBoundary(IsTheSecond ? M12sFloors.Stage : M12sFloors.Floor);
         strat?.Run(state, world);
 
@@ -202,6 +208,17 @@ public abstract class M12sScenario(M12sPart wholePhase) : IScenario<M12sRolls>, 
     private sealed record Replay(M12sState State, M12sStrat Strat, SimWorld World);
 
     public MpMessage? BuildReplayStateMessage() => LastState?.ToMessage();
+
+    public void Hear(MpMessage message)
+    {
+        if (message is M12sAiReplayStateMessage msg && M12sState.FromMessage(msg) is { } heard) KnowTheTanks(heard);
+    }
+
+    private void KnowTheTanks(M12sState its)
+    {
+        inTheEuWay = its.Plans.Region == M12sRegion.Eu;
+        RolledTankHits = M12sRolledTankHits.Of(its);
+    }
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {

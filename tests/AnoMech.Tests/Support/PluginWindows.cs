@@ -84,8 +84,8 @@ internal sealed unsafe class PluginWindows : IDisposable
         Set(nameof(FeedbackWindow), feedback);
         All =
         [
-            config, Main, Main.ScenarioPanel, Main.PartyPanel, Main.RotationWindow, replay, feedback, failure,
-            new StartHoldNotice(Plugin.Multiplayer), new InnReadyCheckWindow(Plugin.Multiplayer), new SelfMarkCard(), playerPlugins,
+            config, Main, Main.ScenarioPanel, Main.PartyPanel, Main.RotationWindow, Main.MitPlan, replay, feedback, failure,
+            new StartHoldNotice(Plugin.Multiplayer), new InnReadyCheckWindow(Plugin.Multiplayer), new SelfMarkCard(), new MitPlanStrip(), playerPlugins,
         ];
         hosts = All.Select(w => Activator.CreateInstance(HostType, BindingFlags.Instance | BindingFlags.NonPublic, null, [w], null)!).ToArray();
         parameters = Activator.CreateInstance(DrawWindow.GetParameters()[0].ParameterType)!;

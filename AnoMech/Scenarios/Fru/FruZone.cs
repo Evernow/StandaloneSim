@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -36,6 +37,8 @@ public sealed class FruZone : IZone
     public uint TerritoryId => 1238;
     public Vector3 Origin => new(100f, 0f, 100f);
     public bool CanSpectate => true;
+    public FightNumbers? Numbers => FruDamage.Numbers;
+    public IReadOnlyList<MitPlan> MitPlans => FruPlans.All;
     public StatusLanding? TankLimitBreakLanding => new StatusLanding(1.34f, 0.1335f, Shuffled: true);
 
     public IReadOnlyList<WaymarkLayout> WaymarkPresets { get; } =

@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 using static AnoMech.Core.EnemyActions.Distribution;
 using static AnoMech.Core.EnemyActions.EnemyActionEffects;
 using static AnoMech.Core.EnemyActions.Targets;
@@ -40,6 +41,9 @@ public static class TopActions
         Effects = [Damage()],
         Timing = new() { ImpactDelay = 0.8f },
     };
+
+    // Only where hits take real HP.
+    public static readonly EnemyAction AutoAttackP5 = AutoAttackP3 with { ActionId = ActionId.Unknown7c02 };
 
     // UNVERIFIED: how far past its hitbox Final Omega reaches its tank.
     private const float FinalOmegaAutoAttackReach = 3f;
@@ -688,6 +692,8 @@ public static class TopActions
         .ProtectedBy(StatusId.HallowedGround)
         .ProtectedBy(StatusId.Holmgang)
         .ProtectedBy(StatusId.LivingDead)
+        .ProtectedBy(Mitigation.WalkingDead)
+        .ProtectedBy(Mitigation.UndeadRebirth)
         .ProtectedBy(StatusId.Superbolide);
 
     // Each player's result lands 1.96s after the effect.

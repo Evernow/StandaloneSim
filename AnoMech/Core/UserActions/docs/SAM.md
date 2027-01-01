@@ -43,7 +43,7 @@ spends (Sen, Tendo, a Meikyo stack, Kenki) is spent either way.
 | Zanshin | 36964 | ✅ | −50 Kenki; spends Zanshin Ready. |
 | Shoha | 16487 | ✅ | Spends 3 Meditation (sheet cost). |
 | Third Eye | 7498 | ⚠️ | Third Eye 4 s, 10 % mitigation. The Kenki +10 when hit is not modelled. |
-| Tengentsu | 36962 | ⚠️ | Tengentsu 4 s, 10 % mitigation. Kenki +10 and Tengentsu's Foresight when hit are not modelled. |
+| Tengentsu | 36962 | ⚠️ | Tengentsu 4 s, 10 % mitigation. Tengentsu's Foresight when hit: with real HP only (`AutoHeals`). Kenki +10 is not modelled. |
 
 ## Traits
 Enhanced Iaijutsu (74, Tsubame Ready), Enhanced Ikishoten I/II (90/96), Enhanced Meikyo Shisui II (100, Tendo) and

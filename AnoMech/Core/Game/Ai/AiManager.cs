@@ -126,7 +126,7 @@ public sealed class AiManager
 
     private void Press(PartyRole role, Func<byte, uint> actionForJob, Func<SimCharacter?>? target)
     {
-        if (world.Party.Get(role) is not ISimPartyMember member) return;
+        if (world.Party.Get(role) is not ISimPartyMember member || member is SimPlayer && DebugBotControl.WalksOnly) return;
         var at = target?.Invoke();
         if (target is not null && at is null) return;
         Press(member, actionForJob(member.ClassJob), at);

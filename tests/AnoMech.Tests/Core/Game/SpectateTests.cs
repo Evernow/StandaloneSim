@@ -1,5 +1,6 @@
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -246,7 +247,7 @@ public class SpectateTests
         });
     }
 
-    private sealed class Table : IDisposable
+    internal sealed class Table : IDisposable
     {
         private readonly PluginServicesState services = new();
         private readonly IScenario scenario;
@@ -268,14 +269,15 @@ public class SpectateTests
         }
         public bool Over => Game.Status is SessionStatus.Succeeded or SessionStatus.CompletedWithMistake or SessionStatus.CompletedFailed or SessionStatus.Frozen;
 
-        public Table(Type scenarioType, int strat, int? part = null, PartyRole seat = Seat, AfterStart then = AfterStart.Stop)
+        public Table(Type scenarioType, int strat, int? part = null, PartyRole seat = Seat, AfterStart then = AfterStart.Stop, MitPlanMode mit = MitPlanMode.Off, byte level = 100)
         {
             (this.strat, this.seat) = (strat, seat);
             Fake = FakeGame.Install();
-            Fake.BattleCharas.Player.ClassJob = (byte)(seat switch { PartyRole.MainTank => JobId.Warrior, PartyRole.MeleeDpsA => JobId.Dragoon, _ => JobId.Bard });
+            Fake.BattleCharas.Player.ClassJob = (byte)(seat switch { PartyRole.MainTank => JobId.Warrior, PartyRole.MeleeDpsA => JobId.Dragoon, PartyRole.ShieldHealer => JobId.Scholar, _ => JobId.Bard });
             Game? game = null;
             DalamudServices.Install(nameof(Plugin.Log), TraceLog.Create(() => game?.World.Events.Elapsed ?? 0f));
-            DalamudServices.Install(nameof(Plugin.Config), new Configuration());
+            DalamudServices.Install(nameof(Plugin.Config), new Configuration { MitPlanMode = mit });
+            if (mit != MitPlanMode.Off) (Fake.UserActions.Enabled, Fake.PlayerActionState.Level) = (true, level);
             DebugBotControl.Enabled = false;
             PerRole.ForceSeats = true;
             Game = game = new Game();
@@ -286,7 +288,7 @@ public class SpectateTests
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
         }
 
-        public RunScenarioParams Params(bool spectate) => RunController.Params(new ScenarioSelection(scenario, strat, 0, 1, seat, spectate), solo: false)!;
+        public RunScenarioParams Params(bool spectate, PartyRole? sits = null) => RunController.Params(new ScenarioSelection(scenario, strat, 0, 1, sits ?? seat, spectate), solo: false)!;
 
         public void Start(bool spectate)
         {

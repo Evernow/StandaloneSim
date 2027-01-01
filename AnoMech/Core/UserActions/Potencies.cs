@@ -63,11 +63,16 @@ internal static partial class Potencies
         rowsByJob ??= GeneratedByJob();
         petOrders ??= PetOrders();
         if (Overrides.TryGetValue(actionId, out var overridden)) return overridden[Band(level)];
+        if (actionId == EukrasianDiagnosis && Plugin.Game?.World.Numbers is not null) return EukrasianDiagnosisRow[Band(level)];
         // The order's numbers are its pet's action's, which shows them.
         if (petOrders.Contains(actionId)) return null;
         if (rowsByJob.TryGetValue((job, actionId), out var byJob)) return byJob[Band(level)];
         return rows.TryGetValue(actionId, out var bands) ? bands[Band(level)] : null;
     }
+
+    // Its heal only counts where hits take real HP.
+    private const uint EukrasianDiagnosis = 24291;
+    private static readonly PotencyRow[] EukrasianDiagnosisRow = Bands(new(Cure: 300, Barrier: 125), new(Cure: 300, Barrier: 125), new(Cure: 300, Barrier: 180), new(Cure: 300, Barrier: 180));
 
     // Hand-written rows for tooltips the generator can't read (listed at the end of Potencies.g.cs).
     private static readonly Dictionary<uint, PotencyRow[]> Overrides = new()

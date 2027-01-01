@@ -28,6 +28,9 @@ public abstract record Distribution
     // `index` is the target's place in `hits`, front first: nearest the origin, or furthest up a line. The reason is said of a
     // death the hit deals.
     internal abstract (Hit? Hit, string? Reason) Assign(EnemyActionContext ctx, IReadOnlyList<SimCharacter> hits, int index, SimCharacter target);
+
+    // Whether the full number is theirs and not what is left for the rest.
+    internal virtual bool AimedAt(EnemyActionContext ctx, int index, SimCharacter target) => ctx.Target is null || ReferenceEquals(ctx.Target, target);
 }
 
 internal sealed record EachDistribution : Distribution
@@ -37,6 +40,8 @@ internal sealed record EachDistribution : Distribution
 
 internal sealed record WildChargeDistribution(int Front, int? Min, Hit? FrontHit, Hit? Understacked) : Distribution
 {
+    internal override bool AimedAt(EnemyActionContext ctx, int index, SimCharacter target) => Front > 0 ? index < Front : base.AimedAt(ctx, index, target);
+
     internal override (Hit? Hit, string? Reason) Assign(EnemyActionContext ctx, IReadOnlyList<SimCharacter> hits, int index, SimCharacter target)
     {
         if (hits.Count < Min)

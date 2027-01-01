@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.RegularExpressions;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
@@ -255,6 +256,9 @@ internal sealed partial record ScenarioRun(
 
     public bool Passed => Failure is null && Deaths.Count == 0 && MechanicFailures.Count == 0;
 
+    // The mit plan every other test plays without. MIT_PLAN=Flexible or Strict plays them all with it.
+    internal static MitPlanMode Mode { get; } = Enum.TryParse<MitPlanMode>(Environment.GetEnvironmentVariable("MIT_PLAN"), out var mode) ? mode : MitPlanMode.Off;
+
     public static ScenarioRun Execute(Type scenarioType, int strat, int seed, ScenarioRunOptions? options = null)
     {
         options ??= new ScenarioRunOptions();
@@ -297,7 +301,7 @@ internal sealed partial record ScenarioRun(
         }
 
         DalamudServices.Install(nameof(Plugin.Log), log);
-        var config = new Configuration();
+        var config = new Configuration { MitPlanMode = Mode };
         options.Configure?.Invoke(config);
         DalamudServices.Install(nameof(Plugin.Config), config);
         DebugBotControl.Enabled = true;
@@ -309,6 +313,7 @@ internal sealed partial record ScenarioRun(
         try
         {
             scenario = game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType);
+            if (config.MitPlanMode != MitPlanMode.Off) fake.PlayerActionState.Level = (byte)CommonStarts.LevelOf(scenario);
             game.PartyMemberKilled += (r, cause, actionId, statusId) =>
             {
                 var snapshot = WorldSnapshot.Describe(game.World, RecentAoeChecks(), game.World.Party.Get(r), includeHidden: true);
@@ -331,17 +336,22 @@ internal sealed partial record ScenarioRun(
             if (options.Start is { } pick) scenario.StartPoints!.Pick = pick;
             void Start(int runSeed, IScenario played) => game.StartScenario(new RunScenarioParams(played, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone }, options.Jobs),
                 options.PlayerAlone ? null : played == scenario ? strat : 0, AnoMech.Core.Game.WaymarkPresets.For(played.Phase.Zone.WaymarkPresets, played == scenario ? played.AiStrats.ElementAtOrDefault(strat) : null, 0), runSeed, Rotation: (_, _) => options.Rotation));
+            void Tick(float delta)
+            {
+                Natives.UserActions.Tick(delta);
+                game.Tick(delta);
+            }
             game.ZoneIn(scenario.Phase.Zone, SessionMode.Local);
             List<(PartyRole Role, Placement At)>? stood = null;
             foreach (var (earlier, cutAt, other, from) in options.Before)
             {
                 if ((from ?? options.Start) is { } its) scenario.StartPoints!.Pick = its;
                 Start(earlier, other is null ? scenario : game.Catalog.Scenarios.Single(s => s.GetType() == other));
-                fake.Frame(FrameSeconds, game.Tick);
+                fake.Frame(FrameSeconds, Tick);
                 stood ??= PerRole.All.Where(r => game.World.Party.Get(r) is not null).Select(r => (r, new Placement(game.World.Party.Get(r)!.Position, game.World.Party.Get(r)!.Rotation))).ToList();
-                while (game.World.Events.Elapsed < cutAt && game.Status is SessionStatus.Running or SessionStatus.RunningWithMistake or SessionStatus.Failed) fake.Frame(FrameSeconds, game.Tick);
+                while (game.World.Events.Elapsed < cutAt && game.Status is SessionStatus.Running or SessionStatus.RunningWithMistake or SessionStatus.Failed) fake.Frame(FrameSeconds, Tick);
                 game.Reset();
-                for (var rested = 0f; rested < BetweenRuns; rested += FrameSeconds) fake.Frame(FrameSeconds, game.Tick);
+                for (var rested = 0f; rested < BetweenRuns; rested += FrameSeconds) fake.Frame(FrameSeconds, Tick);
                 foreach (var (standing, at) in stood) game.World.Party.Get(standing)?.SetPosition(at);
                 if (options.Start is { } own) scenario.StartPoints!.Pick = own;
             }
@@ -350,7 +360,7 @@ internal sealed partial record ScenarioRun(
             (failure, finished, review, firstReview) = (null, false, null, null);
             Plugin.Framework.Run(() => fake.Timeline.StartRun());
             Start(seed, scenario);
-            fake.Frame(FrameSeconds, game.Tick);
+            fake.Frame(FrameSeconds, Tick);
             if (game.Status < SessionStatus.Running)
                 failure = "did not start";
 
@@ -365,7 +375,7 @@ internal sealed partial record ScenarioRun(
                     break;
                 while (nextTakeover < options.Takeovers.Count && game.World.Events.Elapsed >= options.Takeovers[nextTakeover].At)
                     TakeOver(game.World, options.Takeovers[nextTakeover++], log);
-                fake.Frame(options.FrameSeconds, game.Tick);
+                fake.Frame(options.FrameSeconds, Tick);
                 elapsed += options.FrameSeconds;
                 if (options.Probe is { } probeAction)
                 {

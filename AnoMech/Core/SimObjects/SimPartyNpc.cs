@@ -4,6 +4,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
@@ -25,6 +26,7 @@ public sealed class SimPartyNpc : SimNpc, ISimPartyMember
         Role = role;
         ClassJob = classJob;
         DisplayName = name;
+        kit = new BotKit(this);
     }
 
     public bool UseAction(uint actionId, SimCharacter? target = null)
@@ -35,6 +37,8 @@ public sealed class SimPartyNpc : SimNpc, ISimPartyMember
         return true;
     }
 
+    private readonly BotKit kit;
+
     private sealed record LimitBreakCast(uint ActionId, int Level, SimCharacter? At, Vector3? Location);
 
     // A bot's button press: the same JobActions effects a player's press applies, then its ActionEffect
@@ -43,7 +47,8 @@ public sealed class SimPartyNpc : SimNpc, ISimPartyMember
     {
         var at = (target ?? this).GameObjectId;
         using var result = ActionResult.Begin(this, actionId, (ulong)at);
-        JobActions.ApplyEffects(this, actionId, (ulong)at, Random.Shared);
+        JobActions.ApplyEffects(this, actionId, (ulong)at, PartyHealth.Dice);
+        if (Vitals is not null) kit.Pressed(actionId, new ActionContext(actionId, (ulong)at, this, PartyHealth.Dice));
         var targets = result.Build(at, comboMarker: null);
         var sequence = Casting.NativeActionEffect(actionId, 0.6f, (ushort)actionId, 0, ActionType.Action, 0,
             animationTargetId: at, targets: targets.Count > 0 ? targets : [new ActionEffectTarget(at)]);
@@ -117,6 +122,7 @@ public sealed class SimPartyNpc : SimNpc, ISimPartyMember
     {
         base.Tick(deltaSeconds);
         limitBreakRoot = MathF.Max(0f, limitBreakRoot - deltaSeconds);
+        if (Vitals is not null && this.IsAlive()) kit.Tick(deltaSeconds);
     }
 
     internal override void ClearRunState()

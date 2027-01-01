@@ -5,6 +5,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
@@ -24,6 +25,7 @@ public sealed class UmadP4KefkaSaysScenario : IMultiplayerReplayable
     public string Name => "Kefka Says";
     public IPhase Phase => UmadZone.P4;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 3, 8.3f, 733, new(ActionId.KefkaSays, 1.5f));
+    public IReadOnlyList<KnownHit> KnownHits => UmadHits.P4KefkaSays;
     public float BgmSecondsAtStart => 344.29f;
     public bool SupportsMultiplayer => true;
 
@@ -193,6 +195,7 @@ public sealed class UmadP4KefkaSaysScenario : IMultiplayerReplayable
     private void Run_Kefka_40004142()
     {
         world.Events.Add(0f, () => kefka = world.SpawnEnemy(new EnemySpawnConfig(BNpcBaseId: BNpcBaseId.Kefka, NameId: BNpcNameId.Kefka, Level: 100, Targetable: true, EnemyList: EnemyListMode.Always, Visibility: SpawnVisibility.Visible, LayoutId: BNpcLayoutId.KefkaP4, Placement: new Placement(new Vector3(0.000f, 0.000f, 0.000f), 3.140f))));
+        RealSwings.Add(world, UmadActions.AutoAttack, () => kefka, PartyRole.MainTank, 68.84f, 91.0f, 99.07f, 112.15f);
         world.Events.Add(1.36f, () => kefka?.Cast(UmadActions.AutoAttack, party.Get(PartyRole.MainTank)));
         world.Events.Add(1.45f, () => kefka?.Cast(ActionId.KefkaSays, animationLock: 3.1f));
         world.Events.Add(9.41f, () => kefka?.Cast(UmadActions.AutoAttack, party.Get(PartyRole.MainTank)));

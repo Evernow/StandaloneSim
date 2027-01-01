@@ -8,4 +8,6 @@ namespace AnoMech.Core.SimObjects;
 internal static class DebugBotControl
 {
     public static bool Enabled { get; set; }
+    // Only walked: whoever sits there presses their own buttons.
+    public static bool WalksOnly { get; set; }
 }

@@ -36,6 +36,18 @@ jobs:
             job: m12s-multiplayer
           - name: Tests of the other fights
             job: others
+          - name: FRU mit plans
+            job: plans-fru
+          - name: TOP mit plans
+            job: plans-top
+          - name: TEA mit plans
+            job: plans-tea
+          - name: M12S mit plans
+            job: plans-m12s
+          - name: Dancing Mad mit plans
+            job: plans-umad
+          - name: Mit plans of the other fights
+            job: plans-others
 
     steps:
     - name: Checkout

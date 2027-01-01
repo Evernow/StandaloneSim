@@ -24,6 +24,9 @@ public readonly record struct Mitigation(
     public bool IsShield => ShieldHp > 0f || ShieldPotency > 0f;
     public bool IsInvulnerability => Damage >= Invulnerable;
 
+    // What Living Dead turns into as it holds, where hits take real HP.
+    public const ushort WalkingDead = 811, UndeadRebirth = 3255;
+
     private float ShieldFractionOfMaxHp => ShieldHp + ShieldPotency * ShieldHpPerPotency;
 
     public static readonly IReadOnlyDictionary<ushort, Mitigation> ByStatusId = new Dictionary<ushort, Mitigation>
@@ -87,6 +90,7 @@ public readonly record struct Mitigation(
         // SAM
         [1232] = new(Damage: 0.10f),   // Third Eye (the next hit)
         [3853] = new(Damage: 0.10f),   // Tengentsu (the next hit)
+        [3854] = new(Damage: 0.10f),   // Tengentsu's Foresight
 
         // RPR
         [2596] = new(ShieldHp: 0.10f), // Crest of Time Borrowed

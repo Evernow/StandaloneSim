@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 
@@ -22,11 +23,11 @@ internal sealed class PeriodicTicks : IUserActionHandler
     private readonly Dictionary<SimStatus, Snapshot> snapshots = [];
     private readonly Dictionary<(SimCharacter Target, bool Heal), float> nextTick = [];
     private float now;
-    private readonly Random rng = new();
+    private static Random rng => PartyHealth.Dice;
 
     public bool RunsWhenDisabled => true;
 
-    private static PeriodicTicks? Current => (Natives.UserActions as UserActions)?.Periodic;
+    private static PeriodicTicks? Current => Natives.UserActions?.Periodic;
 
     // A reapplied status is the same SimStatus refreshed: its snapshot is replaced.
     internal static void Add(Snapshot snapshot) => Current?.Hold(snapshot);
@@ -37,7 +38,8 @@ internal sealed class PeriodicTicks : IUserActionHandler
         int level = Natives.PlayerActionState.Level;
         var job = (byte)PlayerJob.Current;
         var stats = DamageModel.StatsOf(player, job, level);
-        Add(new Snapshot(holder, status, player, true, DamageModel.Base(stats, job, level, potency, DamageModel.Kind.Periodic), stats, level, DamageModel.CritRate(stats, level), 0f, 1.0));
+        var amount = Plugin.Game?.World.Numbers is { } n ? Healing.Base(n, job, potency) : DamageModel.Base(stats, job, level, potency, DamageModel.Kind.Periodic);
+        Add(new Snapshot(holder, status, player, true, amount, stats, level, DamageModel.CritRate(stats, level), 0f, 1.0));
     }
 
     // The same for a DoT on an enemy.
@@ -93,8 +95,10 @@ internal sealed class PeriodicTicks : IUserActionHandler
         foreach (var s in held) sum += DamageModel.Tick(s.Base, s.Stats, s.Level, s.CritRate, s.DirectHitRate, s.Multiplier, rng, heal);
         var amount = (uint)Math.Min(sum, uint.MaxValue);
         var source = TickSource(target);
+        if (heal) amount = (uint)(amount * (Plugin.Game?.World.Party.Health is null ? 1.0 : Healing.ReceivedBy(target)));
         if (heal) target.ActorControl.HotTick(amount, source);
         else target.ActorControl.DotTick(amount, source);
+        if (heal) Plugin.Game?.World.Party.Health?.Heal(target, amount);
         target.ResendStatusList();
     }
 

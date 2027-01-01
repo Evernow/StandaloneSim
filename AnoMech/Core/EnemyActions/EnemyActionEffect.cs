@@ -212,8 +212,12 @@ internal sealed class DamageEffect(VulnSpec vulns, Severity severity, Distributi
             var (hit, reason) = split.Assign(ctx, hits, i, target);
             var hitSeverity = hit?.Severity ?? severity;
             var type = DamageType.Of(ctx.Action.ActionId, hitSeverity);
-            var cause = DamageCheck.LethalCause(target, hit?.Vulns ?? vulns, hitSeverity, type, ctx);
-            ctx.ShowDamage(target, hitSeverity.FlyTextAmount(kills: cause != null), type);
+            var cause = DamageCheck.LethalCause(target, hit?.Vulns ?? vulns, hitSeverity, type, ctx, out var needs);
+            var worked = cause is null && ctx.Party.Health is { } health
+                         && (hitSeverity.Kind is SeverityKind.Normal or SeverityKind.TankBuster or SeverityKind.Lethal || hitSeverity.Kind == SeverityKind.Flat && health.Knows(ctx.Action.ActionId))
+                ? health.Work(target, ctx.Caster, ctx.Action.ActionId, type, hits.Count, needs, split.AimedAt(ctx, i, target)) : null;
+            ctx.ShowDamage(target, worked?.Amount ?? hitSeverity.FlyTextAmount(kills: cause != null), type);
+            if (worked is { } taken) ctx.Hurt(target, taken.Amount, taken.Raw);
             if (cause != null) ctx.Kill(target, Explain(reason, cause));
         }
     }

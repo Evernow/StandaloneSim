@@ -101,7 +101,7 @@ public abstract class MechanicReview(Pull pull)
             Steps = steps,
             Facts = facts,
             Mistakes = Mistakes(),
-            Names = Names,
+            Names = [.. Names, .. HitNames()],
             Deaths = Pull.Deaths,
             Marks = marks,
             Track = new PullTrack(Pull),
@@ -118,7 +118,7 @@ public abstract class MechanicReview(Pull pull)
         {
             notedFrom = trail.Count;
             trail.AddRange(ReviewLog.WhatHappened(Pull, failure.Time, failure.HitTime, failure.Cause, failure.Deaths, failure.Hits));
-            var finding = ByPing(failure) ?? WithPing(Explain(failure), failure);
+            var finding = ByPing(failure) ?? ByMit(failure, usual: true) ?? WithPing(Explain(failure), failure) ?? ByMit(failure, usual: false);
             if (finding is null) Note("  none of this mechanic's mistakes fits");
             finding ??= Aftermath(failure, mistakes);
             if (finding is Finding.Follows follows && mistakes.FindLastIndex(m => m.Deaths.Any(d => follows.Dead.Contains(d.Role))) is >= 0 and var cause)
@@ -166,6 +166,63 @@ public abstract class MechanicReview(Pull pull)
             late.Select(j => Do(j.Role, failure.HitTime, "You got out, just a little too late. Go sooner: the server has you a moment behind your own screen.",
                 "An attack hits where the server has you, not where you see yourself. The higher your ping, the further behind that is.") with { Where = j.OnScreen }));
     }
+
+    // -- Buttons and HP --
+
+    // `usual`: only a hit that was as hard as it always is, or a strict plan's.
+    private Finding? ByMit(Failure failure, bool usual)
+    {
+        if (Pull.Mits.Where(m => m.ActionId == failure.ActionId && MathF.Abs(m.Time - failure.Time) < 0.6f).MinBy(m => MathF.Abs(m.Time - failure.Time)) is not { } mit) return null;
+        if (mit.Strict)
+        {
+            if (mit.Slips.Count == 0) return null;
+            Note($"  the sheet needs {Slips(mit.Slips)}");
+            return Missed(failure.HitTime, mit, mit.Slips, "The mit plan needs it there, so everyone died.");
+        }
+        var fell = mit.Fell.Where(f => failure.Victims.Contains(f.Role)).ToList();
+        if (fell.Count == 0 || usual && !fell.All(f => f.Usual)) return null;
+        var who = fell.Select(f => f.Role).ToList();
+        Note($"  HP: {string.Join(", ", fell.Select(f => $"{ShortName(f.Role)} {f.Hp}+{f.Shield} of {f.Max}, took {f.Took}"))}; missing {Slips(mit.Slips)}");
+        if (mit.Slips.Count > 0 && fell.All(f => f.PlanSaves))
+            return Missed(failure.HitTime, mit, mit.Slips, $"Without it, {mit.Hit} took more than {You(who)} had left.");
+        if (fell.All(f => f.FullHpSaves) && Healers() is { Count: > 0 } healers)
+        {
+            var share = fell.Count == 1 ? $"at {100.0 * fell[0].Hp / fell[0].Max:F0}% HP" : $"between {fell.Min(f => 100.0 * f.Hp / f.Max):F0}% and {fell.Max(f => 100.0 * f.Hp / f.Max):F0}% HP";
+            return Blame(failure.HitTime, healers, $"{You(who)} {Was(who)} still {share} when {mit.Hit} hit.", $"{mit.Hit} took more than {They(who)} had left. With full HP, {They(who)} would have lived.",
+                healers.Select(h => Do(h, failure.HitTime, $"Heal everyone back up {Between(mit.After, mit.Hit)}.",
+                    "Look at the party list after every hit. If someone is still low and the next cast has started, use whatever heals at once and keep the slow spells for later.")));
+        }
+        return usual ? null : new Finding.Blame(new Mistake(failure.HitTime, StepAt(failure.HitTime), [], $"{You(who)} died to {mit.Hit}.",
+            $"It took {fell[0].Took:N0} HP, and {You(fell[0].Role)} had {fell[0].Hp + fell[0].Shield:N0} left.", []) { Explained = false });
+    }
+
+    private Finding Missed(float at, PullMit mit, IReadOnlyList<PullMitSlip> slips, string how)
+        => Blame(at, slips.Select(s => s.Seat).Distinct().ToList(), string.Join(" ", slips.Select(s => What(s, mit.Hit))), how, slips.Select(s => Do(s.Seat, at, Instead(s, mit.Hit),
+            "\"Open plan\" in the menu shows which hits each of your buttons is for. To see your next ones during a run, turn on \"Show my next mitigation buttons during a run\" in the settings.")));
+
+    private static string What(PullMitSlip s, string hit) => s.Slip switch
+    {
+        MitSlip.RanOut => $"{Your(s.Seat)} {Button(s)} had run out again before {hit}.",
+        MitSlip.Recharging => $"{Your(s.Seat)} {Button(s)} wasn't ready for {hit}, because {They(s.Seat)} had already used it{(s.UsedFor is { } spent && spent != hit ? $" for {spent}" : "")}.",
+        _ => $"{You(s.Seat)} didn't press {Button(s)} for {hit}.",
+    };
+
+    private static string Instead(PullMitSlip s, string hit) => s.Slip switch
+    {
+        MitSlip.RanOut => $"Press {Button(s)} later: {Between(s.After, hit)}.",
+        MitSlip.Recharging => $"Save {Button(s)} for {hit}, and press it {Between(s.After, hit)}.",
+        _ => $"Press {Button(s)} {Between(s.After, hit)}.",
+    };
+
+    // The mit plan's hits, for a tip that names one the mechanic itself doesn't explain.
+    private IEnumerable<ReviewName> HitNames()
+        => Pull.Mits.SelectMany(m => m.Slips.SelectMany(s => new[] { s.After, s.UsedFor }).Append(m.Hit).Append(m.After)).OfType<string>().Distinct()
+            .Where(hit => !Names.Any(n => n.Name == hit || n.Also.Contains(hit))).Select(hit => Name(hit, "One of the hits on the mit plan."));
+
+    private static string Button(PullMitSlip s) => Natives.Data.ActionName(s.ActionId) is { Length: > 0 } name ? name : s.Button;
+    private static string Between(string? after, string hit) => after is null ? $"just before {hit} hits" : after == hit ? $"after the last {hit}, before the next one" : $"after {after} and before {hit} hits";
+    private static string Slips(IEnumerable<PullMitSlip> slips) => string.Join(", ", slips.Select(s => $"{ShortName(s.Seat)} {s.Button} {s.Slip}"));
+    private List<PartyRole> Healers() => Pull.Seats.OfType<PullSeat>().Select(s => s.Role).Where(r => r is PartyRole.RegenHealer or PartyRole.ShieldHealer).ToList();
 
     // What the server knew of the ones a mistake names, when their own screen said otherwise.
     private Finding? WithPing(Finding? finding, Failure failure)

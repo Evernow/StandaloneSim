@@ -139,6 +139,9 @@ public sealed class Game : IDisposable
         World.SeatParty(LightParty.Fit(p.Party.Roster(player.ClassJob), p.Scenario.Phase.Zone.SeatOrder));
     }
 
+    // Peer-only: what the host rolled for this run has come in.
+    internal void HeardOfTheRun() => run?.HeardOfIt();
+
     public void Spectate(bool on) => Plugin.Framework.Run(() => run?.Spectate(on));
 
     public void Reset() => Plugin.Framework.Run(() =>

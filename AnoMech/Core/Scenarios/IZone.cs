@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.SimObjects;
@@ -45,6 +46,12 @@ public interface IZone
 
     // Its bots move like real players, so people may watch one play their seat (RunScenarioParams.Spectate).
     bool CanSpectate => false;
+
+    // What its hits take and what a party has. Null: nobody's HP moves here, whatever the setting.
+    FightNumbers? Numbers => null;
+
+    // The mit sheets its scenarios can be played by, each region's usual one first.
+    IReadOnlyList<MitPlan> MitPlans => [];
 
     // Zone-wide setup, first in the cascade.
     void Run(SimWorld world) { }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.UserActions;
@@ -321,7 +322,7 @@ public sealed partial class PartyPets
         using var result = ActionResult.Begin(pet, petActionId, at, o.Owner, PotencyScale(o, pet));
         Landed(o.Owner, petActionId, pet);
         IReadOnlyList<SimCharacter> reached = friendly
-            ? ActionTargets.Friendly(new ActionContext(petActionId, at, pet, System.Random.Shared))
+            ? ActionTargets.Friendly(new ActionContext(petActionId, at, pet, PartyHealth.Dice))
             : target.IsAlive() ? [target!] : [];
         pet.Act(petActionId, animationLock, target, result, reached, marker);
         o.BusyUntil = clock + animationLock;

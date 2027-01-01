@@ -54,6 +54,9 @@ public readonly record struct ActionEffectEntry(byte Type, byte Param0, byte Par
     private const byte AtSourceFlag = 0x80;
 
     public bool GivesStatus => Type is StatusGainType or StatusGainSourceType;
+    public bool IsHeal => Type == HealType;
+    // Of a hit or a heal.
+    public uint Amount => Value | ((Param4 & LargeValueFlag) != 0 ? (uint)Param3 << 16 : 0u);
     public bool AtSource => (Param4 & AtSourceFlag) != 0;
 
     // attackType and aspect as in the Action sheet; both 0 is a typeless hit.

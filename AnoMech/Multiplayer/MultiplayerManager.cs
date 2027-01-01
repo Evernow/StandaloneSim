@@ -6,6 +6,7 @@ using System.Linq;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
@@ -841,6 +842,8 @@ public sealed partial class MultiplayerManager : IDisposable
         ScenarioSettingsSync.Apply(backup.Target, backup.Json);
     }
 
+    private (IScenario? Scenario, int Strat, MitRegion Region) sheetFor;
+
     // The host's "Resolve your own actions" and "Require tank mitigation" hold for everyone: its
     // checks decide who lives, and a peer's presses must resolve (and report) exactly when the
     // host's would.
@@ -848,14 +851,25 @@ public sealed partial class MultiplayerManager : IDisposable
     {
         var resolve = Natives.UserActions.Enabled;
         var tanks = Plugin.Config.EnableTankMitigation;
-        if (resolve == Session.ResolveOwnActions && tanks == Session.RequireTankMitigation) return;
+        var mitPlan = Plugin.Config.MitPlanMode;
+        var chosen = TryResolveScenario();
+        if (!ReferenceEquals(sheetFor.Scenario, chosen) || sheetFor.Strat != Session.SelectedAi)
+            sheetFor = (chosen, Session.SelectedAi, MitPlans.RegionOf(chosen is not null && NetGuard.InRange(Session.SelectedAi, chosen.AiStrats.Count) ? chosen.AiStrats[Session.SelectedAi] : null));
+        var sheet = chosen is null || mitPlan == MitPlanMode.Off ? "" : MitPlans.Chosen(chosen.Phase.Zone, sheetFor.Region)?.Id ?? "";
+        if (resolve == Session.ResolveOwnActions && tanks == Session.RequireTankMitigation && mitPlan == Session.MitPlanMode && sheet == Session.MitSheet) return;
         Session.ResolveOwnActions = resolve;
         Session.RequireTankMitigation = tanks;
+        Session.MitPlanMode = mitPlan;
+        Session.MitSheet = sheet;
         BroadcastLobbyState();
     }
 
     // Read by Mitigation.Required; null outside a peer's session.
     internal bool? HostRequiresTankMitigation => !IsHost && SessionCode != null ? Session.RequireTankMitigation : null;
+
+    // Read by MitPlanModes.Current; null outside a peer's session.
+    internal string? HostMitSheet => !IsHost && SessionCode != null ? Session.MitSheet : null;
+    internal MitPlanMode? HostMitPlanMode => !IsHost && SessionCode != null ? Session.MitPlanMode : null;
 
     // Peer-only: ours, put back when the session ends.
     private bool? ownUserActions;

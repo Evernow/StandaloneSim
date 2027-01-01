@@ -250,6 +250,93 @@ fight and over the scenario's whole length. Don't leave any of it for whoever te
 What holds for every fight gets a test over the whole catalog (`HangingInTheAirTests`,
 `EnemyLetterTests`, `StartPointsTests`, `WholePhaseEndTests`, `AttacksLoadedAheadTests`).
 
+### Real damage and mit plans
+
+With the "Mit plan" option on, hits take real HP, and the bots heal and mitigate by a mit sheet. Every
+fight has it, and a new one isn't finished without it.
+
+- **The three modes.** Off, the default: the fight plays exactly as it would without any of this.
+  Flexible, the recommended one: real damage decides, and any mitigation that keeps everyone alive is
+  right. Strict, still experimental: what the sheet requires also has to be up, or the whole party dies.
+- **What a fight brings.** Its zone has `Numbers` (`<Family>Damage.cs`: everyone's max HP, what healing
+  a potency is worth, what each shield holds, and each hit's raw damage) and `MitPlans` (`<Family>Plans.cs`). Each scenario has
+  `KnownHits` (`<Family>Hits.cs`: when each hit lands and is decided, on its whole run's clock). Where a
+  tank hit moves from run to run, or a strat or setting hands it to the other tank or has it taken without
+  an invulnerability, `RolledTankHits` says so, with what they press in its place (`Instead`), and `Hear`
+  tells a guest's copy. A scenario whose clock doesn't start at 0 from a later start point sets
+  `ClockAhead`. Everything else is shared (`Core/Game/Health/`).
+- **Boss auto-attacks count too.** Check the fight's against real clears. One the scenario lacks goes in
+  with `RealSwings`, which plays it only where hits take real HP. An invulnerability also counts as what
+  it turns into: Living Dead becomes Walking Dead, then Undead Rebirth.
+- **Raw damage comes from real clears** of the same difficulty: the amount before mitigation, for tanks
+  and for everyone else, and per person where a hit is shared. Never lower a number to keep bots alive:
+  when one dies in a run without a mistake, find out what the real party does there. Check the number against
+  people who had nothing up at all: theirs is the raw damage itself.
+- **Every hit rolls high.** Real hits vary by 5% either way; here each one is 3.5% to 5% above its raw number
+  (`PartyHealth.Roll`), so nobody lives through missing mitigation on a lucky roll. The raw number stays the real middle.
+- **Armour is measured in every fight.** The raw number for everyone but tanks is the middle of what they take.
+  Put in `Numbers.Magic` and `Numbers.Physical` how much more or less than that Dragoon and Reaper, the other
+  melee with the physical ranged, and casters with healers take, by comparing people hit by the same thing at the
+  same moment. Cloth takes less from magic and more from physical hits. Take the same shares out again before
+  settling a raw number: one that mostly hit healers comes out too low. Max HP is measured for each job.
+- **Shields are measured in every fight.** Whoever makes a fight measures, in real clears of that duty, what
+  each ability that shields gives there, as a share of the max HP of tanks, healers, melee and physical ranged,
+  and casters, and puts it in `Numbers.Shields`. Never copy another fight's: duties sync differently, so
+  the same shield is worth another share, and some duties weaken shields. The number is the plain shield, without
+  a crit or anything that boosts it; `Shields` adds those. One too rare to measure is worked out from the tooltip
+  and goes under the table's UNVERIFIED comment. `FightShieldTests` fails for a shield the fight has no number for.
+- **The party's HP is compared in every fight.** Play the bots with `HealthLab` and set their hits next to the same
+  ones in real clears: what gets past mitigation, what shields take, the HP left, how often a healer puts up
+  the party shield, and how long after a hit they heal. Real groups skip parts of a sheet and the bots never do, so
+  the bots may be left with up to about 12 points more. Beyond that they shield, heal or mitigate more than people do:
+  fix that, never the raw damage. A new fight gets its real numbers in `PartyHpTests`.
+- **Debuffs that drain HP are damage too** (bleeds, burns, a Nisi). Look for their ticks in real clears and give
+  each a row in `Numbers.Bleeds`; a fight that leaves one out keeps people healthier than they would be.
+  One that real clears show never taking the last HP is `LeavesOne`.
+- **Sheets.** One public sheet players of that region use, as written and linked, or several to pick
+  from, the most used one first. A region without its own goes by the most common one, with its own
+  clears deciding what is required. A line belongs to a button, not a seat: it goes to whoever has it.
+- **Required or recommended.** Required: it is on the sheet, and at least 70% of that region's clears
+  that have the button have it up on that hit. Everything else is recommended, always for what isn't on
+  the sheet and for what only heals, at once or over time (`OnlyHeals`): how people heal is up to them.
+  When sheets disagree, ask for less.
+- **What counts.** The effect is up when the hit is decided, whoever pressed it. A shield another hit
+  used up counts until it would have run out. A tank's own cooldown counts only on that tank, and one with an
+  invulnerability up needs no other. Nothing is asked for in the first seconds after a start
+  point, of a button nobody in the party has or can have back, or of one whose owner the mechanic keeps too far
+  from the others for as long as it could be pressed.
+- **When to press.** `MitSchedule` gives each button its time, for bots and for the player's own list. Two things
+  it has to keep: Shake It Off goes before the Warrior's own cooldowns, which it takes off, and a shield goes up
+  after the hit before it has landed.
+- **Bots** press at the times real players do, with a person's spread, and see only what their own
+  screen shows. They never cover for a person. They press all that is on the sheet in every run, to show people
+  what to do; what isn't on it (`Extra`) in as many runs as real groups do, or when a hit looks like too much. For hits
+  later than the sheet goes they use whatever is ready.
+- **Healer bots take their time.** After a hit each one needs a moment that differs every time, drawn from how
+  long real healers take (`Mood`), unless the next hit is close. Nobody, healer or not, answers a hit before they can
+  have seen it (`NobodyHealsAHitBeforeTheyCanHaveSeenIt`). They still top everyone up. A party shield goes up
+  only for a hit that would leave people low, and how low differs by healer and hit. When someone would die, they use
+  the first heal that is enough and still lands in time.
+  A shield for one person is kept for a tank hit that no full HP holds, and goes up once the tanks' own
+  buttons are up, on whoever still falls short. A quick series that hits everyone each time is healed
+  through from its first hit on.
+  Spare heals skip a tank whose invulnerability has the next hit leave them at 1 HP anyway.
+- **Soaks in turns.** Where everyone takes one hit of a quick series, like Stomp-a-Mole, mark its `KnownHits` with
+  `InTurns` (`KnownHitsLab` doesn't): nobody is healed for a second one, and the healers don't stop at each.
+- **Casting and walking.** On a long walk with nothing to dodge, `stopsToCast` in `SeatWalk` lets them finish a spell
+  first, or stop on the way for one, as long as they still make it by `inPlaceBy`.
+- **Cut short.** A press or spell that something stops is tried again a moment later, until its hit has passed
+  (`ASpellCutShortIsTriedAgain`).
+- **Start points** begin with every recast and gauge the plan needs (`PlannedStart`).
+- **Healing** is the tooltip's potency through `Healing` and `Kits`. A new job or a changed tooltip gets
+  its row in `HealingKitTests`.
+- **Measuring.** `KnownHitsLab` writes a scenario's hits for `<Family>Hits.cs`: run it again after a change to
+  its timeline. `HealthLab` lists every hit, press and heal of a run, to compare with real clears.
+- **Before handing over.** `MitPlanTests` and `MitPlanSessionTests` pass for every scenario of the fight,
+  with every job and healer pair; bots live through at least 95% of runs in both modes; HP after each
+  hit is close to what real clears show; and the fight's own tests pass with the option off.
+- **Words.** Hits are called what the sheets call them. Every new text goes to the user first.
+
 ### Rolls
 
 - `<Scn>Rolls : RollsDefinition<<Scn>Rolls>` declares each random choice as a `public static

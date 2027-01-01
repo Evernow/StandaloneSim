@@ -6,6 +6,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -37,6 +38,7 @@ public sealed class TeaI2TemporalStasisScenario : IMultiplayerReplayable
     public IPhase Phase => TeaZone.I2;
     public FightMoment? Moment { get; } = new(TeaZone.Opening, 2, 0.1f, 359, new(ActionId.TemporalStasis, 7.6f));
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => TeaHits.I2TemporalStasis;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaI2TemporalStasisAi(blueDpsRight: true), new TeaI2TemporalStasisAi(), new TeaI2TemporalStasisAi(lpdu: true), new TeaI2TemporalStasisAi(jpManaGaia: true), new TeaI2TemporalStasisAi(jpElemental: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

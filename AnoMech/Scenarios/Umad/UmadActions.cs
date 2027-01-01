@@ -516,7 +516,7 @@ public static class UmadActions
             Effects =
             [
                 Damage(VulnerableTo(lethalWound).ProtectedBy(cleansedBy), Flat),
-                On(HavingStatus(lethalWound), RemoveStatus(cleansedBy, inActionEffect: false)),
+                On(HavingStatus(lethalWound), new CleansingHitEffect(downToOne: debuffsTrue), RemoveStatus(cleansedBy, inActionEffect: false)),
                 RemoveStatus(OtherWound(wound), atImpact: true, inActionEffect: false),
                 ApplyStatus(wound, 0f, atImpact: true),
             ],
@@ -761,6 +761,23 @@ public static class UmadActions
         }
     }
 
+    // What Beyond Death or Allagan Field lets them live through still costs HP.
+    private sealed class CleansingHitEffect(bool downToOne) : IEnemyActionEffect
+    {
+        private const uint AllaganFieldDamage = 66_000, TimesMaxHp = 3;
+
+        public void Apply(EnemyActionContext ctx, IReadOnlyList<SimCharacter> hits)
+        {
+            foreach (var target in hits)
+            {
+                if (ctx.IsKilled(target) || ctx.Party.Health?.Of(target) is not { } its) continue;
+                var amount = downToOne ? its.Max * TimesMaxHp : AllaganFieldDamage;
+                ctx.ShowDamage(target, amount, DamageType.Of(ctx.Action.ActionId, Flat));
+                ctx.Hurt(target, amount, amount);
+            }
+        }
+    }
+
     private sealed class NothingnessEffect : IEnemyActionEffect
     {
         public void Apply(EnemyActionContext ctx, IReadOnlyList<SimCharacter> hits)
@@ -770,7 +787,10 @@ public static class UmadActions
                 if (ctx.IsKilled(target) || !target.IsAlive()) continue;
                 var dies = target.HasStatus(UmadConstants.StatusId.MeanestExistence) && !target.HasStatus(UmadConstants.StatusId.PrimordialCrust);
                 var severity = dies ? InstantDeath : Normal;
-                ctx.ShowDamage(target, severity.FlyTextAmount(kills: dies), DamageType.Of(ctx.Action.ActionId, severity));
+                var type = DamageType.Of(ctx.Action.ActionId, severity);
+                var worked = dies ? null : ctx.Party.Health?.Work(target, ctx.Caster, ctx.Action.ActionId, type, hits.Count, 0f);
+                ctx.ShowDamage(target, worked?.Amount ?? severity.FlyTextAmount(kills: dies), type);
+                if (worked is { } taken) ctx.Hurt(target, taken.Amount, taken.Raw);
                 if (dies)
                 {
                     ctx.Kill(target, "hit with Meanest Existence and no Primordial Crust");

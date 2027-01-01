@@ -7,6 +7,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -23,6 +24,7 @@ public sealed class TopP6AlphaOmegaScenario : IMultiplayerReplayable
     public string Name => "Alpha Omega";
     // A practice past the opening finds the arena edge already up, and past Cosmo Meteor the arena
     // it leaves.
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P6AlphaOmega;
     public IPhase Phase => Practiced.Practice > P6Practice.CosmoMeteor ? TopZone.P6AfterCosmoMeteor
         : Practiced.Start > 0f ? TopZone.P6 : TopZone.P6Opening;
     public FightMoment? Moment => new FightMoment(TopZone.Opening, 5, 55.9f, 884, new(ActionId.CosmoMemory, 7.2f)).After(Practiced.Start);

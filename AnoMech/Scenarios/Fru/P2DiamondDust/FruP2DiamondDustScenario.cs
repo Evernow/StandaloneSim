@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
@@ -21,6 +22,7 @@ public sealed class FruP2DiamondDustScenario : IScenario<FruP2DiamondDustRolls>,
     public IPhase Phase => FruZone.P2;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 1, 24.3f, 184, new(ActionId.MirrorImage, 2));
     public float BgmSecondsAtStart => 22.43f;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P2DiamondDust;
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new FruP2DiamondDustAi(), new FruP2DiamondDustJpAi(), new FruP2DiamondDustAi(lpdu: true)];

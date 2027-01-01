@@ -7,6 +7,7 @@ using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -49,6 +50,7 @@ public sealed class TeaP1LivingLiquidScenario : IMultiplayerReplayable
     public IPhase Phase => TeaZone.P1;
     public FightMoment? Moment { get; } = FightMoment.Pull(TeaZone.Opening);
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => TeaHits.P1LivingLiquid;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP1LivingLiquidAi(), new TeaP1LivingLiquidAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;

@@ -118,7 +118,7 @@ public sealed partial class MultiplayerManager
         var strat = scenario != null && NetGuard.InRange(Session.SelectedAi, scenario.AiStrats.Count) ? scenario.AiStrats[Session.SelectedAi].Name : "none";
         var seats = Session.ClaimedBy.OrderBy(c => c.Key).Select(c => $"{c.Key} {Session.NameOf(c.Value)}{(c.Value == Session.HostId ? " (host)" : "")}");
         var lobby = $"{scenario?.FullName() ?? "no scenario"}, strat {strat}, waymarks {Session.SelectedWaymark}; seats: {string.Join(", ", seats)}; "
-                    + $"own actions resolved {(Session.ResolveOwnActions ? "on" : "off")}, tank mitigation {(Session.RequireTankMitigation ? "needed" : "not needed")}"
+                    + $"own actions resolved {(Session.ResolveOwnActions ? "on" : "off")}, tank mitigation {(Session.RequireTankMitigation ? "needed" : "not needed")}, mit plan {Session.MitPlanMode}"
                     + $"{(Session.ScenarioSettings.Count > 0 ? $"; {string.Join("; ", Session.ScenarioSettings)}" : "")}";
         if (lobby == loggedLobby) return;
         loggedLobby = lobby;

@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -21,6 +22,7 @@ namespace AnoMech.Scenarios.Top.P3Intermission;
 public sealed class TopP3IntermissionScenario : IMultiplayerReplayable
 {
     public string Name => "Intermission";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P3Intermission;
     public IPhase Phase => TopZone.P3Intermission;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 1, 88.9f, 216, new(ActionId.LaserShower, 0.5f));
     public bool SupportsMultiplayer => true;

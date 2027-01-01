@@ -1,6 +1,7 @@
 using System;
 using AnoMech.Core.RotationStarts;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 
 namespace AnoMech.Core.Native.Interfaces;
 
@@ -28,4 +29,7 @@ public interface IUserActions : IDisposable
     // Each step the server would show the rest of the party, whether the module is on or not:
     // the player's own client has already played it for them.
     event Action<PlayerAction>? Acted;
+
+    // This client's damage and healing over time.
+    internal PeriodicTicks? Periodic => null;
 }

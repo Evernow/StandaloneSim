@@ -173,7 +173,7 @@ internal static class HealerParty
 
     // What a status on the holder gives everyone in reach of it, or of the spot it was laid at (Temperance,
     // Seraphism, Asylum, Sacred Soil, Collective Unconscious).
-    public static void TickAura(this Aura aura, float deltaSeconds, SimPlayer holder, ushort sourceId, ushort auraId, float seconds, float radius, Placement? spot = null)
+    public static void TickAura(this Aura aura, float deltaSeconds, SimCharacter holder, ushort sourceId, ushort auraId, float seconds, float radius, Placement? spot = null)
     {
         if (holder.FindStatus(sourceId) is not { Landed: true }) aura.End();
         else aura.Tick(deltaSeconds, auraId, seconds, holder, spot ?? holder.Placement(), radius);

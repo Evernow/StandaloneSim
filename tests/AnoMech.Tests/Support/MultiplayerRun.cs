@@ -1,3 +1,5 @@
+using AnoMech.Core.Game.Health;
+using AnoMech.Core.RotationStarts;
 using AnoMech.Core.Game;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Game.Party;
@@ -107,6 +109,9 @@ internal sealed class MultiplayerRun
         if (interrupt != null) interrupt(run.Relay);
         network?.Invoke(run.Network);
         foreach (var client in run.Peers.Prepend(run.Host)) configure?.Invoke(client);
+        if (run.Host.Config.MitPlanMode != MitPlanMode.Off)
+            foreach (var client in run.Peers.Prepend(run.Host))
+                client.Do(() => client.Fake.PlayerActionState.Level = (byte)CommonStarts.LevelOf(client.Game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType)));
         run.inputs.AddRange((inputs ?? []).OrderBy(i => i.At));
         run.beforeFrame = beforeFrame;
         run.startHitch = startHitch;

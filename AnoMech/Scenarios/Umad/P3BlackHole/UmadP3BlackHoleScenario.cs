@@ -10,6 +10,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
@@ -26,6 +27,8 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
     public string Name => "Black Hole";
     public IPhase Phase => UmadZone.P3;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 2, 172, 553, new(ActionId.ThunderIII_Cast, 37.6f));
+    public IReadOnlyList<KnownHit> KnownHits => UmadHits.P3BlackHole;
+    public IReadOnlyList<TankHit> RolledTankHits { get; private set; } = [];
     public float BgmSecondsAtStart => 161.73f;
     public bool SupportsMultiplayer => true;
 
@@ -80,6 +83,7 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
         party = worldParam.Party;
         state = new UmadP3BlackHoleState(world, settingsWindow.Overrides);
         LastState = state;
+        RolledTankHits = UmadHits.ThunderIII(KnownHits, state.ThunderSet1, state.ThunderSet2);
         chaosSide = UmadP3BlackHoleAi.StandardChaosSide;
         if (selectedAi is { } idx && idx < AiStrats.Count)
         {
@@ -636,6 +640,11 @@ public sealed class UmadP3BlackHoleScenario : IMultiplayerReplayable
             s.KefkaPosition.Select(d => d.RadiansFromNorth).ToArray(), s.ImplosionAttack,
             s.ThunderSet1, s.ThunderSet2)
         : null;
+
+    public void Hear(MpMessage message)
+    {
+        if (message is AiReplayStateMessage msg && Enum.IsDefined(msg.ThunderSet1) && Enum.IsDefined(msg.ThunderSet2)) RolledTankHits = UmadHits.ThunderIII(KnownHits, msg.ThunderSet1, msg.ThunderSet2);
+    }
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {

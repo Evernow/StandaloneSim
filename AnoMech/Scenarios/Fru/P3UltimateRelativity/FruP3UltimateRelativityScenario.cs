@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
@@ -22,6 +23,7 @@ public sealed class FruP3UltimateRelativityScenario : IMultiplayerReplayable
     public IPhase Phase => FruZone.P3;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 2, 35, 449, new(ActionId.UltimateRelativity, 1));
     public float BgmSecondsAtStart => 33.38f;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P3UltimateRelativity;
     public bool SupportsMultiplayer => true;
     // The Stun holds everyone.
     public bool MirrorsHostStatuses => true;

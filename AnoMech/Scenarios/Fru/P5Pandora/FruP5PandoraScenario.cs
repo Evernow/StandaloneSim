@@ -7,6 +7,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
@@ -32,6 +33,7 @@ public sealed class FruP5PandoraScenario : IMultiplayerReplayable
     public float BgmSecondsAtStart => 11.52f + Picked.Start;
     // Nobody to share Akh Morn, the towers or the line stacks with, so only the exalines play solo.
     public bool SupportsSolo => FruP5PandoraState.FulgentBladeParts.Contains(Picked.Practice) && settingsWindow.Overrides.Then != AfterStart.KeepGoing;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P5Pandora;
     public bool SupportsMultiplayer => true;
     public bool OneLimitBreakAtATime => true;
 

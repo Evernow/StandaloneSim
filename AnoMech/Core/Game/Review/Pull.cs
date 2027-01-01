@@ -63,6 +63,25 @@ public sealed record PullDeath(float Time, PartyRole Role, string Cause, uint? A
 
 public sealed record PullFailure(float Time, string Reason);
 
+public enum MitSlip { NotPressed, RanOut, Recharging }
+
+// A button of the mit plan that wasn't up on a hit. Through: what it would have let through. After: what they
+// last saw land when it was time for it.
+public sealed record PullMitSlip(PartyRole Seat, string Button, uint ActionId, MitSlip Slip, bool Required, float Through, bool Shield)
+{
+    public string? UsedFor { get; init; }
+    public string? After { get; init; }
+}
+
+// Usual: it hit them as hard as it always does. The rest: whether the plan's missing buttons, or full HP, would have kept them alive.
+public sealed record PullHp(PartyRole Role, uint Hp, uint Shield, uint Max, uint Took, bool Usual, bool PlanSaves, bool FullHpSaves);
+
+// A hit that took someone's last HP, or came without what a strict plan needs.
+public sealed record PullMit(float Time, uint ActionId, string Hit, bool Strict, IReadOnlyList<PullMitSlip> Slips, IReadOnlyList<PullHp> Fell)
+{
+    public string? After { get; init; }
+}
+
 public sealed record PullStatus(float Time, PartyRole Role, ushort StatusId, int Stacks);
 
 public sealed record PullSeat(PartyRole Role, string? Name);
@@ -76,6 +95,7 @@ public sealed class Pull
     public List<PullDeath> Deaths { get; } = [];
     public List<PullFailure> Failures { get; } = [];
     public List<PullStatus> Statuses { get; } = [];
+    public List<PullMit> Mits { get; } = [];
     public PullSeat?[] Seats { get; internal set; } = new PullSeat?[8];
     public bool GodMode { get; internal set; }
     public float End => Frames.Count > 0 ? Frames[^1].Time : 0f;
@@ -134,6 +154,7 @@ public sealed class Pull
         stretch.Hits.AddRange(Hits.Where(h => Within(h.Time)).Select(h => h with { Time = h.Time - zero, Judged = h.Judged.Select(j => j with { ShownAt = j.ShownAt - zero }).ToList() }));
         stretch.Deaths.AddRange(Deaths.Where(d => Within(d.Time)).Select(d => d with { Time = d.Time - zero }));
         stretch.Failures.AddRange(Failures.Where(f => Within(f.Time)).Select(f => f with { Time = f.Time - zero }));
+        stretch.Mits.AddRange(Mits.Where(m => Within(m.Time)).Select(m => m with { Time = m.Time - zero }));
         stretch.Statuses.AddRange(Statuses.Where(s => Within(s.Time)).Select(s => s with { Time = s.Time - zero }));
         return stretch;
     }

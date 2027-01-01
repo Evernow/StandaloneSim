@@ -8,6 +8,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
@@ -40,6 +41,12 @@ public sealed class SimWorld : ISimObject, IDisposable
     // Root container — Game owns its lifetime; no parent reaps it.
     public bool IsActive => true;
     public EventScheduler Events { get; }
+
+    // This run's, on every client in it; null while nobody's HP moves.
+    internal FightNumbers? Numbers { get; set; }
+
+    // The level those numbers are for.
+    internal int FightLevel { get; set; }
 
     // What an action of a player, a bot or a pet does some time after it. Apart from Events: it runs on in a
     // frozen run, and a run ends without waiting for it.
@@ -330,6 +337,7 @@ public sealed class SimWorld : ISimObject, IDisposable
         limitBreakRules.Clear();
         NpcKnockbackStopRadius = null;
         Party.EndRun();
+        Numbers = null;
     }
 
     public void DespawnParty() => Party.Despawn();

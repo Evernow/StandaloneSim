@@ -3,11 +3,13 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Ping;
 using AnoMech.Core.UserActions;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
 
 namespace AnoMech.Core.SimObjects;
 
@@ -119,11 +121,27 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
     {
         if (!DebugBotControl.Enabled || Dead || ActionsLocked || target is not null && !target.IsAlive()) return false;
         var targetId = (ulong)(target ?? this).GameObjectId;
-        JobActions.ApplyEffects(this, actionId, targetId, Random.Shared);
+        if (Plugin.Game?.World.Numbers is not null) PressForHealth(actionId, targetId);
+        else JobActions.ApplyEffects(this, actionId, targetId, PartyHealth.Dice);
         if (target is SimEnemy enemy) EnemyHitHandler.Report(enemy, this);
         DebugBotPressed?.Invoke(this, actionId, targetId, null);
         return true;
     }
+
+    // The debug bot's press where hits take real HP: what it heals and shields comes with it, as a bot's does.
+    private void PressForHealth(uint actionId, ulong targetId)
+    {
+        kit ??= new BotKit(this);
+        using var result = ActionResult.Begin(this, actionId, targetId);
+        JobActions.ApplyEffects(this, actionId, targetId, PartyHealth.Dice);
+        kit.Pressed(actionId, new ActionContext(actionId, targetId, this, PartyHealth.Dice));
+        result.Build((GameObjectId)targetId, comboMarker: null);
+        result.Confirm(UnsentSequence, direct: true);
+        Plugin.Game?.World.Party.Pets.OwnerAction(this, actionId, targetId);
+    }
+
+    private const uint UnsentSequence = 1;
+    private BotKit? kit;
 
     private float limitBreakRoot;
 
@@ -149,6 +167,8 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
 
     public override void Tick(float deltaSeconds)
     {
+        if (!DebugBotControl.Enabled) kit = null;
+        if (Vitals is not null && kit is not null && !Dead) kit.Tick(deltaSeconds);
         base.Tick(deltaSeconds);
         limitBreakRoot = MathF.Max(0f, limitBreakRoot - deltaSeconds);
         SyncStatusAffliction();
@@ -194,6 +214,7 @@ public sealed class SimPlayer : SimCharacter, ISimPartyMember
     internal override void ClearRunState()
     {
         limitBreakRoot = 0f;
+        kit = null;
         base.ClearRunState();
     }
 

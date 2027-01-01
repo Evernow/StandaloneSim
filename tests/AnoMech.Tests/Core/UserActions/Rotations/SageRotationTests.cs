@@ -1,7 +1,9 @@
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
+using AnoMech.Scenarios.Fru;
 
 namespace AnoMech.Tests;
 
@@ -344,6 +346,36 @@ public class SageRotationTests
             Assert.That(given, Is.EqualTo(2));
             Assert.That(shown, Is.Null);
             Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(2), "a hit on nobody's barrier");
+        });
+    }
+
+    // Where hits do real damage a barrier holds till it is used up.
+    [Test]
+    public void ASmallHitLeavesTheRestOfABarrier()
+    {
+        using var rig = new RotationRig(JobId.Sage, 100, party: true);
+        rig.Game.World.Numbers = FruDamage.Numbers;
+        rig.Game.World.Party.StartHealth(FruDamage.Numbers);
+        rig.Press(ToxikonII, after: 3f);
+        var given = rig.Gauge.Sage.Addersting;
+        var holder = rig.Others.First();
+        Shield(rig, EukrasianDiagnosis, holder);
+        var full = holder.Vitals!.Shield;
+        rig.Game.World.Party.Health!.Take(holder, full / 4, full / 4, 0);
+        Natives.UserActions.OnPartyHit(holder);
+        rig.Wait(0.1f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(holder.Vitals.Shield, Is.InRange(full * 0.7, full * 0.8));
+            Assert.That(HealerView.Shown(holder, EukrasianDiagnosisStatus), Is.Not.Null);
+            Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(given));
+        });
+        rig.Game.World.Party.Health.Take(holder, full, full, 0);
+        rig.Wait(0.1f);
+        Assert.Multiple(() =>
+        {
+            Assert.That(HealerView.Shown(holder, EukrasianDiagnosisStatus), Is.Null);
+            Assert.That(rig.Gauge.Sage.Addersting, Is.EqualTo(given + 1));
         });
     }
 

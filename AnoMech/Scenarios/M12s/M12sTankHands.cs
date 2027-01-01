@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 
@@ -36,11 +40,27 @@ internal sealed class M12sTankHands(M12sState state, SimWorld world)
     // As soon as it's back, where that's a moment later.
     public void GoInvulnerable(PartyRole role)
     {
-        if (world.Party.Get(role) is not ISimPartyMember tank) return;
+        if (world.Party.Get(role) is not ISimPartyMember tank || TheSheetHasThemDoIt(role)) return;
         var recast = InvulnerabilityOf(tank.ClassJob).Recast;
         var wait = invulnerableAt.TryGetValue(role, out var last) ? last + recast - world.Events.Elapsed : 0f;
         if (wait is > 0f and < 1.5f) world.Events.Add(wait + 0.05f, () => GoInvulnerable(role));
         else if (IsReady(invulnerableAt, role, recast)) ai.UseAction(0f, role, job => InvulnerabilityOf(job).Id);
+    }
+
+    private List<MitPress>? onTheSheet;
+
+    // Their mit sheet's buttons press it too: once is enough.
+    private bool TheSheetHasThemDoIt(PartyRole role)
+    {
+        if (world.Numbers is null) return false;
+        var second = state.IsInTheSecondPhase;
+        var startsAt = M12sSettings.Of(state.Part).Start;
+        var known = M12sKnownHits.Of(second, state.Plans.Region == M12sRegion.Eu);
+        onTheSheet ??= MitPlans.Chosen((second ? M12sZone.P2 : M12sZone.P1).Zone, Enum.Parse<MitRegion>(state.Plans.Region.ToString())) is not { } plan ? []
+            : MitSchedule.Of(plan, plan.Of(second ? "Lindwurm II" : "Lindwurm", M12sRolledTankHits.Of(state), known), known, MitSchedule.PartyOf(world), FightLevel.Now, startsAt)
+                .Where(p => p.Line.Button == MitButton.Invulnerability && !p.StillUp).ToList();
+        var now = startsAt + world.Events.Elapsed;
+        return onTheSheet.Any(p => p.Seat == role && p.HitAt > now && p.HitAt < now + 10f);
     }
 
     private bool IsReady(Dictionary<PartyRole, float> pressedAt, PartyRole role, float recast)

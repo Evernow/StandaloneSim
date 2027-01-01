@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Map;
@@ -23,6 +24,7 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
     public IPhase Phase => FruZone.P2;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 1, 125.2f, 284, new(ActionId.LightRampant, 3));
     public float BgmSecondsAtStart => 123.35f;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P2LightRampant;
     public bool SupportsMultiplayer => true;
     // The strat reads each player's Lightsteeped stacks.
     public bool MirrorsHostStatuses => true;
@@ -96,6 +98,7 @@ public sealed class FruP2LightRampantScenario : IMultiplayerReplayable
         world.Events.Add(8.75f, AssignDebuffs);
         world.Events.Add(8.75f, () => Chain(StatusId.ChainsOfEverlastingLight, TetherId.ChainsOfEverlastingLight, CursesAt - 8.75f));
         world.Events.Add(11f, () => usurper?.SetTargetable(false));
+        RealSwings.Add(world, Actions.UsurperAutoAttack, () => usurper, PartyRole.MainTank, 11.66f, 40.84f);
         world.Events.Add(11f, ShowTowers);
         world.Events.Add(11.1f, () => usurper?.PlayActionTimeline(TimelineId.UsurperHide));
         for (var wave = 0; wave < HammerWaves; wave++)

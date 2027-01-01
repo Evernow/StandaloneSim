@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Scenarios;
 using Dalamud.Game.Text;
 using AnoMech.Core.Game.Ai;
@@ -68,6 +69,11 @@ public sealed class ScenarioSession
     private SimEnemy? markHelper;
     private PullRecorder? recorder;
     private BotPartyBuffs? partyBuffs;
+    private BotSupport? support;
+    private MitPlan? plan;
+    private bool startsPrepared;
+    private MitPlanCheck? planCheck;
+    private MitWatch? mitWatch;
     private float? reviewAt;
     private string? lastSaid;
     // What it takes to roll it again, as it was when the run started.
@@ -196,6 +202,7 @@ public sealed class ScenarioSession
             + $"pinned {(Scenario.SettingsSummary.Concat(Scenario.Pins?.InWords(Scenario.PartOf) ?? []).ToList() is { Count: > 0 } pinned ? string.Join("; ", pinned) : "nothing")}"
             + (run.Spectate ? ", spectated" : "");
         world.ApplyParty(roster);
+        StartHealth(zone);
         // A cast begun while waiting would play on into the run.
         world.Party.Player?.Casting.CallOff();
         SimulatePing();
@@ -234,12 +241,47 @@ public sealed class ScenarioSession
         var rotation = Natives.UserActions.Enabled ? run.Rotation?.Invoke(Scenario, Natives.BattleCharas.LocalPlayer.ClassJob) : null;
         Natives.UserActions.OnScenarioStart(rotation?.Start);
         if (Mode != SessionMode.Peer && rotation?.PartyTimes is { } times) partyBuffs = new BotPartyBuffs(world, times);
+        if (world.Numbers is { } numbers)
+        {
+            plan = MitPlans.Chosen(zone, MitPlans.RegionOf(run.SelectedAi is { } strat ? Scenario.AiStrats.ElementAtOrDefault(strat) : null));
+            DiagnosticLog.Info($"[Health] Mit sheet {plan?.Name ?? "none"}.");
+            if (Mode != SessionMode.Peer && MitPlanModes.Current == MitPlanMode.Strict && plan is not null) planCheck = new MitPlanCheck(world, Scenario, plan);
+            if (recorder is not null) mitWatch = new MitWatch(world, Scenario, plan, recorder.Pull);
+            if (planCheck is not null && mitWatch is not null) planCheck.Failed += mitWatch.Failed;
+            startsPrepared = rotation?.Start is not null;
+            GoByThePlan(numbers);
+        }
         StartMusic();
         Plugin.ChatGui.Print(new XivChatEntry { Type = XivChatType.SystemMessage, Message = $"[AnoMech] Starting: {Scenario.NameWithStart(Scenario.FullName())}{(Mode != SessionMode.Peer && zone.SeatOrder.Any(seat => roster[(int)seat] is null) ? " (Solo)" : "")}" });
     }
 
+    private void GoByThePlan(FightNumbers numbers)
+    {
+        if (startsPrepared && plan is not null) PlannedStart.Ready(world, Scenario, plan);
+        support = new BotSupport(world, Scenario, numbers, plan, m => m is SimPlayer || Mode != SessionMode.Peer && m is SimPartyNpc);
+    }
+
+    // A peer knows only now which tank takes what.
+    internal void HeardOfIt()
+    {
+        if (Mode == SessionMode.Peer && support is not null && Scenario.RolledTankHits.Count > 0 && world.Numbers is { } numbers) GoByThePlan(numbers);
+    }
+
+    // Hits take real HP only from a whole party.
+    private void StartHealth(IZone zone)
+    {
+        var whole = zone.SeatOrder.All(seat => roster[(int)seat] is not null);
+        world.Numbers = MitPlanModes.Current != MitPlanMode.Off && whole ? zone.Numbers : null;
+        world.FightLevel = CommonStarts.LevelOf(Scenario);
+        if (Mode != SessionMode.Peer && world.Numbers is { } numbers) world.Party.StartHealth(numbers);
+        DiagnosticLog.Info($"[Health] Mit plan {MitPlanModes.Current}, HP {(world.Numbers is null ? "stays" : "is real")}.");
+    }
+
     public void Tick(float deltaSeconds)
     {
+        support?.Tick(world.Events.Elapsed);
+        planCheck?.Tick();
+        mitWatch?.Tick();
         if (Mode == SessionMode.Peer) return;
         elapsed += deltaSeconds;
         recorder?.Tick(godMode());

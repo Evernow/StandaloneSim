@@ -245,11 +245,11 @@ public static class TeaActions
     public static readonly EnemyAction SuperJump = Visual(ActionId.SuperJump, 0.2f);
     public static readonly EnemyAction ApocalypticRay = Visual(ActionId.ApocalypticRay, 7.1f);
 
-    // Sets everyone's HP to 1, which the sim has no HP to show.
+    // Sets everyone's HP to 1.
     public static readonly EnemyAction PhotonHit = new(ActionId.PhotonHit)
     {
         Cast = new() { AnimationLock = 0.6f },
-        Effects = [Damage(Harmless)],
+        Effects = [Damage(Flat.Showing(0))],
         Timing = new() { ImpactDelay = 0.62f },
     };
 

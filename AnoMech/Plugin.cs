@@ -122,6 +122,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(MainWindow.ScenarioPanel);
             windowSystem.AddWindow(MainWindow.PartyPanel);
             windowSystem.AddWindow(MainWindow.RotationWindow);
+            windowSystem.AddWindow(MainWindow.MitPlan);
             PullReviewWindow = new PullReviewWindow(Pulls, MainWindow);
             windowSystem.AddWindow(PullReviewWindow);
             FeedbackWindow = new FeedbackWindow(new FeedbackSender(DefaultRelay.FeedbackUrl), () =>
@@ -135,6 +136,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
             windowSystem.AddWindow(new StartHoldNotice(Multiplayer));
             windowSystem.AddWindow(new InnReadyCheckWindow(Multiplayer));
             windowSystem.AddWindow(new SelfMarkCard());
+            windowSystem.AddWindow(new MitPlanStrip());
 #if DEBUG
             DamageDebugWindow = new DamageDebugWindow(this);
             windowSystem.AddWindow(DamageDebugWindow);

@@ -141,12 +141,12 @@ internal static class DamageModel
 
     // multiplier: the buffs' product. Heals never direct-hit, and vary less.
     public static Hit Roll(long baseAmount, Stats s, int level, float critRate, float dhRate, bool forceCrit, bool forceDirectHit, double multiplier,
-        Random rng, bool heal = false)
+        Random rng, bool heal = false, float critTimes = 0f)
     {
         var crit = forceCrit || rng.NextSingle() < critRate;
         var dh = !heal && (forceDirectHit || rng.NextSingle() < dhRate);
         var d = baseAmount;
-        if (crit) d = d * CritMultiplier(s, level) / 1000;
+        if (crit) d = critTimes > 0f ? (long)(d * critTimes) : d * CritMultiplier(s, level) / 1000;
         if (dh) d = d * 125 / 100;
         d = d * (heal ? rng.Next(97, 104) : rng.Next(95, 106)) / 100;
         d = (long)(d * multiplier);

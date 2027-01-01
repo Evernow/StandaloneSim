@@ -5,7 +5,9 @@ behaviour (job gauges, status grants/procs, combo advancement, button swaps, rec
 interrupts) at the ultimate sync levels 70/80/90/100. Mitigation is modelled only as far as it decides
 whether a hit kills (`Mitigation.cs`).
 
-Damage and healing numbers are an estimate that moves nobody's HP (`ActionResult.cs`): each press, auto-attack
+With the mit plan off, damage and healing numbers are an estimate that moves nobody's HP. With it on, hits,
+heals, barriers and what they set off are real (`Core/Game/Health/`), and what a table below calls not modelled
+about HP, barriers used up and heals on their own holds only with it off. `ActionResult.cs`: each press, auto-attack
 and bot press lists retail's ActionEffect entries per target (Damage with crit / direct-hit flags and the
 positional or combo bonus %, Heal, 0x0E gains, the caster's 0x0F gains and MP gain, the combo marker last;
 area actions list every enemy hit with the tooltip's falloff), then EffectResults on retail's schedule carry
@@ -61,7 +63,7 @@ doesn't work. Marks: ✅ works · ⚠️ partial · ❌ not simulated · ➖ not
 | DRG | none at 70+ (Blood of the Dragon below 70 not modelled) |
 | NIN | Ten Chi Jin doesn't grey out a spent mudra; Hyoton's bind; Kunai's Bane / Dokumori hit the main target only |
 | SAM | Third Eye / Tengentsu: Kenki and Foresight when hit, and their 10% lasts the full 4 s |
-| RPR | Crest of Time Returned (needs a "barrier absorbed" hook) |
+| RPR | Crest of Time Returned works with real HP only |
 | VPR | gauge state after the Fourth Generation at 96+ unverified |
 | BRD | Leg / Foot Graze; Troubadour's 15% from 98 counted as 10% |
 | MCH | Bioblaster's cone width unverified; Tactician's 15% from 98 counted as 10%; combo id after the Heated forms unverified (RSR and Wrath MCH disagree) |
@@ -83,10 +85,10 @@ the bots press no GCDs.
 
 ## Recurring open gaps
 
-- **No "player was hit" hook** — on-hit effects (SAM Third Eye Kenki, MNK Earth's Resolve, RPR Crest
-  of Time Returned, SGE Addersting, WHM Liturgy stacks) are not modelled.
-- **Pet numbers not modelled** — Seraphic Veil's and Consolation's barriers, Everlasting Flight's regen (no
-  status lands), Fey Union's heal (its status and HoT stay on the owner's Aetherpact).
+- **On-hit effects** need real HP (`AutoHeals`): MNK Earth's Resolve, RPR Crest of Time Returned, WHM Liturgy
+  stacks, SGE Haima. Gauge gained by being hit (SAM Kenki, SGE Addersting) is not modelled.
+- **Pet numbers not modelled** with the plan off — Seraphic Veil's and Consolation's barriers, Everlasting Flight's
+  regen (no status lands), Fey Union's heal (its status and HoT stay on the owner's Aetherpact).
 - **MP for non-MP cost types** — `ManaHandler` charges sheet cost type 3. Spells whose sheet cost
   type is another MP form (BLM Flare / Despair / Paradox, RDM finishers, SMN aspected spells, PCT
   hues, SGE Eukrasian spells) are charged by their own job's table or handler.

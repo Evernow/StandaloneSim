@@ -30,7 +30,7 @@ Covered at sync 70, 80, 90 and 100 by `DancerRotationTests`.
 | Ending | 18073 | ✅ | Removes both, and from the partner this dancer's 2105, 1847 and Devilment. Technical Finish's buffs stay. |
 | Shield Samba | 16012 | ✅ | 1826, 15s, self and party within 30y; 10%, 15% from 98; one exclusion group with Troubadour / Tactician. |
 | Improvisation | 16014 | ✅ | 1827, 15s; Rising Rhythm (2696) first after 3.6s, then +1 every 3s to 4; regen 2695, 15s, party within 8y. Ends on any other action or on moving. |
-| Improvised Finish | 25789 | ✅ | Barrier 2697, 30s, party within 8y; ends Improvisation. The barrier's size is not simulated. |
+| Improvised Finish | 25789 | ✅ | Barrier 2697, 30s, party within 8y; ends Improvisation. The barrier's size counts with real HP (`Shields`). |
 | En Avant | 16010 | ➖ | Native dash and charges. |
 | Curing Waltz | 16015 | ➖ | Heal. |
 

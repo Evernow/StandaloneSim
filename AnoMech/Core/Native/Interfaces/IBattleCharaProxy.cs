@@ -91,6 +91,10 @@ public interface IBattleCharaProxy
 
     uint Health { get; }
     uint MaxHealth { get; }
+
+    // On this client; every later packet to it carries it.
+    void SetMaxHealth(uint max);
+
     uint Mana { get; }
     uint MaxMana { get; }
 

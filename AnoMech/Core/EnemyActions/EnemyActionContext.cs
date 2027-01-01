@@ -76,6 +76,13 @@ public sealed class EnemyActionContext
         if (outcome.Damage is not { } shown || amount > shown.Amount) outcome.Damage = (amount, type);
     }
 
+    // As much of it is HP or shield, taken as it lands; the largest hit counts.
+    internal void Hurt(SimCharacter who, uint amount, uint raw)
+    {
+        var outcome = Outcome(who);
+        if (outcome.Hurt is not { } before || amount > before.Amount) outcome.Hurt = (amount, raw);
+    }
+
     // Decided now; moves the character after `delay` (null = TimingSpec.ImpactDelay), unless it died
     // meanwhile. knockbackRow goes into the ActionEffect; null for a push with no Knockback sheet
     // row. The first push wins. Unless ignoresKbi, a knockback immunity status stops it.
@@ -162,6 +169,7 @@ public sealed class EnemyActionContext
     {
         public SimCharacter Target { get; } = target;
         public (uint Amount, DamageType Type)? Damage { get; set; }
+        public (uint Amount, uint Raw)? Hurt { get; set; }
         public bool Killed { get; set; }
         public bool Instakilled { get; set; }
         public bool Dodged { get; set; }

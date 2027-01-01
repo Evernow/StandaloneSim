@@ -22,7 +22,7 @@ a press spends or ends is spent either way.
 | Harpe | 24386 | ✅ | Soul +10; under Enhanced Harpe spends it and runs Hell's Ingress/Egress's recast on by 5 s. |
 | Hell's Ingress / Egress | 24401 / 24402 | ✅ | Enhanced Harpe 10 s; Threshold 10 s from 74, its param 0 after Ingress and 1 after Egress. |
 | Regress | 24403 | ✅ | spends Threshold |
-| Arcane Crest | 24404 | ⚠️ | Crest of Time Borrowed 5 s (2597 from 84, 2596 below), a 10 %-max-HP shield. Crest of Time Returned (84, on a fully absorbed barrier) is not modelled. |
+| Arcane Crest | 24404 | ⚠️ | Crest of Time Borrowed 5 s (2597 from 84, 2596 below), a 10 %-max-HP shield. Crest of Time Returned (84, on a fully absorbed barrier): with real HP only (`AutoHeals`). |
 | Blood Stalk / Grim Swathe | 24389 / 24392 | ✅ | −50 Soul; Soul Reaver 30 s at 1 stack (also when held at 2); replaces Executioner. |
 | Unveiled Gibbet / Gallows | 24390 / 24391 | ✅ | the same |
 | Gluttony | 24393 | ✅ | −50 Soul; Soul Reaver ×2 (76-95) or Executioner ×2 (96+), 30 s. |

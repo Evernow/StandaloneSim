@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
@@ -32,6 +33,8 @@ public sealed class FruP1FatebreakerScenario : IScenario<FruP1FatebreakerRolls>,
     public FightMoment? Moment => FightMoment.Pull(FruZone.Opening).After(Picked.Start) with { Cue = OpeningCast };
     // The track starts with the pull.
     public float BgmSecondsAtStart => Picked.Start;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P1Fatebreaker;
+    public IReadOnlyList<TankHit> RolledTankHits { get; private set; } = [];
     public bool SupportsMultiplayer => true;
     public bool OneLimitBreakAtATime => true;
 
@@ -78,6 +81,7 @@ public sealed class FruP1FatebreakerScenario : IScenario<FruP1FatebreakerRolls>,
         strat = selectedAi is { } idx && idx < AiStrats.Count ? (FruP1FatebreakerMovementAi)AiStrats[idx] : null;
         state = new FruP1FatebreakerState(rolls, Settings.Practice, Settings.KeepsGoing, FruP1TankPlan.Of(Settings, strat));
         LastState = state;
+        RolledTankHits = state.Tanks.Trails(KnownHits);
         health = new FruP1FatebreakerHealth(world.Rng.Fork("fru-p1-fatebreaker-health"));
         nextHealth = 0f;
         burnMarkWentOff = false;
@@ -249,6 +253,11 @@ public sealed class FruP1FatebreakerScenario : IScenario<FruP1FatebreakerRolls>,
     private sealed record Replay(FruP1FatebreakerState State, FruP1FatebreakerMovementAi Strat, SimWorld World);
 
     public MpMessage? BuildReplayStateMessage() => LastState?.ToMessage();
+
+    public void Hear(MpMessage message)
+    {
+        if (message is FruP1FatebreakerAiReplayStateMessage msg && FruP1FatebreakerState.FromMessage(msg) is { } heard) RolledTankHits = heard.Tanks.Trails(KnownHits);
+    }
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {

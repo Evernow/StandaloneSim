@@ -18,7 +18,7 @@ internal sealed class TestClient
 {
     private static readonly IObjectTable NoObjects = DispatchProxy.Create<IObjectTable, DalamudServices.NullService>();
 
-    private readonly Configuration config = new();
+    private readonly Configuration config = new() { MitPlanMode = ScenarioRun.Mode };
     private readonly NativesState natives = new();
     private readonly Dictionary<uint, List<(double At, string Name)>> names = new();
     private readonly ISessionNetwork relay;

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
@@ -35,6 +36,7 @@ public sealed class AssZelessScenario : IScenario, IMultiplayerReplayable
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new AssZelessAi()];
+    public IReadOnlyList<KnownHit> KnownHits => AssHits.Zeless;
 
     private readonly AssZelessSettings settings = new();
     public IStartPoints? StartPoints => settings;

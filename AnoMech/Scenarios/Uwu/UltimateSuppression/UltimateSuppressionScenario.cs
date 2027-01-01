@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -22,6 +23,7 @@ public class UltimateSuppressionScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(UwuZone.Opening, 4, -2.4f, 896, new(ActionId.UltimateSuppression, 2.5f));
     public float BgmSecondsAtStart => 202.78f;
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => UwuHits.UltimateSuppression;
     public IReadOnlyList<IScenarioAi> AiStrats =>
     [
         new UltimateSuppressionAi(),

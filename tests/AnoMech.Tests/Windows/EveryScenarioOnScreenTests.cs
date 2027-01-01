@@ -1,12 +1,14 @@
 using System.Reflection;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.RotationStarts;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Core.UserActions;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Fru.P1Fatebreaker;
 using AnoMech.Windows;
 using NUnit.Framework.Interfaces;
 
@@ -91,6 +93,33 @@ public class EveryScenarioOnScreenTests
             // Not every mechanic's pulls are reviewed.
             if (Plugin.Pulls.Latest is { } wipe) screen.OpenReplay(wipe);
             Assert.That(screen.MenuNeverLeft, Is.True, $"the menu went away in pull {pull}");
+        }
+    }
+
+    [Test]
+    public void TheNextMitButtonsShowOnlyOnceTurnedOn()
+    {
+        Plugin.Config.MitPlanMode = MitPlanMode.Flexible;
+        var scenario = Pick(typeof(FruP1FatebreakerScenario));
+        Assert.That(ShowsNextButtons(), Is.False);
+
+        foreach (var window in screen.Windows) window.IsOpen = window is ConfigWindow or MitPlanStrip;
+        screen.Frames();
+        screen.Click(screen.Settings.First(line => line.Text.Contains("Show my next mitigation buttons")));
+        Assert.That(ShowsNextButtons(), Is.True);
+
+        bool ShowsNextButtons()
+        {
+            Start(scenario);
+            var shown = false;
+            for (var t = 0f; t < 30f; t += 0.5f)
+            {
+                screen.Play(0.5f);
+                shown |= screen.IsShown<MitPlanStrip>();
+            }
+            screen.Type("/anomech reset");
+            screen.Play(0.5f);
+            return shown;
         }
     }
 

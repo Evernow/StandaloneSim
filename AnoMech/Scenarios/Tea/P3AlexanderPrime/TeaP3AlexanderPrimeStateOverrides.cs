@@ -14,6 +14,7 @@ public sealed class TeaP3AlexanderPrimeStateOverrides : IStartPoints
     public AfterStart Then { get; set; }
     IReadOnlyList<StartPoint> IStartPoints.All => TeaP3AlexanderPrimePractice.All;
     int IStartPoints.Picked { get => (int)Practice; set => Practice = (P3Practice)value; }
+    float IStartPoints.ClockAhead => 0f;
     // Null = random.
     public PartyRole? RestrainingOrderTank { get; set; }
     public bool? AlexanderPrimeNorth { get; set; }

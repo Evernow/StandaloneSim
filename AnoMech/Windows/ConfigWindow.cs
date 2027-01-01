@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Numerics;
+using AnoMech.Core.Game.Health;
 using AnoMech.Multiplayer;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -73,6 +74,15 @@ public class ConfigWindow : Window, IDisposable
             configuration.Save();
         }
 
+        var nextButtons = configuration.ShowNextMitButtons;
+        if (ImGui.Checkbox("Show my next mitigation buttons during a run", ref nextButtons))
+        {
+            configuration.ShowNextMitButtons = nextButtons;
+            configuration.Save();
+        }
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("With the mit plan on, this shows your next buttons from its sheet. Each one lights up when it's time to press it.");
+
         // A peer follows the host's choices for the whole session.
         var session = Plugin.Multiplayer is { InSession: true, IsHost: false } mp ? mp.Session : null;
         var userActions = session?.ResolveOwnActions ?? configuration.EnableUserActions;
@@ -99,7 +109,8 @@ public class ConfigWindow : Window, IDisposable
             }
 
             var tankMitigation = session?.RequireTankMitigation ?? configuration.EnableTankMitigation;
-            ImGui.BeginDisabled(session != null);
+            var realDamage = MitPlanModes.Current != MitPlanMode.Off;
+            ImGui.BeginDisabled(session != null || realDamage);
             if (ImGui.Checkbox("Require tank mitigation", ref tankMitigation))
             {
                 configuration.EnableTankMitigation = tankMitigation;
@@ -109,6 +120,7 @@ public class ConfigWindow : Window, IDisposable
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(session != null
                     ? HostSetsThis
+                    : realDamage ? "Only counts while the mit plan is off. With it on, hits do real damage."
                     : "Some tankbusters (depending on scenario support) will check your mitigation.");
         }
 

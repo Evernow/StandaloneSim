@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
@@ -21,6 +22,7 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
     public IPhase Phase => FruZone.P3;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 2, 116.1f, 529, new(ActionId.SpellInWaitingRefrain, 2.1f));
     public float BgmSecondsAtStart => 114.07f;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P3Apocalypse;
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats => [new FruP3ApocalypseAi(), new FruP3ApocalypseJpAi()];
@@ -63,6 +65,7 @@ public sealed class FruP3ApocalypseScenario : IMultiplayerReplayable
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(1f, () => oracle?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false));
+        RealSwings.Add(world, Actions.OracleAutoAttack, () => oracle, PartyRole.MainTank, 21.52f, 50.78f);
         world.Events.Add(2.1f, () => oracle?.VoiceLine(VoiceLineId.SpellInWaitingRefrain));
         world.Events.Add(2.1f, () => oracle?.Cast(Actions.SpellInWaitingRefrain));
         world.Events.Add(7.2f, () => oracle?.Cast(Actions.DarkWaterCast));

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -25,6 +26,8 @@ public sealed class UwuZone : IZone
     public string Name => "The Weapon's Refrain";
     public uint TerritoryId => 777;
     public Vector3 Origin => new(100f, 0f, 100f);
+    public FightNumbers? Numbers => UwuDamage.Numbers;
+    public IReadOnlyList<MitPlan> MitPlans => UwuPlans.All;
 
     public IReadOnlyList<WaymarkLayout> WaymarkPresets { get; } =
         [new WaymarkLayout("Standard", UwuConstants.StandardWaymarks), new WaymarkLayout("Naur", UwuConstants.NaurWaymarks), UwuConstants.LpduWaymarks];

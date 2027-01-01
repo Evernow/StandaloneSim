@@ -3,6 +3,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
@@ -20,6 +21,7 @@ namespace AnoMech.Scenarios.Top.P5Omega;
 public sealed class TopP5OmegaScenario : IMultiplayerReplayable
 {
     public string Name => "Omega";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P5Omega;
     public IPhase Phase => TopZone.P5;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 206, 734, new(ActionId.RunMiOmegaVersion, 1.2f));
     public bool SupportsSolo => true;
@@ -164,7 +166,9 @@ public sealed class TopP5OmegaScenario : IMultiplayerReplayable
     {
         if (omegaM is not { IsActive: true, IsCasting: false } || bossTarget is not { } target || !target.IsAlive()) return;
         omegaM.SetTarget(target, follow: false);
-        omegaM.Cast(ActionId.Unknown7c02, target, animationLock, (byte)world.Stream("omega-autos").NextInt(3));
+        var swing = (byte)world.Stream("omega-autos").NextInt(3);
+        if (world.Numbers is null) omegaM.Cast(ActionId.Unknown7c02, target, animationLock, swing);
+        else omegaM.Cast(TopActions.AutoAttackP5 with { Cast = new() { AnimationLock = animationLock } }, target, swing);
     }
 
     private void CastSolarRay()

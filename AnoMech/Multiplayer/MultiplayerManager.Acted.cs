@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -90,6 +91,7 @@ public sealed partial class MultiplayerManager
         if (acted.Step != PlayerActionStep.Interrupted && LimitBreakHandler.IsLimitBreak(acted.ActionId))
             OnPeerLimitBreak(seat, acted.Step, acted.ActionId, acted.Target, location);
         if (acted.Step != PlayerActionStep.Resolved || Plugin.Game.World.Party.Get(seat) is not { } member) return;
+        PutUpShields(member, acted.ActionId, GivenBy(acted));
         var target = (ulong)(HostObjectOf(acted.Target) ?? member.GameObjectId);
         // The host spawns every pet: the seat's press is its pet's cue here.
         Plugin.Game.World.Party.Pets.OwnerAction(member, acted.ActionId, target, location);
@@ -108,16 +110,29 @@ public sealed partial class MultiplayerManager
         DiagnosticLog.Info($"[Multiplayer] Host: {seat}'s {Natives.Data.ActionName(acted.ActionId)} ({acted.ActionId}) {acted.Step}{target}.");
     }
 
-    // Statuses only, on characters here.
+    // Statuses, and heals where they give HP, on characters here.
     private static List<ActionEffectTarget> GivenBy(ActedMessage acted)
     {
         var gave = new List<ActionEffectTarget>();
         foreach (var target in NetGuard.Cap(acted.Gave, PacketReplay.MaxEffectTargets))
         {
-            var entries = NetGuard.Cap(target.Effects, PacketReplay.MaxEntriesPerTarget).Where(e => e.GivesStatus && Natives.Data.Status(e.Value) is not null).ToList();
+            var entries = NetGuard.Cap(target.Effects, PacketReplay.MaxEntriesPerTarget).Where(e => e.GivesStatus && Natives.Data.Status(e.Value) is not null || e.IsHeal && Plugin.Game.World.Numbers is not null).ToList();
             if (entries.Count > 0 && HostObjectOf(target.Target) is { } id) gave.Add(new ActionEffectTarget(id, entries));
         }
         return gave;
+    }
+
+    // How much each holds; the status itself is reported on its own.
+    private static void PutUpShields(SimCharacter member, uint actionId, IReadOnlyList<ActionEffectTarget> gave)
+    {
+        if (Plugin.Game.World is not { Numbers: { } numbers, Party.Health: { } health } || member is not ISimPartyMember { ClassJob: var job }) return;
+        foreach (var target in gave)
+        {
+            if (HostCharacterWith(target.Id) is not ISimPartyMember and not null || HostCharacterWith(target.Id) is not { } who) continue;
+            var healed = (target.Effects ?? []).FirstOrDefault(e => e.IsHeal).Amount;
+            foreach (var status in (target.Effects ?? []).Where(e => e is { GivesStatus: true, AtSource: false }))
+                if (Shields.Given(numbers, member, job, who, actionId, status.Value, healed) is > 0 and var amount) health.Shield(who, status.Value, amount);
+        }
     }
 
     // PetAction rows 1-8 (Away, Heel, Place, Stay, Guard, Steady, Sic, Obey): the seat's own pet's
@@ -175,10 +190,18 @@ public sealed partial class MultiplayerManager
         {
             var (index, target) = ((byte)i, HostCharacterWith(targets[i].Id));
             foreach (var who in (targets[i].Effects ?? []).Select(e => e.AtSource ? member : target).OfType<SimCharacter>().Distinct())
-                Plugin.Game.World.PressEvents.Add(ActionResult.ConfirmedAfter(index, selfOnly), () => r.ShownBy(seat, () =>
+            {
+                var healed = (targets[i].Effects ?? []).Where(e => e.IsHeal && (e.AtSource ? member : target) == who).Sum(e => e.Amount);
+                Plugin.Game.World.PressEvents.Add(ActionResult.ConfirmedAfter(index, selfOnly), () =>
                 {
-                    if (who.Proxy is { Exists: true } proxy) proxy.ReceiveEffectResult(sequence, index, proxy.Health);
-                }, onAll: true));
+                    // The host's own press heals by itself.
+                    if (healed > 0 && member is SimNetworkPuppet) Plugin.Game.World.Party.Health?.Heal(who, (uint)Math.Min(healed, NetGuard.MaxHp));
+                    r.ShownBy(seat, () =>
+                    {
+                        if (who.Proxy is { Exists: true } proxy) proxy.ReceiveEffectResult(sequence, index, who.HealthNow);
+                    }, onAll: true);
+                });
+            }
         }
     }
 

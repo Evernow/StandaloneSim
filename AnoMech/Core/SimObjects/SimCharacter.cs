@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
@@ -83,6 +84,12 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // A confused character (ActorControl.Confused) chases its nearest ally; this stands the chase
     // still for a while, as a mechanic's own pause. A forced move in flight holds it too.
     public void HoldConfusedChase(float seconds) => confusedChaseHold = MathF.Max(confusedChaseHold, seconds);
+
+    internal bool OnTheMove => Motion.IsMoving;
+
+    // How long their walk lets them stand still on the way, and whether they do for a spell.
+    internal float TimeToSpare { get; set; }
+    internal bool StandsToCast { get; set; }
 
     internal bool ConfusedChaseHeld => confusedChaseHold > 0f || Motion.IsForcedMoving;
 
@@ -486,7 +493,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
     // keeps its slot, so the client sees a refresh and doesn't replay the gain effects.
     private void FlushStatusList()
     {
-        if (statusListChanged) SendStatusList(Proxy?.Health ?? 0, Proxy?.Mana ?? 0);
+        if (statusListChanged) SendStatusList(HealthNow, Proxy?.Mana ?? 0);
         foreach (var status in unannouncedGains)
             if (status.IsActive)
                 ActorControl.GainEffect(status.StatusId, status.StatusParam);
@@ -500,10 +507,19 @@ public abstract class SimCharacter : ISimObject, IPositioned
     }
 
     // The server's status list after a periodic tick, with the HP it holds.
-    internal void ResendStatusList() => SendStatusList(Proxy?.Health ?? 0, Proxy?.Mana ?? 0);
+    internal void ResendStatusList() => SendStatusList(HealthNow, Proxy?.Mana ?? 0);
+
+    // Set while hits take real HP (PartyHealth); null: whatever HP the client shows stays.
+    internal Vitals? Vitals { get; set; }
+
+    internal uint HealthNow => Vitals?.Hp ?? Proxy?.Health ?? 0;
+
+    internal void HealthChanged() => statusListChanged = true;
+
+    internal void FillHealth() => SendStatusList(Proxy?.MaxHealth ?? 0, Proxy?.Mana ?? 0);
 
     // MP goes out on the status list, as the server's does.
-    internal void SendMana(uint mana) => SendStatusList(Proxy?.Health ?? 0, mana);
+    internal void SendMana(uint mana) => SendStatusList(HealthNow, mana);
 
     // HP no action dealt goes out on the status list, as the server's does.
     private protected void SendHealth(uint health) => SendStatusList(health, Proxy?.Mana ?? 0);
@@ -516,7 +532,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
         foreach (var status in statusList)
             if (status.IsActive && status.Slot >= 0 && status.Listed is { } listed)
                 slots[status.Slot] = listed;
-        var shield = Mitigation.ShieldFraction(statusList.Where(s => s.IsActive).Select(s => s.StatusId));
+        var shield = Vitals is { } its ? (float)its.Shield / its.Max : Mitigation.ShieldFraction(statusList.Where(s => s.IsActive).Select(s => s.StatusId));
         chara.ReceiveStatusList(slots, health, mana, (byte)Math.Clamp(shield * 100f, 0f, 100f));
     }
 
@@ -639,6 +655,7 @@ public abstract class SimCharacter : ISimObject, IPositioned
     {
         if (Dead) return false;
         Dead = true;
+        Vitals?.Die();
         StopMoving();
         if (Proxy is { Exists: true } chara && chara.GetTetherId(0) != 0) ActorControl.ClearTether();
         return true;

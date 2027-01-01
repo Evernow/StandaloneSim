@@ -16,17 +16,20 @@ internal static class DamageCheck
     // Every hit judged on mitigation, a bot's included, for the headless test harness.
     public static event Action<MitigationNeed>? NeedsMitigation;
 
-    // Null when the hit is survivable, otherwise why it kills ("" when it simply does).
-    public static string? LethalCause(SimCharacter target, VulnSpec spec, Severity severity, DamageType type, EnemyActionContext ctx)
+    // Null when the hit is survivable, otherwise why it kills ("" when it simply does). needs: what mitigation
+    // it takes, left to their HP where hits take any.
+    public static string? LethalCause(SimCharacter target, VulnSpec spec, Severity severity, DamageType type, EnemyActionContext ctx, out float needs)
     {
+        needs = 0f;
         if (spec.Protections.Any(id => target.FindProtection(id) != null)) return null;
         if (severity.Kind is SeverityKind.Lethal or SeverityKind.InstantDeath) return MissingProtection(spec) ?? "";
         var vuln = CarriedVulnerability(target, spec);
         if (vuln is { RequiredMitigation: null }) return "had vuln up debuff";
         if (severity.Kind == SeverityKind.TankBuster && !IsTank(target)) return "tank buster";
         var required = MathF.Max(severity.MinMitigation, vuln?.RequiredMitigation ?? 0f);
+        needs = required;
         if (required > 0f) NeedsMitigation?.Invoke(new MitigationNeed(ctx.Action.ActionId, target, type, required, ChecksMitigation(target, ctx.Party)));
-        if (Survives(target, ctx.Party, required, type)) return null;
+        if (ctx.Party.Health is not null || Survives(target, ctx.Party, required, type)) return null;
         if (!type.IgnoresInvulnerability)
         {
             if (target.Ping is not null) ctx.HpFloorSaves(target);

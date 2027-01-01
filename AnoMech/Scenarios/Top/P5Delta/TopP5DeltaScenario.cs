@@ -6,6 +6,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
@@ -20,6 +21,7 @@ namespace AnoMech.Scenarios.Top.P5Delta;
 public sealed class TopP5DeltaScenario : IMultiplayerReplayable
 {
     public string Name => "Delta";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P5Delta;
     public IPhase Phase => TopZone.P5;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 33.3f, 561, new(ActionId.RunMiDeltaVersion, 2));
     public bool SupportsMultiplayer => true;

@@ -27,7 +27,7 @@ Asylum's auras, Liturgy's second press). Every status shows the player as its so
 | Afflatus Misery | 16535 | ✅ | −3 Blood Lily (cost 56). |
 | Temperance | 16536 | ✅ | Self 1872, 20 s; while it lasts everyone within 50 y, White Mage included, shows its aura 1873 for 5 s, renewed every 3 s, so the last one outlives it; Divine Grace (3881, 30 s) only at 100. |
 | Aquaveil | 25861 | ✅ | Target 2708, 8 s. |
-| Liturgy of the Bell | 25862 / 28509 | ⚠️ | 2709 ×5, 20 s. While it lasts the button is its second press (28509), and the client's refusal of it (no bell object) is lifted; the second press ends it. The bell itself (`PartyPets.PutDown`, a pet of its own as in retail) heals 200 for each stack left 0.13 s later, as it does when it runs out. Stacks spent by hits taken are not modelled. |
+| Liturgy of the Bell | 25862 / 28509 | ⚠️ | 2709 ×5, 20 s. While it lasts the button is its second press (28509), and the client's refusal of it (no bell object) is lifted; the second press ends it. The bell itself (`PartyPets.PutDown`, a pet of its own as in retail) heals 200 for each stack left 0.13 s later, as it does when it runs out. Hits taken spend stacks with real HP only (`AutoHeals`). |
 | Glare IV | 37009 | ✅ | Spends 1 Sacred Sight. |
 | Divine Caress | 37011 | ✅ | Consumes Divine Grace; barrier 3903, 10 s, self + party 30 y; Divine Aura (3904, 15 s), which carries the regen, on each holder when it runs out. |
 | Aetherial Shift | 37008 | ➖ | client movement |
@@ -46,6 +46,6 @@ Temperance (100): ✅. Charge traits (88, 98): the client's. The rest are potenc
 - Freecure and Thin Air both up on Cure II: Freecure is taken to cover it and Thin Air to stay.
 - Liturgy's second-press swap is answered by the sim from 2709 (the retail swap follows the bell object, which lasts
   as long as the stacks).
-- Asylum's regen, Liturgy's hit-driven stack spend, Raise, Holy's stun: not modelled.
-- Mitigation numbers (1873, 1219, 2708, 1218, 3903) are not in `Mitigation.ByStatusId`, so hit lethality ignores them.
+- Asylum's regen and Liturgy's hit-driven stack spend: with real HP only. Raise, Holy's stun: not modelled.
+- Mitigation numbers (1873, 1219, 2708, 1218, 3903) are in `Reductions`, not in `Mitigation.ByStatusId`: with the mit plan off, hit lethality ignores them.
 - Whether the Lily timer holds out of combat, as here, or runs on: UNVERIFIED.

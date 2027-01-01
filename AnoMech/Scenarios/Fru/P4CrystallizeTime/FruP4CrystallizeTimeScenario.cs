@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
@@ -24,6 +25,7 @@ public sealed class FruP4CrystallizeTimeScenario : IMultiplayerReplayable
     public IPhase Phase => FruZone.P4;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 2, 280, 694, new(ActionId.CrystallizeTimeOracle, 1));
     public float BgmSecondsAtStart => 79.4f;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P4CrystallizeTime;
     public bool SupportsMultiplayer => true;
     // The strat reacts to the Wyrmclaw and Wyrmfang it sees going, and the Stun holds everyone.
     public bool MirrorsHostStatuses => true;

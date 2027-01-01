@@ -29,6 +29,7 @@ public sealed class UserActions : IUserActions
     private readonly List<IUserActionHandler> handlers = Handlers();
 
     internal PeriodicTicks Periodic { get; }
+    PeriodicTicks? IUserActions.Periodic => Periodic;
 
     private readonly TimeStop timeStop = new();
 

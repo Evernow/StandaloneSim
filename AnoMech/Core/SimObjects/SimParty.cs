@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
@@ -42,14 +43,41 @@ public sealed class SimParty : ISimObject
 
     public PartyPets Pets { get; } = new();
 
+    // Null while nobody's HP moves.
+    public PartyHealth? Health { get; private set; }
+
+    internal void StartHealth(FightNumbers numbers)
+    {
+        EndHealth();
+        if (world is { } w) Health = new PartyHealth(w, numbers);
+    }
+
+    private void EndHealth()
+    {
+        Health?.End();
+        Health = null;
+        foreach (var (member, max) in ownMax) member.Proxy?.SetMaxHealth(max);
+        ownMax.Clear();
+    }
+
+    // What a guest's own client had before the host's numbers.
+    private readonly Dictionary<SimCharacter, uint> ownMax = [];
+
+    internal void ShowMaxHealth(SimCharacter member, uint max)
+    {
+        if (max == 0 || member.Proxy is not { Exists: true } chara || chara.MaxHealth == max) return;
+        ownMax.TryAdd(member, chara.MaxHealth);
+        chara.SetMaxHealth(max);
+    }
+
     // An order to the seat in `role` to use its job's limit break at the level the gauge holds, at
     // `target`: a bot casts it as a player does, the debug bot presses the local player's LB3 through
     // the client, and a human, here or remote, is left to press their own. A limit break the
     // mechanic itself doesn't need is mitigation, which bots press only while mitigation is
-    // required. False if refused, as while another limit break is being cast.
+    // required, or hits take real HP. False if refused, as while another limit break is being cast.
     public bool UseLimitBreak(PartyRole role, CastTarget target = default, bool mechanic = false)
     {
-        if (!mechanic && !Mitigation.Required) return false;
+        if (!mechanic && !Mitigation.Required && world?.Numbers is null) return false;
         if (world is not { } w || Get(role) is not { } member || !member.IsAlive()) return false;
         if (LimitBreakHandler.IsBeingCast(this))
         {
@@ -296,6 +324,7 @@ public sealed class SimParty : ISimObject
         }
         if (framesToCombat > 0 && --framesToCombat == 0) SetInCombat(true);
         Pets.Tick(deltaSeconds);
+        Health?.Tick(deltaSeconds);
         Natives.PartyHud.Refresh(this);
     }
 
@@ -343,6 +372,7 @@ public sealed class SimParty : ISimObject
     // Between runs of one zone stay: the members stay spawned, what the run left on them goes.
     internal void EndRun()
     {
+        EndHealth();
         Pets.EndRun();
         ClearMarks();
         SetInCombat(false);
@@ -354,6 +384,7 @@ public sealed class SimParty : ISimObject
 
     public void Despawn()
     {
+        EndHealth();
         Pets.Despawn();
         ClearMarks();
         SetInCombat(false);

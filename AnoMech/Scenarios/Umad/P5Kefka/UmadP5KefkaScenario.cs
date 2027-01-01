@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
@@ -36,11 +37,12 @@ public sealed class UmadP5KefkaScenario : IMultiplayerReplayable
     public static readonly float[] SwingsAfterTheSecondOrchestra = [142.07f, 145.19f, 148.31f];
 
     private static readonly Placement InTheMiddle = new(Vector3.Zero, MathF.PI);
-    private static readonly ushort[] Invulnerabilities = [StatusId.HallowedGround, StatusId.Holmgang, StatusId.LivingDead, StatusId.Superbolide];
+    private static readonly ushort[] Invulnerabilities = [StatusId.HallowedGround, StatusId.Holmgang, StatusId.LivingDead, Mitigation.WalkingDead, Mitigation.UndeadRebirth, StatusId.Superbolide];
 
     public string Name => "Kefka";
     public IPhase Phase => UmadZone.P5;
     public FightMoment? Moment => new FightMoment(UmadZone.Opening, 4, 26.05f, 883.4f).After(Picked.Start) with { Cue = OpeningCast };
+    public IReadOnlyList<KnownHit> KnownHits => UmadHits.P5Kefka;
     public float BgmSecondsAtStart => 15.28f + Picked.Start;
     // Everything else needs somebody to share a hit with.
     public bool SupportsSolo => Picked.Part is UmadP5Part.Flood or UmadP5Part.Exaflares && settingsWindow.Overrides.Then != AfterStart.KeepGoing;

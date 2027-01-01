@@ -6,6 +6,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -70,6 +71,7 @@ public sealed class TeaP2BjCcScenario : IMultiplayerReplayable
     public IPhase Phase => TeaZone.P2;
     public FightMoment? Moment { get; } = new(TeaZone.Opening, 1, 29.1f, 169, new(ActionId.Whirlwind, 10.2f));
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => TeaHits.P2BjCc;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP2BjCcAi(lightningThreeToOffTank: false), new TeaP2BjCcAi(lightningThreeToOffTank: true), new TeaP2BjCcAi(lightningThreeToOffTank: true, lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

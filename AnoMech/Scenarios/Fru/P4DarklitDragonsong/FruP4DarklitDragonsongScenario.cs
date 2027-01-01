@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Native.Interfaces;
@@ -24,6 +25,8 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
     public IPhase Phase => FruZone.P4;
     public FightMoment? Moment { get; } = new(FruZone.Opening, 2, 208.2f, 621, new(ActionId.DarklitDragonsong, 16.1f));
     public float BgmSecondsAtStart => 7.81f;
+    public IReadOnlyList<KnownHit> KnownHits => FruHits.P4DarklitDragonsong;
+    public IReadOnlyList<TankHit> RolledTankHits { get; private set; } = [];
     public bool SupportsMultiplayer => true;
 
     public IReadOnlyList<IScenarioAi> AiStrats =>
@@ -73,10 +76,13 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
         akhRhaiPuddles.Clear();
         strat = selectedAi is { } idx && idx < AiStrats.Count ? (IScenarioAi<FruP4DarklitDragonsongState>)AiStrats[idx] : null;
         strat?.Run(state, world);
+        RolledTankHits = TakenBy(state.SomberTank);
 
         world.Events.Add(0f, SpawnActors);
         world.Events.Add(1f, () => usurper?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false));
         world.Events.Add(1f, () => oracle?.SetTarget(world.Party.Get(PartyRole.OffTank), follow: false));
+        RealSwings.Add(world, Actions.UsurperP4AutoAttack, () => usurper, PartyRole.MainTank, 9.95f, 12.98f, 16.01f, 51.03f);
+        RealSwings.Add(world, Actions.OracleP4AutoAttack, () => oracle, PartyRole.OffTank, 51.2f);
         world.Events.Add(1.47f, () => BattleTalk(usurper, 0x5, UsurperBattleTalk));
         world.Events.Add(1.5f, () => usurper?.ActorControl.Transform(UsurperDragonBNpcState));
         world.Events.Add(1.5f, () => usurper?.AddStatus(TransfigurationStatus, statusParam: UsurperDragonTransformation));
@@ -338,6 +344,9 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
             oracle?.CastFromHelper(Actions.DarkWater, holder, at: new Placement(holder.Position, 0f));
     }
 
+    private IReadOnlyList<TankHit> TakenBy(PartyRole? tank)
+        => tank is PartyRole.OffTank ? KnownHits.Where(h => h.ActionId is ActionId.SomberDanceFar or ActionId.SomberDanceNear).Select(h => new TankHit(h.ActionId, h.At, PartyRole.OffTank)).ToList() : [];
+
     private void SomberDance(EnemyAction action, bool farthest)
     {
         if (oracle is not { } boss) return;
@@ -384,6 +393,11 @@ public sealed class FruP4DarklitDragonsongScenario : IMultiplayerReplayable
         => LastState is { } s
             ? new FruP4DarklitDragonsongAiReplayStateMessage(s.LineupOrder.ToArray(), s.TetherWaterIndex, s.FreeWaterIndex, s.EastWing, s.SomberTank, s.BotPacing, s.FreeDpsNorth)
             : null;
+
+    public void Hear(MpMessage message)
+    {
+        if (message is FruP4DarklitDragonsongAiReplayStateMessage msg) RolledTankHits = TakenBy(msg.SomberTank);
+    }
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {

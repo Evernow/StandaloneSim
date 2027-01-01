@@ -42,7 +42,7 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     private const float Arrived = 0.3f;
     private const float SprintLasts = 10f;
 
-    private sealed record Stop(Func<Vector3>? Spot, float? LeavesAt = null, float NoSooner = 0f, float? InPlaceBy = null, Func<bool>? Seen = null, float Reaction = 0f, float HurriesFrom = float.MaxValue, float AtTheLatest = float.MaxValue, bool Sprints = false, Func<Vector3, Vector3, Vector3>? Way = null)
+    private sealed record Stop(Func<Vector3>? Spot, float? LeavesAt = null, float NoSooner = 0f, float? InPlaceBy = null, Func<bool>? Seen = null, float Reaction = 0f, float HurriesFrom = float.MaxValue, float AtTheLatest = float.MaxValue, bool Sprints = false, Func<Vector3, Vector3, Vector3>? Way = null, bool StopsToCast = false)
     {
         public Stop After(float seconds) => this with
         {
@@ -72,9 +72,10 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     }
 
     // Leaves at some moment between the two, wherever it has got to by then; sooner if it wouldn't make it by inPlaceBy.
-    // One that sprints does so when it wouldn't make it at a run.
-    public SeatWalk Leave(float from, float to, Func<Vector3> spot, float scatter = 0f, float? inPlaceBy = null, float? notBefore = null, bool sprints = false)
-        => Add(new Stop(Around(spot, scatter), noise.NextSingle(from, to), notBefore ?? from, inPlaceBy, Sprints: sprints));
+    // One that sprints does so when it wouldn't make it at a run. One that stops to cast finishes a spell first, or stops
+    // on the way for one, as long as it still makes it by inPlaceBy.
+    public SeatWalk Leave(float from, float to, Func<Vector3> spot, float scatter = 0f, float? inPlaceBy = null, float? notBefore = null, bool sprints = false, bool stopsToCast = false)
+        => Add(new Stop(Around(spot, scatter), noise.NextSingle(from, to), notBefore ?? from, inPlaceBy, Sprints: sprints, StopsToCast: stopsToCast));
 
     // Runs on to it from the last spot.
     public SeatWalk Then(Func<Vector3> spot, float scatter = 0f) => Add(new Stop(Around(spot, scatter)));
@@ -124,6 +125,15 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
     {
         var at = world.Party.StratPosition(member);
         PressSprint(member, elapsed);
+        if (world.Numbers is not null)
+        {
+            member.TimeToSpare = TimeToSpare(at, elapsed);
+            if (member.StandsToCast && member.TimeToSpare > 0f)
+            {
+                ordered = null;
+                return;
+            }
+        }
         Advance(at, elapsed);
         if (current < 0 || stops[current].Spot is not { } find) return;
         var (spot, way) = (find(), stops[current].Way);
@@ -133,6 +143,20 @@ internal sealed class SeatWalk(SimWorld world, Rng noise, Func<Vector3, Vector3,
         if (Apart(at, leg) <= Arrived || (ordered == leg && orderedAtASprint == sprints && IsOnTheWay(member))) return;
         (ordered, orderedAtASprint) = (leg, sprints);
         member.MoveTo(leg, sprints ? SprintSpeed : SpeedFor(stops[current], Apart(at, spot), elapsed));
+    }
+
+    // What going around something adds to the way there.
+    private const float Detour = 1.4f;
+
+    // How long it could stand where it is and still make it, on a walk that lets it.
+    private float TimeToSpare(Vector3 at, float elapsed)
+    {
+        float Until(Stop stop) => stop is { StopsToCast: true, InPlaceBy: { } by, Spot: { } spot } && elapsed >= stop.NoSooner
+            ? by - elapsed - Apart(at, spot()) * (stop.Way is null ? 1f : Detour) / RunSpeed
+            : MathF.Max(0f, stop.NoSooner - elapsed);
+        var next = current + 1 < stops.Count ? Until(stops[current + 1]) : float.MaxValue;
+        if (current < 0 || stops[current].Spot is not { } going || Apart(at, going()) <= Arrived) return current + 1 < stops.Count && stops[current + 1].StopsToCast ? next : 0f;
+        return stops[current].StopsToCast ? MathF.Min(Until(stops[current]), next) : 0f;
     }
 
     private void PressSprint(SimCharacter member, float elapsed)

@@ -23,16 +23,17 @@ internal sealed class SageStateHandler : IUserActionHandler
     private readonly LastingBond kardia = new(Kardia, Kardion);
     private readonly List<SimCharacter> hit = [];
 
-    // The sim has no barrier amounts: the first hit uses one up. Eukrasian Diagnosis's goes before
+    // Without real HP a barrier has no amount: the first hit uses one up. Eukrasian Diagnosis's goes before
     // Differential Diagnosis's, which gives nothing, and Eukrasian Prognosis's gives only on the Sage.
     public void OnPartyHit(SimCharacter member)
     {
-        if (PlayerJob.Current == JobId.Sage && !member.HasStatus(HallowedGround) && !member.HasStatus(Superbolide)) hit.Add(member);
+        if (PlayerJob.Current == JobId.Sage && Plugin.Game?.World.Numbers is null && !member.HasStatus(HallowedGround) && !member.HasStatus(Superbolide)) hit.Add(member);
     }
 
     // A tick later: whoever the hit killed loses theirs unused.
     public void OnTick(float deltaSeconds)
     {
+        if (PlayerJob.Current == JobId.Sage && Plugin.Game?.World.Numbers is not null) WatchBarriers();
         if (hit.Count == 0 || Plugin.Game?.Player is not { } player) return;
         foreach (var member in hit)
         {
@@ -43,11 +44,41 @@ internal sealed class SageStateHandler : IUserActionHandler
         hit.Clear();
     }
 
+    // With real HP the hits take them; one gone early on someone still up was used up.
+    private void WatchBarriers()
+    {
+        if (Plugin.Game?.Player is not { } player) return;
+        foreach (var member in Plugin.Game.World.Party.ActiveMembers())
+            foreach (var id in Barriers)
+                if (member.FindStatus(id) is { } its && its.ShownSource == player.GameObjectId && !held.Any(h => ReferenceEquals(h.Barrier, its))) held.Add((member, its, its.RemainingTime));
+        for (var i = held.Count - 1; i >= 0; i--)
+        {
+            var (holder, barrier, left) = held[i];
+            if (barrier.IsActive)
+            {
+                held[i] = (holder, barrier, barrier.RemainingTime);
+                continue;
+            }
+            held.RemoveAt(i);
+            if (left > UsedUpSeconds && Plugin.Game.World.Events.Elapsed > turnedToHealing && holder.IsActive && !holder.Dead && (barrier.StatusId == EukrasianDiagnosis || barrier.StatusId == EukrasianPrognosis && ReferenceEquals(holder, player))) JobActions.SgeGiveAddersting();
+        }
+    }
+
+    private const uint Pepsis = 24301;
+    private const float PepsisLands = 1.5f;
+    private float turnedToHealing = float.MinValue;
+
+    // One that ran out had a frame's worth at most.
+    private const float UsedUpSeconds = 0.1f;
+    private readonly List<(SimCharacter Holder, SimStatus Barrier, float Left)> held = [];
+
     private static readonly ushort[] Barriers = [EukrasianDiagnosis, EukrasianPrognosis, DifferentialDiagnosis];
 
     public void OnScenarioStart()
     {
         hit.Clear();
+        held.Clear();
+        turnedToHealing = float.MinValue;
         if (PlayerJob.Current != JobId.Sage) kardia.End();
         else if (Plugin.Game?.Player is { } player) kardia.Restore(player);
     }
@@ -67,6 +98,7 @@ internal sealed class SageStateHandler : IUserActionHandler
         if (Natives.Data.Action(actionId) is { PrimaryCostType: EukrasianMpCostType } row)
             ManaHandler.Add(player, -row.PrimaryCostValue * 100);
         if (actionId == KardiaAction) kardia.Name(targetId);
+        if (actionId == Pepsis) turnedToHealing = Plugin.Game.World.Events.Elapsed + PepsisLands;
         if (actionId == Pneuma) Plugin.Game.World.PressEvents.Add(PneumaHealsAfter, () => ActionEffectHandler.Follow(PneumaHeal));
         if (HealsKardion(actionId) && Hit.Bit && player.HasStatus(Kardia) && KardionHeld(player))
             player.RemoveStatus(Soteria, stacks: 1);

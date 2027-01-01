@@ -7,6 +7,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -126,6 +127,7 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
     public IPhase Phase => TeaZone.P4;
     public FightMoment? Moment => new FightMoment(TeaZone.Opening, 3, 71.6f, 729, new(ActionId.TheFinalWord, 12)).After(Practiced.Start);
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => TeaHits.P4PerfectAlexander;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP4PerfectAlexanderAi(), new TeaP4PerfectAlexanderAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;
@@ -381,6 +383,15 @@ public sealed class TeaP4PerfectAlexanderScenario : IMultiplayerReplayable
             track.Add((now, member.Position, member.Rotation, ActedSinceLastTick(role, member)));
             while (track.Count > 0 && track[0].At < now - TrackSeconds) track.RemoveAt(0);
         }
+    }
+
+    public float QuietIn => state is null ? float.MaxValue : Stillnesses().Select(t => t - world.Events.Elapsed).Where(t => t >= 0f).Select(t => MathF.Max(0f, t - StillnessWindow)).DefaultIfEmpty(float.MaxValue).Min();
+
+    private IEnumerable<float> Stillnesses()
+    {
+        yield return state.FinalWordMotionFirst ? 34.32f : 23.21f;
+        if (!state.AlphaFirstMotion) yield return 97.97f;
+        if (!state.AlphaSecondMotion) yield return 102.00f;
     }
 
     // A press, a cast bar, or an action or auto-attack swing let go since the last tick; an earlier

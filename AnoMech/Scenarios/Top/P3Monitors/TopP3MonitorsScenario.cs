@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -18,6 +19,7 @@ namespace AnoMech.Scenarios.Top.P3Monitors;
 public sealed class TopP3MonitorsScenario : IMultiplayerReplayable
 {
     public string Name => "Monitors";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P3Monitors;
     public IPhase Phase => TopZone.P3;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 2, 152, 428);
     public bool SupportsMultiplayer => true;

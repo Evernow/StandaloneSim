@@ -88,7 +88,7 @@ public sealed class UmadP5ForsakenReview(Pull pull, UmadP5ForsakenState state, I
     protected override Finding? Explain(Failure f)
     {
         if (f.Is(0)) return Fell(f, (role, hole, opened) => Move(role, f.Time, opened ? Slip.OnBreakingFloor : Slip.IntoAHole));
-        if (f.Is(ActionId.ForsakenP5Cast, ActionId.ForsakenP5Raidwide)) return NotTogether(f);
+        if (f.Is(ActionId.ForsakenP5Cast, ActionId.ForsakenP5Raidwide)) return OutOfHp(f) ? null : NotTogether(f);
         if (f.Hits.Count == 0) return null;
         if (f.Is(ActionId.ForsakenGround, ActionId.ForsakenPuddle))
             return Stood(f, by => $"{You(by)} {(by.All(r => OnTheWay(r, f.HitTime)) ? $"{Was(by)} still on {Their(by)} way out of" : $"{Was(by)} in")} a puddle of the {Nth(SetOf(f.HitTime))} set.", r => Move(r, f.HitTime, Slip.InAPuddle), "Every one of them kills.");
@@ -96,6 +96,10 @@ public sealed class UmadP5ForsakenReview(Pull pull, UmadP5ForsakenState state, I
         var found = SharedHit(f, Everybody, "Forsaken Bonds", r => Move(r, f.HitTime, Slip.OutOfTheStack));
         return found is Finding.Follows { Dead: var dead } ? Follows(dead, "Forsaken Bonds needs all eight people, so it killed the others too.") : found;
     }
+
+    // The hit itself took more than they had.
+    private bool OutOfHp(Failure f)
+        => f.Victims.All(role => Pull.Mits.Any(m => m.ActionId == f.ActionId && MathF.Abs(m.Time - f.Time) < 0.6f && m.Fell.Any(fell => fell.Role == role)));
 
     private Finding NotTogether(Failure f)
     {

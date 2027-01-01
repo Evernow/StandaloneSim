@@ -47,12 +47,12 @@ public sealed class UmadP5ForsakenAi(bool startsNortheast) : IForsakenStrat
         foreach (var role in Enum.GetValues<PartyRole>())
         {
             var walk = walks.Onward(role, noise.Fork(role.ToString()), state.StartsAt, RoundTheMiddle);
-            walk.Leave(1.8f, 4.4f, () => Gathering, Together, inPlaceBy: 8.5f);
+            walk.Leave(1.8f, 4.4f, () => Gathering, Together, inPlaceBy: 8.5f, stopsToCast: true);
             for (var each = 0; each < UmadP5ForsakenState.Sets; each++)
             {
                 var (set, move) = (each, Moves[each]);
                 var calledAt = UmadP5Forsaken.SetAt(set);
-                walk.Leave(calledAt + move.From, calledAt + move.To, () => SpotAfter(set), Together, inPlaceBy: calledAt + move.InPlaceBy, notBefore: calledAt + 0.6f);
+                walk.Leave(calledAt + move.From, calledAt + move.To, () => SpotAfter(set), Together, inPlaceBy: calledAt + move.InPlaceBy, notBefore: calledAt + 0.6f, stopsToCast: true);
             }
         }
     }

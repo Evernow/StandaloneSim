@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
@@ -16,6 +18,18 @@ public interface IScenario : IWorldEventListener
 
     // Its phase — usually `=> TopZone.P5`.
     IPhase Phase { get; }
+
+    // Every hit its whole run deals, for the bots to be ready for. Null: they go by what is being cast.
+    IReadOnlyList<KnownHit>? KnownHits => null;
+
+    // The same for a region that has them at other times, whether it is being played or not.
+    IReadOnlyList<KnownHit>? KnownHitsIn(MitRegion region) => KnownHits;
+
+    // This run's own of the hits on a tank that come at another time, or on the other tank, in other runs.
+    IReadOnlyList<TankHit> RolledTankHits => [];
+
+    // Seconds until acting is punished for a moment, 0 while it is: the bots' buttons keep out of it.
+    float QuietIn => float.MaxValue;
 
     bool SupportsSolo => false;
 

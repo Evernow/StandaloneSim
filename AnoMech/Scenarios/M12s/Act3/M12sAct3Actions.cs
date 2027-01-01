@@ -1,6 +1,7 @@
 using System.Linq;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Native.Interfaces;
+using AnoMech.Core.UserActions;
 using static AnoMech.Core.EnemyActions.EnemyActionEffects;
 using static AnoMech.Scenarios.M12s.M12sActions;
 using static AnoMech.Scenarios.M12s.M12sConstants;
@@ -68,7 +69,7 @@ internal static class M12sAct3Actions
         Timing = new() { ImpactDelay = 0.18f },
     };
 
-    public static readonly ushort[] Invulnerable = [StatusId.HallowedGround, StatusId.Holmgang, StatusId.LivingDead, StatusId.Superbolide];
+    public static readonly ushort[] Invulnerable = [StatusId.HallowedGround, StatusId.Holmgang, StatusId.LivingDead, Mitigation.WalkingDead, Mitigation.UndeadRebirth, StatusId.Superbolide];
 
     // Right after a line or another circle it kills anyone who isn't invulnerable. A tank who is to stay out is taken
     // to be, short of their own buttons being checked; one who is to run in has to have it on.

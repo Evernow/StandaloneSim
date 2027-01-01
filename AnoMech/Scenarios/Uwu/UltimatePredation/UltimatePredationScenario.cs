@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -22,6 +23,7 @@ public class UltimatePredationScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(UwuZone.Opening, 3, 112.8f, 722, new(ActionId.UltimatePredation, 2.5f));
     public float BgmSecondsAtStart => 66.56f;
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => UwuHits.UltimatePredation;
     public IReadOnlyList<IScenarioAi> AiStrats => [new UltimatePredationAi()];
     public void DrawSettings() => settingsWindow.Draw();
     public object SettingsOverrides => settingsWindow.Overrides;

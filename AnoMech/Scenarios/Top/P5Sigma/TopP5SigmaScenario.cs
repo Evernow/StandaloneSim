@@ -4,6 +4,7 @@ using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
@@ -18,6 +19,7 @@ namespace AnoMech.Scenarios.Top.P5Sigma;
 public sealed class TopP5SigmaScenario : IMultiplayerReplayable
 {
     public string Name => "Sigma";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P5Sigma;
     public IPhase Phase => TopZone.P5;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 4, 113.8f, 642, new(ActionId.RunMiSigmaVersion, 3.8f));
     public bool SupportsMultiplayer => true;

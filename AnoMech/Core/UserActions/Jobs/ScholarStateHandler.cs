@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Numerics;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
@@ -39,7 +40,7 @@ internal sealed unsafe class ScholarStateHandler : IUserActionHandler
     // ClientStructs' DismissedFairy: the faerie Seraph stands in for or Dissipation sent away (Eos).
     private const byte DismissedEos = 6;
 
-    private readonly Random rng = new();
+    private static Random rng => PartyHealth.Dice;
     private readonly Aura seraphism = new(), soil = new();
     private Placement soilSpot;
     private float seraphLeft, dismissedLeft, beat, unionAge, unionDue;
@@ -159,7 +160,7 @@ internal sealed unsafe class ScholarStateHandler : IUserActionHandler
 
     // Emergency Tactics turns the next Galvanize (and Catalyze) into healing. A critical Adloquium or
     // Manifestation adds Catalyze.
-    private static void Barrier(SimPlayer player, ActionContext ctx, bool catalyzes)
+    internal static void Barrier(SimCharacter player, ActionContext ctx, bool catalyzes)
     {
         if (player.HasStatus(EmergencyTactics))
         {
@@ -172,7 +173,7 @@ internal sealed unsafe class ScholarStateHandler : IUserActionHandler
     }
 
     // The target's own Galvanize from the Scholar, with its time left, onto the party around it.
-    private static void Deploy(SimPlayer player, ulong targetId)
+    internal static void Deploy(SimCharacter player, ulong targetId)
     {
         var members = Plugin.Game?.World.Party.ActiveMembers().ToList() ?? [];
         var target = members.FirstOrDefault(m => (ulong)m.GameObjectId == targetId) ?? player;

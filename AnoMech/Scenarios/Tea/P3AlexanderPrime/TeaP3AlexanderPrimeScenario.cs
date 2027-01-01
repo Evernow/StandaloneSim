@@ -7,6 +7,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -96,6 +97,7 @@ public sealed class TeaP3AlexanderPrimeScenario : IMultiplayerReplayable
     public IPhase Phase => TeaZone.P3;
     public FightMoment? Moment => new FightMoment(TeaZone.Opening, 2, 24.8f, 384, new(ActionId.ChasteningHeat, 7.2f)).After(Practiced.Start);
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => TeaHits.P3AlexanderPrime;
     public IReadOnlyList<IScenarioAi> AiStrats => [new TeaP3AlexanderPrimeAi(), new TeaP3AlexanderPrimeAi(lpdu: true)];
     public void DrawSettings() => settingsWindow.Draw();
     public bool HasPerPlayerSettings => true;

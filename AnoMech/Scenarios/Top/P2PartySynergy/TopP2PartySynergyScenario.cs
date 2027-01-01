@@ -4,6 +4,7 @@ using System.Numerics;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Native.Interfaces;
@@ -18,6 +19,7 @@ namespace AnoMech.Scenarios.Top.P2PartySynergy;
 public sealed class TopP2PartySynergyScenario : IMultiplayerReplayable
 {
     public string Name => "Party Synergy";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P2PartySynergy;
     public IPhase Phase => TopZone.P2;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 1, 27.5f, 155, new(ActionId.PartySynergyM, 1.9f));
     public bool SupportsSolo => true;

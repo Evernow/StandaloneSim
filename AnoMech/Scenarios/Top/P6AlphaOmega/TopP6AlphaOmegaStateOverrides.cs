@@ -18,6 +18,7 @@ public sealed class TopP6AlphaOmegaStateOverrides : IStartPoints
     public AfterStart Then { get; set; }
     IReadOnlyList<StartPoint> IStartPoints.All => TopP6AlphaOmegaPractice.All;
     int IStartPoints.Picked { get => (int)Practice; set => Practice = (P6Practice)value; }
+    float IStartPoints.ClockAhead => 0f;
     // null = random.
     public bool? FirstArrowInFirst { get; set; }
     public bool? SecondArrowInFirst { get; set; }

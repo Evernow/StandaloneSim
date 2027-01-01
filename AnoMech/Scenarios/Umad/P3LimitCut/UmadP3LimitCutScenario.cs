@@ -5,6 +5,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
@@ -24,6 +25,8 @@ public sealed class UmadP3LimitCutScenario : IMultiplayerReplayable
     public string Name => "Limit Cut";
     public IPhase Phase => UmadZone.P3;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 2, 117.4f, 499, new(ActionId.VacuumWave, 8.1f));
+    public IReadOnlyList<KnownHit> KnownHits => UmadHits.P3LimitCut;
+    public IReadOnlyList<TankHit> RolledTankHits { get; private set; } = [];
     public float BgmSecondsAtStart => 107.05f;
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
@@ -70,6 +73,7 @@ public sealed class UmadP3LimitCutScenario : IMultiplayerReplayable
         party = world.Party;
         state = new UmadP3LimitCutState(world.Rng, party, settingsWindow.Overrides);
         LastState = state;
+        RolledTankHits = UmadHits.ThunderIII(KnownHits, state.ThunderPlan);
         DiagnosticLog.Info(
             $"[UmadP3LimitCut] Roll: clones start {SpotName(state.StartSpot)} going {(state.Clockwise ? "clockwise" : "counter-clockwise")}, "
             + $"bosses held {SpotName(state.BossSpot)}, bait {state.BaitRole}, numbers "
@@ -150,6 +154,11 @@ public sealed class UmadP3LimitCutScenario : IMultiplayerReplayable
             ? new UmadP3LimitCutAiReplayStateMessage(s.StartSpot, s.Clockwise, s.Numbers.ToArray(),
                 s.Winds.Where(kv => kv.Value == Wind.Headwind).Select(kv => kv.Key).ToArray(), s.BossSpot, s.BaitRole, s.ThunderPlan)
             : null;
+
+    public void Hear(MpMessage message)
+    {
+        if (message is UmadP3LimitCutAiReplayStateMessage msg && Enum.IsDefined(msg.ThunderPlan)) RolledTankHits = UmadHits.ThunderIII(KnownHits, msg.ThunderPlan);
+    }
 
     public object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld replayWorld)
     {

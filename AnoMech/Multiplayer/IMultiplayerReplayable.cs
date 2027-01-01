@@ -19,6 +19,9 @@ public interface IMultiplayerReplayable : IScenario
     // state (opaque to everything but this scenario); null if the message/index don't check out.
     object? StartReplay(MpMessage message, int aiIndex, PartyRole myRole, SimWorld world);
 
+    // Optional, peer-only, whoever plays: what of this run the player's own mit plan goes by.
+    void Hear(MpMessage message) { }
+
     // Optional, host-only: for state resolved mid-run, which the one-shot broadcast can't carry.
     // Track your own last-sent value to stay edge-triggered.
     MpMessage? BuildMidRunUpdateMessage() => null;

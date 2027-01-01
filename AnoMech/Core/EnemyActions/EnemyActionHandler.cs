@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Motion;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -303,6 +304,7 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
             });
         // After the statuses it confirms, ahead of the deaths it shares a time with, so the killing
         // hit lands on a living target.
+        delivery.Action = action;
         if (ctx.Outcomes.Any(o => o.Damage is not null || o.Instakilled || o.ChangedSlots.Count > 0) || ctx.CasterStates.Count > 0)
             Schedule(action.Timing.ImpactDelay, () => Impact(delivery));
         PushStratPaths(action, area, ctx.Target, hits, killed, ctx.Outcomes, party);
@@ -405,19 +407,27 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
     {
         delivery.ImpactDue = delivery.Sequence == 0;
         if (delivery.ImpactDue) return;
+        var dying = TakeHp(delivery);
         foreach (var (who, index) in delivery.StatusConfirmations)
             if (who.Proxy is { Exists: true } chara)
-                chara.ReceiveEffectResult(delivery.Sequence, index, chara.Health, Slots(delivery.Outcomes.First(o => o.Target == who)));
+                chara.ReceiveEffectResult(delivery.Sequence, index, who.HealthNow, Slots(delivery.Outcomes.First(o => o.Target == who)));
         foreach (var (who, index) in delivery.Confirmations)
             if (!delivery.StatusConfirmations.Any(c => c.Target == who) && who.Proxy is { Exists: true } chara)
-                chara.ReceiveEffectResult(delivery.Sequence, index, chara.Health);
+                chara.ReceiveEffectResult(delivery.Sequence, index, who.HealthNow);
         if (caster is SimEnemy)
             foreach (var outcome in delivery.Outcomes)
                 if (outcome.Target is ISimPartyMember && outcome.Damage is { Amount: > 0 }) Natives.UserActions.OnPartyHit(outcome.Target);
         if (!caster.Dead)
             foreach (var (_, apply) in delivery.CasterStates)
                 apply(caster);
+        foreach (var outcome in dying)
+            if (!outcome.Target.Die(delivery.Action!.ActionId, Explain(outcome.Explanation, PartyHealth.NoHpLeft))) world.Party.Health?.Spare(outcome.Target);
     }
+
+    // Those it leaves with nothing.
+    private List<EnemyActionContext.TargetOutcome> TakeHp(Delivery delivery)
+        => world.Party.Health is not { } health ? []
+            : delivery.Outcomes.Where(o => o is { Killed: false, Hurt: { } hurt } && !health.Take(o.Target, hurt.Amount, hurt.Raw, delivery.Action!.ActionId)).ToList();
 
     // A slot taken by a status and freed by another goes out once, as the one holding it.
     private static List<EffectResultStatus> Slots(EnemyActionContext.TargetOutcome outcome)
@@ -441,6 +451,7 @@ internal sealed class EnemyActionHandler(SimCharacter caster, SimCast cast, SimW
         public IReadOnlyList<(SimCharacter Target, byte Index)> Confirmations = [];
         public IReadOnlyList<(SimCharacter Target, byte Index)> StatusConfirmations = [];
         public bool ImpactDue;
+        public EnemyAction? Action;
     }
 
     // Anything due now runs inline: an instant action resolves inside the Cast() call, so casts

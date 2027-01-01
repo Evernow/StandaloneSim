@@ -5,6 +5,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
 using AnoMech.Core.Game.Party;
@@ -29,6 +30,7 @@ public sealed class UmadP1TeleTrouncingScenario : IMultiplayerReplayable
     public string Name => "Tele-trouncing";
     public IPhase Phase => UmadZone.P1;
     public FightMoment? Moment { get; } = new(UmadZone.Opening, 0, 144.8f, 145, new(UmadConstants.ActionId.TeleTrouncing, 1.6f));
+    public IReadOnlyList<KnownHit> KnownHits => UmadHits.P1TeleTrouncing;
     public float BgmSecondsAtStart => 16.24f;
     public bool SupportsMultiplayer => true;
     public IReadOnlyList<IScenarioAi> AiStrats => [new UmadP1TeleTrouncingAi(), new UmadP1TeleTrouncingAi(lpdu: true), new UmadP1TeleTrouncingAi(filipinoBox: true)];

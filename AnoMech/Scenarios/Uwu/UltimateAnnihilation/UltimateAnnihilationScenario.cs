@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -22,6 +23,7 @@ public sealed class UltimateAnnihilationScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(UwuZone.Opening, 3, 191.2f, 800, new(ActionId.UltimateAnnihilation, 2.5f));
     public float BgmSecondsAtStart => 144.91f;
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => UwuHits.UltimateAnnihilation;
     public IReadOnlyList<IScenarioAi> AiStrats =>
     [
         new UltimateAnnihilationAi(UltimateAnnihilationAi.OrbSoaks.Naur),

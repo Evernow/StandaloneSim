@@ -303,6 +303,12 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         return spawned.GetValueOrDefault(actor)?.Enemy;
     }
 
+    // The host's numbers, where hits take real HP.
+    private void ShowMaxHealth(uint actor, uint max)
+    {
+        if (world.Numbers is not null && SeatCharacter(actor) is { } member) world.Party.ShowMaxHealth(member, Math.Min(max, NetGuard.MaxHp));
+    }
+
     private static uint Scale(uint health, uint hostMax, uint localMax)
     {
         if (hostMax == 0 || localMax == 0 || hostMax == localMax) return Math.Min(health, NetGuard.MaxHp);
@@ -492,6 +498,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             .Select(s => new EffectResultStatus(s.Slot, new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, 0f, 86_400f),
                 StatusSource(p.Actor, s.StatusId, s.Source))))
             .ToList();
+        ShowMaxHealth(p.Actor, p.MaxHealth);
         target.ReceiveEffectResult(effect.Sequence, p.TargetIndex, Scale(p.Health, p.MaxHealth, target.MaxHealth), statuses);
         if (effect.Damaged.ElementAtOrDefault(p.TargetIndex) && SeatCharacter(p.Actor) is { } member) Natives.UserActions.OnPartyHit(member);
     }
@@ -564,6 +571,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
                 slots[s.Slot] = new StatusSlot(s.StatusId, s.Param, NetGuard.Clamp(s.RemainingTime, -86_400f, 86_400f), StatusSource(p.Actor, s.StatusId, s.Source)) { Strength = s.Strength };
             }
         ForgetStatusSources(p.Actor, listed);
+        ShowMaxHealth(p.Actor, p.MaxHealth);
         var health = Scale(p.Health, p.MaxHealth, chara.MaxHealth);
         if (IsOurSeat(p.Actor)) natives.LocalPlayer.ApplyHostStatuses(slots, health, p.Mana, p.Shield);
         else chara.ReceiveStatusList(slots, health, p.Mana, p.Shield);

@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Geometry;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
@@ -25,6 +26,7 @@ public sealed class UwuP3TitanGaolsScenario : IMultiplayerReplayable
     public FightMoment? Moment { get; } = new(UwuZone.Opening, 2, 26.8f, 322, new(ActionId.GeocrushJump, 5.7f));
     public float BgmSecondsAtStart => 12.22f;
     public bool SupportsMultiplayer => true;
+    public IReadOnlyList<KnownHit> KnownHits => UwuHits.P3TitanGaols;
 
     public IReadOnlyList<IScenarioAi> AiStrats =>
     [

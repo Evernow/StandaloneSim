@@ -24,7 +24,7 @@ Tests: `SageRotationTests`.
 | Pneuma | 24318 | ✅ | The damage; its heal is an action of its own, 27524, 0.57 s after the press: 600 on everyone within 20 y. |
 | Pepsis | 24301 | ✅ | Takes the player's 2607 / 2609 off everyone within 20 y. Its heal shows no number. |
 | Physis / Physis II | 24288 / 24302 | ✅ | Party regen 2617 / 2620, 15 s; Autophysis 2621 for 10 s, 15 s from 98. |
-| Haima | 24305 | ✅ | Target 2612 + Haimatinon 2642 ×5, 15 s. Stack use on absorbed barriers not modelled. |
+| Haima | 24305 | ✅ | Target 2612 + Haimatinon 2642 ×5, 15 s. Stacks are used with real HP only (`AutoHeals`). |
 | Panhaima | 24311 | ✅ | Party (30 y) 2613 + Panhaimatinon 2643 ×5, 15 s (same caveat). |
 | Holos | 24310 | ✅ | Party (30 y) 3003, 20 s + Holosakos 3365, 30 s. |
 | Krasis | 24317 | ✅ | Target 2622, 10 s. |
@@ -47,11 +47,11 @@ Addersgall (45), Enhanced Kerachole (78), Offensive Magic Mastery I/II, Eukrasia
 Physis II (98): ✅. Recast traits (88, 94): the client's. Addersting (66): ✅. The rest → ➖.
 
 ## Unverified / not modelled
-- The sim has no healer barrier amounts (they aren't in `Mitigation.ByStatusId`): the first hit that does damage uses
+- With the mit plan off there are no healer barrier amounts (they aren't in `Mitigation.ByStatusId`): the first hit that does damage uses
   one up and takes its full damage all the same. In real play a small hit may leave part of it.
 - Barriers of one kind: the new one always takes the old one's place; in real play the bigger stays.
 - Soteria's stack goes at the press; in real play when the attack lands, 0.6–0.8 s later. Zoe ends with Pneuma's press;
   in real play with its heal.
-- Haima / Panhaima stack use, Kardia's and Eudaimonia's heals: not modelled.
+- Haima / Panhaima stack use, Kardia's and Eudaimonia's heals: with real HP only (`AutoHeals`, `Kits`).
 - Plugin audit (RSR `SageRotation`/`SGE_Reborn`/`BeirutaSGE`, Wrath `SGE`, XIVCombo has no SGE combo): every gauge
   field (`Eukrasia`, `Addersgall`, `AddersgallTimer`, `Addersting`) and status they read is written.

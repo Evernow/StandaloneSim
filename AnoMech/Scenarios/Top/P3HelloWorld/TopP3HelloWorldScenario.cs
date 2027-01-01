@@ -6,6 +6,7 @@ using AnoMech.Core;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -19,6 +20,7 @@ namespace AnoMech.Scenarios.Top.P3HelloWorld;
 public sealed class TopP3HelloWorldScenario : IMultiplayerReplayable
 {
     public string Name => "Hello World";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P3HelloWorld;
     public IPhase Phase => TopZone.P3;
     public FightMoment? Moment { get; } = new(TopZone.Opening, 2, 33.8f, 310, new(ActionId.HelloWorld, 3));
     public bool SupportsMultiplayer => true;
@@ -106,6 +108,7 @@ public sealed class TopP3HelloWorldScenario : IMultiplayerReplayable
             var swing = k;
             world.Events.Add(AutoAttackAt[k], () => AutoAttack(swing));
         }
+        RealSwings.Add(world, TopActions.AutoAttackP3, () => omega, PartyRole.MainTank, 36.10f);
         world.Events.Add(2.91f, () => world.Map.BattleTalk(BNpcNameId.OmegaFinal, BattleTalkId.HelloWorld, 6000));
         world.Events.Add(3.00f, () => omega?.Cast(Actions.HelloWorld));
         world.Events.Add(7.96f, ApplyCodeSmells);

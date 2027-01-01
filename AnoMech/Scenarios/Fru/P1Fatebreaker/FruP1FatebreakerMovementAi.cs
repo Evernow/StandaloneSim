@@ -369,7 +369,7 @@ public abstract class FruP1FatebreakerMovementAi : IScenarioAi<FruP1FatebreakerS
     {
         var holdsHim = role == State.Tanks.HasHimBetween;
         if (holdsHim) walk.Leave(78.6f, 81f, () => new Vector3(0f, 0f, -3.3f), 1.5f);
-        walk.Leave(holdsHim ? 86f : 79.2f, holdsHim ? 88.3f : 82.6f, () => InTheFaithLine(role), 0.3f, inPlaceBy: holdsHim ? null : 85.6f);
+        walk.Leave(holdsHim ? 86f : 79.2f, holdsHim ? 88.3f : 82.6f, () => InTheFaithLine(role), 0.3f, inPlaceBy: holdsHim ? null : 85.6f, stopsToCast: !holdsHim);
         if (State.Rolls.FallOfFaithOrder(role) is { } order)
         {
             var goes = Tethers[order] + FruProvoke.Drawn(pace, AfterATether);

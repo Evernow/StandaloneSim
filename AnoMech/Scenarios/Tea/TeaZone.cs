@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
@@ -54,6 +55,8 @@ public sealed class TeaZone : IZone
     public Vector3 Origin => new(100f, 0f, 100f);
     public byte Level => TeaConstants.Level;
     public ushort ItemLevel => TeaConstants.ItemLevel;
+    public FightNumbers? Numbers => TeaDamage.Numbers;
+    public IReadOnlyList<MitPlan> MitPlans => TeaPlans.All;
 
     // unsure if this delay is accurate for every level sync or duty, reason it's for tea is because FFlogs
     // showed the median of people pressing the tank lb which when pressed here would result in a wipe due

@@ -1,5 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Native.Implementations;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.SimObjects;
@@ -301,7 +303,7 @@ internal static unsafe partial class JobActions
     private static void ApplyOnly<T>(SimCharacter caster, uint actionId, ulong targetId) where T : IActionEffect
     {
         if (!Actions.TryGetValue(actionId, out var effects)) return;
-        var ctx = new ActionContext(actionId, targetId, caster, System.Random.Shared);
+        var ctx = new ActionContext(actionId, targetId, caster, PartyHealth.Dice);
         foreach (var effect in effects.OfType<T>()) effect.Apply(ctx);
     }
 
@@ -373,6 +375,21 @@ internal static unsafe partial class JobActions
         using var edit = JobGaugeEdit.Begin();
         if (edit.Gauge == null) return;
         foreach (var gauge in gauges) gauge.Add(edit.Gauge, -amount);
+    }
+
+    // At least what these actions cost together.
+    public static void HoldFor(IEnumerable<uint> actionIds)
+    {
+        using var edit = JobGaugeEdit.Begin();
+        var mana = 0;
+        foreach (var spent in actionIds.Select(Natives.Data.Action).OfType<ActionRow>().GroupBy(a => (uint)a.PrimaryCostType))
+        {
+            var cost = spent.Sum(a => a.PrimaryCostValue);
+            if (spent.Key == ManaHandler.MpCostType) mana = spent.Sum(a => (int)Natives.PlayerActionState.MpCost(a.Id));
+            else if (edit.Gauge != null && CostGauges.TryGetValue((PlayerJob.Current, spent.Key), out var gauges))
+                foreach (var gauge in gauges) gauge.Add(edit.Gauge, Math.Max(0, Math.Min(cost, gauge.Max) - gauge.Read(edit.Gauge)));
+        }
+        if (mana > 0 && Plugin.Game?.Player is { Proxy: { Exists: true } chara } player) ManaHandler.Add(player, Math.Max(0, mana - (int)chara.Mana));
     }
 
     private static IActionEffect Gauge(ResourceGauge gauge, int amount) => new GaugeEffect(gauge, amount);

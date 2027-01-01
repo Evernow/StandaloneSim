@@ -227,6 +227,10 @@ public static class FruConstants
         public const uint CyclonicBreakRest = 40146;
         public const uint CyclonicBreakSinsmoke = 40147;
         public const uint CyclonicBreakSinsmite = 40149;
+        public const uint UsurperAutoAttack = 40176;
+        public const uint OracleP4AutoAttack = 40177;
+        public const uint UsurperP4AutoAttack = 40178;
+        public const uint OracleAutoAttack = 40264;
         public const uint PowderMarkTrail = 40168;
         public const uint BurnMark = 40169;
         // Unnamed; the Fatebreaker leaps to the centre.

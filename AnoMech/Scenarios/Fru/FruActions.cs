@@ -4,6 +4,7 @@ using System.Linq;
 using AnoMech.Core.EnemyActions;
 using AnoMech.Core.Game;
 using AnoMech.Core.SimObjects;
+using AnoMech.Core.UserActions;
 using static AnoMech.Core.EnemyActions.Distribution;
 using static AnoMech.Core.EnemyActions.EnemyActionEffects;
 using static AnoMech.Core.EnemyActions.Targets;
@@ -43,6 +44,18 @@ public static class FruActions
         => ApplyStatus(StatusId.FireResistanceDownII, duration, atImpact, amplitude: 72);
 
     // -- P1 --
+
+    public static readonly EnemyAction UsurperAutoAttack = Swing(ActionId.UsurperAutoAttack);
+    public static readonly EnemyAction UsurperP4AutoAttack = Swing(ActionId.UsurperP4AutoAttack);
+    public static readonly EnemyAction OracleAutoAttack = Swing(ActionId.OracleAutoAttack);
+    public static readonly EnemyAction OracleP4AutoAttack = Swing(ActionId.OracleP4AutoAttack);
+
+    private static EnemyAction Swing(uint actionId) => new(actionId)
+    {
+        Cast = new() { AnimationLock = 0.1f, FaceTarget = false },
+        Effects = [Damage()],
+        Timing = new() { ImpactDelay = 0.8f },
+    };
 
     // What a tank needs up for Powder Mark Trail, and for both of its explosions at once.
     public const float PowderMarkTrailMitigation = 0.47f;
@@ -913,6 +926,8 @@ public static class FruActions
                 .ProtectedBy(StatusId.HallowedGround)
                 .ProtectedBy(StatusId.Holmgang)
                 .ProtectedBy(StatusId.LivingDead)
+                .ProtectedBy(Mitigation.WalkingDead)
+                .ProtectedBy(Mitigation.UndeadRebirth)
                 .ProtectedBy(StatusId.Superbolide), Lethal),
         ],
         DeathExplanation = "no tank LB3",

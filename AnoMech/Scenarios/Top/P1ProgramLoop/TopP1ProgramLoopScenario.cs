@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
@@ -16,6 +17,7 @@ namespace AnoMech.Scenarios.Top.P1ProgramLoop;
 public sealed class TopP1ProgramLoopScenario : IMultiplayerReplayable
 {
     public string Name => "Program Loop";
+    public IReadOnlyList<KnownHit> KnownHits => TopHits.P1ProgramLoop;
     public IPhase Phase => TopZone.P1;
     public FightMoment? Moment { get; } = FightMoment.Pull(TopZone.Opening);
     public bool SupportsMultiplayer => true;

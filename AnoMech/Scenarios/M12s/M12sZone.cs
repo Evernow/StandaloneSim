@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Numerics;
 using AnoMech.Core.Game;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Map;
 using AnoMech.Core.Scenarios;
 using static AnoMech.Scenarios.M12s.M12sConstants;
@@ -43,4 +44,7 @@ public sealed class M12sZone : IZone
     public DutyInitData DutyInitData => M12sReplayData.DutyInitData;
 
     public bool CanSpectate => true;
+
+    public FightNumbers? Numbers => M12sDamage.Numbers;
+    public IReadOnlyList<MitPlan> MitPlans => M12sMitPlans.All;
 }

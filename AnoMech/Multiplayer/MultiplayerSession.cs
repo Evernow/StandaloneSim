@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Game.Party;
 
 namespace AnoMech.Multiplayer;
@@ -40,6 +41,10 @@ public sealed class MultiplayerSession
     public bool ResolveOwnActions { get; set; } = true;
     public bool RequireTankMitigation { get; set; } = true;
 
+    // The host's. Off for one that sends none.
+    public MitPlanMode MitPlanMode { get; set; }
+    public string MitSheet { get; set; } = "";
+
     // Sanitised once here. Indices stay as sent and are validated where used
     // (TryResolveScenario): clamping would silently run the wrong scenario.
     public void ApplyLobbyState(LobbyStateMessage msg)
@@ -60,12 +65,14 @@ public sealed class MultiplayerSession
         ScenarioSettingsJson = msg.ScenarioSettingsJson is { Length: > 0 and <= MaxScenarioSettingsJson } json ? json : null;
         ResolveOwnActions = msg.ResolveOwnActions;
         RequireTankMitigation = msg.RequireTankMitigation;
+        MitPlanMode = Enum.IsDefined(msg.MitPlanMode) ? msg.MitPlanMode : MitPlanMode.Off;
+        MitSheet = msg.MitSheet ?? "";
     }
 
     public LobbyStateMessage ToMessage() => new(
         HostId, new Dictionary<PartyRole, Guid>(ClaimedBy), new Dictionary<Guid, string>(Names),
         new Dictionary<Guid, PeerBuildInfo>(Builds), new Dictionary<Guid, byte>(Jobs), Started, ScenarioIndex, SelectedAi, SelectedWaymark,
-        new List<string>(ScenarioSettings), ScenarioSettingsJson, ResolveOwnActions: ResolveOwnActions, RequireTankMitigation: RequireTankMitigation, DebugBots: DebugBots.ToList(),
+        new List<string>(ScenarioSettings), ScenarioSettingsJson, ResolveOwnActions: ResolveOwnActions, RequireTankMitigation: RequireTankMitigation, MitPlanMode: MitPlanMode, MitSheet: MitSheet, DebugBots: DebugBots.ToList(),
         Looks: new Dictionary<Guid, PlayerLook>(Looks));
 
     public PartyRole? RoleOf(Guid peerId) =>

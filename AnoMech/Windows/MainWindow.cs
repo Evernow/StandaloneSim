@@ -56,6 +56,7 @@ public unsafe class MainWindow : Window, IDisposable
     internal ScenarioPanelWindow ScenarioPanel { get; }
     internal PartyPanelWindow PartyPanel { get; }
     internal RotationStartWindow RotationWindow { get; } = new();
+    internal MitPlanWindow MitPlan { get; } = new();
     private readonly MultiplayerUi multiplayerUi;
     internal Vector2 ScenarioPanelAnchor { get; private set; }
     internal Vector2 RightPanelAnchor { get; private set; }
@@ -818,7 +819,11 @@ public unsafe class MainWindow : Window, IDisposable
         var job = (JobId)Core.Native.Interfaces.Natives.BattleCharas.LocalPlayer.ClassJob;
         var hasRotation = CommonStarts.Of(scenario, job) != null;
         RotationWindow.Follow(scenario, job, () => BotJobs(inSession, mpGuest));
-        var hasSetup = !inSession || hasRotation || HasStratChoice(scenario) || HasWaymarkChoice(scenario);
+        var strat = mpGuest ? Plugin.Multiplayer.Session.SelectedAi : _selectedStrat;
+        SettingsGrid.Strat = strat >= 0 && strat < scenario.AiStrats.Count ? scenario.AiStrats[strat] : null;
+        FollowMitPlan(scenario, inSession, mpGuest);
+        var hasMitPlan = MitPlanWindow.Has(scenario);
+        var hasSetup = !inSession || hasRotation || hasMitPlan || HasStratChoice(scenario) || HasWaymarkChoice(scenario);
         if (hasSetup)
         {
             if (ImGui.TreeNodeEx("Setup###scenario-setup-v3",
@@ -829,6 +834,7 @@ public unsafe class MainWindow : Window, IDisposable
                     if (!inSession) DrawRoleSelector();
                     DrawStratSelector(mpGuest);
                     DrawWaymarkSelector();
+                    if (hasMitPlan) MitPlan.DrawRow(SetupDropdownWidth);
                     if (hasRotation) DrawRotationRow(scenario, job);
                     SettingsGrid.End();
                 }
@@ -837,8 +843,6 @@ public unsafe class MainWindow : Window, IDisposable
             ImGui.Spacing();
         }
 
-        var strat = mpGuest ? Plugin.Multiplayer.Session.SelectedAi : _selectedStrat;
-        SettingsGrid.Strat = strat >= 0 && strat < scenario.AiStrats.Count ? scenario.AiStrats[strat] : null;
         if (ImGui.TreeNodeEx("Scenario settings###scenario-config-v3",
                 ImGuiTreeNodeFlags.FramePadding))
         {
@@ -1314,10 +1318,30 @@ public unsafe class MainWindow : Window, IDisposable
 
     // The jobs of the seats bots take; null for a guest, whose host decides what they do.
     private IReadOnlyCollection<JobId>? BotJobs(bool inSession, bool mpGuest)
+        => mpGuest ? null : Roster(inSession, mpGuest: false).OfType<BotSlot>().Select(bot => (JobId)bot.Preset.ClassJob).ToList();
+
+    private IReadOnlyList<PartySlot?> Roster(bool inSession, bool mpGuest)
     {
-        if (mpGuest) return null;
-        IPartyProvider party = inSession ? new LobbyPartyProvider(Plugin.Multiplayer, isPeer: false) : new LocalPartyProvider { RoleOverride = _roleOverride, Solo = SoloSelected };
-        return party.Roster(Core.Native.Interfaces.Natives.BattleCharas.LocalPlayer.ClassJob).OfType<BotSlot>().Select(bot => (JobId)bot.Preset.ClassJob).ToList();
+        IPartyProvider party = inSession ? new LobbyPartyProvider(Plugin.Multiplayer, mpGuest) : new LocalPartyProvider { RoleOverride = _roleOverride, Solo = SoloSelected };
+        return party.Roster(Core.Native.Interfaces.Natives.BattleCharas.LocalPlayer.ClassJob);
+    }
+
+    private void FollowMitPlan(IScenario scenario, bool inSession, bool mpGuest)
+    {
+        var roster = LightParty.Fit(Roster(inSession, mpGuest), scenario.Phase.Zone.SeatOrder);
+        var seats = new List<(PartyRole, JobId)>();
+        PartyRole? own = null;
+        for (var i = 0; i < roster.Count; i++)
+            switch (roster[i])
+            {
+                case PlayerSlot:
+                    own = (PartyRole)i;
+                    seats.Add(((PartyRole)i, (JobId)Core.Native.Interfaces.Natives.BattleCharas.LocalPlayer.ClassJob));
+                    break;
+                case BotSlot { Preset: var bot }: seats.Add(((PartyRole)i, (JobId)bot.ClassJob)); break;
+                case PuppetSlot { Preset: var other }: seats.Add(((PartyRole)i, (JobId)other.ClassJob)); break;
+            }
+        MitPlan.Follow(scenario, SettingsGrid.Strat, seats, own, mpGuest);
     }
 
     private void DrawRoleSelector()
