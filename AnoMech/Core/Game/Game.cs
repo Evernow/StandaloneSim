@@ -136,6 +136,7 @@ public sealed class Game : IDisposable
         instance?.ApplyPhase(p.Scenario);
         var player = Natives.BattleCharas.LocalPlayer;
         if (!player.Exists) return;
+        World.Party.ThirdHealer = p.Party.ThirdHealer;
         World.SeatParty(LightParty.Fit(p.Party.Roster(player.ClassJob), p.Scenario.Phase.Zone.SeatOrder));
     }
 
@@ -192,6 +193,8 @@ public sealed class Game : IDisposable
         if (ScenarioSession.Create(World, instance, p, () => GodMode, out var refusal) is not { } next) return refusal;
 
         EndRun();
+        // A restart in the zone skips PrepareRunNow, and the strat may have changed.
+        World.Party.ThirdHealer = p.Party.ThirdHealer;
         run = next;
         run.Finished += OnRunFinished;
         run.FailureSettled += OnRunFailed;

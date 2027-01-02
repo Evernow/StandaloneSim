@@ -28,6 +28,9 @@ public interface IScenario : IWorldEventListener
     // This run's own of the hits on a tank that come at another time, or on the other tank, in other runs.
     IReadOnlyList<TankHit> RolledTankHits => [];
 
+    // That hit can't be on them: others have its marks by now, or it never goes to somebody in their place.
+    bool Spared(uint actionId, float at, PartyRole seat) => false;
+
     // Seconds until acting is punished for a moment, 0 while it is: the bots' buttons keep out of it.
     float QuietIn => float.MaxValue;
 

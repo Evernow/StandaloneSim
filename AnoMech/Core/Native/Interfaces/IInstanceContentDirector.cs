@@ -16,6 +16,10 @@ public interface IInstanceContentDirector
     // box under BNpcName speakerNameId, voiced, for durationMs, said by speakerEntityId (0 for a
     // line no actor says). False while there is no director yet; the caller retries.
     bool BattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId);
+
+    // The server's NpcYell packet: NpcYell row yellId said by speakerEntityId under BNpcName
+    // speakerNameId. The row picks chat line, balloon and BattleTalk box. False outside a sim.
+    bool NpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId);
 }
 
 // The server's DirectorUpdates at a duty's commence: the duty begins with its time limit (an

@@ -26,7 +26,7 @@ public class EveryWipeExplainedTests
         foreach (var scenario in ScenarioCatalog.Create().Scenarios.Where(s => s.GetType().GetMethod(nameof(IScenario.Review)) is not null))
             for (var strat = 0; strat < scenario.AiStrats.Count; strat++)
                 foreach (var part in scenario.StartPoints is { } starts ? Enumerable.Range(0, starts.All.Count).Cast<int?>() : [null])
-                    yield return new TestCaseData(scenario.GetType(), strat, pulls, part).SetArgDisplayNames(scenario.Name, scenario.AiStrats[strat].Name, part is { } picked ? scenario.StartPoints!.All[picked].Label : "");
+                    yield return new TestCaseData(scenario.GetType(), strat, pulls, part).SetArgDisplayNames(scenario.GetType().Name, scenario.AiStrats[strat].Name, part is { } picked ? scenario.StartPoints!.All[picked].Label : "");
     }
 
     [TestCaseSource(nameof(Few))]
@@ -172,7 +172,7 @@ public class EveryWipeExplainedTests
         if (run.Failure is { } crashed) return crashed.ToString();
         // God mode kills nobody: only the review has its deaths.
         if (run.Deaths.Count == 0 && run.MechanicFailures.Count == 0 && run.Review is not { GodMode: true, Deaths.Count: > 0 }) return run.Review is { Mistakes.Count: > 0 } clean ? $"nothing went wrong, but it says {Say(clean, clean.Mistakes[0], role)}" : null;
-        if (run.Review is not { Mistakes.Count: > 0 } review) return "nothing explains it";
+        if (run.Review is not { Mistakes.Count: > 0 } review) return run.Warnings.FirstOrDefault(w => w.Contains("No review of this run")) ?? "nothing explains it";
         if (review.Mistakes.FirstOrDefault(m => !m.Explained) is { } unexplained) return $"no reason given: {Say(review, unexplained, role)}";
         if (!review.Mistakes[0].By.Contains(role)) return $"it blames {string.Join(", ", review.Mistakes[0].By)}: {Say(review, review.Mistakes[0], role)}";
         return run.FirstReviewProblem();

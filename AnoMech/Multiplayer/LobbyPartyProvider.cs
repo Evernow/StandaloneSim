@@ -16,10 +16,12 @@ internal sealed class LobbyPartyProvider(MultiplayerManager lobby, bool isPeer) 
         return Enum.GetValues<PartyRole>().Select(role => Slot(role, seats)).ToList();
     }
 
+    public PartyRole? ThirdHealer => lobby.SelectedStrat()?.ThirdHealerSeat;
+
     private PartySlot Slot(PartyRole role, IReadOnlyDictionary<PartyRole, NetworkSeat> seats)
     {
         if (role == lobby.MyClaimedRole) return new PlayerSlot();
-        var preset = PartyPresets.Standard[(int)role];
+        var preset = PartyPresets.For(role, ThirdHealer);
         if (seats.GetValueOrDefault(role) is { } seat) return new PuppetSlot(seat.Dress(preset));
         return isPeer ? new PuppetSlot(preset) : new BotSlot(preset);
     }

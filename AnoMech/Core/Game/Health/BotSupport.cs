@@ -61,6 +61,7 @@ internal sealed class BotSupport
         // A heal that isn't on the sheet: pressed then if it's there, and never kept for it.
         public bool IfThere { get; init; }
         public bool Extra { get; init; }
+        public bool Swift { get; init; }
     }
 
     public BotSupport(SimWorld world, IScenario scenario, FightNumbers numbers, MitPlan? plan, Func<SimCharacter, bool> drives)
@@ -130,7 +131,7 @@ internal sealed class BotSupport
                 var lines = presses.Where(p => p.Seat == it.Seat && p.Line.Button == it.Line.Button && p.At == it.At).Select(p => p.Line).ToList();
                 var extra = lines.All(l => l.Extra);
                 var press = new Planned(it.Line.Button, it.Seat, hands.FirstOrDefault(h => h.Seat.Role == it.Seat), MathF.Max(startsAt + 0.3f, later ?? it.At - Sooner(it, presses)), it.HitAt, MathF.Max(0f, startsAt - it.At), lines.Any(plan.Usual))
-                    { Extra = extra, IfThere = extra && it.Line.Button.IsHeal, Pressed = it.From, Waits = it.Waits, Sooner = later is null ? SoonerFor(it, presses) : 0f, Protracts = rng.NextSingle() < OftenProtracts };
+                    { Swift = lines.Any(l => l.Swift), Extra = extra, IfThere = extra && it.Line.Button.IsHeal, Pressed = it.From, Waits = it.Waits, Sooner = later is null ? SoonerFor(it, presses) : 0f, Protracts = rng.NextSingle() < OftenProtracts };
                 // All that is on the sheet; what some groups add to it, in as many runs.
                 var theirs = !extra || Ready.Contains(it.Line) || it.Line.Button.Reach is not (MitReach.Party or MitReach.Boss) || rng.NextSingle() < it.Line.Clears.In(plan.Region);
                 (theirs ? planned : unused).Add(press);
@@ -286,7 +287,8 @@ internal sealed class BotSupport
         }
         if (!it.Required && (it.Extra && KeepsThePetFree(who, action) || !who.GaugeLasts(action, GaugeFor(who)))) return false;
         if (action == DeploymentTactics && !Alive.Any(m => Galvanized(m, who.Body) > 0)) return false;
-        if (it.WalkedOutOf && now > it.At && !who.Hurried && BotHands.CastTime(action) > 0f && who.GcdReady && who.Hurry()) return true;
+        if (it.Swift) who.HurriesAt = float.MaxValue;
+        if ((it.WalkedOutOf || it.Swift) && now > it.At && !who.Hurried && BotHands.CastTime(action) > 0f && who.GcdReady && who.Hurry()) return true;
         var (pressed, nextAt) = (it.Pressed, it.NextAt);
         if (it.Button == MitButton.PassageOfArms) TurnBack(who);
         if (it.Button == MitButton.Spreadlo && action == Adloquium && it.Protracts && it.HitAt - now > TimeToProtract && who.Ready(Protraction) && who.Standing && !who.Body.HasStatus(Protracted) && who.Use(Protraction, who.Body)) return true;
@@ -393,6 +395,7 @@ internal sealed class BotSupport
             if (hit.At > now + seconds) break;
             // On whoever the boss is on, unless it's one tank in some runs and the other in others.
             if (hit.TanksOnly && (!tank || !MayHit(who, hit))) continue;
+            if (who is ISimPartyMember { Role: var seat } && scenario.Spared(hit.ActionId, hit.At, seat)) continue;
             // Theirs may be the next one, and is none of them once they had it.
             if (hit.InTurns && (turn == hit.ActionId || hadTurn.TryGetValue((who, hit.ActionId), out var had) && hit.At - had < OneSeries)) continue;
             if (hit.InTurns) turn = hit.ActionId;
@@ -552,6 +555,7 @@ internal sealed class BotSupport
         foreach (var it in hands)
         {
             it.QuietAt = now + scenario.QuietIn;
+            it.HurriesAt = planned.Where(p => p.Bot == it && p is { Swift: true, Over: false } && now < p.HitAt).Select(p => p.At).DefaultIfEmpty(float.MaxValue).Min();
             it.Tick(now);
         }
         if (now < thinkAt) return;

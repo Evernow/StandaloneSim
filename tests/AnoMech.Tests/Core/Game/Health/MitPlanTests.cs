@@ -256,6 +256,9 @@ public class MitPlanTests
             }
     }
 
+    // Nobody is low enough to die of these.
+    private static readonly uint[] UnderALimitBreak = [AnoMech.Scenarios.Ucob.UcobConstants.ActionId.CalamitousBlaze];
+
     // Somebody left low who dies of it: "What happened" says how low they were, and to heal them.
     [TestCaseSource(nameof(Types))]
     public void WhatHappenedSaysWhoWasLeftLow(Type type)
@@ -263,7 +266,7 @@ public class MitPlanTests
         var scenario = Scenarios().First(s => s.GetType() == type);
         var startsAt = scenario.StartPoints?.Start.Start ?? 0f;
         var numbers = scenario.Phase.Zone.Numbers!;
-        var hit = scenario.KnownHits!.Where(h => h.At - startsAt > 5f && h is { TanksOnly: false, Share: >= 1f } && h.Struck >= scenario.Phase.Zone.SeatOrder.Count && numbers.Hits.TryGetValue(h.ActionId, out var row) && row is { Exact: false, LeavesOne: false }).MaxBy(h => numbers.Hits[h.ActionId].Others)!;
+        var hit = scenario.KnownHits!.Where(h => h.At - startsAt > 5f && h is { TanksOnly: false, Share: >= 1f } && !UnderALimitBreak.Contains(h.ActionId) && h.Struck >= scenario.Phase.Zone.SeatOrder.Count && numbers.Hits.TryGetValue(h.ActionId, out var row) && row is { Exact: false, LeavesOne: false }).MaxBy(h => numbers.Hits[h.ActionId].Others)!;
         if (hit is null) Assert.Ignore("No hit of this scenario strikes everyone at once.");
         const PartyRole low = PartyRole.MeleeDpsB;
         var seat = scenario.Phase.Zone.SeatOrder.Contains(low) ? low : PartyRole.MeleeDpsA;

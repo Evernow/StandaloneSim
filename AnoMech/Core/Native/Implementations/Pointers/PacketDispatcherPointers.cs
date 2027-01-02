@@ -448,6 +448,15 @@ internal unsafe class PacketDispatcherPointers
         EventFramework* framework, uint directorId, ulong speakerEntityId, byte speakerKind, uint speakerNameId,
         uint textId, uint durationMs, uint unknown1, uint unknown2, uint* textArgs, byte textArgCount);
 
+    // Where the NpcYell packet lands: {u64 speaker entity id, u32 BNpcName, u16 NpcYell row, u16,
+    // u32 params[4]}, queued on NpcYell.Instance. Nullable like BattleTalk.
+    [Signature("48 83 EC 68 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 ?? 0F 10 41 10 44 0F B7 41 0C 48 8D 44 24 ?? 44 8B 49 08 48 8B 11 48 8D 0D", UseFlags = SignatureUseFlags.Pointer, ScanType = ScanType.Text)]
+    public static HandleNpcYellPacketDelegate? HandleNpcYellPacket { get; private set; }
+
+    public const int NpcYellPacketLength = 32;
+
+    public delegate void HandleNpcYellPacketDelegate(byte* packet);
+
     public const string HandleUpdateRecastTimesPacketSignature = "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 33 FF 90 F3 0F 10 9B 40 01 00 00";
 
     [Signature(HandleUpdateRecastTimesPacketSignature, UseFlags = SignatureUseFlags.Pointer, ScanType = ScanType.Text)]

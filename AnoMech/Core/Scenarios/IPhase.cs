@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Numerics;
+using AnoMech.Core.Game.Health;
 using AnoMech.Core.Map;
 using AnoMech.Core.SimObjects;
 
@@ -20,6 +21,9 @@ public interface IPhase
 
     // Null where the zone's own row (TerritoryType.Resident) already holds the fight.
     AttackList? Attacks => null;
+
+    // What its hits do. Its own where the same attack is stronger than in the zone's other phases.
+    FightNumbers? Numbers => Zone.Numbers;
 
     // Scenario-local: where a player who fell off the floor is put back, on each client by itself.
     Vector3 SafeGround => Vector3.Zero;
@@ -54,10 +58,11 @@ public sealed class Phase : IPhase
 {
     private readonly Action<SimWorld>? init;
     private readonly Func<Func<uint, uint?>, Vector3>? safeGroundOn;
+    private readonly FightNumbers? numbers;
 
     public Phase(IZone zone, string name, byte? weather, ushort bgm, Action<SimWorld>? init = null,
         IReadOnlyDictionary<byte, ushort>? arenaMapEffectOverrides = null, string? title = null, Vector3 safeGround = default,
-        Func<Func<uint, uint?>, Vector3>? safeGroundOn = null, IArenaShape? startsOn = null, AttackList? attacks = null)
+        Func<Func<uint, uint?>, Vector3>? safeGroundOn = null, IArenaShape? startsOn = null, AttackList? attacks = null, FightNumbers? numbers = null)
     {
         Zone = zone;
         Name = name;
@@ -68,6 +73,7 @@ public sealed class Phase : IPhase
         SafeGround = safeGround;
         StartsOn = startsOn;
         Attacks = attacks;
+        this.numbers = numbers;
         this.safeGroundOn = safeGroundOn;
         this.init = init;
     }
@@ -80,6 +86,7 @@ public sealed class Phase : IPhase
     public Vector3 SafeGround { get; }
     public IArenaShape? StartsOn { get; }
     public AttackList? Attacks { get; }
+    public FightNumbers? Numbers => numbers ?? Zone.Numbers;
     public Vector3 SafeGroundOn(Func<uint, uint?> told) => safeGroundOn?.Invoke(told) ?? SafeGround;
     public IReadOnlyDictionary<byte, ushort> ArenaMapEffectOverrides { get; }
 

@@ -26,6 +26,15 @@ public class ScenarioCatalogTests
             failures.Select(run => $"{run}{Environment.NewLine}  replay: {run.ReplayTestCase}")));
     }
 
+    // A strat without a region shows under none of the region buttons.
+    [TestCase("NAUR", "NA")]
+    [TestCase("LPDU", "EU")]
+    [TestCase("JP", "JP")]
+    public void AStratNamedAfterARegionsGroupSitsUnderThatRegion(string name, string region)
+        => Assert.That(ScenarioCatalog.Create().Scenarios.Where(scenario => scenario.AiStrats.Count > 1)
+            .SelectMany(scenario => scenario.AiStrats.Where(strat => strat.Name.Split(' ', '(', ')', '/', ':').Contains(name) && strat.Group != region)
+                .Select(strat => $"{scenario.FullName()} [{strat.Name}] under {strat.Group ?? "no region"}")), Is.Empty);
+
     // The player's own walk stops up to a frame's run short of its spot.
     [TestCaseSource(nameof(ScenarioStrats))]
     public void AFightEndsOnASlowPc(Type scenarioType, int strat)

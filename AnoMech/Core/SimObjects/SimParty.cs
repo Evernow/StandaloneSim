@@ -70,6 +70,9 @@ public sealed class SimParty : ISimObject
         chara.SetMaxHealth(max);
     }
 
+    // The DPS seat a three-healer strat made a healer this run.
+    public PartyRole? ThirdHealer { get; set; }
+
     // An order to the seat in `role` to use its job's limit break at the level the gauge holds, at
     // `target`: a bot casts it as a player does, the debug bot presses the local player's LB3 through
     // the client, and a human, here or remote, is left to press their own. A limit break the

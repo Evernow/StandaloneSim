@@ -4,9 +4,11 @@ Everything that's in the sim right now. New stuff gets added here as soon as it'
 
 The strat names are pretty much what you'll see in the menu. "Same as NA" means that region does it the same way, so there's no separate one to pick. A dash means there's no strat for that region yet.
 
-These play the whole phase, or start partway in: Dancing Mad P5 Kefka, FRU P1 Fatebreaker, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime, TEA P4 Perfect Alexander, M12S P1 Lindwurm and M12S P2 Lindwurm II. The final boss of Another Sil'dihn Subterrane does the same with the whole fight, from the pull to the kill.
+These play the whole phase, or start partway in: Dancing Mad P5 Kefka, FRU P1 Fatebreaker, FRU P5 Pandora, TOP P6 Alpha Omega, TEA P3 Alexander Prime, TEA P4 Perfect Alexander, UCoB P2 to P5, M12S P1 Lindwurm and M12S P2 Lindwurm II. The final boss of Another Sil'dihn Subterrane does the same with the whole fight, from the pull to the kill. UCoB P1 is always the whole phase.
 
 In FRU P1 you can also pick what the bot tanks do for each Powder Mark Trail: who uses their invuln, who provokes and who keeps the boss. It starts on whatever most groups in that region do. With LPDU you can also have the tanks stand together for the second mark.
+
+In UCoB you can pick which bot tank has the boss for the tankbusters, in every phase, who uses their invuln on each Akh Morn in P5, which healer stays out of the first Fireball in P1 and which tank uses the limit break in P3. All of it starts on whatever most groups in that region do.
 
 ## Dancing Mad
 
@@ -81,7 +83,12 @@ In FRU P1 you can also pick what the bot tanks do for each Powder Mark Trail: wh
 
 | Mechanic | NA | EU | JP | Multiplayer | Wipe analyzer |
 |---|---|---|---|---|---|
-| P5 Exaflares | Dodge | Same as NA | Same as NA | Yes | |
+| P1 Twintania (Fireball and Twister, Liquid Hell, Hatch) | NAUR | LPDU | JP | Yes | Yes |
+| P2 Nael (Heavensfall, Nael's quotes, Bahamut's Favor, the dragons' divebombs) | NAUR | LPDU | JP | Yes | Yes |
+| P3 Bahamut Prime (Seventh Umbral Era, Quickmarch, Blackfire, Fellruin, Heavensfall and Tenstrike Trio, Grand Octet) | NAUR | LPDU | JP | Yes | Yes |
+| P4 Twintania & Nael (both adds with their tankbusters, Liquid Hell, Hatch and quotes) | NAUR | LPDU | JP | Yes | Yes |
+| P5 Golden Bahamut (Morn Afah, Akh Morn, Exaflares, the enrage) | NAUR | LPDU | JP | Yes | Yes |
+| P5 Exaflares | Dodge | Same as NA | Same as NA | Yes | Yes |
 
 ## Another Sil'dihn Subterrane
 
@@ -108,7 +115,7 @@ There's one scenario for each phase, P1 Lindwurm and P2 Lindwurm II. The strats 
 
 ## Mit plans
 
-Hits do real damage in every fight above except Dragonsong's Reprise and The Unending Coil of Bahamut. It's the "Mit plan" setting, which starts off: with Flexible (recommended) anything that keeps everyone alive is fine, with Strict (experimental) the buttons the sheet needs have to be up too, or everyone dies. The bots heal and mitigate as well. "Open plan" shows who presses what for which hit, and which sheet it comes from. It starts on the first one of your strat's region, and you can pick any other.
+Hits do real damage in every fight above except Dragonsong's Reprise. It's the "Mit plan" setting, which starts off: with Flexible (recommended) anything that keeps everyone alive is fine, with Strict (experimental) the buttons the sheet needs have to be up too, or everyone dies. The bots heal and mitigate as well. "Open plan" shows who presses what for which hit, and which sheet it comes from. It starts on the first one of your strat's region, and you can pick any other.
 
 | Fight | NA | EU | JP |
 |---|---|---|---|
@@ -117,5 +124,6 @@ Hits do real damage in every fight above except Dragonsong's Reprise and The Une
 | The Omega Protocol | [NAmit](https://docs.google.com/spreadsheets/d/1G0q0PHNFAFbJqE2ftparUyAcqCY-Dw9Hlzh6PpjRCKc)<br>[TOP Mitty](https://docs.google.com/spreadsheets/d/1ROErvG1BhTuNvXqPGcR6ZyyhJ7uNTZdf2WzKyVj9hh4)<br>[Ikuya Mitty](https://docs.google.com/spreadsheets/d/1j8h38lJ71LnvyXnlgxonPTT666SLsiOaKQ12gheCgnQ) | [NAmit](https://docs.google.com/spreadsheets/d/1G0q0PHNFAFbJqE2ftparUyAcqCY-Dw9Hlzh6PpjRCKc) | [NAmit](https://docs.google.com/spreadsheets/d/1G0q0PHNFAFbJqE2ftparUyAcqCY-Dw9Hlzh6PpjRCKc) |
 | The Epic of Alexander | [TEA Mit+Heal](https://docs.google.com/spreadsheets/d/1A58RflNeNq9mesuvSEcQzIvQ3MwOGyvPRi5khNACrc8)<br>[TEA NAUR sheet](https://docs.google.com/spreadsheets/d/1qXUASl8N-AHe_zsc0AWMcg61Pkc-8WJSEKF461dJjG8)<br>[TEA Mitty](https://docs.google.com/spreadsheets/d/1z7CHed25CNQYA03UHz9Ao6b0ooQGAYyTQPbzYqHwsaA)<br>[Ikuya Mitty](https://docs.google.com/spreadsheets/d/1q-_Op76Aye5HIeXA53WuI2y3VPTDnqKX8_pF1Uq6za0) | [TEA Mit+Heal](https://docs.google.com/spreadsheets/d/1A58RflNeNq9mesuvSEcQzIvQ3MwOGyvPRi5khNACrc8) | [TEA Mit+Heal](https://docs.google.com/spreadsheets/d/1A58RflNeNq9mesuvSEcQzIvQ3MwOGyvPRi5khNACrc8) |
 | The Weapon's Refrain | [NAUR General Mitigation](https://docs.google.com/spreadsheets/d/1Aebpp_26RpVMYL3vLzahu461BbrwXkMENNRVSoqbxYw)<br>[Ikuya Mitty](https://docs.google.com/spreadsheets/d/1Di1G4_XZrWoKWnafPNq-nNKhGhb7cBvks6MNpXeLs_k)<br>[UWU Enjoyers](https://docs.google.com/spreadsheets/d/1-Jr8lNwoGfuqA1-vKu_t3VgX-SIvGDZ7SgZp5L8RfLs) | [NAUR General Mitigation](https://docs.google.com/spreadsheets/d/1Aebpp_26RpVMYL3vLzahu461BbrwXkMENNRVSoqbxYw) | [NAUR General Mitigation](https://docs.google.com/spreadsheets/d/1Aebpp_26RpVMYL3vLzahu461BbrwXkMENNRVSoqbxYw) |
+| The Unending Coil of Bahamut | [UCOB Mit Recommendations](https://docs.google.com/spreadsheets/d/1t4gHDNxppxK1rdYIjZyAEabNUREq5lK-KQLwuV3W77A)<br>[Ikuya Mitty](https://docs.google.com/spreadsheets/d/1ijz9zwNRkCTPuTG5pwQFrruX16d74hPJgmsyNYqsZqo) | [UCOB Mit Recommendations](https://docs.google.com/spreadsheets/d/1t4gHDNxppxK1rdYIjZyAEabNUREq5lK-KQLwuV3W77A) | [UCOB Mit Recommendations](https://docs.google.com/spreadsheets/d/1t4gHDNxppxK1rdYIjZyAEabNUREq5lK-KQLwuV3W77A) |
 | AAC Heavyweight M4 (Savage) | [Ikuya Mitty](https://docs.google.com/spreadsheets/d/1FmG8NL2DybieW9FuZrPF7w6iABFtGVEzwwoFPCjslZc) | [Ikuya Mitty](https://docs.google.com/spreadsheets/d/1FmG8NL2DybieW9FuZrPF7w6iABFtGVEzwwoFPCjslZc) | [Nacolente](https://docs.google.com/spreadsheets/d/1i8eiITx0Kb3FIsVBRleSUv19-fsnTP6ScjG4Ci1U7aA) |
 | Another Sil'dihn Subterrane | [Minato Harbour](https://docs.google.com/spreadsheets/d/1LOkd1lV9-RkVpisyBs3UuGgxlvQZ6I2thjaXwWhZUWU) | [Minato Harbour](https://docs.google.com/spreadsheets/d/1LOkd1lV9-RkVpisyBs3UuGgxlvQZ6I2thjaXwWhZUWU) | [Minato Harbour](https://docs.google.com/spreadsheets/d/1LOkd1lV9-RkVpisyBs3UuGgxlvQZ6I2thjaXwWhZUWU)<br>[Paladin notes](https://note.com/plz_intervention/n/n9bfb674206be) |

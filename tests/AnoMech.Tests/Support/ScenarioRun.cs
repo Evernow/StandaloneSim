@@ -94,6 +94,8 @@ internal sealed record EarlierRun(int Seed, float CutAt, Type? Scenario = null, 
 // The local party with some bots on another job than their preset's.
 internal sealed record PartyOnJobs(IPartyProvider Party, IReadOnlyDictionary<PartyRole, JobId> Jobs) : IPartyProvider
 {
+    public PartyRole? ThirdHealer => Party.ThirdHealer;
+
     public IReadOnlyList<PartySlot?> Roster(uint playerJob)
         => Party.Roster(playerJob)
                 .Select((slot, seat) => slot is BotSlot bot && Jobs.TryGetValue((PartyRole)seat, out var job)
@@ -313,6 +315,9 @@ internal sealed partial record ScenarioRun(
         try
         {
             scenario = game.Catalog.Scenarios.Single(s => s.GetType() == scenarioType);
+            // As RunController seats it: a three-healer strat's third healer takes a DPS seat.
+            var thirdHealer = options.PlayerAlone ? null : scenario.AiStrats.ElementAtOrDefault(strat)?.ThirdHealerSeat;
+            if (!options.Jobs.ContainsKey(role)) fake.BattleCharas.Player.ClassJob = PartyPresets.For(role, thirdHealer).ClassJob;
             if (config.MitPlanMode != MitPlanMode.Off) fake.PlayerActionState.Level = (byte)CommonStarts.LevelOf(scenario);
             game.PartyMemberKilled += (r, cause, actionId, statusId) =>
             {
@@ -334,7 +339,7 @@ internal sealed partial record ScenarioRun(
                              ?? throw new InvalidOperationException($"{scenarioType.Name} has no settings overrides."));
             options.Settings?.Invoke(scenario.SettingsOverrides!);
             if (options.Start is { } pick) scenario.StartPoints!.Pick = pick;
-            void Start(int runSeed, IScenario played) => game.StartScenario(new RunScenarioParams(played, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone }, options.Jobs),
+            void Start(int runSeed, IScenario played) => game.StartScenario(new RunScenarioParams(played, new PartyOnJobs(new LocalPartyProvider { RoleOverride = role, Solo = options.PlayerAlone, ThirdHealer = played == scenario ? thirdHealer : null }, options.Jobs),
                 options.PlayerAlone ? null : played == scenario ? strat : 0, AnoMech.Core.Game.WaymarkPresets.For(played.Phase.Zone.WaymarkPresets, played == scenario ? played.AiStrats.ElementAtOrDefault(strat) : null, 0), runSeed, Rotation: (_, _) => options.Rotation));
             void Tick(float delta)
             {

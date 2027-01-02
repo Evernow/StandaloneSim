@@ -120,6 +120,8 @@ internal sealed class SimulatedMotion : CharacterMotion, INavigated
 
     public void Follow(SimCharacter? target, float speed, float reach) => navigator.Follow(target, speed, forced: false, reach);
 
+    public void Follow(SimCharacter? target, float speed, float reach, float slack) => navigator.Follow(target, speed, forced: false, reach, slack: slack);
+
     public void HomeIn(SimCharacter? target, float speed) => navigator.Follow(target, speed, forced: false, toCentre: true);
 
     // Keep `distance` from the target's centre, whatever either hitbox is: a pet at heel.

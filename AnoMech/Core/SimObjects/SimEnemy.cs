@@ -325,6 +325,13 @@ public sealed class SimEnemy : SimNpc
         motion.Follow(target, speed, reach);
     }
 
+    // As above, but once at rest it stays until the target is `slack` further than that.
+    public void Follow(SimCharacter? target, float speed, float reach, float slack)
+    {
+        if (MovementLocked && target.IsAlive()) return;
+        motion.Follow(target, speed, reach, slack);
+    }
+
     // Make for the target's centre and stay on it. A live actor's hitbox can change mid-chase, so
     // homing can't be a follow reach worked out from the hitboxes as it starts.
     public void HomeIn(SimCharacter? target, float speed)
@@ -460,6 +467,18 @@ public sealed class SimEnemy : SimNpc
     // A line (InstanceContentTextData textId) this enemy says.
     public void BattleTalk(uint textId, uint durationMs) =>
         world.Map.BattleTalk(FormName, textId, durationMs, EntityId);
+
+    // The NpcYell row this enemy last said and when; every player sees it in chat.
+    public (ushort Id, float At)? LastYell { get; private set; }
+
+    // A line (NpcYell yellId) this enemy says; the row decides chat, balloon and BattleTalk.
+    public void Yell(ushort yellId)
+    {
+        Heard(yellId);
+        world.Map.NpcYell(EntityId, FormName, yellId);
+    }
+
+    internal void Heard(ushort yellId) => LastYell = (yellId, world.Events.Elapsed);
 
     // Interrupts the cast still on its bar: neither its effect nor its mechanics go out.
     public void CancelCast(CastCancelReason reason)

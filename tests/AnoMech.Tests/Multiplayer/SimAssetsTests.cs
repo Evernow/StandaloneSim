@@ -55,6 +55,8 @@ public class SimAssetsTests
                     Check(SimAssetKind.Tether, Convert.ToUInt32(args[1], 16));
                 else if (row["kind"] == "battle_talk")
                     Check(SimAssetKind.BattleTalk, uint.Parse(row["id"], CultureInfo.InvariantCulture));
+                else if (row["kind"] == "npc_yell")
+                    Check(SimAssetKind.NpcYell, uint.Parse(row["id"], CultureInfo.InvariantCulture));
         });
         Assert.That(unknown.Select(u => $"{u.Value} gave the client {u.Key.Kind} {u.Key.Id} (0x{u.Key.Id:X})"), Is.Empty,
             "ids a peer drops: name each as a constant in a class or field named for its kind");

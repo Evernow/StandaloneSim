@@ -432,6 +432,8 @@ public unsafe class MainWindow : Window, IDisposable
 
     public override void Draw()
     {
+        SettingsGrid.ThirdHealer = InSession ? Plugin.Multiplayer.SelectedStrat()?.ThirdHealerSeat
+            : _selectedScenario is { } picked && HasStartableStrat() && _selectedStrat < picked.AiStrats.Count ? picked.AiStrats[_selectedStrat].ThirdHealerSeat : null;
         DrawFeedbackInTitleBar();
         var windowPos = ImGui.GetWindowPos();
         var contentTop = windowPos.Y + ImGui.GetFrameHeight();

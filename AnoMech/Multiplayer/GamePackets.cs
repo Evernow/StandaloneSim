@@ -52,6 +52,7 @@ internal static class PacketActor
 [JsonDerivedType(typeof(DirectorDataPacket), "directorData")]
 [JsonDerivedType(typeof(CommencePacket), "commence")]
 [JsonDerivedType(typeof(BattleTalkPacket), "battleTalk")]
+[JsonDerivedType(typeof(NpcYellPacket), "npcYell")]
 [JsonDerivedType(typeof(HatersPacket), "haters")]
 [JsonDerivedType(typeof(WeatherPacket), "weather")]
 [JsonDerivedType(typeof(AfflictionsPacket), "afflictions")]
@@ -125,6 +126,8 @@ public sealed record DirectorDataPacket(byte Sequence, byte Unknown, byte[] Data
 public sealed record CommencePacket : GamePacket;
 
 public sealed record BattleTalkPacket(uint SpeakerNameId, uint TextId, uint DurationMs, uint Speaker) : GamePacket;
+
+public sealed record NpcYellPacket(uint Speaker, uint SpeakerNameId, ushort YellId) : GamePacket;
 
 public sealed record HatersPacket(List<HaterPacket> Haters) : GamePacket;
 

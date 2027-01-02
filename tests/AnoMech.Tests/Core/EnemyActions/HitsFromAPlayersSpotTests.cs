@@ -23,6 +23,7 @@ public class HitsFromAPlayersSpotTests
         [26382] = "DSR Dark High Jump", [26383] = "DSR Dark Spineshatter Dive", [26384] = "DSR Dark Elusive Jump", [29740] = "DSR Entangled Flames",
         [40142] = "FRU Fall of Faith Sinsmite", [40149] = "FRU Cyclonic Break Sinsmite", [40156] = "FRU Sinblaze", [40169] = "FRU Burn Mark", [40199] = "FRU Frigid Stone",
         [31625] = "TOP Hello, Near World", [33040] = "TOP Hello, Distant World",
+        [9920] = "UCoB Meteor Stream", [9921] = "UCoB Dalamud Dive",
         [11117] = "UWU Granite Impact", [11130] = "UWU Viscous Aetheroplasm",
         [47896] = "Dancing Mad Death Bolt", [47898] = "Dancing Mad Death Wave", [47900] = "Dancing Mad Death Surge",
     };

@@ -32,7 +32,12 @@ using AnoMech.Scenarios.Tea.P2BjCc;
 using AnoMech.Scenarios.Tea.P3AlexanderPrime;
 using AnoMech.Scenarios.Tea.P4PerfectAlexander;
 using AnoMech.Scenarios.Top.P6AlphaOmega;
+using AnoMech.Scenarios.Ucob.P1Twintania;
+using AnoMech.Scenarios.Ucob.P2Nael;
+using AnoMech.Scenarios.Ucob.P3Bahamut;
+using AnoMech.Scenarios.Ucob.P4Adds;
 using AnoMech.Scenarios.Ucob.P5Exaflares;
+using AnoMech.Scenarios.Ucob.P5Golden;
 using AnoMech.Scenarios.Umad;
 using AnoMech.Scenarios.Umad.P1TeleTrouncing;
 using AnoMech.Scenarios.Umad.P2Forsaken;
@@ -129,6 +134,11 @@ public sealed class ScenarioCatalog
         new UltimatePredationScenario(),
         new UltimateAnnihilationScenario(),
         new UltimateSuppressionScenario(),
+        new UcobP1TwintaniaScenario(),
+        new UcobP2NaelScenario(),
+        new UcobP3BahamutScenario(),
+        new UcobP4AddsScenario(),
+        new UcobP5GoldenScenario(),
         new UcobP5ExaflaresScenario(),
         new AssZelessScenario(),
         new M12sP1LindwurmScenario(),

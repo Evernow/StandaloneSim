@@ -13,9 +13,10 @@ public sealed class Twisters(SimWorld world, uint eObjId, uint eventId, float sh
 {
     private readonly List<(SimEventObject Twister, IObstacle Obstacle)> live = new();
 
-    public void LeaveWhereEveryoneStands()
+    public void LeaveWhereEveryoneStands() => LeaveAt(Alive().Select(m => m.RecordedSpot).ToList());
+
+    public void LeaveAt(IReadOnlyList<Vector3> spots)
     {
-        var spots = Alive().Select(m => m.RecordedSpot).ToList();
         world.Events.Add(showsAfterSnapshot, () =>
         {
             for (var i = 0; i < spots.Count; i++)

@@ -15,4 +15,7 @@ internal sealed class InstanceContentDirector : IInstanceContentDirector
 
     public bool BattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId)
         => InstanceContentDirectorHelper.BattleTalk(speakerNameId, textId, durationMs, speakerEntityId);
+
+    public bool NpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId)
+        => InstanceContentDirectorHelper.NpcYell(speakerEntityId, speakerNameId, yellId);
 }

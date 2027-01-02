@@ -82,6 +82,7 @@ namespace AnoMech.Multiplayer;
 [JsonDerivedType(typeof(UmadP1TeleTrouncingAiReplayStateMessage), "umadP1TeleTrouncingAiReplayState")]
 [JsonDerivedType(typeof(UmadP5KefkaAiReplayStateMessage), "umadP5KefkaAiReplayState")]
 [JsonDerivedType(typeof(UcobP5ExaflaresAiReplayStateMessage), "ucobP5ExaflaresAiReplayState")]
+[JsonDerivedType(typeof(UcobAiReplayStateMessage), "ucobAiReplayState")]
 [JsonDerivedType(typeof(UltimateSuppressionAiReplayStateMessage), "ultimateSuppressionAiReplayState")]
 [JsonDerivedType(typeof(TeaP1LivingLiquidAiReplayStateMessage), "teaP1LivingLiquidAiReplayState")]
 [JsonDerivedType(typeof(TeaI1LimitCutAiReplayStateMessage), "teaI1LimitCutAiReplayState")]
@@ -415,6 +416,10 @@ public sealed record UmadP5CelestriadRound(
     int[] DoubleElement, Dictionary<PartyRole, int> PlayerDebuffElement, int[][] SetActiveTowers, int[] AeroVariant, int[] TowerElementOrder, int BotPacing);
 
 public sealed record UmadP5ExaflaresRound(int[] LeftOrder, int[] RightOrder, int BotPacing);
+
+// The start, whether it goes on past that part, every roll of the phase's own definition (RollsWire), and
+// how the bot tanks play it.
+public sealed record UcobAiReplayStateMessage(int Start, bool KeepsGoing, int[][] Rolls, int[] Tanks) : MpMessage, IScenarioReplayStateMessage;
 
 // The set's travel direction plus the order its six lanes fire in; everything else about the
 // pattern is derived from those two.

@@ -66,6 +66,11 @@ public class PartyHpTests
             [11074] = 0.50f, [11080] = 0.74f, [11092] = 0.46f, [11093] = 0.30f, [11101] = 0.64f, [11102] = 0.34f, [11110] = 0.78f, [11130] = 0.68f,
             [11143] = 0.39f, [11145] = 0.51f, [11147] = 0.29f, [11152] = 0.32f, [11189] = 0.56f,
         },
+        ["Ucob"] = new()
+        {
+            [9900] = 0.45f, [9905] = 0.77f, [9912] = 0.64f, [9914] = 0.45f, [9917] = 0.49f, [9918] = 0.83f, [9920] = 0.49f, [9925] = 0.80f,
+            [9937] = 0.44f, [9938] = 0.49f, [9939] = 0.59f, [9942] = 0.41f, [9946] = 0.51f, [9948] = 0.60f, [9950] = 0.46f, [9964] = 0.44f,
+        },
     };
 
     private static IEnumerable<TestCaseData> Fights() => Left.Keys.Select(f => new TestCaseData(f).SetArgDisplayNames($"{f}Phases"));
@@ -191,6 +196,7 @@ public class PartyHpTests
     [TestCase("Tea", 0.946f, null)]
     [TestCase("Top", 0.932f, null)]
     [TestCase("Umad", 0.929f, null)]
+    [TestCase("Ucob", 0.941f, null)]
     [TestCase("Uwu", 0.933f, null)]
     public void AHitHurtsEachArmourAsMuchAsItReallyDoes(string fight, float magic, float? physical)
     {

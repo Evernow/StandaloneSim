@@ -54,7 +54,7 @@ internal sealed class PlanPlayer(Func<MitPress, bool>? presses = null, float lat
             if (task.Done >= chain.Length || now < task.NextAt + late || client.Fake.BattleCharas.Player.IsCasting) continue;
             var action = MitButton.AtLevel(chain[task.Done], CommonStarts.LevelOf(scenario));
             var target = TargetOf(client, press.Line.Button, player, action);
-            var ground = client.Game.World.Coordinates.ToGlobal(Boss(client)?.Position ?? target.Position);
+            var ground = client.Game.World.Coordinates.ToGlobal(WhereTheyStand(client, Boss(client)?.Position ?? target.Position));
             if (!InReach(client, action)) continue;
             if (Natives.Data.Action(action) is { CastSeconds: > 0f } row)
             {
@@ -67,6 +67,17 @@ internal sealed class PlanPlayer(Func<MitPress, bool>? presses = null, float lat
             task.NextAt = now + (Natives.Data.Action(action)?.CastSeconds ?? 0f) + Again + (task.Done == 1 ? press.Waits : 0f) - late;
             return;
         }
+    }
+
+    private const float TooFarFromThem = 8f;
+
+    // Under the boss, or in the middle of everyone where they are somewhere else.
+    private static Vector3 WhereTheyStand(TestClient client, Vector3 boss)
+    {
+        var alive = client.Game.World.Party.ActiveMembers().Where(m => m.IsAlive()).Select(m => m.Position).ToList();
+        if (alive.Count == 0) return boss;
+        var middle = alive.Aggregate(Vector3.Zero, (sum, p) => sum + p) / alive.Count;
+        return Vector2.Distance(new(middle.X, middle.Z), new(boss.X, boss.Z)) > TooFarFromThem ? middle : boss;
     }
 
     // They wait until they are near enough, as the button shows them.

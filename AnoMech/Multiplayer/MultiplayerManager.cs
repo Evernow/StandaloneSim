@@ -243,6 +243,10 @@ public sealed partial class MultiplayerManager : IDisposable
 
     public PartyRole? MyClaimedRole => Session.RoleOf(MyPeerId);
 
+    internal IScenarioAi? SelectedStrat() =>
+        TryResolveScenario() is { } scenario && NetGuard.InRange(Session.SelectedAi, scenario.AiStrats.Count)
+            ? scenario.AiStrats[Session.SelectedAi] : null;
+
     // ScenarioIndex comes off the wire; every read goes through here rather than indexing
     // Scenarios directly.
     internal IScenario? TryResolveScenario()

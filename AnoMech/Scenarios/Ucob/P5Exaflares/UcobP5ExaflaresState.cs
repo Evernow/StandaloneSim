@@ -59,6 +59,8 @@ public sealed class UcobP5ExaflaresState
     public UcobP5ExaflaresState(Rng rng, UcobP5ExaflaresStateOverrides overrides)
         : this(rng, null, null, overrides) { }
 
+    public static UcobP5ExaflaresState Of(Direction direction, IReadOnlyList<float> laneOrder) => new(Rng.Detached, direction, laneOrder, null);
+
     public static UcobP5ExaflaresState? FromNetworkReplay(float directionRadians, IReadOnlyList<float> laneOrder)
     {
         if (laneOrder.Count != LaneOffsets.Count) return null;
@@ -79,7 +81,7 @@ public sealed class UcobP5ExaflaresState
         // Placement rotation faces +Z at 0, so a compass bearing is its mirror.
         var rotation = MathF.PI - theta;
 
-        var order = laneOrder ?? overrides?.LaneOrder ?? rng.Shuffle(LaneOffsets.ToArray()).ToList();
+        var order = laneOrder ?? overrides?.LaneOrder ?? RollLanes(rng);
         LaneOrder = order;
         var lines = new List<ExaflareLine>(LaneOffsets.Count);
         var hits = new List<ExaflareHit>(LaneOffsets.Count * HitsPerLine);
@@ -96,6 +98,28 @@ public sealed class UcobP5ExaflaresState
         LastHitAt = FirstTelegraphAt + (PairCount - 1) * PairInterval
                     + SecondHitSeconds + (HitsPerLine - 2) * RollInterval;
     }
+
+    // The two outermost lanes never open a set together.
+    private static IReadOnlyList<float> RollLanes(Rng rng)
+    {
+        while (true)
+        {
+            var order = rng.Shuffle(LaneOffsets.ToArray()).ToList();
+            if (CanOpen(order[0], order[1])) return order;
+        }
+    }
+
+    public static bool CanOpen(float one, float other) => one + other != 0f || MathF.Abs(one) < LaneOffsets[^1];
+
+    // Every set of three pairs a set can fire, each pair in either order.
+    public static readonly IReadOnlyList<IReadOnlyList<float>> LaneOrders =
+    [
+        .. from a in LaneOffsets from b in LaneOffsets where a < b && CanOpen(a, b)
+           from c in LaneOffsets where c != a && c != b
+           from d in LaneOffsets where c < d && d != a && d != b
+           let rest = LaneOffsets.Where(lane => lane != a && lane != b && lane != c && lane != d)
+           select (IReadOnlyList<float>)[a, b, c, d, .. rest],
+    ];
 
     private static ExaflareLine BuildLine(Vector3 travel, Vector3 lateral, float rotation, float offset, float telegraphAt)
     {

@@ -83,6 +83,27 @@ internal static unsafe class InstanceContentDirectorHelper
         return true;
     }
 
+    public static bool NpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId)
+    {
+        if (Plugin.Game?.World.Map.IsInInstance != true)
+        {
+            Plugin.Log.Debug("[EventFrameworkHelper.NpcYell] no sim in progress -- ignoring.");
+            return false;
+        }
+        if (PacketDispatcherPointers.HandleNpcYellPacket is not { } handle)
+        {
+            DiagnosticLog.Warn($"[EventFrameworkHelper.NpcYell] signature not found -- yell {yellId} not shown.");
+            return true;
+        }
+        var packet = stackalloc byte[PacketDispatcherPointers.NpcYellPacketLength];
+        new Span<byte>(packet, PacketDispatcherPointers.NpcYellPacketLength).Clear();
+        *(ulong*)packet = speakerEntityId;
+        *(uint*)(packet + 8) = speakerNameId;
+        *(ushort*)(packet + 12) = yellId;
+        handle(packet);
+        return true;
+    }
+
     // 0 when no director is loaded.
     public static uint DirectorEventId()
     {

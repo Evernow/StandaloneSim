@@ -14,8 +14,9 @@ internal sealed class FakeArena(Func<float> clock, Func<bool> hasLoaded)
         [887] = Enumerable.Range(0x7C5C3E, 8).Select(clock => (Piece((uint)clock), "4")),
     };
 
-    // UNVERIFIED what the client draws of these two; the server sets them again at each start.
-    private static readonly HashSet<uint> LastingUpdates = [0x8000000D, 0x80000028];
+    // UNVERIFIED what the client draws of the first two; the server sets them again at each start. The third is
+    // UCoB's gauge, on screen until the server takes it away.
+    private static readonly HashSet<uint> LastingUpdates = [0x8000000D, 0x80000028, 0x8000000C];
 
     private SortedDictionary<string, string> look = [];
     private byte directorValue;

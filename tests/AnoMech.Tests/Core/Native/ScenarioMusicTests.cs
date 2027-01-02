@@ -95,8 +95,9 @@ public class ScenarioMusicTests
             {
                 var starts = scenario.StartPoints!;
                 var (music, moment) = (scenario.BgmSecondsAtStart, scenario.Moment!.SecondsIntoPhase);
-                for (starts.Picked = 1; starts.Picked < starts.All.Count; starts.Picked++)
+                for (var start = 1; start < starts.All.Count; start++)
                 {
+                    starts.Picked = start;
                     Assert.That(scenario.BgmSecondsAtStart - music, Is.EqualTo(starts.Start.Start).Within(0.01f), $"{scenario.FullName()}, {starts.Start.Label}: the music");
                     Assert.That(scenario.Moment!.SecondsIntoPhase - moment, Is.EqualTo(starts.Start.Start).Within(0.01f), $"{scenario.FullName()}, {starts.Start.Label}: the fight");
                 }

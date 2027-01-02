@@ -73,7 +73,8 @@ internal sealed class LimitBreakHandler : IUserActionHandler
     // The client's handler empties the HUD gauge; Land spends the party's.
     internal static void ResolveCast(SimParty party, SimCharacter user, uint actionId, int level)
     {
-        var group = Group((user as ISimPartyMember)?.Role, level);
+        var role = (user as ISimPartyMember)?.Role;
+        var group = role != null && role == party.ThirdHealer ? Group(PartyRole.RegenHealer, level) : Group(role, level);
         foreach (var member in party.AllMembers()) member.ActorControl.LimitBreakResolve(actionId, member == user, group);
     }
 

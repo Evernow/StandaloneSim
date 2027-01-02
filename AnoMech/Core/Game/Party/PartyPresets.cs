@@ -43,6 +43,14 @@ public static class PartyPresets
         new("Black Mage", ClassJob: (byte)JobId.BlackMage,
             Head: 2903, Body: 3226, Hands: 3690, Legs: 3464, Feet: 3895), // Wizard's
     ];
+
+    // Astrologian has no level-50 artifact set: it wears the White Mage's.
+    public static readonly PartyMemberPreset ThirdHealer =
+        new("Astrologian", ClassJob: (byte)JobId.Astrologian,
+            Head: 2902, Body: 3225, Hands: 3687, Legs: 3463, Feet: 3894);
+
+    public static PartyMemberPreset For(PartyRole role, PartyRole? thirdHealer) =>
+        role == thirdHealer ? ThirdHealer : Standard[(int)role];
 }
 
 // A seat a real player holds over the network; each overrides the role preset's, and ClassJob 0

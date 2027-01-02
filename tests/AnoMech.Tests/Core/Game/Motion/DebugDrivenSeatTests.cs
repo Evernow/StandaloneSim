@@ -4,8 +4,11 @@ using AnoMech.Core.Game.Party;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Scenarios;
+using AnoMech.Scenarios.Ucob.P1Twintania;
+using AnoMech.Scenarios.Ucob.P2Nael;
+using AnoMech.Scenarios.Ucob.P3Bahamut;
 using AnoMech.Scenarios.Ucob.P5Exaflares;
-using AnoMech.Scenarios.Umad.P5Exaflares;
+using AnoMech.Scenarios.Ucob.P5Golden;
 using AnoMech.Scenarios.Umad.P5Kefka;
 
 namespace AnoMech.Tests;
@@ -25,9 +28,13 @@ public class DebugDrivenSeatTests
     private const int Seeds = 2;
 
     // Still played from every seat, but not compared. The exaflare dodges plan each wave from where
-    // everyone then stands, so a step's difference early on is another lane by the next wave, and
+    // everyone then stands, so a step's difference early on is another lane by the next wave. UCoB's
+    // P1, P2 and P3 bots choose the same way between two spots or ways round as good as each other. And
     // this strat gives the bait to the player, whoever that is.
-    private static readonly Type[] PlannedLive = [typeof(UmadP5KefkaScenario), typeof(UcobP5ExaflaresScenario)];
+    private static readonly Type[] PlannedLive =
+    [
+        typeof(UmadP5KefkaScenario), typeof(UcobP5ExaflaresScenario), typeof(UcobP5GoldenScenario), typeof(UcobP1TwintaniaScenario), typeof(UcobP2NaelScenario), typeof(UcobP3BahamutScenario),
+    ];
     private const string PlayerTakesTheBait = "NA · you take Somber Dance";
 
     private static bool Compares(Type scenarioType, string strat) => !PlannedLive.Contains(scenarioType) && strat != PlayerTakesTheBait;

@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using AnoMech.Core;
 using AnoMech.Core.Game.Party;
 using AnoMech.Core.Game.Review;
+using AnoMech.Core.Native.Interfaces;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.Scenarios.Rolls;
 using AnoMech.Core.SimObjects;
@@ -23,7 +24,8 @@ public partial class ReviewLogTests
     [TestCaseSource(nameof(Fights))]
     public void ALoggedPullPlaysOutAndIsExplainedTheSameWayAgain(Type scenario)
     {
-        var (run, player, log) = Wipe(scenario);
+        var limitBreaks = new Queue<(float Time, ulong Target, Vector3? At)>();
+        var (run, player, log) = Wipe(scenario, limitBreaks);
         var said = Settings().Match(log);
         Assert.That(said.Success, Is.True, log[..Math.Min(400, log.Length)]);
         var (seed, strat) = (int.Parse(said.Groups["seed"].Value), int.Parse(said.Groups["strat"].Value));
@@ -38,6 +40,11 @@ public partial class ReviewLogTests
             Probe = p =>
             {
                 presses(p);
+                if (limitBreaks.TryPeek(out var pressed) && p.Time >= pressed.Time)
+                {
+                    limitBreaks.Dequeue();
+                    Assert.That(Natives.PlayerInput.PressLimitBreakThree(pressed.Target, pressed.At), "the limit break from the log");
+                }
                 var next = walk.FindIndex(w => w[0] >= p.Time);
                 if (next <= 0 || p.Member(role) is not { } me || !me.IsAlive() || me.MovementLocked) return;
                 var (a, b) = (walk[next - 1], walk[next]);
@@ -95,12 +102,33 @@ public partial class ReviewLogTests
         Assert.Fail("nobody died");
     }
 
-    private static (ScenarioRun Run, PartyRole Player, string Log) Wipe(Type scenario)
+    private static (ScenarioRun Run, PartyRole Player, string Log) Wipe(Type scenario, Queue<(float Time, ulong Target, Vector3? At)>? limitBreaks = null)
     {
         var length = Length(scenario);
+        var now = 0f;
+        void Pressed(SimPlayer player, uint action, ulong target, Vector3? at)
+        {
+            if (LimitBreakHandler.IsLimitBreak(action)) limitBreaks?.Enqueue((now, target, at));
+        }
+        SimPlayer.DebugBotPressed += Pressed;
+        try
+        {
+            return Wipe(scenario, length, p => now = p.Time, () => limitBreaks?.Clear());
+        }
+        finally
+        {
+            SimPlayer.DebugBotPressed -= Pressed;
+        }
+    }
+
+    private static (ScenarioRun Run, PartyRole Player, string Log) Wipe(Type scenario, float length, Action<ScenarioProbe> watch, Action again)
+    {
         for (var seed = 1; seed < 20; seed++)
-            if (EveryWipeExplainedTests.PlayWrong(scenario, 0, seed, length) is { Run.Review.Mistakes: [{ By.Count: > 0, Fixes.Count: > 0 }, ..] } wrong)
+        {
+            again();
+            if (EveryWipeExplainedTests.PlayWrong(scenario, 0, seed, length, watch) is { Run.Review.Mistakes: [{ By.Count: > 0, Fixes.Count: > 0 }, ..] } wrong)
                 return (wrong.Run, wrong.Role, Newest());
+        }
         throw new InvalidOperationException("nobody died");
     }
 

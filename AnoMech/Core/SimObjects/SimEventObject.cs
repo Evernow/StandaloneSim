@@ -43,13 +43,15 @@ public sealed record EventObjectSpawnConfig
 public class SimEventObject : ISimObject, IPositioned
 {
     private IEventObjectProxy? obj;
-    private float lifetimeElapsed;
 
     public uint EObjRowId => SpawnConfig.EObjId;
 
     public EventObjectSpawnConfig SpawnConfig { get; }
 
     public bool IsAlive => obj != null;
+
+    // Seconds since it was put down.
+    public float Age { get; private set; }
 
     // No death-vs-presence distinction for event objects: kept while the slot is live.
     public virtual bool IsActive => IsAlive;
@@ -88,10 +90,10 @@ public class SimEventObject : ISimObject, IPositioned
 
     public virtual void Tick(float deltaSeconds)
     {
-        if (obj == null || SpawnConfig.Lifetime <= 0) return;
+        if (obj == null) return;
 
-        lifetimeElapsed += deltaSeconds;
-        if (lifetimeElapsed >= SpawnConfig.Lifetime) Despawn();
+        Age += deltaSeconds;
+        if (SpawnConfig.Lifetime > 0 && Age >= SpawnConfig.Lifetime) Despawn();
     }
 
     public void Despawn()

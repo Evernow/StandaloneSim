@@ -271,7 +271,7 @@ public sealed class ScenarioSession
     private void StartHealth(IZone zone)
     {
         var whole = zone.SeatOrder.All(seat => roster[(int)seat] is not null);
-        world.Numbers = MitPlanModes.Current != MitPlanMode.Off && whole ? zone.Numbers : null;
+        world.Numbers = MitPlanModes.Current != MitPlanMode.Off && whole ? Scenario.Phase.Numbers : null;
         world.FightLevel = CommonStarts.LevelOf(Scenario);
         if (Mode != SessionMode.Peer && world.Numbers is { } numbers) world.Party.StartHealth(numbers);
         DiagnosticLog.Info($"[Health] Mit plan {MitPlanModes.Current}, HP {(world.Numbers is null ? "stays" : "is real")}.");

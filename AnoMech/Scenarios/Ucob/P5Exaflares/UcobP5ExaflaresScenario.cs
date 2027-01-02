@@ -5,6 +5,7 @@ using System.Numerics;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Ai;
 using AnoMech.Core.Game.Party;
+using AnoMech.Core.Game.Review;
 using AnoMech.Core.Scenarios;
 using AnoMech.Core.SimObjects;
 using AnoMech.Multiplayer;
@@ -25,7 +26,7 @@ public sealed class UcobP5ExaflaresScenario : IMultiplayerReplayable
 {
     public string Name => "Exaflares";
     public IPhase Phase => UcobZone.P5;
-    public FightMoment? Moment { get; } = new(UcobZone.Opening, 5, 80, 1244, new(ActionId.Exaflare, 3));
+    public FightMoment? Moment { get; } = new(UcobZone.Opening, 5, 80, 833, new(ActionId.Exaflare, 3));
     public float BgmSecondsAtStart => 18.91f;
     public bool SupportsSolo => true;
     public bool SupportsMultiplayer => true;
@@ -61,7 +62,11 @@ public sealed class UcobP5ExaflaresScenario : IMultiplayerReplayable
         
         if (!solo)
         {
-            world.Events.Add(5f, () => bahamut?.SetTarget(world.Party.Get(PartyRole.MainTank)));
+            world.Events.Add(5f, () =>
+            {
+                bahamut?.SetTarget(world.Party.Get(PartyRole.MainTank), follow: false);
+                bahamut?.Chase();
+            });
             world.Events.Add(8.98f, () => AutoAttackMainTank(1));
             world.Events.Add(12.00f, () => AutoAttackMainTank(1));
             world.Events.Add(15.03f, () => AutoAttackMainTank(2));
@@ -95,6 +100,8 @@ public sealed class UcobP5ExaflaresScenario : IMultiplayerReplayable
         foreach (var hit in line.Hits.Skip(1))
             world.Events.Add(hit.Time, () => bahamut?.CastFromHelper(Actions.ExaflareRest, at: new Placement(hit.Position, line.Rotation)));
     }
+
+    public MechanicReview? Review(Pull pull) => LastState is { } ran ? new UcobP5ExaflaresOnlyReview(pull, ran) : null;
 
     public MpMessage? BuildReplayStateMessage()
         => LastState is { } s

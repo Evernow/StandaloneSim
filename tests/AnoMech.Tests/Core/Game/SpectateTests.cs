@@ -11,6 +11,7 @@ using AnoMech.Scenarios.Fru.P2DiamondDust;
 using AnoMech.Scenarios.Fru.P2LightRampant;
 using AnoMech.Scenarios.Fru.P5Pandora;
 using AnoMech.Scenarios.M12s;
+using AnoMech.Scenarios.Ucob;
 
 namespace AnoMech.Tests;
 
@@ -22,13 +23,13 @@ public class SpectateTests
     private const float RunTimeoutSeconds = 600f;
 
     private static IEnumerable<TestCaseData> EveryWatchableStrat()
-        => ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone or M12sZone)
+        => ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone or M12sZone or UcobZone)
             .SelectMany(s => s.AiStrats.Select((ai, strat) => new TestCaseData(s.GetType(), strat).SetName($"{{m}}({s.DisplayName()}, {ai.Group} {ai.Name})")));
 
     [Test]
-    public void EveryFruAndM12sScenarioCanBeSpectatedAndNoOtherYet()
+    public void EveryFruM12sAndUcobScenarioCanBeSpectatedAndNoOtherYet()
         => Assert.That(ScenarioCatalog.Create().Scenarios.Where(s => RunController.CanSpectate(s, solo: false)).Select(s => s.FullName()),
-            Is.EquivalentTo(ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone or M12sZone).Select(s => s.FullName())));
+            Is.EquivalentTo(ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is FruZone or M12sZone or UcobZone).Select(s => s.FullName())));
 
     [TestCaseSource(nameof(EveryWatchableStrat))]
     public void TheMechanicIsPlayedForAPlayerWhoTouchesNothing(Type scenario, int strat)
@@ -60,6 +61,24 @@ public class SpectateTests
     public void EveryStartOfM12sCanBeWatched([Values(PartyRole.MainTank, PartyRole.MeleeDpsA)] PartyRole seat, [Values] M12sPart part)
     {
         using var table = new Table(M12sPull.Fight(part), 0, M12sPull.StartAt(part).Picked, seat);
+        table.Start(spectate: true);
+        table.UntilOver();
+        Assert.That(table.Game.LastRun!.Issues, Is.Empty);
+        Assert.That(table.Game.Status, Is.EqualTo(SessionStatus.Succeeded));
+        AssertInControl(table, "once it's over");
+    }
+
+    private static IEnumerable<TestCaseData> UcobStarts()
+        => from scenario in ScenarioCatalog.Create().Scenarios.Where(s => s.Phase.Zone is UcobZone && s.StartPoints is not null).Select(s => s.GetType())
+           let starts = ((IScenario)Activator.CreateInstance(scenario)!).StartPoints!.All
+           from start in Enumerable.Range(1, starts.Count - 1)
+           from seat in new[] { PartyRole.MainTank, PartyRole.MeleeDpsA }
+           select new TestCaseData(scenario, start, seat).SetName($"{{m}}({scenario.Name}, {starts[start].Label}, {seat})");
+
+    [TestCaseSource(nameof(UcobStarts))]
+    public void EveryStartOfUcobCanBeWatched(Type scenario, int start, PartyRole seat)
+    {
+        using var table = new Table(scenario, 0, start, seat);
         table.Start(spectate: true);
         table.UntilOver();
         Assert.That(table.Game.LastRun!.Issues, Is.Empty);

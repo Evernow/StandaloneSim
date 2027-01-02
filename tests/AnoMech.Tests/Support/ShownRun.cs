@@ -44,6 +44,16 @@ internal sealed class ShownRun
 
     public IEnumerable<Dictionary<string, string>> Of(string kind, uint id) => Of(kind).Where(r => r["id"] == id.ToString(CultureInfo.InvariantCulture));
 
+    // Seconds from the first row of one kind and id to the first of another after it.
+    public float SecondsTo(string kind, uint id, string fromKind, uint fromId)
+    {
+        var from = Time(Of(fromKind, fromId).First());
+        return Of(kind, id).Select(Time).First(t => t >= from) - from;
+    }
+
+    // The base of the NPC behind a row's actor.
+    public string? BaseOf(Dictionary<string, string> row) => Of("spawn").LastOrDefault(s => s["actor"] == row["actor"] && Time(s) <= Time(row))?["id"];
+
     // The entity ids an ability hit, in its order.
     public static string[] Hits(Dictionary<string, string> ability)
         => ability.GetValueOrDefault("targets", "").Split(' ', StringSplitOptions.RemoveEmptyEntries);

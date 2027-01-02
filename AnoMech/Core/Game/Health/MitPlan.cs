@@ -9,13 +9,16 @@ namespace AnoMech.Core.Game.Health;
 
 // A hit of a scenario as it always comes: when it lands, on the clock of its whole run, and on how many. Lead: how
 // long before that it is decided what it does to them. InTurns: one of a quick series that everyone takes once.
-public sealed record KnownHit(float At, uint ActionId, int Struck, float Lead = 0f, bool TanksOnly = false, float Share = 1f, bool InTurns = false)
+// Aside: from somebody else than the boss the party is on, so what weakens that one is no use for it.
+public sealed record KnownHit(float At, uint ActionId, int Struck, float Lead = 0f, bool TanksOnly = false, float Share = 1f, bool InTurns = false, bool Aside = false)
 {
     public float Decided => At - Lead;
 }
 
 // A tank's hit as this run has it. Instead: what they press where the sheet has them invulnerable for it and this run doesn't.
-public readonly record struct TankHit(uint ActionId, float At, PartyRole Seat, IReadOnlyList<MitButton>? Instead = null);
+// Also: what they press for it on top of the sheet, which has it on somebody else or taken in another way.
+// First: what it needs goes ahead of anything they would want the same button for.
+public readonly record struct TankHit(uint ActionId, float At, PartyRole Seat, IReadOnlyList<MitButton>? Instead = null, IReadOnlyList<MitButton>? Also = null, bool First = false, IReadOnlyList<MitButton>? Only = null);
 
 // How many clears of each region, that have someone for it, have it up on that hit. Nan: nobody counted.
 public readonly record struct Clears(float Na, float Eu, float Jp)
@@ -27,7 +30,8 @@ public enum MitRegion { Na, Eu, Jp }
 
 // Seat: whose it is where two could. Early: how long before the hit is decided they press it. Extra: not on the sheet, and
 // what many groups press there all the same. Instead: in place of the sheet's invulnerability, ahead of anything it is wanted for later.
-public sealed record MitLine(MitButton Button, Clears Clears, PartyRole? Seat = null, float Early = 3f, bool Extra = false, bool Instead = false);
+// First: the sheet's own line, ahead in the same way. Swift: cast on the run, with Swiftcast kept for it.
+public sealed record MitLine(MitButton Button, Clears Clears, PartyRole? Seat = null, float Early = 3f, bool Extra = false, bool Instead = false, bool First = false, bool Swift = false);
 
 // One hit of the plan: the Nth of any of these actions in the scenario's whole run.
 public sealed record MitRow(string Hit, uint[] Actions, int Nth, params MitLine[] Lines)
@@ -73,7 +77,14 @@ public sealed record MitPlan(MitRegion Region, string Name, string Link, IReadOn
         var rows = Of(scenario);
         if (rolled.Count == 0 || known is null) return rows;
         return rows.Select(row => row.In(known) is { } hit && rolled.Where(r => row.Actions.Contains(r.ActionId) && System.MathF.Abs(r.At - hit.At) < SameRound).ToList() is { Count: > 0 } takers
-            ? row with { Lines = row.Lines.SelectMany(l => InThisRun(l, row, hit.At, takers)).ToArray() } : row).ToList();
+            ? WithMore(row with { Lines = row.Lines.SelectMany(l => InThisRun(l, row, hit.At, takers)).ToArray() }, takers.Where(t => System.MathF.Abs(t.At - hit.At) < SameTime)) : row).ToList();
+    }
+
+    private static MitRow WithMore(MitRow row, IEnumerable<TankHit> takers)
+    {
+        var more = takers.Where(t => t.Also is not null).SelectMany(t => t.Also!.Select(b => (Button: b, t.Seat))).Distinct().Where(m => !row.Lines.Any(l => l.Button == m.Button && l.Seat == m.Seat))
+            .Select(m => new MitLine(m.Button, new(float.NaN, float.NaN, float.NaN), m.Seat, Instead: true)).ToArray();
+        return more.Length == 0 ? row : row with { Lines = [.. row.Lines, .. more] };
     }
 
     private static IEnumerable<MitLine> InThisRun(MitLine line, MitRow row, float at, List<TankHit> takers)
@@ -85,7 +96,8 @@ public sealed record MitPlan(MitRegion Region, string Name, string Link, IReadOn
             own = takers.Where(t => System.MathF.Abs(t.At - at) < SameTime && !row.Lines.Any(o => o.Button == line.Button && o.Seat == t.Seat)).Take(1).ToList();
             if (own.Count == 0) return [];
         }
-        if (own[0].Instead is not { } instead || line.Button != MitButton.Invulnerability) return [line with { Seat = own[0].Seat }];
+        if (own[0].Only is { } only && line.Button != MitButton.Invulnerability && !only.Contains(line.Button)) return [];
+        if (own[0].Instead is not { } instead || line.Button != MitButton.Invulnerability) return [line with { Seat = own[0].Seat, First = own[0].First }];
         return instead.Where(b => !row.Lines.Any(l => l.Button == b && l.Seat == own[0].Seat)).Select(b => new MitLine(b, new(float.NaN, float.NaN, float.NaN), own[0].Seat, Instead: true));
     }
 

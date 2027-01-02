@@ -121,7 +121,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             case SpawnNpcPacket p when !waiting.ContainsKey(p.Actor) && Arrived(p): SpawnNpc(p); return;
             case SpawnNpcPacket p: Wait(p.Actor, p); return;
             case SpawnObjPacket p: SpawnObject(p); return;
-            case MapEffectPacket or MapEffectSnapshotPacket or DirectorUpdatePacket or BattleTalkPacket:
+            case MapEffectPacket or MapEffectSnapshotPacket or DirectorUpdatePacket or BattleTalkPacket or NpcYellPacket:
                 QueueArena(packet);
                 return;
             case DirectorDataPacket p:
@@ -628,6 +628,11 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
                 DiagnosticLog.Warn($"[Multiplayer] Peer: BattleTalk text {t.TextId} asked for {t.DurationMs} ms -- shown for {MaxBattleTalkMilliseconds}.");
                 packet = t with { DurationMs = MaxBattleTalkMilliseconds };
                 break;
+            case NpcYellPacket y when !SimAssets.Allow(SimAssetKind.NpcYell, y.YellId, "NpcYell"):
+                return;
+            case NpcYellPacket y when Natives.Data.BNpcName(y.SpeakerNameId) == null:
+                DiagnosticLog.Warn($"[Multiplayer] Peer: dropped NpcYell {y.YellId} -- no BNpcName {y.SpeakerNameId}.");
+                return;
         }
         if (arena.Count >= NetGuard.MaxPendingMapCalls) return;
         arena.Enqueue((packet, frame));
@@ -639,9 +644,9 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
         while (arena.TryPeek(out var queued))
         {
             var (packet, queuedAt) = queued;
-            if (packet is BattleTalkPacket late && frame - queuedAt > MapController.BattleTalkMaxFrames)
+            if (packet is BattleTalkPacket or NpcYellPacket && frame - queuedAt > MapController.BattleTalkMaxFrames)
             {
-                DiagnosticLog.Warn($"[Multiplayer] Peer: dropped BattleTalk text {late.TextId} -- {frame - queuedAt} frames late would mistime its cue.");
+                DiagnosticLog.Warn($"[Multiplayer] Peer: dropped {packet.GetType().Name} -- {frame - queuedAt} frames late would mistime its cue.");
                 arena.Dequeue();
                 arenaFrames = 0;
                 continue;
@@ -653,6 +658,7 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
                 DirectorUpdatePacket d => natives.RealDirector.ProcessDirectorUpdate(d.Category, d.Arg1, d.Arg2, d.Arg3, d.Arg4, d.Arg5, d.Arg6),
                 // Said by a copy still arriving: shown once it's here, so the line has its speaker.
                 BattleTalkPacket t => Readiness(t.Speaker) != false && natives.RealDirector.BattleTalk(t.SpeakerNameId, t.TextId, t.DurationMs, SpeakerOf(t.Speaker)),
+                NpcYellPacket y => Readiness(y.Speaker) != false && Yelled(y),
                 _ => true,
             };
             if (!taken && ++arenaFrames < MaxWaitFrames) return;
@@ -661,6 +667,13 @@ internal sealed class PacketReplay(PeerNatives natives, SimWorld world, PartyRol
             arena.Dequeue();
             arenaFrames = 0;
         }
+    }
+
+    private bool Yelled(NpcYellPacket y)
+    {
+        if (!natives.RealDirector.NpcYell(SpeakerOf(y.Speaker), y.SpeakerNameId, y.YellId)) return false;
+        (MirrorOf(y.Speaker) as SimEnemy)?.Heard(y.YellId);
+        return true;
     }
 
     private void Haters(HatersPacket p)

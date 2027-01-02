@@ -15,6 +15,8 @@ $link = @('LinkInterruptionTests')
 $seats = @('DebugBotReplayTests', 'RemotePlayerMotionTests')
 $busters = @('TankBusterTests')
 $plans = @('MitPlanTests', 'MitPlanSessionTests', 'PartyHpTests', 'FightShieldTests')
+# Every way a pull goes wrong, over and over. Its tests name a fight by its scenarios' classes too.
+$tips = 'FullyQualifiedName~AnoMech.Tests.EveryWipeExplainedTests.&FullyQualifiedName~Ucob'
 $shown = @('ScenarioCatalogTests', 'EveryWindowTests', 'EveryScenarioOnScreenTests', 'SessionOnScreenTests')
 # A job per big fight, about as long as each other: a word of its name, as the tests that play every
 # fight have it, and how its own classes start. A new fight lands in 'tests'.
@@ -24,11 +26,12 @@ $fights = [ordered]@{
   top = @('Omega', 'Top')
   umad = @('Dancing', 'Umad')
   m12s = @('Heavyweight', 'M12s')
+  ucob = @('Coil', 'Ucob')
 }
 $m12sTogether = @('M12sTogetherTests')
 $m12sFirst = @('M12sMortalSlayerTests', 'M12sAct1Tests', 'M12sAct2Tests', 'M12sAct3Tests', 'M12sCurtainCallTests', 'M12sSlaughtershedTests')
 $fruFirst = 'FullyQualifiedName~AnoMech.Tests.FruP1|FullyQualifiedName~AnoMech.Tests.FruP2'
-$smallFights = @('Reprise', 'Refrain', 'Coil', 'dihn', 'AnoMech.Tests.Dsr', 'AnoMech.Tests.Uwu', 'AnoMech.Tests.Ucob', 'AnoMech.Tests.Ass')
+$smallFights = @('Reprise', 'Refrain', 'dihn', 'AnoMech.Tests.Dsr', 'AnoMech.Tests.Uwu', 'AnoMech.Tests.Ass')
 
 function In($classes) { '(' + (($classes | ForEach-Object { "FullyQualifiedName~AnoMech.Tests.$_." }) -join '|') + ')' }
 function NotIn($classes) { ($classes | ForEach-Object { "FullyQualifiedName!~AnoMech.Tests.$_." }) -join '&' }
@@ -36,7 +39,7 @@ $notReal = "TestCategory!=RealConnection&$(NotIn $plans)"
 function OfFight($fight) { "(FullyQualifiedName~$($fights[$fight][0])|FullyQualifiedName~AnoMech.Tests.$($fights[$fight][1]))" }
 function NotOfFight($fight) { "FullyQualifiedName!~$($fights[$fight][0])&FullyQualifiedName!~AnoMech.Tests.$($fights[$fight][1])" }
 # The mit plans' tests name each fight by how its scenarios' classes start.
-$planned = [ordered]@{ fru = @('FruP'); top = @('TopP'); tea = @('TeaP', 'TeaI'); umad = @('UmadP'); m12s = @('M12sP') }
+$planned = [ordered]@{ fru = @('FruP'); top = @('TopP'); tea = @('TeaP', 'TeaI'); umad = @('UmadP'); m12s = @('M12sP'); ucob = @('Ucob') }
 function PlansOf($fight) { '(' + (($planned[$fight] | ForEach-Object { "FullyQualifiedName~$_" }) -join '|') + ')' }
 $plansOfOthers = ($planned.Values | ForEach-Object { $_ } | ForEach-Object { "FullyQualifiedName!~$_" }) -join '&'
 # In five processes.
@@ -66,13 +69,13 @@ function Split($name, $of) {
 # stalls its frames, and a stalled frame leaves the bots off their spots. real-list deals them out to
 # $realRunners runners, the longest first, each to the one with the least to play so far; real plays the
 # part in REAL_CONNECTION_TESTS, one fight after another. GitHub runs twenty jobs at a time and starts
-# them in any order: with the nine test jobs and the mit plans' six, the last few wait for a place.
+# them in any order: with the ten test jobs and the mit plans' six, the last few wait for a place.
 $realRunners = 11
 # About how many minutes the long ones play, by a part of the name. Any other, a new fight included, counts as $usually.
 $usually = 1.2
 $plays = [ordered]@{
   'Heavyweight.*P2' = 9.8; 'Heavyweight.*P1' = 7.7; 'Perfect Alexander' = 6.4; 'Zeless' = 5.7; 'P5 Kefka' = 5.2; 'Pandora' = 5.2; 'Alpha Omega' = 5
-  'Alexander Prime' = 4.7; 'BJ/CC' = 3.7; 'Living Liquid' = 2.8; 'Fatebreaker' = 2.8; 'Hello World' = 2; 'Limit Cut' = 1.9; 'Black Hole' = 1.9
+  'Bahamut Prime' = 5.7; 'Alexander Prime' = 4.7; 'Golden Bahamut' = 3.8; 'P2 Nael' = 3.7; 'BJ/CC' = 3.7; 'P1 Twintania' = 2.9; 'Living Liquid' = 2.8; 'Fatebreaker' = 2.8; 'Hello World' = 2; 'Limit Cut' = 1.9; 'Black Hole' = 1.9
 }
 if ($Job -eq 'real-list') {
   $dll = Get-ChildItem tests/AnoMech.Tests/bin -Recurse -Filter AnoMech.Tests.dll | Where-Object { $_.FullName -match "[\\/]$Configuration[\\/]" } | Select-Object -First 1
@@ -126,6 +129,27 @@ $groups = switch ($Job) {
   }
   'top' { Split 'TOP' (OfFight 'top') }
   'umad' { Split 'Dancing Mad' (OfFight 'umad') | Where-Object { $_.Name -ne 'Dancing Mad, other multiplayer' } }
+  'ucob' { Split 'UCoB' (OfFight 'ucob') }
+  # Thirty start points in three strats.
+  'ucob-tips' {
+    foreach ($phase in 'P1|P2', 'P3', 'P4', 'P5') {
+      @{ Name = "UCoB $($phase.Replace('|', ' and ')), every wipe explained"; Project = $tests; Filter = "$tips&($(($phase.Split('|') | ForEach-Object { "FullyQualifiedName~Ucob$_" }) -join '|'))" }
+    }
+  }
+  'trace' { @{ Name = 'trace'; Project = $tests; Filter = 'FullyQualifiedName~ZzTraceTests' } }
+  'reviews' { @{ Name = 'paths and logged pulls'; Project = $tests; Filter = 'FullyQualifiedName~StratPathTests|FullyQualifiedName~ReviewLogTests' } }
+  { $_ -like 'many-*' } {
+    $parts = if ($Job -eq 'many-a') { 'UcobP1&', 'UcobP2&', 'UcobP4&', 'UcobP5&' } else { 'UcobP3&Flexible', 'UcobP3&Strict' }
+    foreach ($part in $parts) { @{ Name = "many runs $($part.Replace('&', ' '))"; Project = $tests; Filter = (('BotsLiveThroughManyRuns', ($part.Trim('&') -split '&')) | ForEach-Object { $_ } | ForEach-Object { "FullyQualifiedName~$_" }) -join '&' } }
+  }
+  { $_ -like 'sweep-*' } {
+    $env:ANOMECH_WANDER_SEED = $Job.Substring(6)
+    foreach ($test in 'ManyWaysOfWanderingOffAreExplained', 'ManyWaysOfBeingWrongJustAsSomethingHitsAreExplained', 'ManyWaysOfWanderingOffInGodModeAreExplained', 'ManyTipsNameTheSamePlacesWhenNobodyDies') {
+      foreach ($phase in 'P1|P2|P4|P5', 'P3') {
+        @{ Name = "$test $($phase.Replace('|', ' '))"; Project = $tests; Filter = "FullyQualifiedName~$test&($(($phase.Split('|') | ForEach-Object { "FullyQualifiedName~Ucob$_" }) -join '|'))" }
+      }
+    }
+  }
   'others' { Split 'other fights' "$ofNoBigFight&$ofASmallFight" }
   # A whole eighteen-minute fight with a dozen starts: two jobs.
   'm12s' {
@@ -151,7 +175,7 @@ $groups = switch ($Job) {
     $of = "$ofNoBigFight&$ofNoSmallFight"
     @{ Name = 'link interruption'; Project = $tests; Filter = "$of&$(In $link)&$notReal" }
     @{ Name = 'other multiplayer'; Project = $tests; Filter = "$of&$(In $multiplayer)&$(NotIn ($link + $shown))&$notReal" }
-    @{ Name = 'everything else'; Project = $tests; Filter = "$of&$(NotIn ($multiplayer | Where-Object { $_ -notin $shown }))&$notReal" }
+    @{ Name = 'everything else'; Project = $tests; Filter = "$of&$(NotIn ($multiplayer | Where-Object { $_ -notin $shown }))&$notReal&(FullyQualifiedName!~AnoMech.Tests.EveryWipeExplainedTests.|FullyQualifiedName!~Ucob)" }
     @{ Name = 'relay'; Project = $relay; Filter = $null }
   }
   'real' {
@@ -164,7 +188,7 @@ $groups = switch ($Job) {
 
 $runs = foreach ($group in $groups) {
   $id = ($group.Name -replace '\W+', '-').Trim('-')
-  $arguments = @('test', $group.Project, '-c', $Configuration, '--no-build', '--logger', 'GitHubActions', '--logger', "trx;LogFileName=$id.trx", '--results-directory', $out)
+  $arguments = @('test', $group.Project, '-c', $Configuration, '--no-build', '--logger', 'GitHubActions', '--logger', '"console;verbosity=detailed"', '--logger', "trx;LogFileName=$id.trx", '--results-directory', $out)
   # Quoted: Start-Process joins its arguments with spaces, and a fight's name has them.
   if ($group.Filter) { $arguments += @('--filter', "`"$($group.Filter)`"") }
   $run = Start-Process dotnet -PassThru -NoNewWindow -RedirectStandardOutput "$out/$id.log" -RedirectStandardError "$out/$id.err" -ArgumentList $arguments

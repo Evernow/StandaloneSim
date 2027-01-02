@@ -285,6 +285,14 @@ public sealed class MapController
         if (directorValueSet) SetDirectorValue(resting);
     }
 
+    // An NPC line from the NpcYell sheet (IInstanceContentDirector.NpcYell).
+    public void NpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId)
+    {
+        if (!InSim(nameof(NpcYell))) return;
+        if (!Natives.Director.NpcYell(speakerEntityId, speakerNameId, yellId))
+            DiagnosticLog.Warn($"[MapEffect] NpcYell {yellId} dropped -- no sim zone.");
+    }
+
     // A boss line (IInstanceContentDirector.BattleTalk); retried like DirectorUpdate.
     public void BattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId = 0)
     {

@@ -121,7 +121,7 @@ internal sealed class BotHands(SimCharacter body)
         }
         if (cast > 0f)
         {
-            if (!Standing || !GcdReady || now + cast > CastsUntil) return false;
+            if (!Standing || !GcdReady || now + cast > CastsUntil || now < HurriesAt && now + Gcd > HurriesAt) return false;
             if (body.OnTheMove) body.StopMoving();
             body.StandsToCast = true;
             if (body is SimPartyNpc) body.Casting.NativeCast(action, ActionType.Action, 0f, cast, interruptible: true, targetId: (target ?? body).GameObjectId);
@@ -159,10 +159,13 @@ internal sealed class BotHands(SimCharacter body)
     public bool SameRecast(uint one, uint other) => one == other || Key(one).Equals(Key(other));
 
     // The next spell needs no standing still.
+    // When its plan casts something on the run: until then Swiftcast only goes where it is back by then.
+    public float HurriesAt { get; set; } = float.MaxValue;
+
     public bool Hurry()
     {
         if (now < swiftUntil) return true;
-        if (!Ready(Swiftcast) || !Use(Swiftcast, body)) return false;
+        if (!Ready(Swiftcast) || !BackBy(Swiftcast, HurriesAt) || !Use(Swiftcast, body)) return false;
         swiftUntil = now + 10f;
         return true;
     }

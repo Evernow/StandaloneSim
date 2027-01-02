@@ -7,13 +7,13 @@ namespace AnoMech.Tests;
 
 // A boss line is the host's run's: each peer's game shows it as the host's did, the line, its
 // speaker and how long it stays up, and one a peer's own run says shows nowhere. A peer refuses a
-// line no scenario of this build says or a speaker with no name, and cuts a line held up longer
+// line no scenario of this build says or one nobody says, and cuts a line held up longer
 // than any lasts.
 public class BattleTalkTests
 {
     private const int Host = 0, Peer = 1;
     private const uint Kefka = UmadConstants.BNpcNameId.Kefka;
-    private const uint Nameless = 0;
+    private const uint Nobody = 0;
     private const uint Line = TopConstants.BattleTalkId.InitiatingDirectAnalysis, LineNoScenarioSays = 2;
 
     [Test]
@@ -35,7 +35,7 @@ public class BattleTalkTests
     [Test]
     public void APeerRefusesWhatNoLineOfThisBuildSays()
     {
-        var run = Say(Host, (10, Kefka, LineNoScenarioSays, 6000), (11, Nameless, Line, 6000), (12, Kefka, Line, 600_000));
+        var run = Say(Host, (10, Kefka, LineNoScenarioSays, 6000), (11, Nobody, Line, 6000), (12, Kefka, Line, 600_000));
         Assert.That(Lines(run.Host), Is.EqualTo(new[]
         {
             "2 speaker=7131 duration_ms=6000",

@@ -54,7 +54,10 @@ internal static class SettingsGrid
         return (int)role;
     }
 
-    public static string RoleLabel(PartyRole role) => Labels[SeatIndex(role)];
+    // The selected strat's IScenarioAi.ThirdHealerSeat, set by the main window.
+    public static PartyRole? ThirdHealer { get; set; }
+
+    public static string RoleLabel(PartyRole role) => role == ThirdHealer ? "H3" : Labels[SeatIndex(role)];
 
     public static string AutoLabel(uint job) => $"Auto ({RoleLabel(PartyPresets.SkipRoleForJob(job))})";
 

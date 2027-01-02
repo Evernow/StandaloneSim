@@ -20,6 +20,9 @@ public interface IPartyProvider
 {
     // Indexed by PartyRole; null leaves the seat empty.
     IReadOnlyList<PartySlot?> Roster(uint playerJob);
+
+    // The DPS seat the run's three-healer strat gives its third healer (IScenarioAi.ThirdHealerSeat).
+    PartyRole? ThirdHealer => null;
 }
 
 // Single player: bots in every other seat, or nobody for Solo.
@@ -27,6 +30,7 @@ public sealed record LocalPartyProvider : IPartyProvider
 {
     public PartyRole? RoleOverride { get; init; }
     public bool Solo { get; init; }
+    public PartyRole? ThirdHealer { get; init; }
 
     public IReadOnlyList<PartySlot?> Roster(uint playerJob)
     {
@@ -34,7 +38,7 @@ public sealed record LocalPartyProvider : IPartyProvider
         return Enum.GetValues<PartyRole>()
             .Select(role => role == playerRole ? new PlayerSlot()
                 : Solo ? null
-                : (PartySlot?)new BotSlot(PartyPresets.Standard[(int)role]))
+                : (PartySlot?)new BotSlot(PartyPresets.For(role, ThirdHealer)))
             .ToList();
     }
 }

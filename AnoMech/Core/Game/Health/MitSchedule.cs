@@ -39,11 +39,11 @@ public static class MitSchedule
         var presses = new List<MitPress>();
         var offered = new HashSet<MitLine>(ReferenceEqualityComparer.Instance);
         var timed = rows.Select(r => (Row: r, At: r.In(known)?.Decided)).Where(r => r.At >= startsAt).Select(r => (r.Row, At: r.At!.Value)).ToList();
-        foreach (var instead in new[] { true, false })
+        foreach (var ahead in new[] { true, false })
             foreach (var (row, at) in timed)
             {
                 var stacked = new Dictionary<PartyRole, int>();
-                foreach (var line in row.Lines.Where(l => instead ? l.Instead && offered.Add(l) : plan.Usual(l))) Give(row, line, at, stacked, required: !instead);
+                foreach (var line in row.Lines.Where(l => ahead ? (l.Instead || l.First) && offered.Add(l) : plan.Usual(l) && !l.First)) Give(row, line, at, stacked, required: plan.Usual(line));
             }
         foreach (var (row, at, line) in timed.SelectMany(r => r.Row.Lines.Where(l => !plan.Usual(l)).Select(l => (r.Row, r.At, Line: l)))
                      .OrderByDescending(x => Rank(x.Line)))
@@ -115,7 +115,7 @@ public static class MitSchedule
                 var other = presses.Where(p => p.Line.Button == button && p.Seat != role && !p.StillUp && p.At < at - ahead).Select(p => p.At + button.SecondsAt(level)).DefaultIfEmpty(0f).Max();
                 ahead = MathF.Max(Latest, MathF.Min(ahead, MathF.Min(next > 0f ? at + lasts - next : ahead, other > 0f ? at - other : ahead)));
                 // Just too late for a hit on everyone before it: up in time for that one too, if it still lasts.
-                var missed = known.Where(h => h is { TanksOnly: false, Struck: >= 4, Share: >= 0.99f } && h.At < at - MitRow.SameHit && h.Decided - (at - ahead) is > -JustLate and < InTime).Select(h => h.Decided).DefaultIfEmpty(0f).Min();
+                var missed = known.Where(h => h is { TanksOnly: false, Struck: >= 4, Share: >= 0.99f } && !(h.Aside && button.Reach == MitReach.Boss) && h.At < at - MitRow.SameHit && h.Decided - (at - ahead) is > -JustLate and < InTime).Select(h => h.Decided).DefaultIfEmpty(0f).Min();
                 var sooner = at - missed + InTime;
                 if (missed > 0f && sooner > ahead && at - sooner + lasts >= MathF.Max(at, next) && HasRoom(role, job, button, at, at - sooner)) ahead = sooner;
             }

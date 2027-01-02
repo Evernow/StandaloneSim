@@ -35,4 +35,11 @@ internal sealed class FakeInstanceContentDirector(FakeZoneControl zone, FakeAren
             timeline.Add("battle_talk", actor: speakerEntityId, id: textId.ToString(), name: "BattleTalk", detail: $"speaker={speakerNameId} duration_ms={durationMs}");
         return zone.IsActive;
     }
+
+    public bool NpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId)
+    {
+        if (zone.IsActive)
+            timeline.Add("npc_yell", actor: speakerEntityId, id: yellId.ToString(), name: "NpcYell", detail: $"speaker={speakerNameId}");
+        return zone.IsActive;
+    }
 }

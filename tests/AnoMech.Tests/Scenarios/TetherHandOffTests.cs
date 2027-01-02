@@ -11,6 +11,7 @@ namespace AnoMech.Tests;
 public class TetherHandOffTests
 {
     private const string SetTether = "0x23";
+    private const string ClearTether = "0x2F";
     // Back to the same player this soon: a flicker, not someone walking back into it.
     private const float Bounce = 0.1f;
 
@@ -33,13 +34,7 @@ public class TetherHandOffTests
 
     private static IEnumerable<string> Bounces(ShownRun run, int seed)
     {
-        // A tether's own end is the one that isn't a player: its source, or the actor a player end pulls toward.
-        var handOffs = run.Of("ac").Where(r => r["id"] == SetTether)
-            .Select(r => (Time: ShownRun.Time(r), Actor: r["actor"], Target: Param(r, 2), Tether: Param(r, 1)))
-            .Select(r => run.SeatOf(r.Actor) is { } seat
-                ? (r.Time, Own: (r.Target, r.Tether), Holder: seat.ToString())
-                : (r.Time, Own: (r.Actor, r.Tether), Holder: run.SeatOf(r.Target)?.ToString() ?? r.Target));
-        foreach (var tether in handOffs.GroupBy(h => h.Own))
+        foreach (var tether in HandOffs(run).GroupBy(h => h.Own))
         {
             var order = tether.ToList();
             for (var i = 2; i < order.Count; i++)
@@ -48,6 +43,33 @@ public class TetherHandOffTests
                     yield return $"seed {seed}: tether {tether.Key.Item2} on {order[i - 2].Holder} at {order[i - 2].Time:F2}s, {order[i - 1].Holder} at {order[i - 1].Time:F2}s, back on {order[i].Holder} at {order[i].Time:F2}s";
                     break;
                 }
+        }
+    }
+
+    // A tether's own end is the one that isn't a player: its source, or the actor a player end pulls
+    // toward. Several can pull toward one actor: a hand-off clears the old player first, a new one doesn't.
+    private static IEnumerable<(float Time, (string End, string Tether, int Which) Own, string Holder)> HandOffs(ShownRun run)
+    {
+        var which = new Dictionary<(string End, string Tether, string Player), int>();
+        (string Player, float Time) cleared = default;
+        var tethers = 0;
+        foreach (var row in run.Of("ac").Where(r => r["id"] is SetTether or ClearTether))
+        {
+            var (time, actor) = (ShownRun.Time(row), row["actor"]);
+            if (row["id"] == ClearTether)
+            {
+                cleared = (actor, time);
+                continue;
+            }
+            var (target, tether) = (Param(row, 2), Param(row, 1));
+            if (run.SeatOf(actor) is { } seat)
+            {
+                var number = cleared.Time == time && which.TryGetValue((target, tether, cleared.Player ?? ""), out var same) ? same : tethers++;
+                which[(target, tether, actor)] = number;
+                yield return (time, (target, tether, number), seat.ToString());
+            }
+            else yield return (time, (actor, tether, 0), run.SeatOf(target)?.ToString() ?? target);
+            cleared = default;
         }
     }
 

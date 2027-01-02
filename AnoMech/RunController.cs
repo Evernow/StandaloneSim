@@ -1,3 +1,4 @@
+using System.Linq;
 using AnoMech.Core;
 using AnoMech.Core.Game;
 using AnoMech.Core.Game.Party;
@@ -97,7 +98,8 @@ internal sealed class RunController
     // Null when the picks can't start a run.
     internal static RunScenarioParams? Params(ScenarioSelection selection, bool solo)
         => (solo ? !selection.Scenario.SupportsSolo : selection.Strat is null) ? null
-            : new RunScenarioParams(selection.Scenario, new LocalPartyProvider { RoleOverride = selection.RoleOverride, Solo = solo },
+            : new RunScenarioParams(selection.Scenario, new LocalPartyProvider { RoleOverride = selection.RoleOverride, Solo = solo,
+                    ThirdHealer = solo || selection.Strat is not int strat ? null : selection.Scenario.AiStrats.ElementAtOrDefault(strat)?.ThirdHealerSeat },
                 solo ? null : selection.Strat, selection.Waymark, selection.Seed, CanSpectate(selection.Scenario, solo) && selection.Spectate, selection.Start,
                 RotationPicks.For);
 

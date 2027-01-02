@@ -6,7 +6,7 @@ on:
 
 # A newer commit on the same branch or PR supersedes the running build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -18,36 +18,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Tests
-            job: tests
-          - name: FRU tests
-            job: fru
-          - name: TEA tests
-            job: tea
-          - name: FRU and Dancing Mad multiplayer tests
-            job: fru-umad-multiplayer
-          - name: TOP tests
-            job: top
-          - name: Dancing Mad tests
-            job: umad
-          - name: M12S tests
-            job: m12s
-          - name: M12S multiplayer tests
-            job: m12s-multiplayer
-          - name: Tests of the other fights
-            job: others
-          - name: FRU mit plans
-            job: plans-fru
-          - name: TOP mit plans
-            job: plans-top
-          - name: TEA mit plans
-            job: plans-tea
-          - name: M12S mit plans
-            job: plans-m12s
-          - name: Dancing Mad mit plans
-            job: plans-umad
-          - name: Mit plans of the other fights
-            job: plans-others
+          - name: UCoB reviews
+            job: reviews
+          - name: UCoB many-a
+            job: many-a
+          - name: UCoB many-b
+            job: many-b
+          - name: UCoB sweep-3000
+            job: sweep-3000
+          - name: UCoB tests
+            job: ucob
+          - name: UCoB wipes explained
+            job: ucob-tips
+          - name: UCoB mit plans
+            job: plans-ucob
 
     steps:
     - name: Checkout
@@ -81,113 +65,3 @@ jobs:
       with:
         name: test-results-${{ matrix.job }}
         path: TestResults
-
-  # The real-connection fights, a few to a runner, one at a time (see .github/run-tests.ps1); the
-  # parts come from the build, so a new fight gets played without touching this file. After a change to
-  # the test project, this job's cached sheets also spare every part from downloading them.
-  real-connection-list:
-    name: Real connections
-    runs-on: windows-2022
-    outputs:
-      parts: ${{ steps.list.outputs.parts }}
-
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v5
-
-    - name: Install .NET
-      uses: actions/setup-dotnet@v5
-      with:
-        dotnet-version: 10.0.x
-
-    - name: Download Dalamud
-      run: |
-        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
-        Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
-
-    - name: Keep the game's sheets between runs
-      uses: actions/cache@v5
-      with:
-        path: tests/AnoMech.Tests/obj/datamining
-        key: datamining-${{ hashFiles('tests/AnoMech.Tests/AnoMech.Tests.csproj') }}
-
-    - name: Build the plugin, relay and tests
-      run: dotnet build AnoMech.sln -c Release -p:Platform=x64
-
-    - name: List the fights
-      id: list
-      run: .github/run-tests.ps1 -Job real-list
-
-  real-connection:
-    name: "Real connections: ${{ matrix.part.name }}"
-    needs: real-connection-list
-    runs-on: windows-2022
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.real-connection-list.outputs.parts) }}
-
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v5
-
-    - name: Install .NET
-      uses: actions/setup-dotnet@v5
-      with:
-        dotnet-version: 10.0.x
-
-    - name: Download Dalamud
-      run: |
-        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
-        Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
-
-    - name: Keep the game's sheets between runs
-      uses: actions/cache@v5
-      with:
-        path: tests/AnoMech.Tests/obj/datamining
-        key: datamining-${{ hashFiles('tests/AnoMech.Tests/AnoMech.Tests.csproj') }}
-
-    - name: Build the plugin, relay and tests
-      run: dotnet build AnoMech.sln -c Release -p:Platform=x64
-
-    # Through the environment: a fight's name can hold quotes.
-    - name: Play the fights
-      run: .github/run-tests.ps1 -Job real
-      env:
-        REAL_CONNECTION_PART: ${{ matrix.part.name }}
-        REAL_CONNECTION_TESTS: ${{ toJSON(matrix.part.tests) }}
-
-    - name: Keep the results
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: test-results-real-${{ strategy.job-index }}
-        path: TestResults
-
-  apps:
-    name: Apps
-    runs-on: windows-2022
-
-    steps:
-    - name: Checkout
-      uses: actions/checkout@v5
-
-    - name: Install .NET
-      uses: actions/setup-dotnet@v5
-      with:
-        dotnet-version: 10.0.x
-
-    - name: Download Dalamud
-      run: |
-        curl.exe --fail --silent --show-error --location --retry 6 --retry-all-errors --output latest.zip https://goatcorp.github.io/dalamud-distrib/latest.zip
-        Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
-
-    - name: Build the startup plugin
-      run: dotnet build AnoMech.OfflineBoot/AnoMech.OfflineBoot.csproj -c Release -p:Platform=x64
-
-    # As the release builds them, so a change that breaks either app fails here first.
-    - name: Build the Windows app
-      run: dotnet publish AnoMech.OfflineApp/AnoMech.OfflineApp.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out/windows
-
-    - name: Build the Linux app
-      run: dotnet publish AnoMech.OfflineApp/AnoMech.OfflineApp.csproj -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o out/linux

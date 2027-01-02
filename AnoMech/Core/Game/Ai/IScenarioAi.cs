@@ -33,6 +33,10 @@ public interface IScenarioAi
     // The seats in the order this strat's party names them MT OT H1 H2 M1 M2 R1 R2, where that
     // isn't the zone's order. Letters only: who sits where and what they roll stay the zone's.
     IReadOnlyList<PartyRole>? SeatOrder => null;
+
+    // A strat for a three-healer party names the DPS seat its third healer takes; the seat's
+    // stand-in is an Astrologian and its label H3. Null for the standard party.
+    PartyRole? ThirdHealerSeat => null;
 }
 
 public interface IScenarioAi<TState> : IScenarioAi

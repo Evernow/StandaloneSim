@@ -71,6 +71,15 @@ public static class SimCharacterDeathExtensions
         // Names no action, so nothing downstream can tell which mechanic it was.
         [Obsolete("Name the action: Die(actionId, explanation).")]
         public bool Die(string cause) => Kill(c, cause, null, null);
+
+        // A death the fight deals everyone on cue, as UCoB's enrage: down like any death, but
+        // never reported, never a mistake, and the run goes on. Godmode doesn't stop it.
+        public bool GoDownOnCue()
+        {
+            if (c is not ISimPartyMember { Dead: false } pm) return false;
+            pm.OnKilled(byEnvironment: false);
+            return true;
+        }
     }
 
     private static string Message(string? name, string? explanation)

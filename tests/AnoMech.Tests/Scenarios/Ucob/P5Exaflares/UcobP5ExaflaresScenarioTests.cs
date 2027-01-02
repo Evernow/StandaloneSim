@@ -63,7 +63,8 @@ public class UcobP5ExaflaresScenarioTests
         var direction = Direction.All[directionIndex];
         Exaflares(RegenHealer, direction)
             .TeleportAt(5f, to: OnLane(direction, 4, -19))
-            .ShouldKill(ActionId.ExaflareFirst, RegenHealer);
+            .ShouldKill(ActionId.ExaflareFirst, RegenHealer)
+            .WindowSays("The two lanes to choose from are the ones next to the middle of the arena");
     }
 
     [TestCase(0)]
@@ -75,7 +76,8 @@ public class UcobP5ExaflaresScenarioTests
         var direction = Direction.All[directionIndex];
         Exaflares(RegenHealer, direction)
             .TeleportAt(5f, to: OnLane(direction, 4, 4))
-            .ShouldKill(ActionId.ExaflareRest, RegenHealer);
+            .ShouldKill(ActionId.ExaflareRest, RegenHealer)
+            .WindowSays("The two lanes to choose from are the ones next to the middle of the arena");
     }
 
     // Caught by the 10.60 snapshot, then out onto lane 4's burned first spot before the kill lands.

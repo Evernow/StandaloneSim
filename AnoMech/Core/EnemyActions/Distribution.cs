@@ -19,7 +19,8 @@ public abstract record Distribution
     public static Distribution WildCharge(int front, int? min = null, Hit? frontHit = null, Hit? understacked = null)
         => new WildChargeDistribution(front, min, frontHit, understacked);
 
-    public static Distribution Falloff(float lethalWithin) => new FalloffDistribution(lethalWithin);
+    // `near` lands inside `lethalWithin` instead of the cast's hit (Lethal by default).
+    public static Distribution Falloff(float lethalWithin, Hit? near = null) => new FalloffDistribution(lethalWithin, near);
 
     // Anything but `count` in it, and everyone takes `wrongCount` instead (Lethal by default): TEA's
     // Crashing Thunder (two).
@@ -50,7 +51,7 @@ internal sealed record WildChargeDistribution(int Front, int? Min, Hit? FrontHit
     }
 }
 
-internal sealed record FalloffDistribution(float LethalWithin) : Distribution
+internal sealed record FalloffDistribution(float LethalWithin, Hit? Near) : Distribution
 {
     internal override (Hit? Hit, string? Reason) Assign(EnemyActionContext ctx, IReadOnlyList<SimCharacter> hits, int index, SimCharacter target)
     {
@@ -58,7 +59,7 @@ internal sealed record FalloffDistribution(float LethalWithin) : Distribution
         var dz = target.Position.Z - ctx.Origin.Position.Z;
         var distance = MathF.Sqrt(dx * dx + dz * dz);
         return distance < LethalWithin
-            ? (Severity.Lethal, $"{distance:F0}y from it, lethal inside {LethalWithin:F0}y")
+            ? (Near ?? Severity.Lethal, $"{distance:F0}y from it, lethal inside {LethalWithin:F0}y")
             : (null, null);
     }
 }

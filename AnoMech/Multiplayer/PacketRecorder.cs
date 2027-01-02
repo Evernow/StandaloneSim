@@ -368,6 +368,12 @@ internal sealed class PacketRecorder
         Add(new BattleTalkPacket(speakerNameId, textId, durationMs, ActorOf(speakerEntityId)));
     }
 
+    private void RecordNpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId)
+    {
+        if (Recording) SimAssets.WarnIfUnknown(SimAssetKind.NpcYell, yellId, "NpcYell");
+        Add(new NpcYellPacket(ActorOf(speakerEntityId), speakerNameId, yellId));
+    }
+
     private void RecordHaters(IReadOnlyList<Hater> haters)
     {
         var sent = new List<HaterPacket>();
@@ -588,6 +594,13 @@ internal sealed class PacketRecorder
         {
             if (!recorder.realDirector.BattleTalk(speakerNameId, textId, durationMs, speakerEntityId)) return false;
             recorder.RecordBattleTalk(speakerNameId, textId, durationMs, speakerEntityId);
+            return true;
+        }
+
+        public bool NpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId)
+        {
+            if (!recorder.realDirector.NpcYell(speakerEntityId, speakerNameId, yellId)) return false;
+            recorder.RecordNpcYell(speakerEntityId, speakerNameId, yellId);
             return true;
         }
     }

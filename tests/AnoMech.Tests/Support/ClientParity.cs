@@ -33,6 +33,9 @@ internal static partial class ClientParity
     // The run's text and file tables, the timelines it preloads, its waymarks and its music.
     private static readonly HashSet<string> OwnSetup = ["rsv", "rsf", "preload", "waymarks", "bgm"];
 
+    // Two limit breaks this close are pressed at once, neither presser waiting to see the other's.
+    private const double PressedAtOnce = 0.5;
+
     private const string CancelCast = "0xF";
 
     private readonly record struct Row(double At, string Key, bool Own, bool CastCutByRemoval);
@@ -79,10 +82,16 @@ internal static partial class ClientParity
         for (var i = 0; i < other.Count; i++)
         {
             var (at, key, _, _) = other[i];
-            if (matched[i] || other[i].CastCutByRemoval || !Within(at, slack)) continue;
+            if (matched[i] || other[i].CastCutByRemoval || !Within(at, slack) || PressedOnASpentGauge(key, at)) continue;
             gaps.Add(($"{peer.Name} only", key, at));
         }
         gaps.AddRange(SetUpLate(host, other, otherByKey, at => Within(at, 0), slack, peer.Name));
+        // A slow or broken link can keep from a peer that someone else has spent the party's gauge. A
+        // limit break it presses then plays on its own game alone: the host refuses it.
+        bool PressedOnASpentGauge(string key, double at)
+            => LimitBreakBy(key) == peer.Seat.ToString()
+               && host.Any(h => LimitBreakBy(h.Key) is { } by && by != peer.Seat.ToString() && at - h.At > PressedAtOnce
+                                && otherByKey[h.Key].Any(i => other[i].At > at && other[i].At - h.At <= slack));
         double IntoItsFight(double at) => at - run.Fights.Last(f => f.StartedAt <= at + TimelineRounding).StartedAt;
         return gaps.GroupBy(g => (g.Kind, Pattern: Numbers().Replace(g.What, "#")))
             .Select(g => new ParityGap(g.Key.Kind, g.First().What, IntoItsFight(g.Min(x => x.At)), g.Count()))
@@ -96,6 +105,10 @@ internal static partial class ClientParity
         return Decimals().Matches(a).Zip(Decimals().Matches(b)).All(pair =>
             Math.Abs(decimal.Parse(pair.First.Value, CultureInfo.InvariantCulture) - decimal.Parse(pair.Second.Value, CultureInfo.InvariantCulture)) <= 0.01m);
     }
+
+    // Whose limit break a resolve tells of, on the row sent on its presser.
+    private static string? LimitBreakBy(string key)
+        => key.Split(' ') is ["ac", var actor, "0x48", var args] && args.Split(',') is [_, "0x0", ..] ? actor : null;
 
     // Among the rows with the key, in timeline order.
     private static int Match(double at, IEnumerable<int> candidates, List<Row> other, bool[] matched, double slack)

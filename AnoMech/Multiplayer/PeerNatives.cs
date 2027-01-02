@@ -203,6 +203,9 @@ internal sealed class PeerNatives
 
         public bool BattleTalk(uint speakerNameId, uint textId, uint durationMs, uint speakerEntityId)
             => natives.HostOwnsArena || natives.RealDirector.BattleTalk(speakerNameId, textId, durationMs, speakerEntityId);
+
+        public bool NpcYell(uint speakerEntityId, uint speakerNameId, ushort yellId)
+            => natives.HostOwnsArena || natives.RealDirector.NpcYell(speakerEntityId, speakerNameId, yellId);
     }
 
     private sealed class PeerHaterList(PeerNatives natives) : IHaterList

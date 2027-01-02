@@ -48,6 +48,7 @@ internal sealed class Navigator(INavigated walker)
     private bool followWalking;
     private float followCooldown;
     private float followReach;
+    private float followSlack = FollowArrivalSlack;
     private bool followToCentre;
 
     private SimTether? interceptTether;
@@ -69,8 +70,8 @@ internal sealed class Navigator(INavigated walker)
     // forced: the mechanic itself is taking control (UMAD P1's Confusion), as opposed to a
     // strat walking a bot to its spot. A null or dead target releases the follow. reach: how far
     // past touching hitboxes to stop, or past the target's centre with toCentre, whatever either
-    // hitbox is.
-    public void Follow(SimCharacter? target, float sp, bool forced, float reach = 0f, bool toCentre = false)
+    // hitbox is. slack: how far beyond that a follower at rest lets its target go before it sets off.
+    public void Follow(SimCharacter? target, float sp, bool forced, float reach = 0f, bool toCentre = false, float slack = FollowArrivalSlack)
     {
         if (!target.IsAlive())
         {
@@ -83,6 +84,7 @@ internal sealed class Navigator(INavigated walker)
         followForced = forced;
         followCooldown = 0f;
         followReach = reach;
+        followSlack = slack;
         followToCentre = toCentre;
         interceptTether = null;
         speed = MathF.Max(0f, sp);
@@ -260,7 +262,7 @@ internal sealed class Navigator(INavigated walker)
         var position = walker.Position;
         var target = followTarget.Position;
         var stopDist = followToCentre ? followReach : walker.HitboxRadius + followTarget.HitboxRadius + followReach;
-        var reach = stopDist + FollowArrivalSlack;
+        var reach = stopDist + (followWalking ? FollowArrivalSlack : followSlack);
         var away = new Vector2(position.X - target.X, position.Z - target.Z);
         if (away.LengthSquared() <= reach * reach)
         {
